@@ -8,7 +8,7 @@
 //! (`CraftApp::request_with_progress`), and the engine clears them when the export ends, whatever its
 //! outcome; an export that does not succeed, whether it is answered `Cancelled` or a failure, has its
 //! files deleted first, by the rules below, since a file at an output path must mean a finished
-//! render, all but those a failed or cancelled queue listed again as finished. At the next start each file the
+//! render, all but those the app listed again as finished. At the next start each file the
 //! journal still lists is dealt with as the clean cancel the kill prevented would have dealt with it,
 //! and the journal is cleared.
 //!
@@ -81,7 +81,7 @@
 //!   journals set aside, which the disk may still refuse to read, so an export that lists one of their
 //!   files cannot take its entry over as it lists. Instead, while one waits, the journal also keeps
 //!   the files each export left as its own when it ended (`taken`): all of a success's, and those a
-//!   failed or cancelled queue finished. A start hands each set-aside entry to the same take-over rule, with those
+//!   failed or cancelled one listed again as finished. A start hands each set-aside entry to the same take-over rule, with those
 //!   exports as the later listing: the entry of a file one of them left is the set-aside journal's no
 //!   more, and the file is never deleted for it. An export that did not succeed has deleted the rest
 //!   of what it wrote, and one a kill stopped is still listed, so for those the set-aside entry deals
@@ -2863,6 +2863,9 @@ mod tests {
         /// With the whole file written and every frame done, so the stop lands once the job has
         /// finished but before the call ends, and the app answers success.
         AfterTheLastFrame,
+        /// With the whole file written and its last report made, so no report is left to read the stop
+        /// and the app answers success.
+        AfterTheLastReport,
         /// With the whole file written, the app stops of its own accord and answers `Cancelled`,
         /// though nothing asked it to stop: the engine answers that, so it deletes as it does for a
         /// stop it asked for.
@@ -2879,23 +2882,24 @@ mod tests {
             let (folder, file) = (container.join("exports"), container.join("exports/card.mp4"));
             list_outputs(std::slice::from_ref(&file))?;
             fs::create_dir_all(&folder).unwrap();
-            if matches!(reached, Reached::HalfWay | Reached::AfterTheLastFrame | Reached::ByItself | Reached::NotStopped) {
+            let finishes = matches!(reached, Reached::AfterTheLastFrame | Reached::AfterTheLastReport | Reached::ByItself | Reached::NotStopped);
+            let unstopped = matches!(reached, Reached::AfterTheLastReport | Reached::ByItself | Reached::NotStopped);
+            if finishes || matches!(reached, Reached::HalfWay) {
                 fs::write(&file, b"half a movie").unwrap();
             }
-            if matches!(reached, Reached::AfterTheLastFrame | Reached::ByItself | Reached::NotStopped) {
+            if finishes {
                 assert!(on_progress(1, 2, None), "nothing has stopped it yet");
                 fs::write(&file, b"the whole movie").unwrap();
             }
-            if !matches!(reached, Reached::ByItself | Reached::NotStopped) {
+            if !unstopped {
                 cancel.cancel();
             }
-            let go_on = on_progress(2, 2, None);
-            match (reached, go_on) {
-                (Reached::ByItself | Reached::NotStopped, true) | (_, false) => (),
-                (reached, go_on) => panic!("a stop at {reached:?} was answered {go_on}"),
+            assert_eq!(on_progress(2, 2, None), unstopped, "the last report of a stop at {reached:?}");
+            if matches!(reached, Reached::AfterTheLastReport) {
+                cancel.cancel();
             }
             match reached {
-                Reached::AfterTheLastFrame | Reached::NotStopped => Ok(json!({"rendered": 1})),
+                Reached::AfterTheLastFrame | Reached::AfterTheLastReport | Reached::NotStopped => Ok(json!({"rendered": 1})),
                 Reached::ByItself => Err(CraftError::Cancelled),
                 _ => Err(CraftError::command_failed("export", "stopped by its caller", None)),
             }
@@ -2903,13 +2907,16 @@ mod tests {
     }
 
     /// An export answered `Cancelled` has removed every file it listed and the folder it made, whether
-    /// it was stopped before its first frame, half way or after its last, or stopped itself, and what
-    /// is not its own is left; one that finishes answers success with its file whole.
+    /// it was stopped before its first frame, half way, after its last or after its last report, or
+    /// stopped itself, and what is not its own is left; one that finishes answers success with its file
+    /// whole.
     #[test]
     fn an_export_answered_cancelled_leaves_none_of_its_listed_files_and_one_that_finishes_keeps_them() -> Test {
         // Every case is run and the faults listed together, so a fault in one never hides another.
         let mut faults = Vec::new();
-        for reached in [Reached::BeforeTheFirstFrame, Reached::HalfWay, Reached::AfterTheLastFrame, Reached::ByItself, Reached::NotStopped] {
+        for reached in
+            [Reached::BeforeTheFirstFrame, Reached::HalfWay, Reached::AfterTheLastFrame, Reached::AfterTheLastReport, Reached::ByItself, Reached::NotStopped]
+        {
             let sand = Sandbox::new()?;
             let earlier = sand.put("earlier.mp4", b"a finished movie");
             let cancel = CancelToken::new();
@@ -3022,25 +3029,30 @@ mod tests {
     /// folder it made: the caller hears its own error unchanged, what is not the export's is left,
     /// the entries are gone, and the next start has nothing to remove. An export that finishes keeps
     /// its file. One that fails after an earlier item of its queue finished, and does not list that
-    /// item's file again, loses it as well.
+    /// item's file again, loses it as well. A stop asked after the last report caused neither the
+    /// failure nor the panic, so each is answered as it would have been.
     #[test]
     fn an_export_that_fails_or_panics_leaves_none_of_its_listed_files() -> Test {
-        for how in ["fails", "panics", "finishes"] {
+        for (how, stopped_late) in [("fails", false), ("fails", true), ("panics", false), ("panics", true), ("finishes", false)] {
             let sand = Sandbox::new()?;
             let earlier = sand.put("earlier.mp4", b"a finished movie");
             let exports = sand.folders.container.join("exports");
             let (first, second) = (exports.join("first.mp4"), exports.join("second.mp4"));
-            let (listed, made) = ([first.clone(), second.clone()], exports.clone());
+            let (listed, made, cancel) = ([first.clone(), second.clone()], exports.clone(), CancelToken::new());
+            let stop = cancel.clone();
             let script: Script = Box::new(move |on_progress, list_outputs| {
                 list_outputs(&listed)?;
                 fs::create_dir_all(&made).unwrap();
                 fs::write(&listed[0], b"the whole first movie").unwrap();
                 assert!(on_progress(1, 2, None));
                 fs::write(&listed[1], b"half the second").unwrap();
+                if stopped_late {
+                    stop.cancel();
+                }
                 ends_as(how, json!({"rendered": 2}))
             });
             let engine = sand.start_running(script)?;
-            let answered = engine.request_with_progress("export", Value::Null, |_, _, _| {}, &CancelToken::new());
+            let answered = engine.request_with_progress("export", Value::Null, |_, _, _| {}, &cancel);
             match how {
                 "finishes" => {
                     assert_eq!(answered, Ok(json!({"rendered": 2})));
@@ -3068,24 +3080,29 @@ mod tests {
     /// A queue that fails or is cancelled after an item finished lists that item's files again, and they
     /// stay: the queue's status tells the caller which items finished. Everything else the export wrote
     /// goes, and a file listed again that it never wrote is no finished file of its own but stays as what
-    /// was there.
+    /// was there. One that finishes behind a stop asked after its last report is cancelled too, and the
+    /// same files stay.
     #[test]
     fn a_failed_or_cancelled_export_keeps_the_files_it_listed_again_as_finished() -> Test {
-        for how in ["fails", "cancels"] {
+        for how in ["fails", "cancels", "finishes"] {
             let sand = Sandbox::new()?;
             let earlier = sand.put("exports/earlier.mp4", b"a movie from last week");
             let exports = sand.folders.container.join("exports");
             let (done, cut) = (exports.join("done.mp4"), exports.join("cut.mp4"));
-            let (first, second, unreached) = (done.clone(), cut.clone(), earlier.clone());
+            let (first, second, unreached, cancel) = (done.clone(), cut.clone(), earlier.clone(), CancelToken::new());
+            let stop = cancel.clone();
             let script: Script = Box::new(move |_, list_outputs| {
                 list_outputs(&[first.clone(), second.clone(), unreached.clone()])?;
                 fs::write(&first, b"the whole first movie").unwrap();
                 fs::write(&second, b"half the second").unwrap();
                 list_outputs(&[first.clone(), unreached.clone()])?;
+                if how == "finishes" {
+                    stop.cancel();
+                }
                 ends_as(how, Value::Null)
             });
             let engine = sand.start_running(script)?;
-            let answered = engine.request_with_progress("export", Value::Null, |_, _, _| {}, &CancelToken::new());
+            let answered = engine.request_with_progress("export", Value::Null, |_, _, _| {}, &cancel);
             assert!(answered.is_err(), "{how}: {answered:?}");
             assert_eq!(fs::read(&done)?, b"the whole first movie", "{how}: a finished item's file was deleted");
             assert!(!cut.exists(), "{how}: the unfinished file was left");

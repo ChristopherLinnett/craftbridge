@@ -445,8 +445,8 @@ fn a_cancelled_export_answers_cancelled_and_leaves_no_output() {
     let scratch = Scratch::new().expect("a scratch folder");
     let engine = start_engine(&scratch).expect("the engine starts");
     // The whole demo at half its size, so the cancel lands while the exporter is still writing: a cancel
-    // lands only on a progress beat, a tenth of a second apart, and EffectCraft, optimised in the tests
-    // as in its own workspace, writes a short export's second half between two beats.
+    // stops a render only on a progress beat, a tenth of a second apart, and EffectCraft, optimised in the
+    // tests as in its own workspace, writes a short export's second half between two beats.
     let slow = |file: &str, format: &str| json!({"output": scratch.path().join(file).display().to_string(), "format": format, "end": 10, "resolution": "half"});
 
     // The same export, left alone, writes: what the cancel leaves out would have been there.

@@ -296,8 +296,10 @@ impl Engine {
     /// reports it, and a listener that fails is ignored, so a panicking listener never stops the
     /// export (plan §16's edge case). A cancel is `cancel` set from any thread, needing no call to
     /// the engine: the app is told to stop at its next report, and the call answers
-    /// [`CraftError::Cancelled`]; a token already set when the export's turn comes answers that
-    /// without running it. On an engine started in the app's folders ([`Engine::start_in`]) a call
+    /// [`CraftError::Cancelled`]; one set after the app's last report is read as the app's call
+    /// returns, and answers that in place of a success; a token already set when the export's turn
+    /// comes answers it without running. On an engine started in the app's folders
+    /// ([`Engine::start_in`]) a call
     /// answered `Cancelled` leaves none of the files its app listed for it and wrote, nor a folder
     /// made for them that then holds nothing, deleted by the pending-export journal's rules whenever
     /// the stop landed: a listed file still as it was when listed stays, a file the disk will not let

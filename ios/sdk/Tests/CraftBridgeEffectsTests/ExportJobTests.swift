@@ -81,4 +81,79 @@ private let jobFolders = "exportjob"
             try await job.result
         }
     }
+
+    /// An engine that answers only when the test opens `release`, opening `arrived` on its way in:
+    /// the test holds the answer and the cancel in either order. `answer` says what it answers then.
+    private func gatedEngine(
+        arrived: Latch,
+        release: Latch,
+        answer: @escaping @Sendable () async throws -> String
+    ) -> FakeEngine {
+        let engine = FakeEngine()
+        engine.answer = { _, _ in
+            await arrived.open()
+            await release.wait()
+            return try await answer()
+        }
+        return engine
+    }
+
+    @Test func aCancelTheEngineReadsAsItAnswersEndsTheJobCancelled() async throws {
+        let arrived = Latch()
+        let release = Latch()
+        let engine = gatedEngine(arrived: arrived, release: release) { #"{"rendered":[{"comp":"Card"}]}"# }
+        let job = try ExportJob(engine: engine, method: "export", params: [:])
+        await arrived.wait()
+        job.cancel()
+        await release.open()
+        await #expect(throws: CraftError.Cancelled) { try await job.result }
+        #expect(job.isCancelled)
+    }
+
+    @Test func aCancelThatReachesTheJobOnlyAfterItAnsweredChangesNothing() async throws {
+        let arrived = Latch()
+        let release = Latch()
+        let engine = gatedEngine(arrived: arrived, release: release) { #"{"rendered":[{"comp":"Card"}]}"# }
+        let job = try ExportJob(engine: engine, method: "export", params: [:])
+        await arrived.wait()
+        await release.open()
+        let answer = try await job.result
+        job.cancel()
+        #expect(job.isCancelled)
+        #expect(try await job.result == answer, "the cancel found the call already answered: the answer stands")
+    }
+
+    @Test func theEnginesOwnFailureStandsAgainstACancelThatMeetsIt() async throws {
+        let arrived = Latch()
+        let release = Latch()
+        let refusal = CraftError.Io(detail: "the disk is full")
+        let engine = gatedEngine(arrived: arrived, release: release) { throw refusal }
+        let job = try ExportJob(engine: engine, method: "export", params: [:])
+        await arrived.wait()
+        job.cancel()
+        await release.open()
+        await #expect(throws: refusal) { try await job.result }
+    }
+}
+
+/// A gate for the order a test puts things in: whoever waits passes when the test opens it, and a
+/// test that opens it before anyone waits lets whoever waits after pass at once.
+private actor Latch {
+    private var waiters: [CheckedContinuation<Void, Never>] = []
+    private var isOpen = false
+
+    func wait() async {
+        if isOpen {
+            return
+        }
+        await withCheckedContinuation { waiters.append($0) }
+    }
+
+    func open() {
+        isOpen = true
+        for waiter in waiters {
+            waiter.resume()
+        }
+        waiters.removeAll()
+    }
 }

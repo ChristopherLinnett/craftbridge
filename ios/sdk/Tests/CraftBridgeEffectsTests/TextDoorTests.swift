@@ -65,7 +65,9 @@ private func engine(answering text: String = engineText, over requests: Requests
     }
 
     /// Cancelling a task that awaits the text cancels the job, as cancelling one that awaits the value does.
-    /// The engine's answer is held back until the task is cancelled, so the job cannot have ended first.
+    /// The engine's answer is held back until the cancel has reached the job, so the job cannot have ended
+    /// first, and the success the stand-in then answers, which no engine told of the cancel would, is
+    /// thrown away.
     @Test func cancellingTheTaskAwaitingTheTextCancelsTheJob() async throws {
         let handle = FakeEngine()
         let (held, release) = AsyncStream<Void>.makeStream()
@@ -76,9 +78,10 @@ private func engine(answering text: String = engineText, over requests: Requests
         let job = try await EffectsEngine(engine: handle).jobJSON("export", params: "{}")
         let awaiting = Task { try await job.resultJSON }
         awaiting.cancel()
+        // The task hands its cancel on as it runs, and a busy machine may not have started it yet.
+        #expect(await eventually { job.isCancelled }, "the task's cancel never reached the job")
         release.finish()
-        #expect(bytes(try await awaiting.value) == bytes(engineText), "the stand-in answers whatever the token says")
-        #expect(job.isCancelled)
+        await #expect(throws: CraftError.Cancelled) { _ = try await awaiting.value }
     }
 
     @Test func textThatIsNotJSONIsHandedOverUnparsedForTheEngineToRefuse() async throws {

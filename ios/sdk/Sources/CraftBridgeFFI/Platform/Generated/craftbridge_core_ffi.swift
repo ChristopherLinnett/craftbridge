@@ -631,8 +631,9 @@ private struct FfiConverterData: FfiConverterRustBuffer {
 public protocol CancelTokenProtocol: AnyObject, Sendable {
 
     /**
-     * Stop the export this token was given to, at its next progress report. Safe from any thread,
-     * and a token stays cancelled.
+     * Stop the export this token was given to, at its next progress report, or as it ends when it
+     * has made its last: a success it had come to is then answered `Cancelled` as well. Safe from any
+     * thread, and a token stays cancelled.
      */
     func cancel()
 
@@ -708,8 +709,9 @@ open class CancelToken: CancelTokenProtocol, @unchecked Sendable {
     }
 
     /**
-     * Stop the export this token was given to, at its next progress report. Safe from any thread,
-     * and a token stays cancelled.
+     * Stop the export this token was given to, at its next progress report, or as it ends when it
+     * has made its last: a success it had come to is then answered `Cancelled` as well. Safe from any
+     * thread, and a token stays cancelled.
      */
     open func cancel() {
         try! rustCall {
@@ -833,7 +835,8 @@ public protocol EngineProtocol: AnyObject, Sendable {
 
     /**
      * Run one request that reports progress to `listener` and stops when `cancel` is set, and answer
-     * with its result as JSON text.
+     * with its result as JSON text. A `cancel` set while the request runs ends it `Cancelled` though
+     * its work had finished, as it ends work it stopped; only a failure it came to of itself stands.
      */
     func requestWithProgress(method: String, params: String, listener: ProgressListener, cancel: CancelToken)
         async throws -> String
@@ -1097,7 +1100,8 @@ open class Engine: EngineProtocol, @unchecked Sendable {
 
     /**
      * Run one request that reports progress to `listener` and stops when `cancel` is set, and answer
-     * with its result as JSON text.
+     * with its result as JSON text. A `cancel` set while the request runs ends it `Cancelled` though
+     * its work had finished, as it ends work it stopped; only a failure it came to of itself stands.
      */
     open func requestWithProgress(method: String, params: String, listener: ProgressListener, cancel: CancelToken)
         async throws -> String
@@ -2515,7 +2519,7 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_func_window_address() != 45084 {
         return InitializationResult.apiChecksumMismatch
     }
-    if uniffi_craftbridge_core_ffi_checksum_method_canceltoken_cancel() != 5513 {
+    if uniffi_craftbridge_core_ffi_checksum_method_canceltoken_cancel() != 60755 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_method_canceltoken_is_cancelled() != 19283 {
@@ -2542,7 +2546,7 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_method_engine_request() != 47503 {
         return InitializationResult.apiChecksumMismatch
     }
-    if uniffi_craftbridge_core_ffi_checksum_method_engine_request_with_progress() != 38174 {
+    if uniffi_craftbridge_core_ffi_checksum_method_engine_request_with_progress() != 8687 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_resume_gpu() != 13544 {

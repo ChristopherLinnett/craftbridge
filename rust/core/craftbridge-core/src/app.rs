@@ -51,9 +51,11 @@ pub trait CraftApp: Send {
     ///   answers an error, which the implementation returns without writing those files, when a
     ///   path lies outside the container, is a folder or a link, is one another export of the app
     ///   has listed and not ended, or the list cannot be written;
-    /// * when it fails or is stopped after finishing part of its work and tells the caller which part,
-    ///   as a queue does through each item's status, lists the files of that part again before it
-    ///   answers. Listing a file again says it is finished, so it is done for nothing else.
+    /// * when it has finished files that must outlive a call that does not succeed, because the caller
+    ///   is told of them another way, as a queue tells of its finished items through each item's status,
+    ///   or because the project reads them by then, as a fill's layer reads its frames, lists those
+    ///   files again before it answers, its success included, since a success can still be answered
+    ///   `Cancelled` (below). Listing a file again says it is finished, so it is done for nothing else.
     ///
     /// The list is the engine's pending-export journal: when the app is killed mid-export, the next
     /// start deletes each listed file the export wrote, leaving any it never reached as they were,
@@ -68,8 +70,11 @@ pub trait CraftApp: Send {
     /// whatever the implementation returns, an error included: the caller asked to stop and the
     /// work stopped. Only a listed file the engine cannot delete then is answered instead, as
     /// [`crate::CraftError::Io`] naming it, since a caller told that no file was made must find
-    /// none. A request that ends before any `false` keeps its own answer, with a listed file the
-    /// engine cannot delete named after its message. A panic is answered as one in
+    /// none. Work that ends between two reports makes no report that could answer `false`, so the
+    /// engine looks for the stop once more as the call returns, and answers a success that arrives
+    /// behind one `Cancelled` too, its files deleted. Only a failure keeps its own answer then, as it
+    /// does with no stop at all, for no `false` caused it, with a listed file the engine cannot delete
+    /// named after its message. A panic is answered as one in
     /// [`CraftApp::request`] is, and the file named after its message in the same way.
     fn request_with_progress(
         &mut self,

@@ -55,7 +55,8 @@ impl Engine {
     }
 
     /// Run one request that reports progress to `listener` and stops when `cancel` is set, and answer
-    /// with its result as JSON text.
+    /// with its result as JSON text. A `cancel` set while the request runs ends it `Cancelled` though
+    /// its work had finished, as it ends work it stopped; only a failure it came to of itself stands.
     pub async fn request_with_progress(
         &self,
         method: String,

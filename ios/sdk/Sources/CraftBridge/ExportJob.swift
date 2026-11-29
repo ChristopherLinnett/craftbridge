@@ -8,6 +8,13 @@ import CraftBridgeFFI
 ///
 /// UniFFI's futures cannot be cancelled, so the job stops through the cancel token it hands the engine,
 /// which the engine reads at the export's next progress report and answers with ``CraftError/Cancelled``.
+/// A cancel that reaches the job while it runs ends it as cancelled even where the work had finished: the
+/// engine looks for the cancel once more as the work ends and deletes what it wrote, and a success it
+/// answers all the same is thrown away. Only a failure of the engine's own stands, and is thrown as it
+/// would have been. A cancel that comes once the job has its answer changes nothing. One that comes in the
+/// instant between, with the engine's answer on its way to the job, still ends the job as cancelled, and
+/// finds what the work wrote already settled: it stays.
+///
 /// The job's call is made from a task of its own, so a call made on the same engine just after the job
 /// may reach the engine before it; one that must follow the job is made once its answer has come.
 /// A job nobody holds still runs to its end.
@@ -41,18 +48,27 @@ public final class ExportJob: Sendable {
         let listener = ClosureProgressListener(progress)
         self.token = token
         call = Task {
-            try await engine.requestWithProgress(
+            let answer = try await engine.requestWithProgress(
                 method: method,
                 params: paramsJSON,
                 listener: listener,
                 cancel: token
             )
+            // The engine's own last look for the cancel is behind this answer, so one can have been asked
+            // since. It is read here and nowhere else, so that the job has one answer however often and
+            // whenever it is read: this read and `cancel()`'s set are of the one token, and whichever comes
+            // first decides. A failure of the engine's own has been thrown above, and stands.
+            if token.isCancelled() {
+                throw CraftError.Cancelled
+            }
+            return answer
         }
     }
 
     /// Asks the engine to stop the job at its next progress report, after which ``result`` and
     /// ``resultJSON`` throw ``CraftError/Cancelled``. Safe from any thread and at any time: a job stays
-    /// cancelled, and one that answered before the engine read the request keeps its answer.
+    /// cancelled, and one that has its answer by then keeps it. ``ExportJob`` says how a cancel that meets
+    /// the end of the work is settled.
     public func cancel() {
         token.cancel()
     }
