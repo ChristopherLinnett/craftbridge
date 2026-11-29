@@ -302,7 +302,7 @@ pub(crate) fn render_request(_: &Value) -> Option<&Value> {
 /// session write, list every frame the fill may write with `list_outputs`, start the fill as a
 /// background task, report its progress every [`PROGRESS_INTERVAL`] and answer what the command
 /// answers when it waits, `{layer, item, name, frames, files}`, or stop the task as soon as
-/// `on_progress` answers `false`.
+/// `on_progress` answers `false`. A fill that finished lists its frames again, so the core keeps them.
 ///
 /// The progress is the task's own `(done, total)`: the layer's frames read, then the fill, then the
 /// files written. It has no estimate of the time left.
@@ -322,11 +322,19 @@ pub(crate) fn generate(backend: &mut Backend, params: &Value, on_progress: Progr
         Ended::Stopped => Err(CraftError::Cancelled),
         Ended::Ran => outcome(session(backend)?, &task, params),
     };
-    // A fill that fails leaves the container as a restart after a kill does: the engine takes away the
-    // frames and the one folder it made only when its task sees the failure, and never the folders
-    // above that its scratch file made. A stop is the core's alone, which deletes what was listed.
-    if matches!(&answer, Err(error) if *error != CraftError::Cancelled) {
-        plan.withdraw(&before);
+    match &answer {
+        // The project's new layer reads the frames, so a stop asked after the last report, which is read
+        // only as this returns, must not delete them from under it. Should this listing be refused the
+        // caller still hears the fill's own end, which is what it needs.
+        Ok(_) => {
+            let _ = outputs::list_in_chunks(plan.files(), list_outputs);
+        }
+        // A stop is the core's alone, which deletes what was listed.
+        Err(CraftError::Cancelled) => {}
+        // A fill that fails leaves the container as a restart after a kill does: the engine takes away
+        // the frames and the one folder it made only when its task sees the failure, and never the
+        // folders above that its scratch file made.
+        Err(_) => plan.withdraw(&before),
     }
     answer
 }
@@ -343,19 +351,24 @@ fn refused(backend: &mut Backend, mut fields: Map<String, Value>) -> CraftError 
     }
 }
 
-/// Poll the running fill at each beat and hand its progress to the listener, until the task ends or
-/// the listener answers `false`. A stop waits for the task's thread to wind down: the command removes
-/// the frames it wrote only when its task sees the stop, so returning earlier would hand back a
-/// session whose frames still exist and whose task a later call would find running.
+/// Hand the running fill's progress to the listener at each beat, until the task ends or the listener
+/// answers `false`. The poll that ends a task puts its layer into the project, so the listener is asked
+/// once more about a task that has ended before it: a stop asked since the last beat still leaves no
+/// layer. A stop waits for the task's thread to wind down: the command removes the frames it wrote only
+/// when its task sees the stop, so returning earlier would hand back a session whose frames still exist
+/// and whose task a later call would find running.
 fn watch(session: &mut Session, task: &str, on_progress: Progress<'_>) -> Ended {
     loop {
-        session.poll_jobs();
         let Some(job) = session.jobs().into_iter().find(|job| job.id == task) else { return Ended::Ran };
         if !on_progress(job.done, job.total, None) {
             stop_and_wait(session, task, None);
             return Ended::Stopped;
         }
-        std::thread::sleep(PROGRESS_INTERVAL);
+        if job.running {
+            std::thread::sleep(PROGRESS_INTERVAL);
+        } else {
+            session.poll_jobs();
+        }
     }
 }
 
@@ -511,13 +524,22 @@ mod tests {
         }
     }
 
-    /// Run `generate` with the progress and lister given, answering what the lister was handed.
-    fn run(rig: &mut Rig, params: &Value, on_progress: Progress<'_>) -> (Result<Value>, Vec<PathBuf>) {
+    /// Run `generate` with the progress given, answering what its lister was handed, in order.
+    fn run_listing(rig: &mut Rig, params: &Value, on_progress: Progress<'_>) -> (Result<Value>, Vec<PathBuf>) {
         let mut listed = Vec::new();
         let answer = generate(&mut rig.backend, params, on_progress, &mut |paths| {
             listed.extend(paths.iter().cloned());
             Ok(())
         });
+        (answer, listed)
+    }
+
+    /// [`run_listing`], answering each file the lister was handed once, where it was first listed: a fill
+    /// that finished lists its frames again as it ends.
+    fn run(rig: &mut Rig, params: &Value, on_progress: Progress<'_>) -> (Result<Value>, Vec<PathBuf>) {
+        let (answer, mut listed) = run_listing(rig, params, on_progress);
+        let mut seen = BTreeSet::new();
+        listed.retain(|path| seen.insert(path.clone()));
         (answer, listed)
     }
 
@@ -570,8 +592,11 @@ mod tests {
             let before = files_below(&out);
             let mut listed = Vec::new();
             let answer = generate(&mut rig.backend, &params, &mut |_, _, _| true, &mut |paths| {
-                assert_eq!(files_below(&out), before, "{what}: every frame is listed before the first is written");
-                listed.extend(paths.iter().cloned());
+                // A fill that finished lists its frames again as it ends, which lists nothing new.
+                if !paths.iter().all(|path| listed.contains(path)) {
+                    assert_eq!(files_below(&out), before, "{what}: every frame is listed before the first is written");
+                    listed.extend(paths.iter().cloned());
+                }
                 Ok(())
             })
             .unwrap_or_else(|error| panic!("{what}: {error}"));
@@ -742,6 +767,33 @@ mod tests {
         assert_eq!(session.project.comp(ItemId(1)).map(|comp| comp.layers.len()), Some(1), "no layer was added");
         // Only the core deletes what a stopped call listed: the runner keeps no second way to.
         assert!(rig.dir.path().join("deep/er").is_dir(), "the runner took away a folder the core is to");
+    }
+
+    /// The listener is asked once more about a task that has ended, before its layer is put into the
+    /// project: the last report counts every frame written, and a `false` to it leaves no layer. What was
+    /// listed is the core's to take away, so nothing is listed again.
+    #[test]
+    fn a_stop_asked_as_the_task_ends_leaves_no_layer() {
+        let mut rig = rig(4);
+        let out = rig.out("fill");
+        let (answer, listed) = run_listing(&mut rig, &json!({"layer": 1, "outputDir": out}), &mut |done, total, _| total == 0 || done < total);
+        assert_eq!(answer, Err(CraftError::Cancelled), "the fill ended with no report of its last frame");
+        assert_eq!(listed.len(), 4, "a stopped fill listed its frames again");
+        let session = rig.backend.session().expect("a session");
+        assert!(session.jobs().is_empty(), "the task has wound down on return");
+        assert_eq!(session.project.comp(ItemId(1)).map(|comp| comp.layers.len()), Some(1), "a layer was added");
+    }
+
+    /// A fill that finished lists its frames again, so the core keeps them under the layer that reads them
+    /// when a stop asked after the last report makes the call `Cancelled`.
+    #[test]
+    fn a_fill_that_finished_lists_its_frames_again() {
+        let mut rig = rig(3);
+        let out = rig.out("fill");
+        let (answer, listed) = run_listing(&mut rig, &json!({"layer": 1, "outputDir": out}), &mut |_, _, _| true);
+        answer.expect("the fill runs");
+        let frames: Vec<PathBuf> = (0..3).map(|k| Path::new(&out).join(frame_name(k))).collect();
+        assert_eq!(listed, [frames.clone(), frames].concat());
     }
 
     /// The frames are written in place by the runner's own writer, never through the session's

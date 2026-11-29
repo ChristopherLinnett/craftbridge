@@ -205,10 +205,10 @@ let handedOverWithin: TimeInterval = 60
 
 /// An export's progress reports, and the cancel its test asks from one of them — which is where an export
 /// reads a cancel, since the engine reads the token as each report returns. A cancel handed in from
-/// outside a report reaches the export only at its next one, and a quick export can be finished before
-/// then and answer `Ok`; a cancel asked inside a report is read by that very report, however quick the
-/// export is, and no report follows it. The report that asks is kept, so the test can say how many reports
-/// the export still owed it: none.
+/// outside a report reaches the export only at its next one, or as its work ends, and a quick export can
+/// have answered before it comes; a cancel asked inside a report is read by that very report, however quick
+/// the export is, and no report follows it. The report that asks is kept, so the test can say how many
+/// reports the export still owed it: none.
 ///
 /// The first report waits for ``take(_:)`` to hand the job over, so a test that asks as soon as the export
 /// reports is heard at that very report. Every export makes that first report before it writes a single

@@ -95,6 +95,17 @@ private fun engineChecksOnDevice(): List<Case> =
                 "a frame asked of the shut-down engine answered $after, not the core's Internal \"$CLOSED_WORDS\""
             }
         },
+        Case("ending an engine twice is no error, and its recovery reads the same across the second ending") { context ->
+            val engine = startOn(context)
+            val first = engine.core.recovery()
+            engine.shutDown()
+            // The engine has stopped, so the second call ends nothing — and answers no error, as the
+            // boundary promises of a stopping asked twice.
+            engine.shutDown()
+            require(engine.core.recovery() == first) {
+                "the ending changed what the engine tells of its recovery: $first, then ${engine.core.recovery()}"
+            }
+        },
         Case("a template built on the device opens back, takes its control and exports its frames with progress") { context ->
             val cache = File(Folders.appDefault(context).cache)
             val template = File(cache, "and1c-check.ectemplate")

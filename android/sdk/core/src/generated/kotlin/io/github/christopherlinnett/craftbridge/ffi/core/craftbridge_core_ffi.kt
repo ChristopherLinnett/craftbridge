@@ -956,7 +956,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_func_window_address() and 0xFFFF) != 45084) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_canceltoken_cancel() and 0xFFFF) != 5513) {
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_canceltoken_cancel() and 0xFFFF) != 60755) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_canceltoken_is_cancelled() and 0xFFFF) != 19283) {
@@ -983,7 +983,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_request() and 0xFFFF) != 47503) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_request_with_progress() and 0xFFFF) != 38174) {
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_request_with_progress() and 0xFFFF) != 8687) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_resume_gpu() and 0xFFFF) != 13544) {
@@ -1503,8 +1503,9 @@ public object FfiConverterByteArray: FfiConverterRustBuffer<ByteArray> {
 public interface CancelTokenInterface {
     
     /**
-     * Stop the export this token was given to, at its next progress report. Safe from any thread,
-     * and a token stays cancelled.
+     * Stop the export this token was given to, at its next progress report, or as it ends when it
+     * has made its last: a success it had come to is then answered `Cancelled` as well. Safe from any
+     * thread, and a token stays cancelled.
      */
     fun `cancel`()
     
@@ -1635,8 +1636,9 @@ open class CancelToken: Disposable, AutoCloseable, CancelTokenInterface
 
     
     /**
-     * Stop the export this token was given to, at its next progress report. Safe from any thread,
-     * and a token stays cancelled.
+     * Stop the export this token was given to, at its next progress report, or as it ends when it
+     * has made its last: a success it had come to is then answered `Cancelled` as well. Safe from any
+     * thread, and a token stays cancelled.
      */override fun `cancel`()
         = 
     callWithHandle {
@@ -1860,7 +1862,8 @@ public interface EngineInterface {
     
     /**
      * Run one request that reports progress to `listener` and stops when `cancel` is set, and answer
-     * with its result as JSON text.
+     * with its result as JSON text. A `cancel` set while the request runs ends it `Cancelled` though
+     * its work had finished, as it ends work it stopped; only a failure it came to of itself stands.
      */
     suspend fun `requestWithProgress`(`method`: kotlin.String, `params`: kotlin.String, `listener`: ProgressListener, `cancel`: CancelToken): kotlin.String
     
@@ -2220,7 +2223,8 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
     
     /**
      * Run one request that reports progress to `listener` and stops when `cancel` is set, and answer
-     * with its result as JSON text.
+     * with its result as JSON text. A `cancel` set while the request runs ends it `Cancelled` though
+     * its work had finished, as it ends work it stopped; only a failure it came to of itself stands.
      */
     @Throws(CraftException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")

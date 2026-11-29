@@ -57,8 +57,8 @@ pub(crate) fn export_request(params: &Value) -> Option<&Value> {
 /// `export`: queue the request (or take the project's own queue), list every file the render may
 /// write with `list_outputs`, render it in the background, report
 /// its progress every [`PROGRESS_INTERVAL`] and answer `{rendered: [{comp, output, seconds}]}`, or
-/// stop the render as soon as `on_progress` answers `false`. A queue's failure and its stop alike list
-/// again the files of the items it finished, so the core keeps them.
+/// stop the render as soon as `on_progress` answers `false`. A queue lists again the files of the items it
+/// finished however it ends, so the core keeps them when the call does not succeed.
 ///
 /// The progress is the current item's frames, as the command line's progress lines give it: a
 /// request renders one item, and a queue's items each count their own frames.
@@ -101,10 +101,11 @@ pub(crate) fn export(backend: &mut Backend, params: &Value, on_progress: Progres
     let answer = if ended == Ended::Stopped { Err(CraftError::Cancelled) } else { report(session, &attempted) };
     // A single export has no finished part to keep: a stop that lands as its one item finishes, which
     // the engine then reports `Done`, leaves nothing like any other stop.
-    if answer.is_err() && !single {
+    if !single {
         // A queue renders on past a failed item and stops at a cancel, and its status says which items
-        // finished and where, so their files stay. Should this listing be refused they are deleted with
-        // the rest, and the caller still hears the render's own end, which is what it needs.
+        // finished and where, so their files stay: the files of a success too, since a stop asked after
+        // the last report is read only as this returns. Should this listing be refused they are deleted
+        // with the rest, and the caller still hears the render's own end, which is what it needs.
         let _ = outputs::list_finished(session, &attempted, list_outputs);
     }
     answer
@@ -595,6 +596,29 @@ mod tests {
         let (listed, statuses) = stopped_as_it_finishes(&mut rig, &serde_json::json!({"queue": true}));
         assert_eq!(statuses, ["Done"], "the stop landed too early to test this");
         assert_eq!(listings(&listed, &outputs[0]), 2, "the finished item was not listed again");
+    }
+
+    /// A queue that finishes lists its files again, so the core keeps them when a stop asked after the last
+    /// report makes the call `Cancelled`. A single export that finishes lists nothing again, so that stop
+    /// leaves nothing of it.
+    #[test]
+    fn a_queue_that_finishes_lists_its_files_again_and_a_single_export_does_not() {
+        for (queued, times) in [(true, 2), (false, 1)] {
+            let mut rig = rig(1);
+            let output = out(&rig, "done.mp4");
+            let item = serde_json::json!({"output": output, "format": "h264"});
+            if queued {
+                rig.backend.exec("renderQueue.add", item.clone()).expect("the item is queued");
+            }
+            let request = if queued { serde_json::json!({"queue": true}) } else { item };
+            let mut listed = Vec::new();
+            export(&mut rig.backend, &request, &mut |_, _, _| true, &mut |paths: &[PathBuf]| {
+                listed.extend_from_slice(paths);
+                Ok(())
+            })
+            .expect("the export renders");
+            assert_eq!(listings(&listed, &output), times, "queued: {queued}");
+        }
     }
 
     /// A queue stopped between two items, as the first finishes, keeps the first and never starts the

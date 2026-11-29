@@ -10,7 +10,8 @@ use std::sync::atomic::Ordering;
 /// inside the export while a cancel arrives, and a cancel has to land there, not queue behind it
 /// (plan §13, L3). The engine hands the same token into the export's progress closure, so the flag
 /// is checked at every progress poll, and an app that stops at the first `false` the closure
-/// answers stops within one progress interval of the cancel (plan §16).
+/// answers stops within one progress interval of the cancel (plan §16). It is checked once more as
+/// the export's call returns, for a cancel no poll was left to see.
 ///
 /// Cloning a token shares the one flag, so the app's layer keeps a clone for its cancel button and
 /// hands the original (or any clone) to the call it wants to be able to stop.
@@ -27,7 +28,8 @@ impl CancelToken {
     }
 
     /// Ask the call this token was given to stop: an export running stops at its next progress
-    /// report, and one still waiting for its turn answers `Cancelled` without running. Idempotent
+    /// report, one that has made its last answers `Cancelled` in place of a success, and one still
+    /// waiting for its turn answers `Cancelled` without running. Idempotent
     /// and safe from any thread at any time. A token stays cancelled, so every export later given
     /// it answers `Cancelled` at once.
     pub fn cancel(&self) {

@@ -14,7 +14,9 @@
 //!   (a listener that fails is ignored and the export continues, plan §16's edge case);
 //! * **cancel**: a [`CancelToken`] is set without the engine, and the closure answers `false` from
 //!   the first beat after it, or after a close began, so an app that reports every
-//!   [`PROGRESS_INTERVAL`] and stops at the first `false` stops within one interval (plan §16);
+//!   [`PROGRESS_INTERVAL`] and stops at the first `false` stops within one interval (plan §16). A stop
+//!   asked after the last beat finds no beat to answer it, so the engine reads the stop once more as the
+//!   app's call returns, and a success that arrived behind it is answered `Cancelled`;
 //! * **`info`**: the one request answered during an export. At each beat the engine drains its
 //!   inbox, answers queued `info` calls at once, and keeps every other call waiting in order. The
 //!   answer is the one the app gave when the export began, asked of it then because it cannot be
@@ -121,6 +123,10 @@ pub(crate) fn run_export(app: &mut dyn CraftApp, call: ExportCall, side: EngineS
         // Once the app was told to stop, the caller hears `Cancelled` whatever the app answered:
         // the caller asked to stop and the work stopped (`CraftApp::request_with_progress`).
         Ok(_) if stopped => Err(CraftError::Cancelled),
+        // Work that ends between two beats would otherwise carry its success past a stop already asked,
+        // and a caller told by its own side that it was cancelled would find the file. No beat told the
+        // app to stop, so a failure it answers is its own, and is the one thing that stands.
+        Ok(Ok(_)) if stop_asked() => Err(CraftError::Cancelled),
         Ok(answered) => answered,
     };
     let _ = answer.send(match listed {
@@ -648,6 +654,30 @@ mod tests {
         // Every report after the first `false` was answered `false` too.
         assert!(!shared.resumed.load(Ordering::SeqCst), "the engine answered `true` again after it had answered `false`");
         engine.close().unwrap();
+    }
+
+    /// A stop asked once the export has made its last report, by its caller or by a close, is read as the
+    /// app's call returns: no report told the app to stop, it answers success, and the caller hears
+    /// `Cancelled`.
+    #[test]
+    fn a_stop_asked_after_the_last_report_is_read_as_the_export_ends() {
+        for by_close in [false, true] {
+            let (engine, shared, cancel, _progress, answers) = started_export();
+            shared.holds_its_end.store(true, Ordering::SeqCst);
+            shared.open(POLLS);
+            assert!(shared.at_end.wait(), "the export never reached its end");
+            let closer = by_close.then(|| close_begun(&engine));
+            if !by_close {
+                cancel.cancel();
+            }
+            shared.end_released.open();
+            assert_eq!(recv(&answers), Err(CraftError::Cancelled), "by a close: {by_close}");
+            assert_eq!(shared.read(&shared.stop_poll), -1, "a report told the app to stop, so this tests nothing");
+            match closer {
+                Some(closer) => assert_eq!(closer.join().unwrap(), Ok(())),
+                None => engine.close().unwrap(),
+            }
+        }
     }
 
     /// A panic inside the app's export is answered as a panic in any call is: `Internal` with the

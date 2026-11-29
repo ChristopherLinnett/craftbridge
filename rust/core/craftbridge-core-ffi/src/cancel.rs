@@ -18,8 +18,9 @@ impl CancelToken {
         Arc::new(Self { core: craftbridge_core::CancelToken::new() })
     }
 
-    /// Stop the export this token was given to, at its next progress report. Safe from any thread,
-    /// and a token stays cancelled.
+    /// Stop the export this token was given to, at its next progress report, or as it ends when it
+    /// has made its last: a success it had come to is then answered `Cancelled` as well. Safe from any
+    /// thread, and a token stays cancelled.
     pub fn cancel(&self) {
         self.core.cancel();
     }

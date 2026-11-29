@@ -99,6 +99,13 @@ public class Engine internal constructor(
      * `CancellationException`, whose cause is what the engine answered — [CancelledException] once it
      * stopped — so the scope it runs in reads it as the cancel it is and not as a failure.
      *
+     * A cancel that reaches the call while it runs ends it as cancelled even where the work had finished:
+     * the engine looks for the cancel once more as the work ends and deletes what it wrote, and a success
+     * it answers all the same is thrown away. Only a failure of the engine's own stands, as the cause the
+     * cancel carries. A cancel that comes once the call has returned changes nothing. One that comes in
+     * the instant between, with the engine's answer on its way to the coroutine, still ends the call as
+     * cancelled, and finds what the work wrote already settled: it stays.
+     *
      * @param method the method to ask for, one the app answers with progress.
      * @param params its parameters as JSON text, `{}` when it takes none.
      * @param onProgress every report the engine makes, as it makes it.
@@ -345,7 +352,9 @@ public class Engine internal constructor(
 
     /**
      * End the engine: its thread finishes, and every later call of this engine answers that it can no
-     * longer be answered. An app calls it when it is done with the engine.
+     * longer be answered. An app calls it when it is done with the engine. Calling it again once the
+     * engine has stopped is no error: the second call succeeds and ends nothing, for there is nothing
+     * left to end, and [recovery] answers the same across it as at any other time.
      *
      * @throws CraftException if the engine could not be ended.
      */

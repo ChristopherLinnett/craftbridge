@@ -6,11 +6,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -129,6 +132,96 @@ class StopWhenCancelledTest {
     fun aCallThatAnswersHandsItsAnswerBack(): Unit =
         bounded {
             assertEquals("rendered", stopWhenCancelled(stop = {}) { "rendered" })
+        }
+
+    /**
+     * Work that answers only when the test releases it: the test holds the engine's answer and the cancel
+     * and can let them go in either order, to see which way the race settles.
+     */
+    private class Gated {
+        val arrived = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<String>()
+
+        suspend fun run(): String {
+            arrived.complete(Unit)
+            // Waited for whatever the caller's cancel does, as the boundary's call is: UniFFI's futures
+            // cannot be cancelled, so a cancel reaches the stop of a call and never its answer.
+            return withContext(NonCancellable) { answer.await() }
+        }
+    }
+
+    /**
+     * How a call of [Gated] work, made in a coroutine of its own, ended as that coroutine saw it, once
+     * [meet] had let the answer and the cancel of the coroutine go in the order it tests.
+     */
+    private suspend fun CoroutineScope.endWhere(meet: suspend Gated.(call: Job) -> Unit): Result<String>? {
+        val gated = Gated()
+        var ended: Result<String>? = null
+        val call = launch { ended = runCatching { stopWhenCancelled(stop = {}) { gated.run() } } }
+        gated.arrived.await()
+        gated.meet(call)
+        call.join()
+        return ended
+    }
+
+    @Test
+    fun anEngineThatAnswersWithSuccessAsTheCancelArrivedIsStillAnsweredWithTheCancel(): Unit =
+        bounded {
+            val ended =
+                endWhere { call ->
+                    call.cancel()
+                    answer.complete("rendered")
+                }
+            assertIs<CancellationException>(ended?.exceptionOrNull(), "the call did not end as the cancel it was: $ended")
+        }
+
+    @Test
+    fun aSecondCancelOfACallTheEngineAnswersWithSuccessChangesNothing(): Unit =
+        bounded {
+            val ended =
+                endWhere { call ->
+                    call.cancel()
+                    answer.complete("rendered")
+                    call.cancel()
+                }
+            assertIs<CancellationException>(ended?.exceptionOrNull(), "a second cancel undid the first: $ended")
+        }
+
+    @Test
+    fun aCancelThatComesWhileTheAnswerIsOnItsWayToTheCallerEndsTheCallCancelled(): Unit =
+        bounded {
+            val ended =
+                endWhere { call ->
+                    // Every coroutine here runs on this one thread, so the answer has left the engine and
+                    // has not reached the caller when the cancel comes.
+                    answer.complete("rendered")
+                    call.cancel()
+                }
+            assertIs<CancellationException>(ended?.exceptionOrNull(), "a cancelled coroutine was handed an answer: $ended")
+        }
+
+    @Test
+    fun aCancelThatReachesTheCallOnlyAfterItAnsweredChangesNothing(): Unit =
+        bounded {
+            val ended =
+                endWhere { call ->
+                    answer.complete("rendered")
+                    call.join()
+                    call.cancel()
+                }
+            assertEquals("rendered", ended?.getOrNull(), "a cancel that found the call already answered lost its answer")
+        }
+
+    @Test
+    fun anEngineFailureAnsweredAgainstACancelStandsAsTheCancelsOwnCause(): Unit =
+        bounded {
+            val ended =
+                endWhere { call ->
+                    call.cancel()
+                    answer.completeExceptionally(IoException("the disk is full", "the disk is full"))
+                }?.exceptionOrNull()
+            assertIs<CancellationException>(ended, "the call did not end as the cancel it was: $ended")
+            assertIs<IoException>(ended.cause, "the failure the engine answered with its own did not stand as the cause: ${ended.cause}")
         }
 
     /**

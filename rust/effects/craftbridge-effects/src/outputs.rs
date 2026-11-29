@@ -178,8 +178,11 @@ pub(crate) mod tests {
             let before = self.written();
             let dir = self.dir.path().to_path_buf();
             export(&mut self.backend, params, &mut |_, _, _| true, &mut |paths| {
-                assert_eq!(files_below(&dir), before, "every file is listed before the render writes the first");
-                listed.extend(paths.iter().cloned());
+                // A queue lists the files of its finished items again as it ends, which lists nothing new.
+                if !paths.iter().all(|path| listed.contains(path)) {
+                    assert_eq!(files_below(&dir), before, "every file is listed before the render writes the first");
+                    listed.extend(paths.iter().cloned());
+                }
                 Ok(())
             })
             .expect("the render succeeds");
