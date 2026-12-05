@@ -494,8 +494,12 @@ craftbridge_xtask_build_exec() {
 # never run — its cargo goes on writing into the checkout behind it, and the next run of the gate judges
 # a tree left half-written. A trapped `wait` is answered at once: the answer names the one process the
 # run started, the recorded `$!` — never a process group, never a listing of the machine's processes, so
-# nothing this run did not start is ever signalled — waits for it to end, so the script never ends ahead
-# of its build, and ends with the build's own status. Arming stands before the launch because a
+# nothing this run did not start is ever signalled and a reaped number is never signalled again, the
+# shell's own job list being what says, at the moment of answering, which pids are still this script's
+# unreaped ones — waits for it to end, so the script never ends ahead of its build, and ends with the
+# build's own status. What the answered process starts of its own stands or falls by how that tool
+# answers: `cargo ndk`'s per-target cargos, or a `cargo xtask`'s own cargo, are the tool that started
+# them to end, past what one recorded pid can name. Arming stands before the launch because a
 # background command is born with the script's answer to cancellation as the script holds it at that
 # moment, and the script answers nothing before its trap has been set: a cancellation landing in the
 # handoff from launch to arming would find no answer standing, end the script on its default disposition
@@ -514,9 +518,21 @@ craftbridge_guard_end() {
   # build ends by: the one answer both halves of a guarded run give — the trap, answering a build that
   # stood mid-run, and the guard itself, answering a cancellation kept from before the child had a
   # number. It reads the guarded run's own local through bash's dynamic scope, which reaches it from
-  # wherever it is called.
-  kill "$craftbridge_guard_child" 2>/dev/null || :
-  wait "$craftbridge_guard_child" 2>/dev/null
+  # wherever it is called. The recorded number gets a signal only while the shell's own job list still
+  # lists it: that list holds this script's own unreaped jobs, born when the guard launched the build
+  # and gone at the reap itself, so an answer landing after the guard's own wait has returned finds no
+  # standing to signal and signals nothing at all — where the bare number, once reaped, is the system's
+  # to hand to a process this script never started. The list names no group and no stranger: it is the
+  # one mark of which recorded pid is still this run's to answer.
+  case " $(jobs -p) " in
+    *" $craftbridge_guard_child "*)
+      kill "$craftbridge_guard_child" 2>/dev/null || :
+      wait "$craftbridge_guard_child" 2>/dev/null
+      ;;
+    # Nothing stands to end: a cancellation that arrived after the build was already waited off ends
+    # the script as one its ending terminated it, since no build of its own is left to answer with.
+    *) exit 143 ;;
+  esac
   exit
 }
 craftbridge_guarded_run() {

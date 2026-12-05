@@ -1049,6 +1049,76 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
         }
     }
 
+    /// A run of the guard standing its late cancellation, written by the test below: the stand-in
+    /// cargo here ends at once on its own bound, so the guard's normal wait is what ends the guarded
+    /// run, and the script's own `wait` stands where that wait returns — that moment, the build
+    /// waited off and the handler still armed, is the window itself, and a cancellation aimed from
+    /// outside is far too late to land inside it. The one such cancellation the run can stand at
+    /// exactly is its own: the `wait` answer carries a TERM to the script the instant its own wait
+    /// has returned, when the waited-off build's number is the system's to hand to anyone and no
+    /// longer the script's to signal. The handler's `kill` stands recorded, not signalled: a handler
+    /// that reached for the saved number after the reap writes that down by name, and a handler that
+    /// signals nothing writes nothing. `guard returned` says the run carried on as one never ended,
+    /// which a run cancelled on its way out never may.
+    const LATE_CANCEL_RUN: &str = r#"#!/usr/bin/env bash
+set -euo pipefail
+source "$CRAFTBRIDGE_ENV_SH"
+craftbridge_late_probe_done=""
+export CRAFTBRIDGE_STANDIN_EXIT=0
+kill() {
+  echo "late-handler signals $*" >> "$CRAFTBRIDGE_STANDIN_RECORD"
+}
+wait() {
+  local craftbridge_late_rc=0
+  builtin wait "$@" || craftbridge_late_rc=$?
+  if [ -z "$craftbridge_late_probe_done" ]; then
+    craftbridge_late_probe_done=1
+    builtin kill -TERM $$
+  fi
+  return "$craftbridge_late_rc"
+}
+guarded_build() {
+  exec "$CRAFTBRIDGE_STANDIN_CARGO" build --stand-in
+}
+craftbridge_guarded_run guarded_build
+echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
+"#;
+
+    /// A cancel that lands after the guard has waited its build off signals nothing. The wait that
+    /// reaped the build took its number off the shell's own job list as it returned, and the system
+    /// may hand that number to a process this script never started; a handler that signals what it
+    /// saved then signals somebody else's build. The window sits between that wait and the taking
+    /// back of the traps, and closes only when there is no standing after the reap the handler can
+    /// signal through at all — so it stands open before the fix, whatever it is saved to name.
+    #[test]
+    fn a_cancel_late_after_the_build_was_waited_off_signals_nothing() {
+        for bash in the_bashes_the_gate_runs_under() {
+            let standin = StoppedBuildStandin::new("late-cancel");
+            standin.scratch.write("late-cancel.sh", LATE_CANCEL_RUN);
+            let mut child = standin.start_scratch(&bash, "late-cancel.sh");
+            child.wait().unwrap();
+            let lines = standin.record_lines();
+            assert!(
+                lines.first().is_some_and(|line| line.starts_with("started ")),
+                "late-cancel.sh under {}: the build must have run, and been waited off, before the late cancel stands the handler: {:?}",
+                bash.display(),
+                lines
+            );
+            assert!(
+                lines.iter().all(|line| !line.starts_with("late-handler signals")),
+                "late-cancel.sh under {}: a cancel landing after the guard waited its build off may signal nothing — the waited-off build's number is no longer this script's to signal: {:?}",
+                bash.display(),
+                lines
+            );
+            assert!(
+                lines.iter().all(|line| line != "guard returned"),
+                "late-cancel.sh under {}: a run its cancellation ended on the way out must end as one, not return as a build that finished: {:?}",
+                bash.display(),
+                lines
+            );
+        }
+    }
+
     /// The one reading of the builders' shared option, `craftbridge_regenerates_bindings` in
     /// `tools/env.sh`, answers `yes` when bare — a build regenerates the committed bindings, which is how
     /// a generation overwrites a hand edit the `generated` stage then finds — and `no` for `--keep-bindings`
