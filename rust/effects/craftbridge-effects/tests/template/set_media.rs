@@ -1,9 +1,12 @@
 //! `template.setMedia` and `template.open`'s `instance`: a media control of an instance already open
 //! is pointed at a file as a media value given to the open is applied, in one undo step, and a file
 //! that does not import, a control the instance lacks or one the file cannot stand in for is refused
-//! in the words the open refuses it in, with the project left as it was.
+//! in the words the open refuses it in, with the project left as it was. A composition, a layer or a
+//! control named so that it reads as a batch reference is set as well, by the numbers the rehearsal
+//! resolved; every set that lands is checked against the replacement file's own name, so a set that
+//! kept the template's footage could not pass.
 
-use super::{make, make_media, opened, sam, template_params};
+use super::{REPLACEMENT, make, make_media, opened, sam, template_params};
 use crate::common::Scratch;
 use craftbridge_core::{CraftApp, CraftError, PixelFormat};
 use craftbridge_effects::EffectCraftApp;
@@ -12,6 +15,11 @@ use std::path::Path;
 
 /// The method under test.
 const SET_MEDIA: &str = "template.setMedia";
+/// The name the wrapper composition takes in the test below: what a batch would read as a reference
+/// to its second step, while every engine command reads it as a name.
+const COMPOSITION: &str = "$2";
+/// The name the instance's layer takes in that test, of the same reading as the first step.
+const LAYER: &str = "$1";
 
 /// One `exec` of `command`.
 fn exec(app: &mut EffectCraftApp, command: &str, params: Value) -> Result<Value, CraftError> {
@@ -37,6 +45,30 @@ fn shown(app: &mut EffectCraftApp, opened: &Value, name: &str) -> Result<Option<
     Ok(control.and_then(|control| control["value"].as_f64()))
 }
 
+/// The name of the item the instance's media control `name` shows: the number read from the controls
+/// is resolved through `project.summary`, which is what tells the replacement's footage from the
+/// footage the template was made with — both are items, and a number alone cannot tell them apart.
+fn shown_name(app: &mut EffectCraftApp, opened: &Value, name: &str) -> Result<Option<String>, CraftError> {
+    let Some(item) = shown(app, opened, name)? else {
+        return Ok(None);
+    };
+    let summary = exec(app, "project.summary", json!({}))?;
+    let listed = summary.get("items").and_then(Value::as_array).into_iter().flatten().find(|listed| listed.get("id").and_then(Value::as_f64) == Some(item));
+    Ok(listed.and_then(|listed| listed["name"].as_str()).map(str::to_owned))
+}
+
+/// Check that the instance's control `name` shows the footage `answer` names: `answer` is an
+/// `essential.set` answer, the item shown is the `item` it carries, and that item, resolved through
+/// `project.summary`, is the replacement file's own footage — not the footage the template was made
+/// with, which is an item too and would satisfy a number alone.
+fn assert_shows_replacement(app: &mut EffectCraftApp, opened: &Value, name: &str, answer: &Value) -> Result<(), CraftError> {
+    let item = answer.get("item").and_then(Value::as_f64);
+    assert!(item.is_some(), "the answer is `essential.set`'s own, naming the imported item: {answer}");
+    assert_eq!(shown(app, opened, name)?, item, "the control shows the imported footage");
+    assert_eq!(shown_name(app, opened, name)?.as_deref(), Some(REPLACEMENT), "the shown item is the replacement footage, not the template's own");
+    Ok(())
+}
+
 /// The states of the session's history, as `edit.history.list` lists them.
 fn history(app: &mut EffectCraftApp) -> Result<Vec<Value>, CraftError> {
     exec(app, "edit.history.list", json!({})).map(|list| list.get("states").and_then(Value::as_array).cloned().unwrap_or_default())
@@ -59,9 +91,7 @@ fn a_media_control_of_an_open_instance_is_set_from_a_file_as_one_undo_step() {
     let item = answer["item"].as_f64();
     assert!(item.is_some() && item != own, "the answer is `essential.set`'s, naming the item imported: {answer}");
     assert_eq!(shown(&mut app, &opened, "Photo").expect("the controls read"), item, "the control shows the imported footage");
-    let summary = exec(&mut app, "project.summary", json!({})).expect("the project reads");
-    let footage = summary["items"].as_array().into_iter().flatten().find(|listed| listed["id"].as_f64() == item);
-    assert_eq!(footage.map(|footage| &footage["name"]), Some(&json!(super::REPLACEMENT)), "the item is the file's footage: {summary}");
+    assert_eq!(shown_name(&mut app, &opened, "Photo").expect("the shown item reads").as_deref(), Some(REPLACEMENT), "the item is the file's footage");
     let after = history(&mut app).expect("the history lists");
     assert_eq!(after.len(), states + 1, "the import and the set are one undo step");
     assert_eq!(after.last().map(|step| step["label"].clone()), Some(json!("Replace Media")), "named as the engine names a replacement");
@@ -73,7 +103,9 @@ fn a_media_control_of_an_open_instance_is_set_from_a_file_as_one_undo_step() {
 /// `engine.batch` rewrites a string parameter that begins `$` and a step number as a reference to
 /// that step (`batch.rs:17-53` at the pin), so a control named `$2` reads as a reference to the set,
 /// which has not run. The batch names the control by its number instead, so the control's name never
-/// reaches the batch: the open's media value and `template.setMedia` both set such a control.
+/// reaches the batch: the open's media value and `template.setMedia` both set such a control. Each
+/// check resolves the item shown through `project.summary` and names the replacement's file: the
+/// template's own media is an item too, so a set that kept the original would show a number as well.
 #[test]
 fn a_media_control_whose_name_reads_as_a_batch_reference_is_set_by_the_open_and_by_set_media() {
     let scratch = Scratch::new().expect("a scratch folder");
@@ -81,15 +113,39 @@ fn a_media_control_whose_name_reads_as_a_batch_reference_is_set_by_the_open_and_
         let (template, photo) = make_media(&scratch, (96, 64), 1.0, "Arial", name).expect("a template whose media control bears that name");
         let (mut app, opened) = opened(&scratch, &template).expect("the template opens");
         let answer = set_media(&mut app, &opened, name, &photo).expect("the control named like a batch reference is set");
-        let item = answer["item"].as_f64();
-        assert!(item.is_some(), "the answer is `essential.set`'s own, naming the imported item: {answer}");
         assert!(answer["control"].is_number(), "the set answers the control's number, which is what the batch sends: {answer}");
-        assert_eq!(shown(&mut app, &opened, name).expect("the controls read"), item, "the control shows the imported footage");
+        assert_shows_replacement(&mut app, &opened, name, &answer).expect("the control reads");
         let mut fresh = scratch.app().expect("the app starts");
         let at_open = fresh
             .request("template.open", template_params(&template, Some(&json!({ name: photo.display().to_string() }))))
             .expect("the open sets the control named like a batch reference too");
-        assert!(shown(&mut fresh, &at_open, name).expect("the controls read").is_some(), "the open's value reached the control");
+        assert_eq!(
+            shown_name(&mut fresh, &at_open, name).expect("the shown item reads").as_deref(),
+            Some(REPLACEMENT),
+            "the open's value reached the control: the item it shows is the replacement footage"
+        );
+    }
+}
+
+/// The rehearsal resolves the `comp` and `layer` selectors the same way every engine command does:
+/// `comp_id` and `resolve_layer` at the pin take a name as readily as a number, so a wrapper or an
+/// instance layer can be named `$2` — the very string `engine.batch` would read as a reference to
+/// one of its own steps, rewriting it at commit into a step's answer: a set that fails after all, or
+/// aims at a layer other than the one rehearsed. The batch names both selectors, as it names the
+/// control, by the numbers the rehearsal resolved them to, so such names set the instance they name.
+#[test]
+fn an_instance_named_by_selectors_that_read_as_batch_references_is_set_by_the_numbers_rehearsal_resolved() {
+    let scratch = Scratch::new().expect("a scratch folder");
+    let (template, photo) = make(&scratch, (96, 64), 1.0, "Arial").expect("the template is made");
+    let (mut app, opened) = opened(&scratch, &template).expect("the template opens");
+    let (wrapper, instance) = (opened.get("comp").expect("the open named the wrapper"), opened.get("instance").expect("the open named the instance layer"));
+    exec(&mut app, "project.rename", json!({"item": wrapper, "name": COMPOSITION})).expect("the wrapper is named like a batch reference");
+    exec(&mut app, "layer.rename", json!({"comp": wrapper, "layer": instance, "name": LAYER})).expect("the instance layer is named like a batch reference");
+    for (comp, layer) in [(json!(COMPOSITION), instance.clone()), (wrapper.clone(), json!(LAYER)), (json!(COMPOSITION), json!(LAYER))] {
+        let answer = app
+            .request(SET_MEDIA, json!({"comp": comp, "layer": layer, "control": "Photo", "path": photo.display().to_string()}))
+            .expect("a call naming the instance by selectors that read as batch references is one undo step, not a refused commit");
+        assert_shows_replacement(&mut app, &opened, "Photo", &answer).expect("the control of the instance named by name reads");
     }
 }
 

@@ -100,6 +100,12 @@ const MEDIA_FILE: &str = "path";
 /// The command a media control's file is imported with, and the one that sets a control.
 const FOOTAGE_IMPORT: &str = "file.import";
 const SET: &str = "essential.set";
+/// The query that reads an instance back: its `layer` answer names, as a number, the very layer the
+/// rehearsal's `essential.set` resolved the caller's selector to, through the same `layer_p`.
+const INSTANCE: &str = "essential.instance";
+/// The query that answers, as a number, the composition the caller's `comp` selector names, through
+/// the same `comp_id` the rehearsal's `essential.set` went through.
+const COMP_INFO: &str = "comp.info";
 
 /// The engine's name for the undo step a media control's replacement is: the step `essential.set` makes
 /// when it is given an item (`crates/engine/src/cmd/essential.rs`:634 at the pin), which here holds the
@@ -455,25 +461,41 @@ fn name_wrapper(backend: &mut Backend, source: u64, parent: u64, instance: u64) 
 /// The session then makes the same change in one `engine.batch`, which folds the import and the set
 /// into one undo step and rolls both back should the set fail after all; its own refusal is not the
 /// one to answer, since it words every failing step its own way and drops the step's kind
-/// (`crates/engine/src/cmd/batch.rs`:66-131 at the pin). The set the batch runs names its control by
-/// the number the rehearsal's set answered, not by its name: the batch rewrites any string that
-/// starts `$` and a step number as a reference to that step (`batch.rs`:17-53 at the pin), and a
-/// template may well name a control `$2`, which then reads as a reference to the set itself.
+/// (`crates/engine/src/cmd/batch.rs`:66-131 at the pin). The set the batch runs names its composition,
+/// its layer and its control by the numbers the rehearsal resolved them to, not by the strings given:
+/// the batch rewrites any string that starts `$` and a step number as a reference to that step
+/// (`batch.rs`:17-53 at the pin), and a composition, a layer or a control may well be named `$2`,
+/// which would then read as a reference to a step of the batch instead of the thing it names.
 fn replace_media(backend: &mut Backend, comp: &Value, layer: &Value, control: &str, path: &str) -> Result<Value> {
     let mut rehearsal = imports::rehearsal(backend)?;
     let item = import_footage(&mut rehearsal, control, path)?;
     let named = execute(&mut rehearsal, None, SET, set_control(comp, layer, Value::from(control), (ITEM, Value::from(item))), None)?;
-    // The control's number, which `essential.set` answers: the rehearsal held a copy of this very
-    // project, so it is the number this session knows the control by, and the set takes it directly.
-    let number = named
-        .get(CONTROL)
-        .filter(|number| number.is_number())
-        .cloned()
-        .ok_or_else(|| CraftError::internal(format!("`{SET}` answered no control number: {named}")))?;
+    // The batch names the instance and its control by numbers, never by the caller's strings: it
+    // rewrites any string of a step that starts `$` and a step number as a reference to that step
+    // (`batch.rs`:17-53 at the pin), while every engine command reads such a string as a name first,
+    // and a composition, a layer or a control may well be named `$2`. The rehearsal held a copy of
+    // this very project, so the numbers its own commands answered are the numbers this session knows
+    // the same three by, and a number is no step's reference: the rehearsed set answered the
+    // control's, `essential.instance` answers the instance layer's through the very `layer_p` that
+    // set resolved the caller's selectors through, and `comp.info` the wrapper's through the
+    // `comp_id` beside it. The rehearsed set passed, so all three resolve; an answer missing its
+    // number is a fault of the engine, said as one.
+    let number = |command: &str, answer: &Value, key: &str| -> Result<Value> {
+        answer
+            .get(key)
+            .filter(|number| number.is_number())
+            .cloned()
+            .ok_or_else(|| CraftError::internal(format!("`{command}` answered no `{key}` number: {answer}")))
+    };
+    let control_id = number(SET, &named, CONTROL)?;
+    let instance = execute(&mut rehearsal, None, INSTANCE, object([(COMP, comp.clone()), (LAYER, layer.clone())]), None)?;
+    let layer_id = number(INSTANCE, &instance, LAYER)?;
+    let wrapper = execute(&mut rehearsal, None, COMP_INFO, object([(COMP, comp.clone())]), None)?;
+    let comp_id = number(COMP_INFO, &wrapper, "id")?;
     let step = |command: &str, params: Value| object([("command", Value::from(command)), ("params", params)]);
     // The set takes the item the import makes as the batch runs: `$1.items.0` is the first item the
-    // batch's first step answers.
-    let steps = vec![step(FOOTAGE_IMPORT, footage_params(path)), step(SET, set_control(comp, layer, number, (ITEM, Value::from("$1.items.0"))))];
+    // batch's first step answers, a reference of the runner's own making, no caller's string.
+    let steps = vec![step(FOOTAGE_IMPORT, footage_params(path)), step(SET, set_control(&comp_id, &layer_id, control_id, (ITEM, Value::from("$1.items.0"))))];
     let batch = execute(backend, None, "engine.batch", object([("label", Value::from(REPLACE_MEDIA)), ("steps", Value::Array(steps))]), None)?;
     batch.pointer("/results/1").cloned().ok_or_else(|| CraftError::internal(format!("`engine.batch` answered no result of `{SET}`: {batch}")))
 }
