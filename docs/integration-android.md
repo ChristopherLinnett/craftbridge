@@ -172,9 +172,9 @@ An id — a composition's, a layer's, a property's — starts again from the fir
 
 ## Big replies
 
-A reply can be answered where it lies, instead of copied: `Engine.requestToNative` asks one command —
-the same `method` and `params` as `request` takes, as JSON text — and answers the reply's UTF-8 in
-native memory, as a `NativeReply`: `size()` bytes beginning at `address()`, which no heap of yours holds
+A reply can be answered where it lies, instead of copied: `Engine.requestToNative` asks one command the
+way `request` does — its `method` by name and its `params` as JSON text — and answers the reply's UTF-8
+in native memory, as a `NativeReply`: `size()` bytes beginning at `address()`, which no heap of yours holds
 the whole of. Read them where they lie — with JNA, `Pointer(reply.address().toLong()).getByteBuffer(0,
 reply.size().toLong())` gives them as they stand — and ask it only of commands whose reply your code
 carries onward as native memory, since nothing about it is a Kotlin string until you make one, and
@@ -185,7 +185,10 @@ Who frees the reply, and how, is one rule, and it is this: the `NativeReply` a c
 and you free it exactly once, by calling `close` — or at the end of a `use` block — when you are done
 with its bytes; a `close` after the first frees nothing again. Finish with the bytes before you close
 it: once it is closed, `address()` and `size()` throw, and the memory they named may already belong to
-the next allocation. A call that throws — the engine's refusal, a shut-down engine, or a cancel of its
+the next allocation. Hand a reply on to a caller that cannot finish reading while yours is open as the
+`NativeReply` itself, never as a view of its bytes: the reply is what owns them, so whoever holds it last
+is whoever closes it, and a view — a `ByteBuffer`, a `Pointer` — keeps nothing alive and is good only
+until its reply is closed. A call that throws — the engine's refusal, a shut-down engine, or a cancel of its
 coroutine, which ends it as a cancelled `request` ends — has freed its reply before it throws, so
 nothing is left for you to free. A reply you never close is freed only once the garbage collector
 finds it, which may be long after the memory was needed elsewhere. This section is the rule's one

@@ -15,6 +15,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 /**
  * [answeredInto] is the whole of the door's own work on the Kotlin side: the reply the engine answers
@@ -71,7 +72,13 @@ class NativeReplyTest {
                 }
             waiting.await() // the call stands where the test puts it: waiting on the engine's answer
             caller.cancel() // and its caller walks away
-            assertIs<CancellationException>(ended.await())
+            val cancelled = assertIs<CancellationException>(ended.await())
+            // The end is the wait's own cancel: the only cause it carries is a cancel, never an answer
+            // the engine gave after the caller left — the end a cancelled plain request has as well.
+            assertTrue(
+                cancelled.cause == null || cancelled.cause is CancellationException,
+                "the ended call carried a cause that is no cancel: " + cancelled.cause,
+            )
             assertEquals(1, made.frees.get(), "a reply no caller was handed did not come to its one free")
         }
 }
