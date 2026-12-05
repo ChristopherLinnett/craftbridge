@@ -12,6 +12,7 @@ import io.github.christopherlinnett.craftbridge.effects.TemplateInstance
 import io.github.christopherlinnett.craftbridge.effects.open
 import io.github.christopherlinnett.craftbridge.effects.templates
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -53,6 +54,12 @@ class CardStudio(
     fun exportIs(state: ExportState) {
         exportState.value = state
     }
+
+    /**
+     * The wind-down the export rules hand through [ExportHost.lastWindDown], held here because the studio outlives
+     * every service and touched on the main thread alone.
+     */
+    var lastWindDown: CompletableDeferred<Unit>? = null
 
     /**
      * The card, opened once: the template the app bundles is copied out for the engine to read, then the engine
