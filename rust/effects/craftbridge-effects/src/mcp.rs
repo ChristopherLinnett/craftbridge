@@ -100,10 +100,13 @@ fn handle(server: &mut McpServer, folder: Option<&Path>, message: &Value, filter
 /// Answer a message the door lets through, its commands first handed the copy in `folder` of each
 /// file they would write beside where the session may not write ([`imports::staged`]): a copy that
 /// cannot be made is a failed tool call in the disk's words, and what the door leaves for after the
-/// call is done once the server has answered.
+/// call is done once the server has answered. A call that replaced the project, the server's own
+/// `open_project` among them, passes [`crate::after_open`] before the line is answered.
 fn handle_staged(server: &mut McpServer, folder: Option<&Path>, message: &Value, filter: Filter) -> Option<Value> {
     let Some(mut commands) = commands_in(message) else {
+        let before = crate::after_open::identity(server.backend());
         let reply = server.handle(message);
+        crate::after_open::check_replaced(server.backend(), before);
         return reply.map(|reply| listed(message, reply, filter, server.backend()));
     };
     let mut calls: Vec<(&str, &mut Value)> = commands.steps.iter_mut().flatten().map(|(command, params)| (command.as_str(), params)).collect();
@@ -118,9 +121,11 @@ fn handle_staged(server: &mut McpServer, folder: Option<&Path>, message: &Value,
     } else {
         Cow::Borrowed(message)
     };
+    let before = crate::after_open::identity(server.backend());
     let reply = server.handle(&message);
     let reply = reply.map(|reply| listed(&message, reply, filter, server.backend()));
     staged.finish(server.backend());
+    crate::after_open::check_replaced(server.backend(), before);
     reply
 }
 

@@ -83,7 +83,9 @@ struct Call<'a> {
 /// withholds, hand a command that writes beside its source a copy of it to read ([`crate::imports`]),
 /// then run the command, map its failure and pass a font listing through the platform's face list.
 /// That filter sits on the value returned here, so `exec`, every `run` step and the file methods
-/// answer through it, and nothing built over them can answer untrimmed. A render or a fill is
+/// answer through it, and nothing built over them can answer untrimmed. A call that replaced the
+/// project passes [`crate::after_open`] before it answers: EffectCraft's own check of the opened
+/// project's media has run and finished by the time the call is answered. A render or a fill is
 /// started only by its runner, through [`execute_listed`], once it has listed. A render's failed
 /// items are not read here: a render started without waiting answers while its other items still
 /// render, so the runner reads every item once the render has ended.
@@ -103,8 +105,10 @@ pub(crate) fn execute(backend: &mut Backend, folder: Option<&Path>, command: &st
         CraftError::Unsupported { message } => CraftError::unsupported(said(command, message, step)),
         other => other,
     })?;
+    let before = crate::after_open::identity(backend);
     let answered = exec_on_engine(backend, command, &params, step);
     staged.finish(backend);
+    crate::after_open::check_replaced(backend, before);
     answered.map(|value| crate::fonts::filtered(command, &params, value))
 }
 

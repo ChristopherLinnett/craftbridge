@@ -7,7 +7,9 @@
 
 use std::path::{Path, PathBuf};
 
-use craftbridge_core::{CraftError, Result, folders::Folders};
+use serde_json::{Value, json};
+
+use craftbridge_core::{CraftApp, CraftError, Result, folders::Folders};
 use craftbridge_effects::EffectCraftApp;
 use tempfile::TempDir;
 
@@ -57,4 +59,18 @@ pub fn folders_in(container: &Path, bundle: Option<PathBuf>, fonts: Vec<PathBuf>
 
 pub fn temporary(what: &str) -> Result<TempDir> {
     tempfile::tempdir().map_err(|e| CraftError::io(format!("{what}: {e}")))
+}
+
+/// Answer one MCP line that calls `tool`, refusing as an error what the server answered as a
+/// failed tool call.
+#[allow(dead_code)] // read by the binaries that open MCP lines; dead code sees one binary, this module serves all
+pub fn mcp_line(app: &mut EffectCraftApp, tool: &str, arguments: &Value) -> Result<Value, String> {
+    let message = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": arguments}});
+    let line = app.mcp(&message.to_string()).ok_or_else(|| format!("`{tool}` through an MCP line is answered"))?;
+    let answer: Value = serde_json::from_str(&line).map_err(|error| format!("the line answers JSON: {error}"))?;
+    if answer.pointer("/result/isError").and_then(Value::as_bool) == Some(true) {
+        let words = answer.pointer("/result/content/0/text").and_then(Value::as_str).unwrap_or("the call failed");
+        return Err(format!("`{tool}` through an MCP line: {words}"));
+    }
+    Ok(answer)
 }

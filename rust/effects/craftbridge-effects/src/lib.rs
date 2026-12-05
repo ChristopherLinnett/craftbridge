@@ -31,6 +31,7 @@
 //! the temporary files a killed write left in the engine's folders, which no journal could list
 //! (AD21).
 
+mod after_open;
 mod app;
 mod exporter;
 mod files;

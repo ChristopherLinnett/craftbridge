@@ -7,7 +7,9 @@
 //! before running any of them and refuses the whole call if either check refuses one of them, the way `run` checks its whole batch before its
 //! first step: a refused line must not leave the earlier lines' work behind. The lines then pass the
 //! door that hands a command writing beside its source the copy to read (AD22), and a line whose
-//! parameters it rewrote is written again in the script the replay runs.
+//! parameters it rewrote is written again in the script the replay runs. A script whose start line
+//! opened a project passes [`crate::after_open`] before the report is answered, as every opening
+//! of a project does.
 
 use std::borrow::Cow;
 use std::path::Path;
@@ -48,9 +50,11 @@ pub(crate) fn replay(backend: &mut Backend, folder: &Path, params: &Value) -> Re
     let mut calls: Vec<(&str, &mut Value)> = found.iter_mut().map(|(_, command, step_params, _)| (command.as_str(), step_params)).collect();
     let staged = imports::staged(backend, Some(folder), &mut calls)?;
     let script = if staged.rewritten() { Cow::Owned(rewritten(script, &found)) } else { Cow::Borrowed(script) };
+    let before = crate::after_open::identity(backend);
     let session = backend.session().ok_or_else(|| CraftError::internal("`replay`: the backend holds no session"))?;
     let report = replay::run(session, &script, &options);
     staged.finish(backend);
+    crate::after_open::check_replaced(backend, before);
     serde_json::to_value(&report).map_err(|error| CraftError::internal(format!("`replay`: the report cannot be written: {error}")))
 }
 
