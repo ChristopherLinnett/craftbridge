@@ -32,6 +32,9 @@ serde_json = "1"
 # and whether the system has a process of an id, which the engine start asks before it takes a killed
 # write's temporary file named for its writer (AD21).
 rustix = { version = "1", features = ["time", "process"] }
+# Places a descriptor the run holds into the program `cargo xtask simulator` starts, above its three
+# streams: std moves a file into a stream slot only, and the hook that lays one higher is unsafe.
+command-fds = "0.3"
 toml = "0.9"
 toml_edit = "0.25"
 # The XML a Maven repository publishes its versions in.
