@@ -61,9 +61,11 @@ fn query(app: &mut EffectCraftApp, name: &str, params: &Value) -> Result<Value, 
     app.request("exec", json!({"command": name, "params": params})).map_err(|error| format!("`{name}` answers: {error}"))
 }
 
-/// The finished footage checks the job log holds, by how each ended: the check's own records, one
-/// for every opening that had media to look at.
-fn finished_checks(app: &mut EffectCraftApp) -> Result<Vec<String>, String> {
+/// The footage checks the job log holds, oldest first: each row's number and how it ended. The
+/// number is the one in the row's `id`, `task:<n>` — the session gives every job the number one
+/// past the last as it starts it and repeats none, openings included — and a row carries nothing
+/// else a caller could tell an opening by: no hour but its own seconds, and no project at all.
+fn check_rows(app: &mut EffectCraftApp) -> Result<Vec<(u64, String)>, String> {
     let jobs = query(app, "jobs.list", &json!({}))?;
     Ok(jobs
         .get("finished")
@@ -71,8 +73,18 @@ fn finished_checks(app: &mut EffectCraftApp) -> Result<Vec<String>, String> {
         .into_iter()
         .flatten()
         .filter(|job| job.get("kind").and_then(Value::as_str) == Some("footageCheck"))
-        .map(|job| job.get("status").and_then(Value::as_str).unwrap_or("no status").to_string())
+        .map(|job| {
+            let number =
+                job.get("id").and_then(Value::as_str).and_then(|id| id.strip_prefix("task:")).and_then(|number| number.parse().ok()).unwrap_or_default();
+            (number, job.get("status").and_then(Value::as_str).unwrap_or("no status").to_string())
+        })
         .collect())
+}
+
+/// The finished footage checks the job log holds, by how each ended: the check's own records, one
+/// for every opening that had media to look at.
+fn finished_checks(app: &mut EffectCraftApp) -> Result<Vec<String>, String> {
+    Ok(check_rows(app)?.into_iter().map(|(_, ended)| ended).collect())
 }
 
 /// The container standing moved, with everything an app needs to open the project from where it
@@ -313,11 +325,17 @@ fn opened_and_checked(app: &mut EffectCraftApp, moved: &Moved, door: &str) -> Re
 }
 
 /// The check that a call answered the moved project with no search at all: no finished footage
-/// check, and both media still named where the old container left them — the found one where
-/// nothing lies any more, the deleted one not by a file of any other folder.
+/// check, and both media still named where the old container left them.
 fn answered_unchecked(app: &mut EffectCraftApp, moved: &Moved, door: &str) -> Result<(), String> {
     let checks = finished_checks(app)?;
     assert!(checks.is_empty(), "{door}: no search ran at all: {checks:?}");
+    media_answer_where_they_lie(app, moved, door)
+}
+
+/// The media of an opening that searched no folder: each still names its place in the old container
+/// — the found one where nothing lies any more, the deleted one not a file of any other folder —
+/// where the findings of a check that ran stand where the disk now has them.
+fn media_answer_where_they_lie(app: &mut EffectCraftApp, moved: &Moved, door: &str) -> Result<(), String> {
     let summary = query(app, "project.summary", &json!({}))?;
     for medium in [FOUND, GONE] {
         let meta = medium_of(app, &summary, medium)?.ok_or_else(|| format!("{door}: the project still shows its {medium} medium"))?;
@@ -705,5 +723,37 @@ fn the_engines_own_command_runs_the_check_again() -> Result<(), String> {
     query(&mut app, "footage.check", &json!({"wait": true}))?;
     let checks = finished_checks(&mut app)?;
     assert_eq!(checks, vec!["done".to_string(), "done".to_string()], "the opening's check and the command's: {checks:?}");
+    Ok(())
+}
+
+/// Two openings, only the first of them checked: the log does not name the opening a finished row
+/// belongs to, because its rows outlive the opening that wrote them, so a call that answers
+/// unchecked leaves the first opening's done row standing, and an app that takes that row for its
+/// own takes an unchecked project for a checked one. A row ties to its call by its number alone:
+/// the session numbers every job one past the last, openings included, and the waited check has
+/// written its row before the call answers — so a row above every row the log held before the call
+/// is that call's own, and none stands above them for a call that checked nothing. The second
+/// opening hides its ending the safe way round: a replay line whose expected error text a success
+/// never matches leaves the report silent about its `file.open`, and the file opens as it lies on
+/// disk — the first opening's check rewrote the open project, never the file.
+#[test]
+fn an_earlier_openings_done_row_says_nothing_about_a_later_opening_answered_unchecked() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let mut app = moved.app()?;
+    assert!(check_rows(&mut app)?.is_empty(), "a session that has opened nothing answers no check row");
+    call(&mut app, "open", &json!({"path": moved.project()}))?;
+    let rows = check_rows(&mut app)?;
+    assert_eq!(rows.len(), 1, "the checked opening ran its own check, and no other: {rows:?}");
+    assert_eq!(finished_checks(&mut app)?, vec!["done".to_string()], "the opening's own check ended before it answered");
+    let mark = rows.first().ok_or("the checked opening left its row to mark the log by")?.0;
+    standing_at_the_moved_project(&mut app, &moved, "the opening that checked")?;
+    a_replay_expecting_the_opening_to_fail(&mut app, &moved, json!("cannot read"))?;
+    standing_at_the_moved_project(&mut app, &moved, "the opening that hid its ending")?;
+    media_answer_where_they_lie(&mut app, &moved, "the opening after a checked one")?;
+    assert_eq!(
+        check_rows(&mut app)?,
+        rows,
+        "the unchecked opening added no row: what stands is the first opening's own, none above the mark {mark} the log held before the call"
+    );
     Ok(())
 }
