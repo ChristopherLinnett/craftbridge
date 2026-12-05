@@ -106,9 +106,14 @@ pub(crate) fn execute(backend: &mut Backend, folder: Option<&Path>, command: &st
         other => other,
     })?;
     let before = crate::after_open::identity(backend);
+    let mut seen = crate::after_open::Seen::new();
+    seen.saw(command, &params);
     let answered = exec_on_engine(backend, command, &params, step);
     staged.finish(backend);
-    crate::after_open::check_replaced(backend, before);
+    if answered.is_err() {
+        seen.failed();
+    }
+    crate::after_open::check_replaced(backend, before, &seen);
     answered.map(|value| crate::fonts::filtered(command, &params, value))
 }
 

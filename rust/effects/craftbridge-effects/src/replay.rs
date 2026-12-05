@@ -51,10 +51,21 @@ pub(crate) fn replay(backend: &mut Backend, folder: &Path, params: &Value) -> Re
     let staged = imports::staged(backend, Some(folder), &mut calls)?;
     let script = if staged.rewritten() { Cow::Owned(rewritten(script, &found)) } else { Cow::Borrowed(script) };
     let before = crate::after_open::identity(backend);
+    let mut seen = crate::after_open::Seen::new();
+    for (_, command, step_params, _) in &found {
+        seen.saw(command, step_params);
+    }
     let session = backend.session().ok_or_else(|| CraftError::internal("`replay`: the backend holds no session"))?;
     let report = replay::run(session, &script, &options);
     staged.finish(backend);
-    crate::after_open::check_replaced(backend, before);
+    // A script whose lines fail is an answered report, not a failed call: its lines keep what they
+    // did, and an opening among them stands and is checked. The one line that restores what it did
+    // is an atomic `engine.batch`, which the report names among its failures as any other, and the
+    // step reads it, with its steps, from the script's own lines.
+    if !report.ok {
+        seen.failed();
+    }
+    crate::after_open::check_replaced(backend, before, &seen);
     serde_json::to_value(&report).map_err(|error| CraftError::internal(format!("`replay`: the report cannot be written: {error}")))
 }
 

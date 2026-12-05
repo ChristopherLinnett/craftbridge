@@ -29,6 +29,8 @@ use crate::session::with_project_identity;
 /// how they name it: one command, or a list of steps.
 const ONE_COMMAND: [&str; 2] = ["execute_command", "command_run"];
 const COMMAND_LISTS: [&str; 2] = ["command_batch", "batch"];
+/// The tool that is an opening of a project by path, whose `file.open` the server builds itself.
+const OPEN_PROJECT: &str = "open_project";
 /// The tool that is the font listing command itself, and the arguments it passes on.
 const LIST_FONTS: &str = "list_fonts";
 const LIST_FONTS_ARGS: [&str; 3] = ["query", "variable", "rescan"];
@@ -105,8 +107,17 @@ fn handle(server: &mut McpServer, folder: Option<&Path>, message: &Value, filter
 fn handle_staged(server: &mut McpServer, folder: Option<&Path>, message: &Value, filter: Filter) -> Option<Value> {
     let Some(mut commands) = commands_in(message) else {
         let before = crate::after_open::identity(server.backend());
+        let mut seen = crate::after_open::Seen::new();
+        // The `open_project` opening: the server builds its `file.open` itself, so the door reads
+        // the opened file from the tool's own arguments, as it reads every other command's.
+        if message.pointer("/params/name").and_then(Value::as_str) == Some(OPEN_PROJECT) {
+            seen.saw("file.open", message.pointer("/params/arguments").unwrap_or(&Value::Null));
+        }
         let reply = server.handle(message);
-        crate::after_open::check_replaced(server.backend(), before);
+        if reply.as_ref().is_some_and(answer_failed) {
+            seen.failed();
+        }
+        crate::after_open::check_replaced(server.backend(), before, &seen);
         return reply.map(|reply| listed(message, reply, filter, server.backend()));
     };
     let mut calls: Vec<(&str, &mut Value)> = commands.steps.iter_mut().flatten().map(|(command, params)| (command.as_str(), params)).collect();
@@ -125,8 +136,21 @@ fn handle_staged(server: &mut McpServer, folder: Option<&Path>, message: &Value,
     let reply = server.handle(&message);
     let reply = reply.map(|reply| listed(&message, reply, filter, server.backend()));
     staged.finish(server.backend());
-    crate::after_open::check_replaced(server.backend(), before);
+    let mut seen = crate::after_open::Seen::new();
+    for (command, params) in commands.steps.iter().flatten() {
+        seen.saw(command, params);
+    }
+    if reply.as_ref().is_some_and(answer_failed) {
+        seen.failed();
+    }
+    crate::after_open::check_replaced(server.backend(), before, &seen);
     reply
+}
+
+/// Whether a reply to a call is a failed one: a tool call answered in band with `isError`, and a
+/// call the server refused outright with a JSON-RPC error, which ran nothing alike.
+fn answer_failed(reply: &Value) -> bool {
+    reply.get("error").is_some() || reply.pointer("/result/isError").and_then(Value::as_bool) == Some(true)
 }
 
 /// Write each command's parameters, as `commands` holds them now, where the tool reads them in
@@ -190,7 +214,11 @@ fn commands_in(message: &Value) -> Option<Commands> {
     }
     let steps = json_of(args.get("steps")?)?;
     if name == "batch" {
-        return Some(Commands { shape: Shape::Batch, steps: vec![Some(("engine.batch".to_string(), object([("steps", steps)])))] });
+        let mut arguments = object([("steps", steps)]);
+        if let (Some(atomic), Some(fields)) = (args.get("atomic"), arguments.as_object_mut()) {
+            fields.insert("atomic".to_string(), atomic.clone());
+        }
+        return Some(Commands { shape: Shape::Batch, steps: vec![Some(("engine.batch".to_string(), arguments))] });
     }
     Some(Commands { shape: Shape::Rows, steps: steps.as_array()?.iter().map(step_of).collect() })
 }
