@@ -8,11 +8,13 @@ package io.github.christopherlinnett.craftbridge.effects
 
 import android.content.Context
 import android.util.Log
+import com.sun.jna.Pointer
 import io.github.christopherlinnett.craftbridge.core.Engine
 import io.github.christopherlinnett.craftbridge.core.Folders
 import io.github.christopherlinnett.craftbridge.ffi.core.CancelToken
 import io.github.christopherlinnett.craftbridge.ffi.core.CraftException
 import io.github.christopherlinnett.craftbridge.ffi.core.GpuChoice
+import io.github.christopherlinnett.craftbridge.ffi.core.NativeReply
 import io.github.christopherlinnett.craftbridge.ffi.core.PixelFormat
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewAlpha
 import io.github.christopherlinnett.craftbridge.ffi.core.ProgressListener
@@ -132,6 +134,21 @@ internal val boundarySmokeChecks: List<Case> =
                 // One request opens the comp every later call of this check draws its frame from.
                 called.made("Engine.request") { boundary.request("run", compRequest(EXPORT_FRAMES)) }
 
+                // The native reply, held to the plain door: a fresh one holds nothing, and a small request
+                // answered into it holds exactly the bytes the plain door answers, read back whole here.
+                val info = called.made("Engine.request") { boundary.request("info", "{}") }
+                val infoBytes = info.toByteArray(Charsets.UTF_8)
+                called.made("NativeReply.new") { NativeReply() }.use { reply ->
+                    val empty = called.made("NativeReply.address") { reply.address() } to called.made("NativeReply.size") { reply.size() }
+                    require(empty == 0uL to 0uL) { "a fresh native reply held ${empty.second} bytes at ${empty.first}" }
+                    called.made("Engine.request_to_native") { boundary.requestToNative("info", "{}", reply) }
+                    require(reply.size().toLong() == infoBytes.size.toLong()) {
+                        "the native reply is ${reply.size()} bytes, not the ${infoBytes.size} the plain door answered to `info`"
+                    }
+                    val readBack = Pointer(reply.address().toLong()).getByteArray(0, infoBytes.size)
+                    require(readBack.contentEquals(infoBytes)) { "the native reply does not hold the reply the plain door answered" }
+                }
+
                 // One frame, asked small: what the core says it answers is the frame scaled so its
                 // longer side is the side asked for, in exactly the format the call asked for.
                 val frame = called.made("Engine.frame") { boundary.frame("""{"time":0,"maxSide":64}""", PixelFormat.RGBA8_STRAIGHT) }
@@ -233,6 +250,13 @@ internal val boundarySmokeChecks: List<Case> =
                 val closed = runCatching { boundary.request("info", "{}") }.exceptionOrNull()
                 require(closed is CraftException.Internal && closed.detail == CLOSED_WORDS) {
                     "a call after the end answered $closed, not the core's Internal \"$CLOSED_WORDS\""
+                }
+                val closedReply =
+                    NativeReply().use { reply ->
+                        runCatching { boundary.requestToNative("info", "{}", reply) }.exceptionOrNull()
+                    }
+                require(closedReply is CraftException.Internal && closedReply.detail == CLOSED_WORDS) {
+                    "the native door after the end answered $closedReply, not the core's Internal \"$CLOSED_WORDS\""
                 }
                 require(boundary.recovery() == fresh) { "recovery did not answer the same after the end as it answered at the start" }
             } finally {
