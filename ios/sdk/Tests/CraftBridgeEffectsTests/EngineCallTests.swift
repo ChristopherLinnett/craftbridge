@@ -7,27 +7,21 @@ import CraftBridgeFFI
 import Foundation
 import Testing
 
-/// The command an `exec` request names, if it names one.
-private func command(of params: JSONValue) -> String? {
-    if case .object(let fields) = params, case .string(let id)? = fields["command"] {
-        return id
-    }
-    return nil
-}
+/// What the template fake's media setting answers unless a test says: `essential.set`'s answer.
+private let setMediaAnswer: @Sendable () throws -> String = { #"{"control": 2, "item": 66}"# }
 
-/// The template fake: opening answers the composition 12 and the warnings the test names, its wrapper
-/// holds layer 3, an import answers `importReply`, and every other command answers `"done"`.
+/// The template fake: opening answers the composition 12, its instance layer 3 and the warnings the
+/// test names, a media setting answers `setMedia`, and every other request answers `"done"`.
 private func templateEngine(
     recording requests: Requests,
     warnings: String = "[]",
-    importReply: String = #"{"items": [66]}"#
+    setMedia: @escaping @Sendable () throws -> String = setMediaAnswer
 ) -> EffectsEngine {
     let fake = FakeEngine(recording: requests)
-    fake.answer = { method, params in
-        if method == "template.open" { return #"{"comp": 12, "warnings": \#(warnings)}"# }
-        switch command(of: params) {
-        case "comp.info": return #"{"layers": [{"id": 3}]}"#
-        case "file.import": return importReply
+    fake.answer = { method, _ in
+        switch method {
+        case "template.open": return #"{"comp": 12, "instance": 3, "warnings": \#(warnings)}"#
+        case "template.setMedia": return try setMedia()
         default: return "\"done\""
         }
     }
@@ -35,24 +29,13 @@ private func templateEngine(
 }
 
 /// The card the template fake opens.
-private func openCard(recording requests: Requests = Requests(), importReply: String = #"{"items": [66]}"#)
-    async throws -> TemplateInstance
-{
-    try await templateEngine(recording: requests, importReply: importReply).templates.open(
+private func openCard(
+    recording requests: Requests = Requests(),
+    setMedia: @escaping @Sendable () throws -> String = setMediaAnswer
+) async throws -> TemplateInstance {
+    try await templateEngine(recording: requests, setMedia: setMedia).templates.open(
         URL(fileURLWithPath: "/t/card.ectemplate")
     )
-}
-
-/// One media refusal: the fake answers the open and the wrapper well and the import with
-/// `importReply`, and the media set fails with exactly `detail` — the engine's own refusal, in its
-/// words or in its silence.
-private func mediaRefusal(importReply: String, detail: String) async throws {
-    let card = try await openCard(importReply: importReply)
-    await #expect(
-        throws: CraftError.CommandFailed(command: "file.import", detail: detail, step: nil)
-    ) {
-        try await card.set("Photo", media: URL(fileURLWithPath: "/t/sam.png"))
-    }
 }
 
 @Suite struct EngineCallTests {
@@ -213,7 +196,7 @@ private func mediaRefusal(importReply: String, detail: String) async throws {
         #expect(try await engine.mcp(#"{"jsonrpc": "2.0", "method": "notifications/initialized"}"#) == nil)
     }
 
-    @Test func openingATemplateReadsTheWrapperForTheInstance() async throws {
+    @Test func openingATemplateTakesTheInstanceFromTheAnswer() async throws {
         let requests = Requests()
         let card = try await templateEngine(
             recording: requests,
@@ -225,8 +208,8 @@ private func mediaRefusal(importReply: String, detail: String) async throws {
                 "template": "/t/card.ectemplate",
                 "values": ["Name": "Sam"],
             ])
-        // The wrapper is read so the instance layer is known for the settings that follow.
-        #expect(await requests.params(1) == ["command": "comp.info", "params": ["comp": 12]])
+        // The open is the one request: the answer names the instance the settings that follow name.
+        #expect(await requests.all.count == 1)
         #expect(card.comp == .number(12))
         #expect(card.warnings == ["font Avenir is missing"])
     }
@@ -248,15 +231,11 @@ private func mediaRefusal(importReply: String, detail: String) async throws {
         }
     }
 
-    @Test func anOpenThatLeavesNoInstanceInTheWrapperIsRefused() async {
+    @Test func anOpenAnswerWithoutAnInstanceIsRefused() async {
         let fake = FakeEngine()
-        fake.answer = { method, _ in
-            method == "template.open" ? #"{"comp": 12}"# : #"{"layers": []}"#
-        }
+        fake.answer = { _, _ in #"{"comp": 12}"# }
         await #expect(
-            throws: CraftError.Internal(
-                detail: "`template.open`: the wrapper composition holds no instance"
-            )
+            throws: CraftError.Internal(detail: "`template.open`: the answer named no instance")
         ) {
             _ = try await EffectsEngine(engine: fake).templates.open(
                 URL(fileURLWithPath: "/t/card.ectemplate")
@@ -271,40 +250,30 @@ private func mediaRefusal(importReply: String, detail: String) async throws {
         let card = try await openCard(recording: requests)
         try await card.set("Name", "Sam")
         #expect(
-            await requests.params(2) == [
+            await requests.params(1) == [
                 "command": "essential.set",
                 "params": ["comp": 12, "layer": 3, "control": "Name", "value": "Sam"],
             ])
     }
 
-    @Test func aMediaSettingImportsTheFileAndPointsTheControlAtIt() async throws {
+    @Test func aMediaSettingIsTheOneRequestThatSetsTheControlFromTheFile() async throws {
         let requests = Requests()
         let card = try await openCard(recording: requests)
         try await card.set("Photo", media: URL(fileURLWithPath: "/t/sam.png"))
+        #expect(await requests.method(1) == "template.setMedia")
         #expect(
-            await requests.params(2) == [
-                "command": "file.import",
-                "params": ["paths": ["/t/sam.png"]],
-            ])
-        #expect(
-            await requests.params(3) == [
-                "command": "essential.set",
-                "params": ["comp": 12, "layer": 3, "control": "Photo", "item": 66],
-            ])
+            await requests.params(1) == ["comp": 12, "layer": 3, "control": "Photo", "path": "/t/sam.png"])
+        #expect(await requests.all.count == 2)
     }
 
-    @Test func aMediaFileTheEngineCannotImportIsRefusedByItsOwnWords() async throws {
-        try await mediaRefusal(
-            importReply: #"{"errors": ["cannot read the file"]}"#,
-            detail: "control `Photo`: cannot import /t/sam.png: \"cannot read the file\""
-        )
-    }
-
-    @Test func anImportThatAnswersNoFootageIsRefusedByItsOwnSilence() async throws {
-        try await mediaRefusal(
-            importReply: "{}",
-            detail: "control `Photo`: /t/sam.png did not import as footage"
-        )
+    /// The engine's refusal of a media file reaches the caller as the engine made it: the SDK writes no
+    /// words of its own.
+    @Test func aMediaFileTheEngineRefusesIsRefusedInTheEnginesWords() async throws {
+        let refusal = CraftError.CommandFailed(command: "file.import", detail: "the engine's own words", step: nil)
+        let card = try await openCard(setMedia: { throw refusal })
+        await #expect(throws: refusal) {
+            try await card.set("Photo", media: URL(fileURLWithPath: "/t/sam.png"))
+        }
     }
 
     @Test func renderingSendsTheTemplateMethodWithItsOutputRequest() async throws {

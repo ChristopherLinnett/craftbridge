@@ -1134,3 +1134,226 @@ params = {}
 step = 4
 pointer = "/projectEpoch"
 equals = 2
+
+[[scenario]]
+id = "T28"
+title = "template.open's instance, and template.setMedia: a media control of an open instance set from a file in one undo step"
+sides = "plugin"
+# The instance an open answers and the method that sets a media control of it are the plug-in's own, which the
+# command line has no call for. A card with one media control, Photo, over a red picture is made on the first
+# step and opened afresh on every later one, so each id below is the one a fresh open of the card answers: the
+# wrapper 52 and its instance 53, the card's own picture 3, and 80 for the green picture's import. The
+# instance is the wrapper's one layer; the green picture set on Photo is one undo step, which one undo takes
+# back; the same picture given to the open itself makes the control show the same item; and a file that does
+# not import (a missing one), one that imports as no footage (a project), one that cannot stand in for a picture
+# (a sound) and a control the card lacks are refused, each in its kind.
+[[scenario.fixture]]
+from = "fixtures/photo.png"
+to = "photo.png"
+[[scenario.fixture]]
+from = "fixtures/sam.png"
+to = "sam.png"
+[[scenario.fixture]]
+from = "fixtures/tone.wav"
+to = "tone.wav"
+[[scenario.step]]
+[[scenario.step.call]]
+kind = "request"
+method = "run"
+params = { steps = [
+  { command = "comp.new", params = { name = "Card", width = 160, height = 90, duration = 2, frameRate = 10 } },
+  { command = "file.import", params = { paths = ["<container>/photo.png"] } },
+  { command = "layer.addItem", params = { comp = 1, item = "photo.png" } },
+  { command = "essential.addMedia", params = { layer = "photo.png", name = "Photo" } },
+  { command = "essential.exportTemplate", params = { comp = 1, path = "<container>/card.ectemplate" } },
+  { command = "file.saveAs", params = { path = "<container>/other.ecproj" } },
+] }
+# The open answers the wrapper and its instance.
+[[scenario.step]]
+[[scenario.step.call]]
+kind = "request"
+method = "template.open"
+params = { template = "<container>/card.ectemplate" }
+[[scenario.expect]]
+step = 1
+pointer = "/comp"
+equals = 52
+[[scenario.expect]]
+step = 1
+pointer = "/instance"
+equals = 53
+# The instance is the wrapper's one layer.
+[[scenario.step]]
+[[scenario.step.call]]
+kind = "request"
+method = "template.open"
+params = { template = "<container>/card.ectemplate" }
+[[scenario.step.call]]
+kind = "request"
+method = "exec"
+params = { command = "comp.info", params = { comp = 52 } }
+[[scenario.expect]]
+step = 2
+pointer = "/layers"
+length = 1
+[[scenario.expect]]
+step = 2
+pointer = "/layers/0/id"
+equals = 53
+# The green picture set on Photo: the answer is essential.set's, naming the item the import made, and the
+# control shows it.
+[[scenario.step]]
+[[scenario.step.call]]
+kind = "request"
+method = "template.open"
+params = { template = "<container>/card.ectemplate" }
+[[scenario.step.call]]
+kind = "request"
+method = "template.setMedia"
+params = { comp = 52, layer = 53, control = "Photo", path = "<container>/sam.png" }
+[[scenario.expect]]
+step = 3
+pointer = "/item"
+equals = 80
+[[scenario.step]]
+[[scenario.step.call]]
+kind = "request"
+method = "template.open"
+params = { template = "<container>/card.ectemplate" }
+[[scenario.step.call]]
+kind = "request"
+method = "template.setMedia"
+params = { comp = 52, layer = 53, control = "Photo", path = "<container>/sam.png" }
+[[scenario.step.call]]
+kind = "request"
+method = "exec"
+params = { command = "essential.instance", params = { comp = 52, layer = 53 } }
+[[scenario.expect]]
+step = 4
+pointer = "/controls/0/value"
+equals = 80
+# One undo step: the history gains one state, named as the engine names a replacement, and one undo takes the
+# set back.
+[[scenario.step]]
+[[scenario.step.call]]
+kind = "request"
+method = "template.open"
+params = { template = "<container>/card.ectemplate" }
+[[scenario.step.call]]
+kind = "request"
+method = "exec"
+params = { command = "edit.history.list" }
+[[scenario.expect]]
+step = 5
+pointer = "/states"
+length = 7
+[[scenario.step]]
+[[scenario.step.call]]
+kind = "request"
+method = "template.open"
+params = { template = "<container>/card.ectemplate" }
+[[scenario.step.call]]
+kind = "request"
+method = "template.setMedia"
+params = { comp = 52, layer = 53, control = "Photo", path = "<container>/sam.png" }
+[[scenario.step.call]]
+kind = "request"
+method = "exec"
+params = { command = "edit.history.list" }
+[[scenario.expect]]
+step = 6
+pointer = "/states"
+length = 8
+[[scenario.expect]]
+step = 6
+pointer = "/states/7/label"
+equals = "Replace Media"
+[[scenario.step]]
+[[scenario.step.call]]
+kind = "request"
+method = "template.open"
+params = { template = "<container>/card.ectemplate" }
+[[scenario.step.call]]
+kind = "request"
+method = "template.setMedia"
+params = { comp = 52, layer = 53, control = "Photo", path = "<container>/sam.png" }
+[[scenario.step.call]]
+kind = "request"
+method = "exec"
+params = { command = "edit.undo" }
+[[scenario.step.call]]
+kind = "request"
+method = "exec"
+params = { command = "essential.instance", params = { comp = 52, layer = 53 } }
+[[scenario.expect]]
+step = 7
+pointer = "/controls/0/value"
+equals = 3
+# The same picture given to the open is applied by the same code: the control shows the same item.
+[[scenario.step]]
+[[scenario.step.call]]
+kind = "request"
+method = "template.open"
+params = { template = "<container>/card.ectemplate", values = { Photo = "<container>/sam.png" } }
+[[scenario.step.call]]
+kind = "request"
+method = "exec"
+params = { command = "essential.instance", params = { comp = 52, layer = 53 } }
+[[scenario.expect]]
+step = 8
+pointer = "/controls/0/value"
+equals = 80
+# A file that does not import, one that imports as no footage, one that cannot stand in for a picture, and a
+# control the card lacks.
+[[scenario.step]]
+[[scenario.step.call]]
+kind = "request"
+method = "template.open"
+params = { template = "<container>/card.ectemplate" }
+[[scenario.step.call]]
+kind = "request"
+method = "template.setMedia"
+params = { comp = 52, layer = 53, control = "Photo", path = "<container>/none.png" }
+[[scenario.expect]]
+step = 9
+pointer = "/kind"
+equals = "CommandFailed"
+[[scenario.step]]
+[[scenario.step.call]]
+kind = "request"
+method = "template.open"
+params = { template = "<container>/card.ectemplate" }
+[[scenario.step.call]]
+kind = "request"
+method = "template.setMedia"
+params = { comp = 52, layer = 53, control = "Photo", path = "<container>/other.ecproj" }
+[[scenario.expect]]
+step = 10
+pointer = "/kind"
+equals = "CommandFailed"
+[[scenario.step]]
+[[scenario.step.call]]
+kind = "request"
+method = "template.open"
+params = { template = "<container>/card.ectemplate" }
+[[scenario.step.call]]
+kind = "request"
+method = "template.setMedia"
+params = { comp = 52, layer = 53, control = "Photo", path = "<container>/tone.wav" }
+[[scenario.expect]]
+step = 11
+pointer = "/kind"
+equals = "CommandFailed"
+[[scenario.step]]
+[[scenario.step.call]]
+kind = "request"
+method = "template.open"
+params = { template = "<container>/card.ectemplate" }
+[[scenario.step.call]]
+kind = "request"
+method = "template.setMedia"
+params = { comp = 52, layer = 53, control = "Nope", path = "<container>/sam.png" }
+[[scenario.expect]]
+step = 12
+pointer = "/kind"
+equals = "NotFound"
