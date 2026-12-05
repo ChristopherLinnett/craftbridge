@@ -834,6 +834,17 @@ public protocol EngineProtocol: AnyObject, Sendable {
     func request(method: String, params: String) async throws -> String
 
     /**
+     * Run one named request and answer, instead of its JSON text, that text's UTF-8 as a native block
+     * the caller takes over: the same bytes [`Engine::request`] answers, moved into a block and crossing
+     * as an address and a length, with no copy of the reply made on the way out. The boundary's text cap
+     * guards what UniFFI lowers as a buffer; this lowers two numbers, and the bytes they describe are
+     * the reply the engine has already built. Who frees the block, and how, is one rule — the receiver
+     * frees it exactly once — held by [`crate::platform`]'s native reply and stated in full in
+     * `docs/integration-android.md`.
+     */
+    func requestToNative(method: String, params: String) async throws -> NativeReplyBlock
+
+    /**
      * Run one request that reports progress to `listener` and stops when `cancel` is set, and answer
      * with its result as JSON text. A `cancel` set while the request runs ends it `Cancelled` though
      * its work had finished, as it ends work it stopped; only a failure it came to of itself stands.
@@ -1094,6 +1105,31 @@ open class Engine: EngineProtocol, @unchecked Sendable {
                 completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_rust_buffer,
                 freeFunc: ffi_craftbridge_core_ffi_rust_future_free_rust_buffer,
                 liftFunc: FfiConverterString.lift,
+                errorHandler: FfiConverterTypeCraftError_lift
+            )
+    }
+
+    /**
+     * Run one named request and answer, instead of its JSON text, that text's UTF-8 as a native block
+     * the caller takes over: the same bytes [`Engine::request`] answers, moved into a block and crossing
+     * as an address and a length, with no copy of the reply made on the way out. The boundary's text cap
+     * guards what UniFFI lowers as a buffer; this lowers two numbers, and the bytes they describe are
+     * the reply the engine has already built. Who frees the block, and how, is one rule — the receiver
+     * frees it exactly once — held by [`crate::platform`]'s native reply and stated in full in
+     * `docs/integration-android.md`.
+     */
+    open func requestToNative(method: String, params: String) async throws -> NativeReplyBlock {
+        return
+            try await uniffiRustCallAsync(
+                rustFutureFunc: {
+                    uniffi_craftbridge_core_ffi_fn_method_engine_request_to_native(
+                        self.uniffiCloneHandle(), FfiConverterString.lower(method), FfiConverterString.lower(params)
+                    )
+                },
+                pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_rust_buffer,
+                completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_rust_buffer,
+                freeFunc: ffi_craftbridge_core_ffi_rust_future_free_rust_buffer,
+                liftFunc: FfiConverterTypeNativeReplyBlock_lift,
                 errorHandler: FfiConverterTypeCraftError_lift
             )
     }
@@ -1747,6 +1783,75 @@ public func FfiConverterTypeFrameBytes_lift(_ buf: RustBuffer) throws -> FrameBy
 #endif
 public func FfiConverterTypeFrameBytes_lower(_ value: FrameBytes) -> RustBuffer {
     return FfiConverterTypeFrameBytes.lower(value)
+}
+
+/// A reply's UTF-8 in a native block the caller owns, as [`crate::Engine::request_to_native`] answers it.
+public struct NativeReplyBlock: Equatable, Hashable {
+    /**
+     * The block's first byte. Zero only if the allocator ever answers an empty reply with no address;
+     * an empty reply has no bytes to read either way.
+     */
+    public var address: UInt64
+    /**
+     * The block's length: the bytes of UTF-8 the reply is. Nothing sits past it, and its bytes are
+     * exactly what the plain door's answer text holds, byte for byte.
+     */
+    public var size: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(
+        /**
+         * The block's first byte. Zero only if the allocator ever answers an empty reply with no address;
+         * an empty reply has no bytes to read either way.
+         */
+        address: UInt64,
+        /**
+         * The block's length: the bytes of UTF-8 the reply is. Nothing sits past it, and its bytes are
+         * exactly what the plain door's answer text holds, byte for byte.
+         */
+        size: UInt64
+    ) {
+        self.address = address
+        self.size = size
+    }
+
+}
+
+#if compiler(>=6)
+    extension NativeReplyBlock: Sendable {}
+#endif
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNativeReplyBlock: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NativeReplyBlock {
+        return
+            try NativeReplyBlock(
+                address: FfiConverterUInt64.read(from: &buf),
+                size: FfiConverterUInt64.read(from: &buf)
+            )
+    }
+
+    public static func write(_ value: NativeReplyBlock, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.address, into: &buf)
+        FfiConverterUInt64.write(value.size, into: &buf)
+    }
+}
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeReplyBlock_lift(_ buf: RustBuffer) throws -> NativeReplyBlock {
+    return try FfiConverterTypeNativeReplyBlock.lift(buf)
+}
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeReplyBlock_lower(_ value: NativeReplyBlock) -> RustBuffer {
+    return FfiConverterTypeNativeReplyBlock.lower(value)
 }
 
 /// What the engine's start did about the pending-export journal it found, as the core reports it
@@ -2491,6 +2596,18 @@ public func windowAddress(id: Int64) throws -> Int64 {
             )
         })
 }
+/// Give the block back to the allocator its bytes came from.
+///
+/// The one free of a block, by whoever its call handed it to. A block the caller was never handed is
+/// freed by the call that made it, so a block reaches this exactly once on every path.
+public func freeNativeReply(block: NativeReplyBlock) {
+    try! rustCall {
+        uniffiCallStatus in
+        uniffi_craftbridge_core_ffi_fn_func_free_native_reply(
+            FfiConverterTypeNativeReplyBlock_lower(block), uniffiCallStatus
+        )
+    }
+}
 
 private enum InitializationResult {
     case ok
@@ -2519,6 +2636,9 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_func_window_address() != 45084 {
         return InitializationResult.apiChecksumMismatch
     }
+    if uniffi_craftbridge_core_ffi_checksum_func_free_native_reply() != 17777 {
+        return InitializationResult.apiChecksumMismatch
+    }
     if uniffi_craftbridge_core_ffi_checksum_method_canceltoken_cancel() != 60755 {
         return InitializationResult.apiChecksumMismatch
     }
@@ -2544,6 +2664,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_request() != 47503 {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if uniffi_craftbridge_core_ffi_checksum_method_engine_request_to_native() != 16528 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_request_with_progress() != 8687 {

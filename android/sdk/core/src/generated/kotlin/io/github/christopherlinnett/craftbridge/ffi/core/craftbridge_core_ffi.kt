@@ -714,6 +714,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_func_window_address(
     ): Int
+    external fun uniffi_craftbridge_core_ffi_checksum_func_free_native_reply(
+    ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_canceltoken_cancel(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_canceltoken_is_cancelled(
@@ -731,6 +733,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_recovery(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_request(
+    ): Int
+    external fun uniffi_craftbridge_core_ffi_checksum_method_engine_request_to_native(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_request_with_progress(
     ): Int
@@ -797,6 +801,8 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_request(`ptr`: Long,`method`: RustBuffer.ByValue,`params`: RustBuffer.ByValue,
     ): Long
+    external fun uniffi_craftbridge_core_ffi_fn_method_engine_request_to_native(`ptr`: Long,`method`: RustBuffer.ByValue,`params`: RustBuffer.ByValue,
+    ): Long
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_request_with_progress(`ptr`: Long,`method`: RustBuffer.ByValue,`params`: RustBuffer.ByValue,`listener`: Long,`cancel`: Long,
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_resume_gpu(`ptr`: Long,
@@ -825,6 +831,8 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_func_window_address(`id`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
+    external fun uniffi_craftbridge_core_ffi_fn_func_free_native_reply(`block`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
     external fun ffi_craftbridge_core_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun ffi_craftbridge_core_ffi_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -956,6 +964,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_func_window_address() and 0xFFFF) != 45084) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_func_free_native_reply() and 0xFFFF) != 17777) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_canceltoken_cancel() and 0xFFFF) != 60755) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -981,6 +992,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_request() and 0xFFFF) != 47503) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_request_to_native() and 0xFFFF) != 16528) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_request_with_progress() and 0xFFFF) != 8687) {
@@ -1861,6 +1875,17 @@ public interface EngineInterface {
     suspend fun `request`(`method`: kotlin.String, `params`: kotlin.String): kotlin.String
     
     /**
+     * Run one named request and answer, instead of its JSON text, that text's UTF-8 as a native block
+     * the caller takes over: the same bytes [`Engine::request`] answers, moved into a block and crossing
+     * as an address and a length, with no copy of the reply made on the way out. The boundary's text cap
+     * guards what UniFFI lowers as a buffer; this lowers two numbers, and the bytes they describe are
+     * the reply the engine has already built. Who frees the block, and how, is one rule — the receiver
+     * frees it exactly once — held by [`crate::platform`]'s native reply and stated in full in
+     * `docs/integration-android.md`.
+     */
+    suspend fun `requestToNative`(`method`: kotlin.String, `params`: kotlin.String): NativeReplyBlock
+    
+    /**
      * Run one request that reports progress to `listener` and stops when `cancel` is set, and answer
      * with its result as JSON text. A `cancel` set while the request runs ends it `Cancelled` though
      * its work had finished, as it ends work it stopped; only a failure it came to of itself stands.
@@ -2215,6 +2240,38 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
         { future -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterString.lift(it) },
+        // Error FFI converter
+        CraftException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * Run one named request and answer, instead of its JSON text, that text's UTF-8 as a native block
+     * the caller takes over: the same bytes [`Engine::request`] answers, moved into a block and crossing
+     * as an address and a length, with no copy of the reply made on the way out. The boundary's text cap
+     * guards what UniFFI lowers as a buffer; this lowers two numbers, and the bytes they describe are
+     * the reply the engine has already built. Who frees the block, and how, is one rule — the receiver
+     * frees it exactly once — held by [`crate::platform`]'s native reply and stated in full in
+     * `docs/integration-android.md`.
+     */
+    @Throws(CraftException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `requestToNative`(`method`: kotlin.String, `params`: kotlin.String) : NativeReplyBlock {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_craftbridge_core_ffi_fn_method_engine_request_to_native(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`method`),
+        FfiConverterString.lower(`params`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypeNativeReplyBlock.lift(it) },
         // Error FFI converter
         CraftException.ErrorHandler,
     )
@@ -2977,6 +3034,55 @@ public object FfiConverterTypeFrameBytes: FfiConverterRustBuffer<FrameBytes> {
 
 
 /**
+ * A reply's UTF-8 in a native block the caller owns, as [`crate::Engine::request_to_native`] answers it.
+ */
+data class NativeReplyBlock (
+    /**
+     * The block's first byte. Zero only if the allocator ever answers an empty reply with no address;
+     * an empty reply has no bytes to read either way.
+     */
+    var `address`: kotlin.ULong
+    , 
+    /**
+     * The block's length: the bytes of UTF-8 the reply is. Nothing sits past it, and its bytes are
+     * exactly what the plain door's answer text holds, byte for byte.
+     */
+    var `size`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNativeReplyBlock: FfiConverterRustBuffer<NativeReplyBlock> {
+    override fun read(buf: ByteBuffer): NativeReplyBlock {
+        return NativeReplyBlock(
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: NativeReplyBlock) = (
+            FfiConverterULong.allocationSize(value.`address`) +
+            FfiConverterULong.allocationSize(value.`size`)
+    )
+
+    override fun write(value: NativeReplyBlock, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`address`, buf)
+            FfiConverterULong.write(value.`size`, buf)
+    }
+}
+
+
+
+/**
  * What the engine's start did about the pending-export journal it found, as the core reports it
  * ([`craftbridge_core::Recovery`]) with every path as text: Swift and Kotlin hold paths as strings.
  */
@@ -3684,6 +3790,22 @@ public object FfiConverterSequenceTypeRecoveryNote: FfiConverterRustBuffer<List<
 }
     )
     }
+    
+
+        /**
+         * Give the block back to the allocator its bytes came from.
+         *
+         * The one free of a block, by whoever its call handed it to. A block the caller was never handed is
+         * freed by the call that made it, so a block reaches this exactly once on every path.
+         */ fun `freeNativeReply`(`block`: NativeReplyBlock)
+        = 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_craftbridge_core_ffi_fn_func_free_native_reply(
+    
+        
+        FfiConverterTypeNativeReplyBlock.lower(`block`),_status)
+}
+    
     
 
 

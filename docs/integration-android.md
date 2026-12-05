@@ -166,6 +166,29 @@ suspend fun addTitleAndCaption(
 
 `run` reads every step before it runs the first, so a malformed step anywhere runs none of them; it then runs the steps in order and stops at the first that fails, throwing `CommandFailedException` naming that step, while the steps before it keep what they did. Values in and out are `JSONValue`, whose cases mirror JSON; `"text".jsonValue` and `number.jsonValue` lift Kotlin values into it. The [command reference](generated/commands.md) lists every command with its keys, types and requiredness.
 
+## Big replies
+
+A reply can be answered where it lies, instead of copied: `Engine.requestToNative` asks one command —
+the same `method` and `params` as `request` takes, as JSON text — and answers the reply's UTF-8 as a
+`NativeReply`: `size` bytes beginning at `address`, native memory that no heap of yours holds the
+whole of. Read it where it lies — with JNA, `Pointer(reply.address.toLong()).getByteBuffer(0,
+reply.size.toLong())` gives the bytes as they stand — and ask it only of commands whose reply your code
+carries onward as native memory, since nothing about it is a Kotlin string until you make one, and
+making one defeats the door.
+
+Who frees the block, and how, is one rule, and it is this: whoever a `requestToNative` call handed the
+reply to frees it exactly once, by calling `close` — or at the end of a `use` block — when it is done
+with the bytes; a `close` after the first frees nothing again, so a `use` and a later `close` together
+still free it once. Every path where a block was made but handed to nobody frees it itself: a call
+whose coroutine was cancelled while the engine was still answering waits for the answer, frees the
+block that arrives to nobody, and ends as a cancelled coroutine does — a `CancellationException` whose
+cause is what the engine answered if it answered a failure, and nothing if it answered a reply. A call
+that answered a failure, a shut-down engine included, made no block and has nothing to free. Reading
+the bytes after the block is closed is reading memory the allocator has already handed to the next
+allocation, so finish with them before freeing them. `requestToNative`'s own documentation keeps this
+rule as the code reads it; this section is its one statement in the guide, and elsewhere one sentence
+names this section.
+
 ## Fonts
 
 `text.fonts` lists the families the engine has registered — the phone's own from the system's font folder, the ones the app bundles in `Folders.fonts`, and the engine's own — with a `count`:

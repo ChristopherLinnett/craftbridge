@@ -14,6 +14,12 @@
     },
     {
       "kind": "function",
+      "name": "free_native_reply",
+      "namespace": "craftbridge_core_ffi",
+      "owner": null
+    },
+    {
+      "kind": "function",
       "name": "set_device_codecs",
       "namespace": "craftbridge_core_ffi",
       "owner": null
@@ -93,6 +99,12 @@
     {
       "kind": "method",
       "name": "request",
+      "namespace": "craftbridge_core_ffi",
+      "owner": "Engine"
+    },
+    {
+      "kind": "method",
+      "name": "request_to_native",
       "namespace": "craftbridge_core_ffi",
       "owner": "Engine"
     },

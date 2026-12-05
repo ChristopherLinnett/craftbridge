@@ -9,6 +9,7 @@ import io.github.christopherlinnett.craftbridge.ffi.core.FrameBytes
 import io.github.christopherlinnett.craftbridge.ffi.core.PixelFormat
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewAlpha
 import io.github.christopherlinnett.craftbridge.ffi.core.Recovery
+import io.github.christopherlinnett.craftbridge.ffi.core.freeNativeReply
 import io.github.christopherlinnett.craftbridge.ffi.core.setDeviceCodecs
 import io.github.christopherlinnett.craftbridge.ffi.core.windowAddress
 import kotlinx.coroutines.CancellationException
@@ -86,6 +87,30 @@ public class Engine internal constructor(
         method: String,
         params: String = "{}",
     ): String = mapped { boundary.request(method, params) }
+
+    /**
+     * Ask the engine for one method and answer its reply's UTF-8 as a native block, as [NativeReply]:
+     * the same [method] and [params] [request] takes, and the reply in memory no heap of yours holds
+     * whole instead of as text. Ask it only when the reply is carried onward as native memory — nothing
+     * about a block is a Kotlin string until one is made, and making one defeats the door.
+     *
+     * Who frees the block, and how, is one rule, stated in full in the Android guide's "Big replies".
+     * Two of its paths belong to this call: one that returns hands the block over, and its receiver
+     * frees it exactly once with [NativeReply.close]; one whose coroutine was cancelled while the
+     * engine was still answering waits for the answer, frees the block that arrives to nobody, and ends
+     * as a cancelled coroutine does — a `CancellationException` whose cause is what the engine answered
+     * if it answered a failure and nothing if it answered a reply — so the block comes to its one free
+     * on every path, and the scope that cancelled reads the cancel it sent. A call that answered a
+     * failure, a shut-down engine included, made no block and frees nothing.
+     *
+     * @throws CancellationException when this call's coroutine was cancelled: its cause is what the
+     * engine answered a failure with, and nothing when the engine answered a reply.
+     * @throws CraftException when the engine answers this call with a failure of its own.
+     */
+    public suspend fun requestToNative(
+        method: String,
+        params: String = "{}",
+    ): NativeReply = nativeReply(ask = { boundary.requestToNative(method = method, params = params) }, free = ::freeNativeReply)
 
     /**
      * Ask the engine for a method that reports progress: `export` is one, and methods that report
