@@ -486,29 +486,51 @@ craftbridge_xtask_build_exec() {
   craftbridge_cargo_exec_in "${2:-$CRAFTBRIDGE_ROOT/rust}" build --package xtask --locked --quiet --target-dir "$1"
 }
 
-# A build the script can end with itself: `craftbridge_guarded_run <command…>` starts the command as a
-# background job of the script's own, records its `$!`, traps TERM, INT and HUP, and waits for the build.
-# The backgrounding is what makes the ending possible: a signal arriving while the script waits on a command
-# of its own in the foreground is taken in but answered only once that command ends, and a script ended from
-# outside then dies with its trap never run — its cargo goes on writing into the checkout behind it, and the
-# next run of the gate judges a tree left half-written. A trapped `wait` is answered at once: the trap names
-# the one process the run started, the recorded `$!` — never a process group, never a listing of the
-# machine's processes, so nothing this run did not start is ever signalled — waits for it to end, so the
-# script never ends ahead of its build, and ends with the build's own status. The command must be one the
-# recorded process becomes: an external command, or one of the `craftbridge_*_exec` functions, which end by
-# exec-ing their command and so hand the recorded pid to the tool itself; the plain `craftbridge_cargo` and
-# `craftbridge_xtask_build` run their command inside a shell of their own, and their `$!` is that shell:
-# guarding one would end the shell and let the cargo behind it run on — which is what makes them wrong
-# inside a guarded run, and why nothing guards them outside one, where no separate ending can catch them.
-# A script that is never stopped waits, is answered by
-# the build's own status, takes the traps back off, and carries on as if the run had never been guarded.
+# A build the script can end with itself: `craftbridge_guarded_run <command…>` arms the script against
+# cancellation first — traps TERM, INT and HUP — and only then starts the command as a background job of
+# the script's own, records its `$!`, and waits for the build. The backgrounding is what makes the ending
+# possible: a signal arriving while the script waits on a command of its own in the foreground is taken
+# in but answered only once that command ends, and a script ended from outside then dies with its trap
+# never run — its cargo goes on writing into the checkout behind it, and the next run of the gate judges
+# a tree left half-written. A trapped `wait` is answered at once: the answer names the one process the
+# run started, the recorded `$!` — never a process group, never a listing of the machine's processes, so
+# nothing this run did not start is ever signalled — waits for it to end, so the script never ends ahead
+# of its build, and ends with the build's own status. Arming stands before the launch because a
+# background command is born with the script's answer to cancellation as the script holds it at that
+# moment, and the script answers nothing before its trap has been set: a cancellation landing in the
+# handoff from launch to arming would find no answer standing, end the script on its default disposition
+# alone, and leave the build it started running. So a cancellation that arrives while the child has no
+# number to name it by is kept instead, and the guard ends that child as soon as the recorded `$!`
+# names it. The command must be one the recorded process becomes: an external command, or one of the
+# `craftbridge_*_exec` functions, which end by exec-ing their command and so hand the recorded pid to
+# the tool itself; the plain `craftbridge_cargo` and `craftbridge_xtask_build` run their command inside
+# a shell of their own, and their `$!` is that shell: guarding one would end the shell and let the cargo
+# behind it run on — which is what makes them wrong inside a guarded run, and why nothing guards them
+# outside one, where no separate ending can catch them. A script that is never stopped waits, is
+# answered by the build's own status, takes the traps back off, and carries on as if the run had never
+# been guarded.
+craftbridge_guard_end() {
+  # Ends the guarded build through the one handle that names it, and ends the script by the status the
+  # build ends by: the one answer both halves of a guarded run give — the trap, answering a build that
+  # stood mid-run, and the guard itself, answering a cancellation kept from before the child had a
+  # number. It reads the guarded run's own local through bash's dynamic scope, which reaches it from
+  # wherever it is called.
+  kill "$craftbridge_guard_child" 2>/dev/null || :
+  wait "$craftbridge_guard_child" 2>/dev/null
+  exit
+}
 craftbridge_guarded_run() {
-  local craftbridge_guard_child="" craftbridge_guard_status=0
+  local craftbridge_guard_child="" craftbridge_guard_kept="" craftbridge_guard_status=0
+  trap 'if [ -z "$craftbridge_guard_child" ]; then
+      craftbridge_guard_kept=1
+    else
+      craftbridge_guard_end
+    fi' TERM INT HUP
   "$@" &
   craftbridge_guard_child=$!
-  trap 'kill "$craftbridge_guard_child" 2>/dev/null || :
-    wait "$craftbridge_guard_child" 2>/dev/null
-    exit' TERM INT HUP
+  if [ -n "$craftbridge_guard_kept" ]; then
+    craftbridge_guard_end
+  fi
   if wait "$craftbridge_guard_child"; then craftbridge_guard_status=0; else craftbridge_guard_status=$?; fi
   trap - TERM INT HUP
   return "$craftbridge_guard_status"
