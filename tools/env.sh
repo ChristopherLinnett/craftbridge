@@ -109,6 +109,22 @@ craftbridge_in() {
     (cd "$dir" && env -u RUSTUP_TOOLCHAIN "$@")
   fi
 }
+# The same run in the shape craftbridge_guarded_run needs: it ends by exec-ing its command, so the process
+# whose pid the guard records becomes the command itself and the guard can end the command, not a shell
+# standing in front of it. These two stand as twins rather than one calling the other on purpose: the gate's
+# early-pipes reading follows a command started with a call's words through a fixed number of shells, and a
+# third standing between the call and its command puts a command at that command's head that reading cannot
+# name; the twins therefore change together.
+craftbridge_in_exec() {
+  local dir="$1"
+  shift
+  cd "$dir" || return 1
+  if [ "$dir" -ef "$CRAFTBRIDGE_ROOT/rust" ]; then
+    exec "$@"
+  else
+    exec env -u RUSTUP_TOOLCHAIN "$@"
+  fi
+}
 
 # What toolchain rustup resolves in a folder with a pin, `craftbridge_toolchain_status_in <dir>`, which is
 # where it reads `<dir>/rust-toolchain.toml`: rustup itself says the one line `cargo xtask pins` cannot,
@@ -422,18 +438,31 @@ export -n SHELLOPTS
 # `craftbridge_cargo_in` names that folder and runs there through `craftbridge_in`: `craftbridge_cargo` runs
 # in rust/, where the workspace's pin is rust/rust-toolchain.toml, while the gate's lint library runs in its
 # own folder, where its own pin is the nightly it names. The guard is the one definition, whichever folder
-# is chosen.
+# is chosen. The `craftbridge_cargo_exec_in` and `craftbridge_cargo_exec` forms below are the same cargo in
+# the exec form craftbridge_guarded_run needs, behind this same guard.
 craftbridge_cargo_in() {
   local dir="$1"
   shift
-  if [ -e "$CRAFTBRIDGE_ROOT/.cargo" ]; then
-    echo "$(basename "$0" .sh): .cargo at the repository root: Cargo would merge it into every cargo build; the one Cargo configuration is rust/.cargo/config.toml" >&2
-    return 1
-  fi
+  craftbridge_refuse_root_cargo_config || return 1
   craftbridge_in "$dir" cargo "$@"
 }
 craftbridge_cargo() {
   craftbridge_cargo_in "$CRAFTBRIDGE_ROOT/rust" "$@"
+}
+craftbridge_refuse_root_cargo_config() {
+  if [ -e "$CRAFTBRIDGE_ROOT/.cargo" ]; then
+    echo "$(basename "$0" .sh): .cargo at the repository root: Cargo would merge it into every cargo build; the one Cargo configuration is rust/.cargo/config.toml" >&2
+    return 1
+  fi
+}
+craftbridge_cargo_exec_in() {
+  local dir="$1"
+  shift
+  craftbridge_refuse_root_cargo_config || return 1
+  craftbridge_in_exec "$dir" cargo "$@"
+}
+craftbridge_cargo_exec() {
+  craftbridge_cargo_exec_in "$CRAFTBRIDGE_ROOT/rust" "$@"
 }
 # The rule checks are built with `cargo build` and their binary run by the caller, not through the
 # `cargo xtask` alias or `cargo run`: a Cargo configuration can redefine an alias, and a
@@ -446,9 +475,43 @@ craftbridge_cargo() {
 # `build.build-dir` keeps the intermediate artifacts in the shared target folder, where every build
 # finds them. xtask judges the tree it runs for by the tree its binary was built in, so a script that
 # reads another tree than this checkout — tools/release.sh, the tree it stages or rehearses — names that
-# tree's rust/ as the second argument and builds there.
+# tree's rust/ as the second argument and builds there. `craftbridge_xtask_build_exec` is the same build
+# in the exec form craftbridge_guarded_run needs, and stands as its twin for the reason that folder's two
+# twins change together for.
 craftbridge_xtask_build() {
   CARGO_BUILD_BUILD_DIR="$CARGO_TARGET_DIR" craftbridge_cargo_in "${2:-$CRAFTBRIDGE_ROOT/rust}" build --package xtask --locked --quiet --target-dir "$1"
+}
+craftbridge_xtask_build_exec() {
+  export CARGO_BUILD_BUILD_DIR="$CARGO_TARGET_DIR"
+  craftbridge_cargo_exec_in "${2:-$CRAFTBRIDGE_ROOT/rust}" build --package xtask --locked --quiet --target-dir "$1"
+}
+
+# A build the script can end with itself: `craftbridge_guarded_run <command…>` starts the command as a
+# background job of the script's own, records its `$!`, traps TERM, INT and HUP, and waits for the build.
+# The backgrounding is what makes the ending possible: a signal arriving while the script waits on a command
+# of its own in the foreground is taken in but answered only once that command ends, and a script ended from
+# outside then dies with its trap never run — its cargo goes on writing into the checkout behind it, and the
+# next run of the gate judges a tree left half-written. A trapped `wait` is answered at once: the trap names
+# the one process the run started, the recorded `$!` — never a process group, never a listing of the
+# machine's processes, so nothing this run did not start is ever signalled — waits for it to end, so the
+# script never ends ahead of its build, and ends with the build's own status. The command must be one the
+# recorded process becomes: an external command, or one of the `craftbridge_*_exec` functions, which end by
+# exec-ing their command and so hand the recorded pid to the tool itself; the plain `craftbridge_cargo` and
+# `craftbridge_xtask_build` run their command inside a shell of their own, and their `$!` is that shell:
+# guarding one would end the shell and let the cargo behind it run on — which is what makes them wrong
+# inside a guarded run, and why nothing guards them outside one, where no separate ending can catch them.
+# A script that is never stopped waits, is answered by
+# the build's own status, takes the traps back off, and carries on as if the run had never been guarded.
+craftbridge_guarded_run() {
+  local craftbridge_guard_child="" craftbridge_guard_status=0
+  "$@" &
+  craftbridge_guard_child=$!
+  trap 'kill "$craftbridge_guard_child" 2>/dev/null || :
+    wait "$craftbridge_guard_child" 2>/dev/null
+    exit' TERM INT HUP
+  if wait "$craftbridge_guard_child"; then craftbridge_guard_status=0; else craftbridge_guard_status=$?; fi
+  trap - TERM INT HUP
+  return "$craftbridge_guard_status"
 }
 
 # The one option of the native library's builders, tools/build-xcframework.sh and tools/build-android.sh:
