@@ -32,6 +32,7 @@ use crate::engine::{Answering, Message, guarded};
 use crate::error::CraftError;
 use crate::journal::{Journal, Pending};
 use serde_json::Value;
+use std::cell::Cell;
 use std::collections::VecDeque;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
@@ -45,6 +46,29 @@ pub const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 
 /// The one call `request_with_progress` does not make the caller wait for, named by plan §13's L3.
 pub(crate) const INFO_METHOD: &str = "info";
+
+thread_local! {
+    /// Whether the export on this thread has said that work it started may write after the call
+    /// answers ([`work_outlives_the_call`]): the engine reads it, and resets it, as each export ends.
+    // The initializer is `const` already. On Android, whose standard library keeps thread-locals in the
+    // system's keys, the macro still wraps it in a function, which clippy then reads as one that could be
+    // `const`.
+    #[allow(clippy::missing_const_for_thread_local)]
+    static OUTLIVED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Say, from inside [`CraftApp::request_with_progress`] and on the thread that runs it, that work the
+/// call started may still write the files it listed once the call has ended: a stop gave up waiting
+/// for that work, as one made while a panic unwinds out of the call does rather than hold the engine's
+/// thread for ever. The word holds for that one call. If the call does not succeed, the engine deletes
+/// nothing as it answers, and leaves in the pending-export journal the entries of what the call did not
+/// list again as finished (after a panic, all of them), as a killed export's are: the next start
+/// deletes what the work left at them, and a later export that lists one of those files takes its
+/// entry over, so the file it finishes there is kept. A success is the app's word that its work ended,
+/// and is settled as one.
+pub fn work_outlives_the_call() {
+    OUTLIVED.set(true);
+}
 
 /// One export handed to the engine thread: the request to run, the token it is cancelled by, where
 /// to report progress and where to answer.
@@ -79,8 +103,8 @@ pub(crate) struct EngineSide<'a> {
 
 /// Run one export on the engine thread (plan §16 behaviour 3, plan §19's sequence): take the
 /// `info` answer the calls during it will be given, run the app's own loop behind the never-crash
-/// guard with the engine's beat as its progress closure and the journal's list as its lister, delete
-/// what it listed unless it succeeded, clear it, and answer the caller.
+/// guard with the engine's beat as its progress closure and the journal's list as its lister, settle
+/// what it listed ([`cleared`]), and answer the caller.
 pub(crate) fn run_export(app: &mut dyn CraftApp, call: ExportCall, side: EngineSide<'_>) {
     let ExportCall { method, params, cancel, mut progress, answer } = call;
     // A stop is asked by the caller's token, or by a close, which stops every export (plan §16
@@ -111,9 +135,11 @@ pub(crate) fn run_export(app: &mut dyn CraftApp, call: ExportCall, side: EngineS
             &mut |outputs| listed.as_mut().map_or(Ok(()), |listed| listed.list(outputs)),
         )
     });
+    let outlived = OUTLIVED.replace(false);
     let outcome = match ran {
         // A panic is answered as one in any call is: `Internal`, with the session kept. After one
-        // nothing the app said of its files is trusted, so every file it listed goes.
+        // nothing the app said of its files is trusted, so every file it listed goes: now, or at the
+        // next start when the work outlives the call.
         Err(panicked) => {
             if let Some(listed) = listed.as_mut() {
                 listed.distrust_finished();
@@ -130,7 +156,7 @@ pub(crate) fn run_export(app: &mut dyn CraftApp, call: ExportCall, side: EngineS
         Ok(answered) => answered,
     };
     let _ = answer.send(match listed {
-        Some(listed) => cleared(outcome, listed),
+        Some(listed) => cleared(outcome, listed, outlived),
         None => outcome,
     });
 }
@@ -141,14 +167,15 @@ pub(crate) fn run_export(app: &mut dyn CraftApp, call: ExportCall, side: EngineS
 /// than a success. Every other end, a `Cancelled`, a failure the app answered and a panic the guard
 /// caught alike, first deletes what the call listed, but for the files it listed again as finished,
 /// which a panic never keeps, since nothing the app held is trusted after one, so a file at an output
-/// path always means a finished render. The caller hears the export's own
-/// error unchanged. A file the disk will not let
-/// go of stays listed for the next start and is said as well: after the error's own message, or in
-/// place of `Cancelled`, which carries none ([`CraftError::and_left`]).
-fn cleared(outcome: Result<Value>, listed: Pending) -> Result<Value> {
+/// path always means a finished render. When the work `outlived` the call, a file deleted now could be
+/// written again after the answer, so the end is settled as [`work_outlives_the_call`] says instead.
+/// The caller hears the export's own error unchanged. A file the disk will not let go of stays listed for the next start and is said
+/// as well: after the error's own message, or in place of `Cancelled`, which carries none
+/// ([`CraftError::and_left`]).
+fn cleared(outcome: Result<Value>, listed: Pending, outlived: bool) -> Result<Value> {
     match outcome {
         Ok(value) => listed.clear().map(|()| value),
-        Err(ended) => match listed.remove() {
+        Err(ended) => match if outlived { listed.leave() } else { listed.remove() } {
             Ok(()) => Err(ended),
             Err(left) => Err(ended.and_left(&left)),
         },

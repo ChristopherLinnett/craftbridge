@@ -36,8 +36,11 @@ const WIND_DOWN: Duration = Duration::from_millis(2);
 
 /// How long a panic's unwinding waits for the job it stopped. A job that never reaches its next look at
 /// the stop would otherwise hold the engine's thread for ever, turning one caught panic into a hang of
-/// every later call. Past this the panic unwinds with the job told to stop: when it does look, the
-/// exporter removes the files it opened and the fill the frames it wrote.
+/// every later call. Past this the panic unwinds with the job told to stop, and the core told that the
+/// job outlives the call ([`craftbridge_core::export::work_outlives_the_call`]), so the export's
+/// entries stay for the next start, which deletes whatever the job leaves at their files, finished or
+/// not. A job that does look removes them itself: the exporter the files it opened, the fill the frames
+/// it wrote.
 const PANIC_WAIT: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 10 });
 
 /// How a render or a fill ended as the watch saw it.
@@ -113,19 +116,26 @@ pub(crate) fn export(backend: &mut Backend, params: &Value, on_progress: Progres
 
 /// Run `watch` over a job running on `session`, and `stop` it should `watch` panic, waiting for it to end
 /// for at most [`PANIC_WAIT`]. The answer to a panic deletes what the export listed, so a job left
-/// running would write its next files after that, where no list names them.
-pub(crate) fn watching<T>(session: &mut Session, stop: impl FnMut(&mut Session, Option<Duration>), watch: impl FnOnce(&mut Session) -> T) -> T {
-    struct StopOnPanic<'s, F: FnMut(&mut Session, Option<Duration>)> {
+/// running would write its next files after that, where no list names them: `stop` answers whether the
+/// job ended, and a job that did not, or whose stop panicked too, is said to outlive the call
+/// ([`craftbridge_core::export::work_outlives_the_call`]).
+pub(crate) fn watching<T>(session: &mut Session, stop: impl FnMut(&mut Session, Option<Duration>) -> bool, watch: impl FnOnce(&mut Session) -> T) -> T {
+    struct StopOnPanic<'s, F: FnMut(&mut Session, Option<Duration>) -> bool> {
         session: &'s mut Session,
         stop: F,
     }
-    impl<F: FnMut(&mut Session, Option<Duration>)> Drop for StopOnPanic<'_, F> {
+    impl<F: FnMut(&mut Session, Option<Duration>) -> bool> Drop for StopOnPanic<'_, F> {
         fn drop(&mut self) {
             if std::thread::panicking() {
                 // A stop that panics as well while this one unwinds would abort the process, so it is caught
                 // here and what it panicked with is leaked rather than dropped, since that is app code too.
-                if let Err(again) = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (self.stop)(self.session, Some(PANIC_WAIT)))) {
+                // It may have left the job running, so it counts as a stop that gave up waiting.
+                let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| (self.stop)(self.session, Some(PANIC_WAIT)))).unwrap_or_else(|again| {
                     std::mem::forget(again);
+                    false
+                });
+                if !ended {
+                    craftbridge_core::export::work_outlives_the_call();
                 }
             }
         }
@@ -134,29 +144,29 @@ pub(crate) fn watching<T>(session: &mut Session, stop: impl FnMut(&mut Session, 
     watch(&mut *guard.session)
 }
 
-/// Look until `ended` answers yes, for at most `limit` when there is one.
-pub(crate) fn wait_for_end(limit: Option<Duration>, mut ended: impl FnMut() -> bool) {
+/// Look until `ended` answers yes, for at most `limit` when there is one, and answer whether it did.
+pub(crate) fn wait_for_end(limit: Option<Duration>, mut ended: impl FnMut() -> bool) -> bool {
     let started = Instant::now();
     while !ended() {
         if limit.is_some_and(|limit| started.elapsed() >= limit) {
-            return;
+            return false;
         }
         std::thread::sleep(WIND_DOWN);
     }
+    true
 }
 
-/// Stop the render and wait for its thread to end, for at most `limit` when there is one: the exporter
-/// removes the files it opened only when it sees the stop, and holds them open until then.
-fn stop_and_wait(session: &mut Session, limit: Option<Duration>) {
+/// Stop the render and wait for its thread to end, for at most `limit` when there is one, and answer
+/// whether it ended: the exporter removes the files it opened only when it sees the stop, and holds
+/// them open until then.
+fn stop_and_wait(session: &mut Session, limit: Option<Duration>) -> bool {
     session.stop_render();
-    let Some(job) = session.render_job.as_mut() else { return };
-    if limit.is_some() {
-        wait_for_end(limit, || job.is_finished());
-        if !job.is_finished() {
-            return;
-        }
+    let Some(job) = session.render_job.as_mut() else { return true };
+    if limit.is_some() && !wait_for_end(limit, || job.is_finished()) {
+        return false;
     }
     job.wait();
+    true
 }
 
 /// The in-process session behind the backend, which the plugin always builds headless.
@@ -218,6 +228,8 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
+    use craftbridge_core::folders::Folders;
+    use craftbridge_core::{CancelToken, CraftApp, Engine, GpuChoice, JOURNAL_FILE};
     use effectcraft_engine::project::render_queue::OutputFormat;
     use effectcraft_engine::render_queue::{CANCELLED, ExportJob, ExportResult, Exporter};
 
@@ -510,9 +522,10 @@ mod tests {
         assert!(!Path::new(&output).exists(), "the stopped render left its file");
     }
 
-    /// An exporter that writes its whole file at once, then holds until `let_go`, asked with the engine's
-    /// progress call, answers yes, so a test holds it at the point it names on any machine. Let go, it
-    /// looks at the stop once more when `looks` says so; otherwise it is past its last look and finishes.
+    /// An exporter that writes the start of its file at once, then holds until `let_go`, asked with the
+    /// engine's progress call, answers yes, so a test holds it at the point it names on any machine. Let
+    /// go, it looks at the stop once more when `looks` says so; otherwise it is past its last look and
+    /// finishes its file.
     struct Held {
         let_go: Box<dyn Fn(&mut dyn FnMut(u64, u64) -> bool) -> bool + Send + Sync>,
         looks: bool,
@@ -524,9 +537,10 @@ mod tests {
             Self { let_go: Box::new(|progress| !progress(1, 2)), looks: false }
         }
 
-        /// Stuck on a frame: it takes no look at the stop until `released` is set.
-        fn stuck(released: Arc<AtomicBool>) -> Self {
-            Self { let_go: Box::new(move |_| released.load(Ordering::SeqCst)), looks: true }
+        /// Stuck on a frame: it takes no look at the stop until `released` is set, and then one more when
+        /// `looks` says so.
+        fn stuck(released: Arc<AtomicBool>, looks: bool) -> Self {
+            Self { let_go: Box::new(move |_| released.load(Ordering::SeqCst)), looks }
         }
     }
 
@@ -535,7 +549,7 @@ mod tests {
             vec![OutputFormat::H264]
         }
         fn export(&self, job: &ExportJob, progress: &mut dyn FnMut(u64, u64) -> bool) -> std::result::Result<ExportResult, String> {
-            std::fs::write(job.path, b"the movie").map_err(|error| error.to_string())?;
+            std::fs::write(job.path, b"the start of the movie").map_err(|error| error.to_string())?;
             let _ = progress(1, 2);
             let held = Instant::now();
             while !(self.let_go)(progress) && held.elapsed() < Duration::from_secs(30) {
@@ -545,6 +559,7 @@ mod tests {
                 let _ = std::fs::remove_file(job.path);
                 return Err(CANCELLED.into());
             }
+            std::fs::write(job.path, b"the movie").map_err(|error| error.to_string())?;
             Ok(ExportResult { path: job.path.to_string(), frames: 2, ..Default::default() })
         }
     }
@@ -637,7 +652,7 @@ mod tests {
     #[test]
     fn a_panic_unwinds_though_the_render_does_not_end() {
         let released = Arc::new(AtomicBool::new(false));
-        let stuck = Held::stuck(released.clone());
+        let stuck = Held::stuck(released.clone(), true);
         let mut rig = rig_on(1, |_| Arc::new(stuck));
         let output = out(&rig, "stuck.mp4");
         let request = serde_json::json!({"output": output, "format": "h264"});
@@ -674,6 +689,135 @@ mod tests {
         }));
         let said = unwound.err().and_then(|payload| payload.downcast_ref::<&str>().map(|text| (*text).to_string()));
         assert_eq!(said.as_deref(), Some("boom in the watch"));
+    }
+
+    /// The runner behind the core's own engine, which keeps the pending-export journal of its folders.
+    /// `export` is the runner's export with a beat that panics once the job has reported a frame: a panic
+    /// in the runner's watch, since the core runs the caller's own listener behind a guard of its own. Any
+    /// other method lists the file its `output` names, writes the start of it, and then has a stop panic
+    /// while a panic in the watch unwinds. `request` answers whether the session still renders.
+    struct Behind(Backend);
+
+    impl CraftApp for Behind {
+        fn request(&mut self, _method: &str, _params: Value) -> Result<Value> {
+            let session = session(&mut self.0)?;
+            session.poll_render();
+            Ok(Value::Bool(session.is_rendering()))
+        }
+
+        fn request_with_progress(
+            &mut self,
+            method: &str,
+            params: Value,
+            on_progress: &mut dyn FnMut(u64, u64, Option<f64>) -> bool,
+            list_outputs: &mut dyn FnMut(&[PathBuf]) -> Result<()>,
+        ) -> Result<Value> {
+            if method == "export" {
+                return export(
+                    &mut self.0,
+                    &params,
+                    &mut |done, total, left| {
+                        // `assert!`, not `assert_eq!`, so the panic's message is exactly what the caller hears.
+                        assert!(done == 0, "boom in the beat");
+                        on_progress(done, total, left)
+                    },
+                    list_outputs,
+                );
+            }
+            let output = PathBuf::from(params["output"].as_str().expect("the test names an output"));
+            list_outputs(std::slice::from_ref(&output))?;
+            std::fs::write(&output, b"the start of the movie").expect("the file is written");
+            watching(session(&mut self.0)?, |_, _| panic!("boom in the stop"), |_| -> Result<Value> { panic!("boom in the watch") })
+        }
+    }
+
+    /// The folders of an engine, in `dir`.
+    fn folders_in(dir: &tempfile::TempDir) -> Folders {
+        Folders::inside(dir.path().join("container"), "")
+    }
+
+    /// Run `method` behind an engine over `backend` with the folders `folders`, to the file `name` in their
+    /// container: the engine, the output and what the call answered.
+    fn behind_an_engine(backend: Backend, folders: &Folders, method: &str, name: &str) -> (Engine, PathBuf, Result<Value>) {
+        let engine = Engine::start_in(folders, Behind(backend), GpuChoice::CpuOnly).expect("the engine starts");
+        let output = folders.container.join(name);
+        let request = serde_json::json!({"output": output, "format": "h264"});
+        let answered = engine.request_with_progress(method, request, |_, _, _| {}, &CancelToken::new());
+        (engine, output, answered)
+    }
+
+    /// Whether the session behind `engine` still renders, asked of the engine.
+    fn rendering(engine: &Engine) -> bool {
+        engine.request("rendering", Value::Null) == Ok(Value::Bool(true))
+    }
+
+    /// What the pending-export journal of `folders` holds, as text: nothing when there is none.
+    fn journal_of(folders: &Folders) -> String {
+        std::fs::read_to_string(folders.config.join(JOURNAL_FILE)).unwrap_or_default()
+    }
+
+    /// Close `engine` and start another on `folders`: what the new start removed, below the container as
+    /// the start resolves it.
+    fn removed_by_the_next_start(engine: Engine, folders: &Folders) -> Vec<PathBuf> {
+        engine.close().expect("the engine closes");
+        let next = Engine::start_in(folders, Behind(Backend::headless(Session::default())), GpuChoice::CpuOnly).expect("the next engine starts");
+        let removed = next.recovery().removed.clone();
+        next.close().expect("the next engine closes");
+        removed
+    }
+
+    /// `name` in `folders`' container as a start resolves it.
+    fn resolved(folders: &Folders, name: &str) -> PathBuf {
+        std::fs::canonicalize(&folders.container).expect("the container resolves").join(name)
+    }
+
+    /// A render that does not end inside the bound a panic's stop waits for, and then finishes its file,
+    /// leaves that file listed in the pending-export journal, and the next start deletes it: the stop
+    /// tells the core that the render outlives the call, so the core deletes nothing as it answers the
+    /// panic and keeps the export's entries, which cleared would leave the finished file at an output
+    /// path no list names. The caller still hears the panic.
+    #[test]
+    fn a_render_that_outlives_a_panics_stop_leaves_the_file_it_finishes_listed_for_the_next_start() {
+        let released = Arc::new(AtomicBool::new(false));
+        let Rig { backend, dir, .. } = rig_on(1, |_| Arc::new(Held::stuck(released.clone(), false)));
+        let folders = folders_in(&dir);
+        let (engine, output, answered) = behind_an_engine(backend, &folders, "export", "late.mp4");
+        assert_eq!(answered, Err(CraftError::Internal { message: "boom in the beat".to_string() }));
+        assert!(rendering(&engine), "the render ended inside the bound, so this tests nothing");
+        released.store(true, Ordering::SeqCst);
+        // The render's thread ends once its file is finished.
+        assert!(wait_for_end(Some(Duration::from_secs(30)), || !rendering(&engine)), "the render never ended");
+        assert_eq!(std::fs::read(&output).ok().as_deref(), Some(&b"the movie"[..]), "the render did not finish its file once the call had answered");
+        assert!(journal_of(&folders).contains("late.mp4"), "the file the render finished once the call had answered is not listed");
+        assert_eq!(removed_by_the_next_start(engine, &folders), [resolved(&folders, "late.mp4")]);
+        assert!(!output.exists() && journal_of(&folders).is_empty(), "the next start left the file or its entry");
+    }
+
+    /// A render that ends inside the bound a panic's stop waits for is settled as the call answers: the
+    /// file it finished after its last look at the stop is deleted, the entries are cleared, and the
+    /// next start has nothing to do.
+    #[test]
+    fn a_render_that_ends_inside_a_panics_stop_is_deleted_and_cleared_as_the_call_answers() {
+        let Rig { backend, dir, .. } = rig_on(1, |_| Arc::new(Held::finishing()));
+        let folders = folders_in(&dir);
+        let (engine, output, answered) = behind_an_engine(backend, &folders, "export", "ended.mp4");
+        assert_eq!(answered, Err(CraftError::Internal { message: "boom in the beat".to_string() }));
+        assert!(!rendering(&engine), "the call answered before the render ended");
+        assert!(!output.exists(), "the file of a render that ended inside the bound outlived the call");
+        assert_eq!(journal_of(&folders), "", "the entries outlived a render that ended inside the bound");
+        assert_eq!(removed_by_the_next_start(engine, &folders), Vec::<PathBuf>::new());
+    }
+
+    /// A stop that panics as well, while a panic in the watch unwinds, may have left the job running, so
+    /// the core is told so: the file stays listed for the next start, which deletes it.
+    #[test]
+    fn a_stop_that_panics_leaves_the_exports_file_listed_for_the_next_start() {
+        let Rig { backend, dir, .. } = rig(1);
+        let folders = folders_in(&dir);
+        let (engine, output, answered) = behind_an_engine(backend, &folders, "stop panics", "cut.mp4");
+        assert_eq!(answered, Err(CraftError::Internal { message: "boom in the watch".to_string() }));
+        assert!(output.exists() && journal_of(&folders).contains("cut.mp4"), "the core settled an export whose stop panicked as one whose job ended");
+        assert_eq!(removed_by_the_next_start(engine, &folders), [resolved(&folders, "cut.mp4")]);
     }
 
     #[test]

@@ -372,15 +372,15 @@ fn watch(session: &mut Session, task: &str, on_progress: Progress<'_>) -> Ended 
     }
 }
 
-/// Tell the task to stop and wait until it has ended, for at most `limit` when there is one: it takes
-/// away the frames it wrote only when it sees the stop, and may write one more frame before it does, so
-/// nothing may delete what the call listed while it runs.
-fn stop_and_wait(session: &mut Session, task: &str, limit: Option<std::time::Duration>) {
+/// Tell the task to stop and wait until it has ended, for at most `limit` when there is one, and answer
+/// whether it ended: it takes away the frames it wrote only when it sees the stop, and may write one
+/// more frame before it does, so nothing may delete what the call listed while it runs.
+fn stop_and_wait(session: &mut Session, task: &str, limit: Option<std::time::Duration>) -> bool {
     session.cancel_job(task);
     wait_for_end(limit, || {
         session.poll_jobs();
         !session.jobs().iter().any(|job| job.id == task)
-    });
+    })
 }
 
 /// The fill's answer once its task has ended: what the command answers when it waits, or its failure
@@ -915,6 +915,23 @@ mod tests {
         });
         assert!(session.jobs().is_empty(), "the fill's task never saw its stop");
         assert_eq!(files_below(&out), BTreeSet::new(), "the stopped fill left its frames");
+    }
+
+    /// The stop answers whether the task ended inside its limit: no while the task is held at its write,
+    /// and yes once the task, let go, has seen the stop and ended.
+    #[test]
+    fn the_stop_answers_whether_the_task_ended_inside_its_limit() {
+        let mut rig = rig(5);
+        let gate = rig.gate();
+        let fields = object_params(&json!({"layer": 1, "outputDir": rig.out("fill")}), FILL).expect("the call is an object").into_owned();
+        let plan = Plan::of(session(&mut rig.backend).expect("a session"), &fields).expect("the call names a layer");
+        let started = start(&mut rig.backend, &plan, fields).expect("the fill starts");
+        let task = started["job"].as_str().expect("the fill started a task").to_string();
+        gate.wait_until_arrived(1);
+        let session = rig.backend.session().expect("a session");
+        assert!(!stop_and_wait(session, &task, Some(Duration::from_millis(200))), "the stop answered that a task held at its write had ended");
+        gate.open();
+        assert!(stop_and_wait(session, &task, Some(DEADLINE)), "the stop answered that a task let go had not ended");
     }
 
     /// A fill that fails once its task has started, here for a layer with no hole to fill, answers the

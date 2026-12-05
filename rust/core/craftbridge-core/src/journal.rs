@@ -8,7 +8,8 @@
 //! (`CraftApp::request_with_progress`), and the engine clears them when the export ends, whatever its
 //! outcome; an export that does not succeed, whether it is answered `Cancelled` or a failure, has its
 //! files deleted first, by the rules below, since a file at an output path must mean a finished
-//! render, all but those the app listed again as finished. At the next start each file the
+//! render, all but those the app listed again as finished; one whose work may still write once it has
+//! ended leaves those entries listed instead, as a kill does. At the next start each file the
 //! journal still lists is dealt with as the clean cancel the kill prevented would have dealt with it,
 //! and the journal is cleared.
 //!
@@ -1015,7 +1016,7 @@ pub(crate) struct Journal {
 
 /// The entries one export has listed, cleared with [`Pending::clear`] when the export succeeds, or with
 /// [`Pending::remove`], which first deletes what they name, when it does not: cancelled, failed or
-/// panicked.
+/// panicked. One whose work may still write once it has ended is settled with [`Pending::leave`].
 #[derive(Debug)]
 pub(crate) struct Pending {
     journal: Journal,
@@ -1032,6 +1033,18 @@ pub(crate) struct Pending {
     /// The files this export listed again once it had written them, which it thereby says are finished:
     /// its end keeps them however the export ends.
     finished: BTreeSet<String>,
+}
+
+/// How an export's end settles its entries ([`Pending::clear`], [`Pending::remove`],
+/// [`Pending::leave`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Ending {
+    /// It succeeded: every file it wrote is kept.
+    Succeeded,
+    /// It did not: what it did not finish is deleted now.
+    Removed,
+    /// It did not, and its work may still write: what it did not finish is left for the next start.
+    Left,
 }
 
 /// One listed path.
@@ -1765,7 +1778,7 @@ impl Pending {
     /// wrote, finished or not, so the error says that and the caller must pass it on rather than
     /// answer success.
     pub(crate) fn clear(self) -> Result<()> {
-        self.end(false)
+        self.end(Ending::Succeeded)
     }
 
     /// End an export that did not succeed, cancelled or failed: delete what it wrote by the rules a
@@ -1777,10 +1790,20 @@ impl Pending {
     /// will not remove, which then holds nothing of the export, stays listed for the next start too,
     /// and like entries that cannot be cleared once every file has gone, it is no error.
     pub(crate) fn remove(self) -> Result<()> {
-        self.end(true)
+        self.end(Ending::Removed)
     }
 
-    fn end(self, remove: bool) -> Result<()> {
+    /// End an export that did not succeed while work it started may still write: delete nothing now,
+    /// since a file deleted under that work could be written again once the export has ended, and
+    /// leave the entries of what it did not list again as finished for the next start, as a killed
+    /// export's are, which a later export that lists one of those files takes over. The files it
+    /// listed again as finished are its own and stay, and their entries are cleared as
+    /// [`Pending::remove`] clears them.
+    pub(crate) fn leave(self) -> Result<()> {
+        self.end(Ending::Left)
+    }
+
+    fn end(self, ending: Ending) -> Result<()> {
         let Self { journal, listed, finished, .. } = self;
         if listed.is_empty() {
             return Ok(());
@@ -1804,14 +1827,20 @@ impl Pending {
         }
         // What the export leaves at its paths as its own: all it wrote when it succeeded, and otherwise
         // the files it said were finished.
-        let kept: Vec<&Entry> = files().filter(|entry| !remove || finished.contains(&entry.path)).collect();
+        let kept: Vec<&Entry> = files().filter(|entry| ending == Ending::Succeeded || finished.contains(&entry.path)).collect();
         let mut removal = Recovery::default();
         // Whether the disk would not let go of a file the export wrote and did not finish.
         let mut file_held = false;
-        if remove {
-            let unfinished = listed.iter().filter(|entry| !finished.contains(&entry.path)).cloned().collect();
-            let held = journal.deal_with_all(&journal.paths(), unfinished, &state.running, &mut removal);
-            file_held = held.iter().any(|entry| matches!(entry.kind, Kind::File(_)));
+        if ending != Ending::Succeeded {
+            let unfinished: Vec<Entry> = listed.iter().filter(|entry| !finished.contains(&entry.path)).cloned().collect();
+            let held = match ending {
+                Ending::Left => unfinished,
+                _ => {
+                    let held = journal.deal_with_all(&journal.paths(), unfinished, &state.running, &mut removal);
+                    file_held = held.iter().any(|entry| matches!(entry.kind, Kind::File(_)));
+                    held
+                }
+            };
             state.held.extend(held);
         }
         if !kept.is_empty() && !journal.none_waits() {
@@ -1842,10 +1871,11 @@ impl Pending {
                 }
             ))
         });
-        // Entries left in the journal matter only for a file the export leaves: the next start would
-        // delete it. With every file gone they name paths that are empty now, which a later export
-        // that lists them takes over, and the export's own end is the answer.
-        let unclearable = written.err().filter(|_| !(remove && kept.is_empty())).map(|error| uncleared(&kept, error.to_string()));
+        // Entries left in the journal matter only for a file the export keeps: the next start would
+        // delete it. With no file kept they name paths that are empty now, which a later export that
+        // lists them takes over, or what the export leaves for the next start to delete, and the
+        // export's own end is the answer.
+        let unclearable = written.err().filter(|_| !(ending != Ending::Succeeded && kept.is_empty())).map(|error| uncleared(&kept, error.to_string()));
         match (refused, unclearable) {
             (Some(refused), Some(unclearable)) => Err(refused.and_left(&unclearable)),
             (Some(only), None) | (None, Some(only)) => Err(only),
@@ -3138,6 +3168,91 @@ mod tests {
         Ok(())
     }
 
+    /// An export whose work the app says may still write once the call has answered
+    /// ([`crate::export::work_outlives_the_call`]) deletes nothing as it ends without a success: the
+    /// caller hears its own end unchanged, the entries of what it did not list again as finished stay in
+    /// the journal, and once the work has finished its file after the answer, the next start deletes it,
+    /// as it does a killed export's. A file it listed again as finished is its own and stays, except
+    /// after a panic, after which nothing the app said is trusted. A success is the app's word that its
+    /// work ended, and is settled as one.
+    #[test]
+    fn an_export_whose_work_outlives_the_call_leaves_what_it_did_not_finish_to_the_next_start() -> Test {
+        for how in ["fails", "cancels", "panics", "finishes"] {
+            let sand = Sandbox::new()?;
+            let (done, cut) = (sand.folders.container.join("done.mp4"), sand.folders.container.join("cut.mp4"));
+            let (first, second) = (done.clone(), cut.clone());
+            let script: Script = Box::new(move |_, list_outputs| {
+                list_outputs(&[first.clone(), second.clone()])?;
+                fs::write(&first, b"the whole first movie").unwrap();
+                list_outputs(std::slice::from_ref(&first))?;
+                fs::write(&second, b"half the second").unwrap();
+                crate::export::work_outlives_the_call();
+                ends_as(how, Value::Null)
+            });
+            let engine = sand.start_running(script)?;
+            let answered = engine.request_with_progress("export", Value::Null, |_, _, _| {}, &CancelToken::new());
+            let succeeded = how == "finishes";
+            match how {
+                "finishes" => assert_eq!(answered, Ok(Value::Null)),
+                "fails" => assert_eq!(answered, Err(CraftError::command_failed("export", "disk full", None))),
+                "cancels" => assert_eq!(answered, Err(CraftError::Cancelled)),
+                _ => assert_eq!(answered, Err(CraftError::Internal { message: "boom mid-export".to_string() })),
+            }
+            let listed = fs::read_to_string(sand.file()).unwrap_or_default();
+            assert_eq!(
+                (listed.contains("done.mp4"), listed.contains("cut.mp4")),
+                (how == "panics", !succeeded),
+                "{how}: what stays listed once the call has answered: {listed}"
+            );
+            assert!(done.is_file() && cut.is_file(), "{how}: a file was deleted as the call answered");
+            if !succeeded {
+                // The work the call left running finishes the second movie once the call has answered.
+                fs::write(&cut, b"the whole second movie, finished after the answer")?;
+            }
+            engine.close()?;
+            sand.journal().process_ended();
+            let restarted = sand.start()?;
+            let due: Vec<PathBuf> = match how {
+                "finishes" => Vec::new(),
+                "panics" => vec![sand.real("done.mp4"), sand.real("cut.mp4")],
+                _ => vec![sand.real("cut.mp4")],
+            };
+            assert_eq!(restarted.recovery().removed, due, "{how}: {:?}", restarted.recovery());
+            assert!(!sand.file().exists(), "{how}: the next start left entries in the journal");
+        }
+        Ok(())
+    }
+
+    /// The word that work outlives the call is its own export's: the next export on the engine's thread,
+    /// which says nothing of the kind, has its file deleted and its entry cleared as it fails.
+    #[test]
+    fn the_word_that_work_outlives_the_call_holds_for_its_own_export_alone() -> Test {
+        let sand = Sandbox::new()?;
+        let (first, second) = (sand.folders.container.join("first.mp4"), sand.folders.container.join("second.mp4"));
+        let (outlived, ended) = (first.clone(), second.clone());
+        let mut calls = 0;
+        let script: Script = Box::new(move |_, list_outputs| {
+            calls += 1;
+            let output = if calls == 1 { &outlived } else { &ended };
+            list_outputs(std::slice::from_ref(output))?;
+            fs::write(output, b"half a movie").unwrap();
+            if calls == 1 {
+                crate::export::work_outlives_the_call();
+            }
+            ends_as("fails", Value::Null)
+        });
+        let engine = sand.start_running(script)?;
+        for _ in 0..2 {
+            let answered = engine.request_with_progress("export", Value::Null, |_, _, _| {}, &CancelToken::new());
+            assert_eq!(answered, Err(CraftError::command_failed("export", "disk full", None)));
+        }
+        let listed = fs::read_to_string(sand.file()).unwrap_or_default();
+        assert!(first.exists() && listed.contains("first.mp4"), "the export whose work outlived it was settled: {listed}");
+        assert!(!second.exists() && !listed.contains("second.mp4"), "the next export was left as if its work outlived it too: {listed}");
+        engine.close()?;
+        Ok(())
+    }
+
     /// A cancelled queue whose unfinished file the disk refuses keeps the file it finished, through the
     /// cancel and through the next start, which deletes only the refused one.
     #[cfg(unix)]
@@ -3352,6 +3467,9 @@ mod tests {
         /// A run killed before it wrote over the finished file at the path, whose entry no start has
         /// dealt with yet, since the start found another process holding the journal.
         KilledRunThatNeverWrote,
+        /// An export that panicked while work it started went on to finish the file once the call
+        /// had answered.
+        PanicTheWorkOutlived,
     }
 
     /// What an export that finishes writes at the path it lists.
@@ -3409,9 +3527,10 @@ mod tests {
         }
     }
 
-    /// An entry a start, a cancel or a failure could not deal with stays listed, and an export that lists its path
-    /// again takes the entry over with what was there before the run that left it. The file that
-    /// export finishes there survives the next start. One stopped before it writes, by a cancel or a
+    /// An entry a start, a cancel or a failure could not deal with stays listed, as does one a panic
+    /// whose work outlived the call leaves, and an export that lists its path again takes the entry
+    /// over with what was there before the run that left it. The file that export finishes there
+    /// survives the next start. One stopped before it writes, by a cancel or a
     /// kill, has the partial file the earlier run left deleted, and a finished file that was there
     /// before that run kept, as the earlier entry would have had them.
     #[cfg(unix)]
@@ -3420,7 +3539,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         // Every case is run and the faults listed together, so a fault in one never hides another.
         let mut faults = Vec::new();
-        for left in [LeftBy::Start, LeftBy::Cancel, LeftBy::Failure, LeftBy::KilledRunThatNeverWrote] {
+        for left in [LeftBy::Start, LeftBy::Cancel, LeftBy::Failure, LeftBy::KilledRunThatNeverWrote, LeftBy::PanicTheWorkOutlived] {
             for then in [Then::Finishes, Then::FinishesItInAFailedQueue, Then::ListsItAgainUnwrittenAndFails, Then::IsCancelled, Then::IsKilled] {
                 let sand = Sandbox::new()?;
                 if !permissions_hold(&sand)? {
@@ -3448,6 +3567,21 @@ mod tests {
                         killed.killed();
                         let _other = held_elsewhere(&sand)?;
                         sand.start()?
+                    }
+                    LeftBy::PanicTheWorkOutlived => {
+                        let listed = path.clone();
+                        let script: Script = Box::new(move |_, list_outputs| {
+                            list_outputs(std::slice::from_ref(&listed))?;
+                            fs::create_dir_all(listed.parent().unwrap()).unwrap();
+                            fs::write(&listed, b"half").unwrap();
+                            crate::export::work_outlives_the_call();
+                            ends_as("panics", Value::Null)
+                        });
+                        let engine = sand.start_running(script)?;
+                        let answered = engine.request_with_progress("export", Value::Null, |_, _, _| {}, &CancelToken::new());
+                        assert_eq!(answered, Err(CraftError::Internal { message: "boom mid-export".to_string() }), "{left:?}");
+                        fs::write(&path, b"what the work finished once the call had answered")?;
+                        engine
                     }
                 };
                 lock_up(0o700)?;
