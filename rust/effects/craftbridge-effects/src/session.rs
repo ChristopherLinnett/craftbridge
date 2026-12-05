@@ -11,8 +11,10 @@ use std::sync::Arc;
 
 use craftbridge_core::Platform;
 use craftbridge_core::folders::Folders;
+use effectcraft_automation::Backend;
 use effectcraft_engine::project::Footage;
 use effectcraft_engine::{Importer, Session};
+use serde_json::Value;
 
 use crate::hardware::{HardwareChoice, HardwareExporter};
 use crate::{fonts, plugins};
@@ -76,6 +78,31 @@ pub(crate) fn build(platform: Platform, folders: &Folders, choice: &HardwareChoi
     // answer, before the session serves its first command.
     fonts::register(folders);
     session
+}
+
+/// The key every read of the document's state answers the project's identity under: `projectEpoch`,
+/// the engine's own word for it — its `timeline.revealMask` event carries the same value under
+/// this key (`cmd/mask.rs:179` at the pin), and the one counter it reads from is
+/// `script_ui.project_epoch` (`scriptui.rs:486`). One key serves every read, so a caller
+/// that holds state by id compares one value and needs no inference.
+pub(crate) const PROJECT_EPOCH_KEY: &str = "projectEpoch";
+
+/// Answer a reply that reads the document's state with the identity of the project it describes:
+/// EffectCraft's own count of this session's project replacements, `script_ui.project_epoch`, which
+/// the one function every replacement goes through moves. It holds one value for the life of a
+/// project — across saves and saves-as, undos, redos and history jumps — and takes a new value at
+/// every replacement, including one that came through another holder of the engine or an MCP line,
+/// where ids start again from the first composition. A session this app did not build answers
+/// nothing, and neither does a reply that is no object to put the key on; the read itself carries
+/// the state as it was answered either way.
+pub(crate) fn with_project_identity(backend: &mut Backend, mut reply: Value) -> Value {
+    let Some(epoch) = backend.session().map(|session| session.script_ui.project_epoch) else {
+        return reply;
+    };
+    if let Some(fields) = reply.as_object_mut() {
+        fields.insert(PROJECT_EPOCH_KEY.to_string(), Value::from(epoch));
+    }
+    reply
 }
 
 #[cfg(test)]

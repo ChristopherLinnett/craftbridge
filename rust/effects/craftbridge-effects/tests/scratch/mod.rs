@@ -12,6 +12,10 @@ use craftbridge_effects::EffectCraftApp;
 use tempfile::TempDir;
 
 pub struct Scratch {
+    // Dead code is weighed one test binary at a time, while this module stands for all of them: a
+    // binary that holds the folder without asking its temporary directory for anything still needs
+    // the field, because that directory lives and goes with the value of the field.
+    #[allow(dead_code)]
     pub dir: TempDir,
     pub folders: Folders,
 }
@@ -35,6 +39,7 @@ impl Scratch {
     }
 
     /// The scratch folder the container sits in; the command line runs in it.
+    #[allow(dead_code)] // read by the binaries that run the command line; dead code sees one binary, this module serves all
     pub fn root(&self) -> &Path {
         self.dir.path()
     }

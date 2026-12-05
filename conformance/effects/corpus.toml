@@ -86,7 +86,7 @@ equals = 308
 [[scenario.same]]
 kind = "output"
 step = 0
-omit = ["/mode", "/engine", "/pin", "/gpu", "/hardwareDecoding", "/decoding", "/encoding", "/renderer/why", "/project/renderer/why"]
+omit = ["/mode", "/engine", "/pin", "/gpu", "/hardwareDecoding", "/decoding", "/encoding", "/renderer/why", "/project/renderer/why", "/projectEpoch"]
 
 [[scenario]]
 id = "T2"
@@ -155,7 +155,7 @@ step = 0
 [[scenario.same]]
 kind = "output"
 step = 1
-omit = ["/mode", "/engine", "/pin", "/gpu", "/hardwareDecoding", "/decoding", "/encoding", "/renderer/why", "/project/renderer/why"]
+omit = ["/mode", "/engine", "/pin", "/gpu", "/hardwareDecoding", "/decoding", "/encoding", "/renderer/why", "/project/renderer/why", "/projectEpoch"]
 [[scenario.compare]]
 kind = "json"
 actual = "t3.ecproj"
@@ -193,9 +193,11 @@ params = { comp = 1, layer = "Title" }
 step = 1
 pointer = "/properties/children/0/children/0/value"
 equals = "Hello"
+# The plug-in answers the project's identity beside the tree; the command line's `props` answers no identity.
 [[scenario.same]]
 kind = "output"
 step = 1
+omit = ["/projectEpoch"]
 
 [[scenario]]
 id = "T5"
@@ -228,9 +230,11 @@ params = { layer = "EFFECTCRAFT", path = "transform/rotation", time = 1 }
 step = 1
 pointer = "/evaluated"
 equals = 90
+# The plug-in answers the project's identity beside the property; the command line's `get` answers no identity.
 [[scenario.same]]
 kind = "output"
 step = 1
+omit = ["/projectEpoch"]
 
 [[scenario]]
 id = "T6"
@@ -743,10 +747,11 @@ output = 2
 pointer = "/id"
 equals = 3
 # The renderer's note names the command line's --gpu start flag, which an app has no way to be given.
+# The plug-in answers the project's identity beside the state and the project; the command line's replies answer no identity.
 [[scenario.same]]
 kind = "output"
 step = 0
-within = [{ pointer = "/result/content/0/text", omit = ["/renderer/why"] }]
+within = [{ pointer = "/result/content/0/text", omit = ["/renderer/why", "/projectEpoch"] }]
 
 [[scenario]]
 id = "T21"
@@ -1037,3 +1042,95 @@ reference = "fitted.png"
 kind = "pixels"
 actual = "whole.png"
 reference = "whole.png"
+
+[[scenario]]
+id = "T27"
+title = "project identity: one value for a project's life, a new one at every replacement"
+sides = "plugin"
+# Ids start again from the first composition when the project is replaced, so every read of the
+# document's state answers the project's identity beside it: EffectCraft's own count of the session's
+# replacements. It holds one value across saves, saves-as, undos, redos, history jumps and a purged
+# history, and takes a new value at every replacement — the same numbers on Swift and Kotlin alike.
+# A new session has replaced nothing, and opening a file is a replacement.
+[[scenario.step]]
+[[scenario.step.call]]
+kind = "request"
+method = "run"
+params = { steps = [
+  { command = "comp.new", params = { name = "T27", width = 320, height = 180, duration = 2, frameRate = 30 } },
+  { command = "layer.newSolid", params = { comp = 1, name = "T27 plate", color = "#224466" } },
+  { command = "file.save", params = { path = "<container>/t27.ecproj" } },
+  { command = "file.saveAs", params = { path = "<container>/t27b.ecproj" } },
+] }
+[[scenario.step.call]]
+kind = "request"
+method = "info"
+params = {}
+[[scenario.expect]]
+step = 0
+pointer = "/projectEpoch"
+equals = 0
+# The saved project opens as another project: the first id-bearing value, and every read of it
+# answers that same identity, however it is read.
+[[scenario.step]]
+[[scenario.step.call]]
+kind = "request"
+method = "open"
+params = { path = "<container>/t27.ecproj" }
+[[scenario.step.call]]
+kind = "request"
+method = "props"
+params = { comp = 1, layer = "T27 plate" }
+[[scenario.expect]]
+step = 1
+pointer = "/projectEpoch"
+equals = 1
+[[scenario.step]]
+[[scenario.step.call]]
+kind = "request"
+method = "open"
+params = { path = "<container>/t27.ecproj" }
+[[scenario.step.call]]
+kind = "request"
+method = "get"
+params = { comp = 1, layer = "T27 plate", path = "transform/position" }
+[[scenario.expect]]
+step = 2
+pointer = "/projectEpoch"
+equals = 1
+# A purged history is the same project: Purge Undo empties the history and keeps the document.
+[[scenario.step]]
+[[scenario.step.call]]
+kind = "request"
+method = "open"
+params = { path = "<container>/t27.ecproj" }
+[[scenario.step.call]]
+kind = "request"
+method = "run"
+params = { steps = [{ command = "edit.purgeUndo" }] }
+[[scenario.step.call]]
+kind = "request"
+method = "info"
+params = {}
+[[scenario.expect]]
+step = 3
+pointer = "/projectEpoch"
+equals = 1
+# A new project is a replacement: the ids start again, and the identity says so without inference.
+[[scenario.step]]
+[[scenario.step.call]]
+kind = "request"
+method = "open"
+params = { path = "<container>/t27.ecproj" }
+[[scenario.step.call]]
+kind = "request"
+method = "exec"
+params = { command = "file.newProject", params = {} }
+[[scenario.step.call]]
+kind = "request"
+method = "info"
+params = {}
+[[scenario.expect]]
+step = 4
+pointer = "/projectEpoch"
+equals = 2

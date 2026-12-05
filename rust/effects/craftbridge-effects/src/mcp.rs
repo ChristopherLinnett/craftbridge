@@ -9,18 +9,21 @@
 //! The tools also run their commands past `methods::execute`, so each reply to a tool call that
 //! runs a command passes through the font listing filter (AD2) before it is written, and a tool call
 //! that reaches a command writing beside its source is handed the copy to read first (AD22), its
-//! arguments written again where the tool reads them.
+//! arguments written again where the tool reads them. A reply that reads the document's state
+//! (`get_state`, `get_project`) is answered with the project's identity beside the state, which no
+//! reply of the command line carries and so no rewrite of a command answer adds.
 
 use std::borrow::Cow;
 use std::path::Path;
 
 use effectcraft_automation::server::call_result;
-use effectcraft_automation::{Error, McpServer, tools};
+use effectcraft_automation::{Backend, Error, McpServer, tools};
 use serde_json::{Map, Value};
 
 use crate::fonts::{TEXT_FONTS, filtered};
 use crate::imports;
 use crate::methods::{empty_params, object, withheld};
+use crate::session::with_project_identity;
 
 /// The tools that run a command by its id, and so can reach a withheld command or a font listing, by
 /// how they name it: one command, or a list of steps.
@@ -29,6 +32,8 @@ const COMMAND_LISTS: [&str; 2] = ["command_batch", "batch"];
 /// The tool that is the font listing command itself, and the arguments it passes on.
 const LIST_FONTS: &str = "list_fonts";
 const LIST_FONTS_ARGS: [&str; 3] = ["query", "variable", "rescan"];
+/// The tools that read the document's state, whose replies carry the project's identity beside it.
+const READS_STATE: [&str; 2] = ["get_state", "get_project"];
 
 /// A command a tool call runs, with its parameters.
 type Step = (String, Value);
@@ -97,7 +102,10 @@ fn handle(server: &mut McpServer, folder: Option<&Path>, message: &Value, filter
 /// cannot be made is a failed tool call in the disk's words, and what the door leaves for after the
 /// call is done once the server has answered.
 fn handle_staged(server: &mut McpServer, folder: Option<&Path>, message: &Value, filter: Filter) -> Option<Value> {
-    let Some(mut commands) = commands_in(message) else { return server.handle(message).map(|reply| listed(message, reply, filter)) };
+    let Some(mut commands) = commands_in(message) else {
+        let reply = server.handle(message);
+        return reply.map(|reply| listed(message, reply, filter, server.backend()));
+    };
     let mut calls: Vec<(&str, &mut Value)> = commands.steps.iter_mut().flatten().map(|(command, params)| (command.as_str(), params)).collect();
     let staged = match imports::staged(server.backend(), folder, &mut calls) {
         Ok(staged) => staged,
@@ -110,7 +118,8 @@ fn handle_staged(server: &mut McpServer, folder: Option<&Path>, message: &Value,
     } else {
         Cow::Borrowed(message)
     };
-    let reply = server.handle(&message).map(|reply| listed(&message, reply, filter));
+    let reply = server.handle(&message);
+    let reply = reply.map(|reply| listed(&message, reply, filter, server.backend()));
     staged.finish(server.backend());
     reply
 }
@@ -208,24 +217,43 @@ fn json_of(value: &Value) -> Option<Value> {
     }
 }
 
-/// The reply to a tool call with each command's answer passed through the font listing filter, in
+/// Whether a `tools/call` request is one of the reads of the document's state, whose reply answers
+/// the project's identity beside the state it reads.
+fn reads_state(message: &Value) -> bool {
+    message.get("id").is_some()
+        && message.get("method").and_then(Value::as_str) == Some("tools/call")
+        && message.pointer("/params/name").and_then(Value::as_str).is_some_and(|tool| READS_STATE.contains(&tool))
+}
+
+/// The reply to a tool call, with each command's answer passed through the font listing filter, in
 /// place: the answer is the JSON text of the reply's first content item, and a `command_batch`'s
-/// rows are each filtered by the step they answer, matched by position. A reply that is no such
-/// text, such as a failed call's message, is left as it is. The filter is a parameter so a test can
+/// rows are each filtered by the step they answer, matched by position. A read of the document's
+/// state (`get_state`, `get_project`) is instead answered with the project's identity beside what
+/// it reads ([`crate::session::with_project_identity`]). A reply that is no such text, such as a
+/// failed call's message, is left as it is. The filter is a parameter so a test can
 /// give it the face list a phone would.
-fn listed(message: &Value, mut reply: Value, filter: Filter) -> Value {
-    let Some(commands) = commands_in(message) else { return reply };
+fn listed(message: &Value, mut reply: Value, filter: Filter, backend: &mut Backend) -> Value {
+    let commands = commands_in(message);
+    if commands.is_none() && !reads_state(message) {
+        return reply;
+    }
     let Some(text) = reply.pointer_mut("/result/content/0/text") else { return reply };
     let Some(mut answer) = text.as_str().and_then(|written| serde_json::from_str::<Value>(written).ok()) else { return reply };
-    if matches!(commands.shape, Shape::Rows) {
-        let rows = answer.get_mut("results").and_then(Value::as_array_mut).into_iter().flatten();
-        for (row, step) in rows.zip(&commands.steps) {
-            let Some((command, params)) = step else { continue };
-            let Some(result) = row.get_mut("result") else { continue };
-            *result = filter(command, params, result.take());
+    match &commands {
+        Some(commands) if matches!(commands.shape, Shape::Rows) => {
+            let rows = answer.get_mut("results").and_then(Value::as_array_mut).into_iter().flatten();
+            for (row, step) in rows.zip(&commands.steps) {
+                let Some((command, params)) = step else { continue };
+                let Some(result) = row.get_mut("result") else { continue };
+                *result = filter(command, params, result.take());
+            }
         }
-    } else if let Some(Some((command, params))) = commands.steps.first() {
-        answer = filter(command, params, answer);
+        Some(commands) => {
+            if let Some(Some((command, params))) = commands.steps.first() {
+                answer = filter(command, params, answer);
+            }
+        }
+        None => answer = with_project_identity(backend, answer),
     }
     *text = Value::from(answer.to_string());
     reply
@@ -255,6 +283,12 @@ pub(crate) mod tests {
 
     fn passes_through(_command: &str, _params: &Value, value: Value) -> Value {
         value
+    }
+
+    /// A backend of a fresh session, for a `listed` call of its own: the identity it answers a read
+    /// with is the epoch of this session, which these tests' replies are not reads of.
+    fn backend() -> Backend {
+        Backend::headless(effectcraft_engine::Session::default())
     }
 
     /// The request of a tool call, and the reply the server writes for the same tool when it answers `answer`.
@@ -313,7 +347,7 @@ pub(crate) mod tests {
     fn every_tool_path_trims_its_listing_where_a_face_list_is_supplied() {
         for (name, request, answer, pointer) in paths() {
             let before = answer.pointer(pointer).cloned().unwrap_or(Value::Null);
-            let reply = listed(&request, reply_with(&answer), filtered_by_the_bundled_list);
+            let reply = listed(&request, reply_with(&answer), filtered_by_the_bundled_list, &mut backend());
             let after = answer_of(&reply).pointer(pointer).cloned().unwrap_or(Value::Null);
             assert!(family_names(&after).len() < family_names(&before).len(), "{name}: the listing is trimmed");
             assert!(family_names(&after).iter().any(|family| family == "Noto Sans SC"), "{name}: the bundled face stays");
@@ -325,7 +359,7 @@ pub(crate) mod tests {
     fn every_tool_path_leaves_its_listing_where_no_face_list_is_supplied() {
         for (name, request, answer, _) in paths() {
             let reply = reply_with(&answer);
-            assert_eq!(answer_of(&listed(&request, reply.clone(), passes_through)), answer, "{name}: nothing changes without a face list");
+            assert_eq!(answer_of(&listed(&request, reply.clone(), passes_through, &mut backend())), answer, "{name}: nothing changes without a face list");
         }
     }
 
@@ -357,7 +391,7 @@ pub(crate) mod tests {
         let request = call("command_batch", json!({ "steps": [{ "command": "comp.new" }, { "command": TEXT_FONTS }, { "command": "comp.new" }] }));
         let answer =
             json!({ "completed": 3, "failed": 0, "results": [{ "ok": true, "result": raw }, { "ok": true, "result": raw }, { "ok": true, "result": raw }] });
-        let reply = answer_of(&listed(&request, reply_with(&answer), filtered_by_the_bundled_list));
+        let reply = answer_of(&listed(&request, reply_with(&answer), filtered_by_the_bundled_list, &mut backend()));
         assert_eq!(reply.pointer("/results/0/result"), Some(&raw), "a row of another command is not a listing");
         assert!(family_names(reply.pointer("/results/1/result").unwrap_or(&Value::Null)).len() < family_names(&raw).len(), "the `text.fonts` row is");
         assert_eq!(reply.pointer("/results/2/result"), Some(&raw));
@@ -367,10 +401,18 @@ pub(crate) mod tests {
     fn another_commands_answer_and_a_failed_reply_are_left_alone() {
         let raw = raw_listing();
         let other = call("execute_command", json!({ "command": "comp.list" }));
-        assert_eq!(answer_of(&listed(&other, reply_with(&raw), filtered_by_the_bundled_list)), raw, "a command that is no listing answers as it did");
+        assert_eq!(
+            answer_of(&listed(&other, reply_with(&raw), filtered_by_the_bundled_list, &mut backend())),
+            raw,
+            "a command that is no listing answers as it did"
+        );
         let failed = json!({ "jsonrpc": "2.0", "id": 1, "result": { "content": [{ "type": "text", "text": "no such command" }], "isError": true } });
-        assert_eq!(listed(&call("list_fonts", json!({})), failed.clone(), filtered_by_the_bundled_list), failed, "a failed call's message is not a listing");
+        assert_eq!(
+            listed(&call("list_fonts", json!({})), failed.clone(), filtered_by_the_bundled_list, &mut backend()),
+            failed,
+            "a failed call's message is not a listing"
+        );
         let not_a_call = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
-        assert_eq!(answer_of(&listed(&not_a_call, reply_with(&raw), filtered_by_the_bundled_list)), raw);
+        assert_eq!(answer_of(&listed(&not_a_call, reply_with(&raw), filtered_by_the_bundled_list, &mut backend())), raw);
     }
 }
