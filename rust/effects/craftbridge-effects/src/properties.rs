@@ -14,8 +14,10 @@ use serde_json::map::Map;
 
 use crate::methods::{bool_param, object, object_params, reject_unknown, string_param, tool_json};
 use crate::reference::reference;
+use crate::session::with_project_identity;
 
-/// `props`: the layer's property tree, as a flat list of leaf properties when `flat` is set.
+/// `props`: the layer's property tree, as a flat list of leaf properties when `flat` is set,
+/// answered with the project's identity (`projectEpoch`).
 pub(crate) fn props(backend: &mut Backend, params: &Value) -> Result<Value> {
     let obj = object_params(params, "props")?;
     reject_unknown(&obj, "props", &["comp", "layer", "flat", "time", "depth"])?;
@@ -26,10 +28,11 @@ pub(crate) fn props(backend: &mut Backend, params: &Value) -> Result<Value> {
         ("time", number(&obj, "time", "props")?),
         ("depth", whole(&obj, "depth", "props")?),
     ]);
-    tool_json(backend, "get_layer", &arguments)
+    tool_json(backend, "get_layer", &arguments).map(|tree| with_project_identity(backend, tree))
 }
 
-/// `get`: one property, at `time` when it is given.
+/// `get`: one property, at `time` when it is given, answered with the project's identity
+/// (`projectEpoch`).
 pub(crate) fn get(backend: &mut Backend, params: &Value) -> Result<Value> {
     let obj = object_params(params, "get")?;
     reject_unknown(&obj, "get", &["comp", "layer", "path", "time"])?;
@@ -39,7 +42,7 @@ pub(crate) fn get(backend: &mut Backend, params: &Value) -> Result<Value> {
         ("path", text(&obj, "path", "get")?),
         ("time", number(&obj, "time", "get")?),
     ]);
-    tool_json(backend, "get_property", &arguments)
+    tool_json(backend, "get_property", &arguments).map(|property| with_project_identity(backend, property))
 }
 
 /// `set`: a value and/or an expression on one property, answered as `get` answers it. The value is

@@ -166,6 +166,10 @@ suspend fun addTitleAndCaption(
 
 `run` reads every step before it runs the first, so a malformed step anywhere runs none of them; it then runs the steps in order and stops at the first that fails, throwing `CommandFailedException` naming that step, while the steps before it keep what they did. Values in and out are `JSONValue`, whose cases mirror JSON; `"text".jsonValue` and `number.jsonValue` lift Kotlin values into it. The [command reference](generated/commands.md) lists every command with its keys, types and requiredness.
 
+## Project identity
+
+An id — a composition's, a layer's, a property's — starts again from the first one when the engine replaces the project: opening a file, even the one already open, starting or closing a project, reverting to the saved file, the recent opening, a template made new and a tutorial step that opens a project are replacements, and none can be told from an edit by anything else about the reply. So every reply that reads the document's state answers the project's identity beside the document it describes: `projectEpoch`, one number EffectCraft counts its replacements with, sits beside what `info` answers and beside the trees `props` and `get` answer, through the engine's typed calls and through its generic door alike. It holds one value for a project's life — through saves and saves-as, undos, redos, moves through the history and a purged history — and takes a new value at every replacement and at nothing else, so one number compared says whether the ids an app holds still describe the open project. A call refused before it reached the engine replaced nothing: a refusal answers with the same identity as the read before it.
+
 ## Big replies
 
 A reply can be answered where it lies, instead of copied: `Engine.requestToNative` asks one command —

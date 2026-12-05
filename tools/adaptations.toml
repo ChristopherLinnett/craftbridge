@@ -690,3 +690,15 @@ depends = [
   { item = "Confinement::check_command, which checks the file parameters a command names and every other absolute path it is given against the roots before the command runs", at = [{ file = "crates/automation/src/confine.rs", lines = ["329-370", "632-656"] }] },
   { item = "Confinement::check, which refuses a path outside every root, as a read and as a write", at = [{ file = "crates/automation/src/confine.rs", lines = ["193-210"] }] },
 ]
+
+[[adaptation]]
+id = "AD24"
+crate = "craftbridge-effects"
+file = "src/session.rs, src/info.rs, src/properties.rs and src/mcp.rs"
+summary = "Answers every read of the document's state with the identity of the project it describes, read from the engine's own counter: one reader in src/session.rs takes `script_ui.project_epoch` from the session behind the backend and answers it under `projectEpoch`, on the method table's `info`, `props` and `get` beside what each already answered, and on an MCP line's `get_state` and `get_project` in the same rewrite of the answer where the font listing is trimmed. The counter holds one value for the life of a project — across saves and saves-as, undos, redos, history jumps and a purged history — and takes a new value at every replacement, wherever it came from, so a caller that holds state by composition, layer or uid id compares one value instead of inferring a replacement from a shrunken history or a changed path; ids start again from the first composition at every replacement, and EffectCraft itself tells its projects apart the same way. No existing key moves and the command line's own reads are untouched: a reply of an MCP line gains the one key, which is why the conformance comparisons of the five reads set it aside."
+replaces = "nothing in the command line: no reply of EffectCraft's names which project it describes, so every read answered no identity; the counter this answers is EffectCraft's own, moved in the one function every replacement goes through, which the plugin only reads."
+depends = [
+  { item = "Session::script_ui, the ScriptUI state the project counter sits in", at = [{ file = "crates/engine/src/lib.rs", lines = ["226"] }] },
+  { item = "ScriptUi::project_epoch, the counter every replacement of the project moves", at = [{ file = "crates/engine/src/scriptui.rs", lines = ["486"] }] },
+  { item = "Session::replace_project, the one path a replacement takes, which moves the counter", at = [{ file = "crates/engine/src/session/edit.rs", lines = ["198-249"] }] },
+]

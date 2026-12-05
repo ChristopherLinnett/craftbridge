@@ -236,9 +236,12 @@ fn mark_accel_note(doc: &mut Value) {
 }
 
 /// The plugin's `info` against the command line's: the plugin names its engine and its pin beside
-/// the same engine state, which is what plan §14 asks of it.
+/// the same engine state, which is what plan §14 asks of it. `projectEpoch` is left out of the
+/// plugin's side as well: the identity answers the session one process holds, and the command line's
+/// session is another process's, so the two counters could never answer the same number of their
+/// own accord; what is compared here is the document the two read.
 fn compare_info(cli_doc: &mut Value, plugin_doc: &mut Value, dirs: &[&Path]) {
-    let mut plugin = without(plugin_doc, &["engine", "pin", "gpu", "hardwareDecoding", "decoding", "encoding"]);
+    let mut plugin = without(plugin_doc, &["engine", "pin", "gpu", "hardwareDecoding", "decoding", "encoding", "projectEpoch"]);
     let mut command_line = without(cli_doc, &["mode"]);
     mark_accel_note(&mut plugin);
     mark_accel_note(&mut command_line);
@@ -735,6 +738,8 @@ fn props_is_the_commands_props() {
     ] {
         let mut expected = documents.cli("props", &arguments).expect("the command line ran").doc().expect("the command line printed the tree");
         let mut tree = documents.app.request("props", params.clone()).expect("`props` answers");
+        // The identity answers one process's session and the command line's reply answers none, as in `compare_info`; the tree itself is compared whole.
+        without(&mut tree, &["projectEpoch"]);
         scrub(&mut tree, &documents.dirs());
         scrub(&mut expected, &documents.dirs());
         assert!(expected["properties"].is_array() || expected["properties"].is_object(), "the command line printed no tree for {params}");
@@ -749,6 +754,7 @@ fn props_is_the_commands_props() {
     ] {
         let mut expected = documents.tool("get_layer", &params).expect("the command line answered the tool");
         let mut tree = documents.app.request("props", params.clone()).expect("`props` answers");
+        without(&mut tree, &["projectEpoch"]);
         scrub(&mut tree, &documents.dirs());
         scrub(&mut expected, &documents.dirs());
         assert!(expected.to_string().contains("\"truncated\":true"), "the command line limited no group for {params}");
@@ -875,7 +881,9 @@ fn get_is_the_commands_get() {
         (json!({"layer": "T", "path": "text/sourceText"}), vec!["-", "T", "text/sourceText"]),
     ] {
         let expected = documents.cli("get", &arguments).expect("the command line ran").doc().expect("the command line printed the property");
-        let property = documents.app.request("get", params.clone()).expect("`get` answers");
+        let mut property = documents.app.request("get", params.clone()).expect("`get` answers");
+        // The identity of `compare_info`'s own reason: a per-process answer the command line's reply holds nothing of.
+        without(&mut property, &["projectEpoch"]);
         assert_eq!(property, expected, "`get` {params} answered differently from the command line");
     }
 }
