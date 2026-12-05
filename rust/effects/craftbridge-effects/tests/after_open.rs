@@ -727,12 +727,11 @@ fn the_engines_own_command_runs_the_check_again() -> Result<(), String> {
 }
 
 /// Two openings, only the first of them checked: the log does not name the opening a finished row
-/// belongs to, because its rows outlive the opening that wrote them, so a call that answers
-/// unchecked leaves the first opening's done row standing, and an app that takes that row for its
-/// own takes an unchecked project for a checked one. A row ties to its call by its number alone:
-/// the session numbers every job one past the last, openings included, and the waited check has
-/// written its row before the call answers — so a row above every row the log held before the call
-/// is that call's own, and none stands above them for a call that checked nothing. The second
+/// belongs to — its rows outlive the opening that wrote them, and their numbers give order only —
+/// so a call that answers unchecked leaves the first opening's done row standing, and an app that
+/// takes that row for its own takes an unchecked project for a checked one. Nor does a call that
+/// checked nothing write a row at all above the numbers the log held before it: a row belongs to
+/// the call that ran a check, and this call ran none. The second
 /// opening hides its ending the safe way round: a replay line whose expected error text a success
 /// never matches leaves the report silent about its `file.open`, and the file opens as it lies on
 /// disk — the first opening's check rewrote the open project, never the file.
@@ -754,6 +753,53 @@ fn an_earlier_openings_done_row_says_nothing_about_a_later_opening_answered_unch
         check_rows(&mut app)?,
         rows,
         "the unchecked opening added no row: what stands is the first opening's own, none above the mark {mark} the log held before the call"
+    );
+    Ok(())
+}
+
+/// A row's number orders the log and names no project, so no row, the newest above all, confirms the
+/// project open. A call that checks one project itself and then leaves a later opening unchecked
+/// still adds a finished `footageCheck` row above every row the log held before the call: that row
+/// is the check the call ran over the earlier project, while the project the call left open answers
+/// as the disk holds it, looked at nowhere — an app reading the new row as the call's own takes an
+/// unchecked project for a checked one. Here the check stands inside the call, an explicit `wait`
+/// line over a neighbour's project the script opens first; the moved project follows it on a replay
+/// line whose expected error text the success never satisfies, the safe miss that leaves the call
+/// answered unchecked. What confirms the open project is an app's own waited `footage.check`, whose
+/// answer is a check of whatever stands open.
+#[test]
+fn a_check_of_an_earlier_project_in_the_same_call_says_nothing_about_the_project_left_open() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let neighbour = a_neighbour(&moved)?;
+    let mut app = moved.app()?;
+    // One opening of its own over the neighbour first, so the log holds a done row to mark by and
+    // the check the replay call runs over the neighbour has an earlier number to stand above.
+    call(&mut app, "open", &json!({"path": neighbour.project}))?;
+    let before = check_rows(&mut app)?;
+    assert_eq!(before.len(), 1, "the opening of the neighbour checked its own project once: {before:?}");
+    let mark = before.last().ok_or("the neighbour's opening left its own row to mark the log by")?.0;
+    let report = replayed(
+        &mut app,
+        &[
+            json!({"start": {"project": neighbour.project.to_string_lossy()}}),
+            json!({"command": "footage.check", "params": {"wait": true}}),
+            json!({"command": "file.open", "params": {"path": moved.project().to_string_lossy()}, "expect_error": "cannot read"}),
+        ],
+    )?;
+    assert_eq!(
+        held(&report, "ok"),
+        &json!(false),
+        "the moved project opens, so the last line's expected error text is never met and its ending stands hidden: {report}"
+    );
+    standing_at_the_moved_project(&mut app, &moved, "the call that left the project open")?;
+    media_answer_where_they_lie(&mut app, &moved, "the project the call left open, looked at nowhere")?;
+    let after = check_rows(&mut app)?;
+    assert_eq!(after.len(), 2, "the check inside the call wrote a row of its own: {after:?}");
+    let (number, ended) = after.last().ok_or("the check inside the call left its row behind")?;
+    assert_eq!(ended, "done", "the waited check ended before the call answered: {after:?}");
+    assert!(
+        after.iter().all(|(earlier, _)| earlier <= number) && *number > mark,
+        "the row of the check on the neighbour stands above the mark {mark} the log held before the call, though the project left open answers unchecked: {after:?}"
     );
     Ok(())
 }
