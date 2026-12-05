@@ -25,14 +25,20 @@
 //! turn; what it looked at before waiting is stale once the lock is its own — the simulator may have been
 //! booted, tested on and shut down meanwhile — so it looks at the state again under the lock, and boots a
 //! simulator it finds stopped itself. Under the lock no other run of this command boots the simulator or
-//! shuts it down, yet what a run may call a boot of the suite's is only a boot it can name: the boot
-//! `simctl` records at the moment the run's own `boot` of a simulator it found stopped ends, or, when the
-//! run took the simulator running and the lock file named that very boot, the boot the file hands over
-//! with the lock as one a run of this command left for the next. No boot later than the named one is the
-//! run's, whoever made it: a hand outside the lock may end the boot the run found, or the boot the run
-//! made, and boot the simulator again, and no look tells such a boot from the simulator going down and
-//! coming back under the run's own `bootstatus` or its program — and a run that shut down every boot its
-//! lock saw would stop a hand-started run under its own tests. A boot the run cannot name runs on, and
+//! shuts it down, yet what a run may call a boot of the suite's is only a boot it can name, and a look
+//! names a boot only by the seconds of the call that made it: the boot `simctl` records within the whole
+//! seconds the run's own `boot` of a simulator it found stopped ran, or the boot `simctl bootstatus -b`
+//! records within its own seconds when that call found the simulator down and booted it again, or, when
+//! the run took the simulator running and the lock file named that very boot, the boot the file hands
+//! over with the lock as one a run of this command left for the next. A boot recorded outside those
+//! seconds came from a hand outside the lock, whoever shut the simulator down and booted it in between;
+//! and a boot no look can place in a call's seconds is no boot of the run's, whoever made it — and a run
+//! that shut down every boot its lock saw would stop a hand-started run under its own tests. What the
+//! seconds cannot split stands open, and it is little: `lastBootedAt` keeps whole seconds, UTC, so a
+//! hand that ends the run's boot and boots the simulator again within the same whole second the run's
+//! own call was recorded in reads as the call's own; and while the readiness call itself runs, the
+//! command and a hand that found the simulator down make the same boot to the same listing, and the
+//! call's own seconds must stand for the call having made it. A boot the run cannot name runs on, and
 //! the file says no run of this command caused it; the hand that made it ends it, as `xcodebuild` shuts
 //! down what it booted. The same lock file says, with
 //! the boot `simctl` records (`lastBootedAt`), that a run of this command caused the boot the simulator
@@ -63,7 +69,17 @@
 //! can tell that such a run would take this one, or has. Such a run may boot and shut down under a suite
 //! already running on the simulator, and fail that suite, in the moments no test of it shows; the one
 //! look narrows that harm to those moments, and closes it for every run of this command, which stands in
-//! no window beside its own lock. What the lock and the boot record hold whatever runs stand outside
+//! no window beside its own lock. Clean-up answers for its shutdown the way the record answers for a
+//! boot: the boot is looked at once more, just before the shutdown is asked, and only the boot the run's
+//! claim names is shut down — `simctl shutdown` names the simulator, never the boot, so the breath from
+//! that last look to the shutdown is the last window, and a hand replacing the boot inside it goes down
+//! with it. So does a hand replacing it in the moment of a look that could not answer, on the path where
+//! a run gives back its own unrecordable boot on the spot: the merge base's check of the machine's own
+//! processes, which could name a hand whose command line named the simulator and refuse a shutdown of
+//! that hand's boot, was given up on purpose, at this issue's first line — the command reads simulators
+//! and what they read of themselves, and never the machine's table of processes — and these two moments
+//! are what that giving-up costs, the one look inside the simulator standing between them and a test of
+//! another run. What the lock and the boot record hold whatever runs stand outside
 //! them: a run never takes and never shuts down a simulator another run of it holds the lock for, and
 //! never shuts down a boot it did not cause.
 
@@ -256,7 +272,11 @@ fn naming_the_simulator<'a>(arguments: &'a [&'a str]) -> Result<(&'a str, &'a [&
 fn on_simulator(machine: &dyn Machine, locks: &Path, program: &str, arguments: &[&str]) -> Result<ExitCode, String> {
     let (device, claim, using) = take(machine, locks)?;
     let marker = crate::filelock::for_id(locks, &device.udid);
-    let ran = ready(machine, &marker, &device, claim.as_deref()).and_then(|()| {
+    // The claim is what the run holds at the moment of leaving, not only at the moment of taking: the
+    // readiness call may have made a boot of its own, and what it made is what the leaving must undo.
+    let mut claim = claim;
+    let ran = ready(machine, &marker, &device, claim.as_deref()).and_then(|after_ready| {
+        claim = after_ready;
         println!("simulator: the suite runs on {} ({})", device.name, device.udid);
         machine.run_program(program, &with_simulator(arguments, &device.udid)).map_err(|error| format!("could not run {program}: {error}"))
     });
@@ -320,8 +340,9 @@ enum Held {
     /// the lock as this run booted it.
     PassedOver,
     /// Taken, with the boot the simulator had when the run looked under the lock (`found`, `None` when it
-    /// stood stopped), and with the boot this run's own `boot` made (`made`), as `simctl` named it at the
-    /// moment that boot ended — `None` when this run made no boot because it found the simulator running.
+    /// stood stopped), and with the boot this run's own `boot` made (`made`), as `simctl` recorded it
+    /// inside that call's own seconds — `None` when this run made no boot because it found the simulator
+    /// running, or when no record places the boot it made inside the call's seconds.
     Taken { found: Option<String>, made: Option<String> },
 }
 
@@ -343,12 +364,51 @@ fn under_the_lock(machine: &dyn Machine, listed: &Value, device: &Device) -> Res
     if running.is_some() {
         return Ok(Held::Taken { found: running, made: None });
     }
-    if !machine.boot(device)? {
+    // The boot this run's own `boot` made is the one boot this run can call its own whenever it next
+    // looks at the simulator, and `boot_the_call_made` names it by the seconds the call itself ran in:
+    // no boot outside those seconds is this run's, by any hand, whoever ended this run's boot and
+    // booted the simulator again before the run could read the record.
+    let mut booted_by_this_run = false;
+    let made = boot_the_call_made(machine, device, &mut || {
+        booted_by_this_run = machine.boot(device)?;
+        Ok(())
+    });
+    let made = match made {
+        Ok(made) => made,
+        Err(failure) => {
+            if booted_by_this_run {
+                // The run's own boot stands where it left it and the look that would have named it
+                // could not answer. The run cannot take its turn on a simulator whose boot it cannot
+                // name, and it leaves no boot of its own both running and unsaid: the boot is given
+                // back here, on the spot, and the run fails with the look's own failure.
+                if let Err(undo) = undo_the_boot(machine, device) {
+                    return Err(format!("{failure}; and the boot this run made was not given back either: {undo}"));
+                }
+            }
+            return Err(failure);
+        }
+    };
+    if !booted_by_this_run {
         return Ok(Held::PassedOver); // somebody outside the lock booted it as this run did: that boot is theirs
     }
-    // What `simctl` names at the moment this run's own boot ends is the one boot this run can call its
-    // own whenever it next looks at the simulator: no boot later than this one, by any hand, is this run's.
-    Ok(Held::Taken { found: None, made: machine.booted_now(&device.udid)? })
+    Ok(Held::Taken { found: None, made })
+}
+
+/// Give back a boot this run's own `boot` made when the look that would have recorded it could not
+/// answer: the run can neither claim it nor leave it — the next run would stand before a boot no rule
+/// lets it stop, and no hand is coming to end it. So it is undone now, the way clean-up undoes any boot
+/// of the run's: nothing is shut down with a test of another run running inside it, as ever, and a
+/// simulator that stopped meanwhile is shut down already, which `shutdown` already answers as no
+/// failure. The run's own call ties this boot to this run; no recorded time does, and a hand that ended
+/// the run's boot and booted the simulator again in the moment of the failed look is shut down with it
+/// — the module's doc stands that cost, which is what giving up the look at the machine's processes
+/// leaves here.
+fn undo_the_boot(machine: &dyn Machine, device: &Device) -> Result<(), String> {
+    if let Some(used) = used_outside_the_lock(machine, device, true)? {
+        println!("simulator: {} is left running: {used}", device.name);
+        return Ok(());
+    }
+    machine.shutdown(device)
 }
 
 /// Wait for the run outside the lock using the simulator to end: such a run took no lock, so nothing can
@@ -375,14 +435,20 @@ fn until_unused(look: &mut dyn FnMut() -> Result<Option<String>, String>, pause:
 
 /// Make the taken simulator ready for the program. The lock file says whose its boot is as soon as it runs,
 /// since a run killed while it waits for the boot never lets go of the simulator, and leaves it running with
-/// only the file to tell the next run it is the runs'; and again once it has finished booting, since
-/// `simctl bootstatus -b` boots the simulator again if it went down meanwhile. A boot that second look
-/// finds came after the run's own and no look tells whose it is, so it is no more claimed than a hand's
-/// boot is: the simulator keeps it, and the file says no run of this command caused it.
-fn ready(machine: &dyn Machine, marker: &Path, device: &Device, claim: Option<&str>) -> Result<(), String> {
+/// only the file to tell the next run it is the runs'. The readiness call is the run's own boot-making
+/// operation too: `simctl bootstatus -b` boots a simulator that went down meanwhile again, and
+/// `boot_the_call_made` answers that boot by the one rule, in the call's own seconds, as it answers the
+/// run's `boot` — what it names becomes this run's claim from here, and the claim it found stands untouched
+/// when the call made no boot of its own. A boot the call did not make is no more claimed than a hand's
+/// boot is: the simulator keeps it, and the file says no run of this command caused it. The claim the
+/// leaving is given is the one this settles on, so a boot this run's readiness call made is a boot this
+/// run shuts down when its turn ends.
+fn ready(machine: &dyn Machine, marker: &Path, device: &Device, claim: Option<&str>) -> Result<Option<String>, String> {
     record(machine, marker, device, claim)?;
-    machine.wait_until_booted(device)?;
-    record(machine, marker, device, claim)
+    let made = boot_the_call_made(machine, device, &mut || machine.wait_until_booted(device))?;
+    let claim = made.as_deref().or(claim);
+    record(machine, marker, device, claim)?;
+    Ok(claim.map(str::to_string))
 }
 
 /// Say in the simulator's lock file whose the boot it has now is, when it is running.
@@ -524,6 +590,74 @@ fn booted_at(listing: &Value, udid: &str) -> Option<String> {
         .map(|device| device.get("lastBootedAt").and_then(Value::as_str).unwrap_or_default().to_string())
 }
 
+/// The whole second `at` falls in, written the way `simctl list --json` writes `lastBootedAt`: seconds
+/// since the epoch, UTC, as `2026-12-05T06:32:54Z` — the shape `simctl`'s own listing on a real machine
+/// shows for every booted device, whole seconds and nothing finer. A run's clock and a `lastBootedAt`
+/// read alike against each other only through this shape: the finest thing any look can tell is the
+/// whole second a boot was recorded in.
+fn recorded_second(at: std::time::SystemTime) -> String {
+    let since = at.duration_since(std::time::UNIX_EPOCH).unwrap_or_default();
+    let (days, second) = (since.as_secs() as i64 / 86_400, since.as_secs() % 86_400);
+    let (year, month, day) = civil_from_days(days);
+    format!("{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z", second / 3_600, second / 60 % 60, second % 60)
+}
+
+/// The civil date of `days`, days counted from the epoch, by Howard Hinnant's algorithm: the 400-year
+/// era first, then the year within the era, then the shifted month on which the algorithm's March-based
+/// calendar makes every month the same shape. Proleptic Gregorian, and it answers every day the epoch
+/// seconds of a `SystemTime` can count.
+fn civil_from_days(days: i64) -> (i64, u32, u32) {
+    let shifted = days + 719_468; // the algorithm's count from its own epoch of 1 March 0000, not the Unix one
+    let era = (if shifted >= 0 { shifted } else { shifted - 146_096 }) / 146_097;
+    let day_of_era = shifted - era * 146_097;
+    let year_of_era = (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let year = year_of_era + era * 400;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let month_shift = (5 * day_of_year + 2) / 153;
+    let day = (day_of_year - (153 * month_shift + 2) / 5 + 1) as u32;
+    let month = if month_shift < 10 { month_shift + 3 } else { month_shift - 9 };
+    (if month <= 2 { year + 1 } else { year }, month as u32, day)
+}
+
+/// Whether the whole second a boot was recorded in, as `simctl` writes it, falls inside the span whose
+/// ends are written the same way: same shape and same length throughout, so the words order as their
+/// seconds do. A stamp that is not of that writing — a booting simulator the listing has not timed yet,
+/// or a stamp no `simctl` wrote — falls in no span, which is the safe way to fall: a boot that cannot be
+/// placed in a call's span is claimed by nobody, and no look can place it anywhere else either.
+fn recorded_in(at: &str, from: &str, through: &str) -> bool {
+    let written = |stamp: &str| {
+        stamp.len() == 20
+            && stamp.bytes().enumerate().all(|(at, byte)| match at {
+                4 | 7 => byte == b'-',
+                10 => byte == b'T',
+                13 | 16 => byte == b':',
+                19 => byte == b'Z',
+                _ => byte.is_ascii_digit(),
+            })
+    };
+    written(at) && from <= at && at <= through
+}
+
+/// The boot one of this run's own `simctl` boot-making calls made — asked the same way of its `boot` of a
+/// simulator found stopped and of its `bootstatus -b` that waits for the simulator to be ready, which
+/// boots a simulator that went down meanwhile again. `simctl` gives neither call a boot to point at, so
+/// the call's own span says what it made: the listing's boot counts as the call's when it is not the boot
+/// the simulator was recorded with when the call started — a boot the call changed, not one that stood
+/// and stayed — and when it was recorded inside the seconds the call itself ran. A boot recorded outside
+/// those seconds came from a hand outside the lock: whoever shut the simulator down and booted it
+/// between; no later look can tie it to this run, and it is left as a hand's. What no look can tell
+/// apart stands in the module's doc: a replacement that finishes inside the same whole second the call's
+/// own record is written in, and a replacement a hand makes while the readiness call itself is running,
+/// read as the call's own, because `lastBootedAt` keeps whole seconds and `simctl` says no more than
+/// that about which call a boot answers to.
+fn boot_the_call_made(machine: &dyn Machine, device: &Device, act: &mut dyn FnMut() -> Result<(), String>) -> Result<Option<String>, String> {
+    let stood = machine.booted_now(&device.udid)?;
+    let before = recorded_second(std::time::SystemTime::now());
+    act()?;
+    let after = recorded_second(std::time::SystemTime::now());
+    Ok(machine.booted_now(&device.udid)?.filter(|at| Some(at.as_str()) != stood.as_deref() && recorded_in(at, &before, &after)))
+}
+
 /// Let go of the simulator, and shut it down when its boot is the run's own — the boot `claim` names, the
 /// one this run made or its lock file handed it — and nothing uses it: no test of another run runs in it.
 /// This run has held the simulator's lock whole since it took it — `_using` is that hold, dropped only as
@@ -546,6 +680,22 @@ fn leave(machine: &dyn Machine, marker: &Path, device: &Device, claim: Option<&s
     // the tests in it are asked about too.
     if let Some(used) = used_outside_the_lock(machine, device, true)? {
         println!("simulator: {} is left running: {used}", device.name);
+        return Ok(());
+    }
+    // Every look, this one included, says what was true when it was made, and the shutdown asks about
+    // what is true as it is made: a hand can end the claimed boot and boot the simulator again between
+    // the launchd answer and this call, and a shutdown blind to that would stop the hand's boot, which
+    // no rule here lets it stop. So the boot is looked at once more, at the point of acting, and only
+    // the boot the claim names is shut down. Any other boot is left running and said back as what the
+    // file says of any boot no run made; a simulator stopped meanwhile has nothing left to shut down,
+    // and `shutdown` answers one that stopped under the call itself as shut down already, as it always
+    // has. The moment from this last look to the shutdown, and what the host look the issue gave up
+    // would still have caught here, are the module's to say.
+    if let Some(now) = machine.booted_now(&device.udid)?
+        && claim != Some(now.as_str())
+    {
+        say(marker, &said_while_running(claim, &now))?;
+        println!("simulator: {} is left running, as it was found: a boot that is not the run's took the claim's place", device.name);
         return Ok(());
     }
     machine.shutdown(device)?;
@@ -596,7 +746,7 @@ mod tests {
     use serde_json::json;
     use std::path::PathBuf;
     use std::sync::Mutex;
-    use std::time::Duration;
+    use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
     /// How long a test gives a run that must not have done something to have done it anyway, and a run
     /// waiting on a released lock to take its turn: seconds, where the waits under test are held or moved
@@ -668,10 +818,22 @@ mod tests {
         goes_down_when_asked: Mutex<bool>,
         refuses_to_shut_down: Mutex<bool>,
         hand_boot_at: Mutex<Option<String>>,
+        /// Scripts poised to act at the first listing after the next boot this run makes: a listing that
+        /// cannot answer, and a hand ending this run's boot and booting the simulator again. The boot
+        /// arms them; the listing spends them, so they fall where the run reads its own boot's record,
+        /// whichever calls the run makes there.
+        look_fails_after_its_boot: Mutex<bool>,
+        look_poised: Mutex<Option<String>>,
+        hand_after_its_boot: Mutex<bool>,
+        hand_poised: Mutex<Option<String>>,
+        /// The script's own boot ended at the readiness call, which boots it again as `-b` does.
+        ends_as_the_readiness_wait_starts: Mutex<bool>,
+        /// A hand's replacement of the run's boot at clean-up's one look inside the simulator.
+        hand_as_it_is_asked_what_it_runs: Mutex<bool>,
+        /// The time the listing records for the last boot this stand-in made, however it came about.
+        last_boot: Mutex<Option<String>>,
     }
 
-    /// The boot time a stand-in gives a boot its test did not name.
-    const A_BOOT: &str = "T-boot";
     /// Xcode's test runner as the device's own launchd prints it, header line above it.
     const XCTEST_JOBS: &str = "PID\tStatus\tLabel\n17439\t0\tcom.apple.xpc.launchd.oneshot.0x10000001.xctest\n";
     /// The test runner's job label, as the looks' words quote it.
@@ -738,6 +900,38 @@ mod tests {
             *self.hand_boot_at.lock().unwrap() = Some(at.to_string());
         }
 
+        /// At the first listing after this run's own next boot, end that boot and boot the simulator
+        /// again: a hand outside the lock in the moment between the run's call and the look that would
+        /// have recorded it. The hand's boot is stamped later than the call can have been recorded, as
+        /// any boot that is not the call's own must be.
+        fn a_hand_replaces_the_run_s_own_boot_at_the_next_look(&self) {
+            *self.hand_after_its_boot.lock().unwrap() = true;
+        }
+
+        /// Answer the first listing after this run's own next boot as a `simctl` that fails once and
+        /// answers again the next time it is asked.
+        fn the_look_after_its_next_boot_fails(&self) {
+            *self.look_fails_after_its_boot.lock().unwrap() = true;
+        }
+
+        /// End the simulator's own boot at the readiness call itself, which finds a stopped simulator
+        /// and, being `bootstatus -b`, boots it again.
+        fn its_boot_ends_as_the_readiness_wait_starts(&self) {
+            *self.ends_as_the_readiness_wait_starts.lock().unwrap() = true;
+        }
+
+        /// At clean-up's one look inside the simulator — the launchd question that stands before the
+        /// shutdown — end this run's boot and boot the simulator again, of a hand outside the lock.
+        fn a_hand_reboots_it_as_it_is_asked_what_it_runs(&self) {
+            *self.hand_as_it_is_asked_what_it_runs.lock().unwrap() = true;
+        }
+
+        /// The time the listing records for the last boot this stand-in made: what its next answer says
+        /// the simulator was booted at, and what the run can name in its claim.
+        fn boot_stamp(&self) -> String {
+            self.last_boot.lock().unwrap().clone().unwrap_or_default()
+        }
+
         /// The starts it recorded that name each of `words` somewhere in their line.
         fn started_naming(&self, words: &[&str]) -> usize {
             self.started().iter().filter(|line| words.iter().all(|word| line.iter().any(|part| part == word))).count()
@@ -748,20 +942,67 @@ mod tests {
         fn start(&self, program: &str, arguments: &[&str]) -> Result<Output, std::io::Error> {
             self.started.lock().unwrap().push(line(program, arguments));
             match arguments {
-                ["simctl", "list", "--json"] => Ok(answer(0, &self.listing.lock().unwrap().to_string(), "")),
+                ["simctl", "list", "--json"] => {
+                    if std::mem::take(&mut *self.look_poised.lock().unwrap()).is_some() {
+                        // The look after this run's own boot, answered as a `simctl` that fails once and
+                        // answers again when next asked: nothing about the listing has changed.
+                        return Ok(answer(1, "", "xcrun simctl list --json could not reach CoreSimulator this time"));
+                    }
+                    if let Some(udid) = std::mem::take(&mut *self.hand_poised.lock().unwrap()) {
+                        // A hand outside the lock ended this run's boot and booted the simulator again
+                        // while this run was between its call and this look: the listing now records the
+                        // hand's boot, at a time later than the run's own call can have been recorded.
+                        let at = stamp(2);
+                        let mut listing = self.listing.lock().unwrap();
+                        set_state(&mut listing, &udid, "Booted", Some(&at));
+                        *self.last_boot.lock().unwrap() = Some(at);
+                    }
+                    Ok(answer(0, &self.listing.lock().unwrap().to_string(), ""))
+                }
                 ["simctl", "boot", udid] => {
-                    let at = self.boot_at.lock().unwrap().take().unwrap_or_else(|| A_BOOT.to_string());
+                    let at = self.boot_at.lock().unwrap().take().unwrap_or_else(|| stamp(0));
                     let mut listing = self.listing.lock().unwrap();
                     set_state(&mut listing, udid, "Booted", Some(&at));
+                    *self.last_boot.lock().unwrap() = Some(at.clone());
                     if *self.boot_beats_the_run.lock().unwrap() {
                         // The simulator runs now by somebody else's doing, so this run's own boot fails on
                         // a device already running, and the listing says whose boot the simulator has.
                         return Ok(answer(1, "", "Unable to boot device in current state: Booted"));
                     }
+                    if std::mem::take(&mut *self.look_fails_after_its_boot.lock().unwrap()) {
+                        *self.look_poised.lock().unwrap() = Some(udid.to_string());
+                    }
+                    if std::mem::take(&mut *self.hand_after_its_boot.lock().unwrap()) {
+                        *self.hand_poised.lock().unwrap() = Some(udid.to_string());
+                    }
                     Ok(answer(0, "", ""))
                 }
-                ["simctl", "bootstatus", _, "-b"] => Ok(answer(0, "", "")),
+                ["simctl", "bootstatus", udid, "-b"] => {
+                    if std::mem::take(&mut *self.ends_as_the_readiness_wait_starts.lock().unwrap()) {
+                        // The simulator's own boot ends just as this run asks for its boot to be ready.
+                        let mut listing = self.listing.lock().unwrap();
+                        set_state(&mut listing, udid, "Shutdown", None);
+                    }
+                    if self.state(udid) != "Booted" {
+                        // That is what `-b` says it does: a simulator that does not run is booted by the
+                        // call itself, and the listing records the boot at the moment the call makes it.
+                        let at = stamp(0);
+                        let mut listing = self.listing.lock().unwrap();
+                        set_state(&mut listing, udid, "Booted", Some(&at));
+                        *self.last_boot.lock().unwrap() = Some(at);
+                    }
+                    Ok(answer(0, "", ""))
+                }
                 ["simctl", "spawn", udid, "launchctl", "list"] => {
+                    if !self.ran.lock().unwrap().is_empty() && std::mem::take(&mut *self.hand_as_it_is_asked_what_it_runs.lock().unwrap()) {
+                        // Clean-up's look inside the simulator: while it is being asked, a hand ends this
+                        // run's boot and boots the simulator again — the boot the run claimed is gone
+                        // before the answer about what runs is read, and the simulator still answers.
+                        let at = stamp(2);
+                        let mut listing = self.listing.lock().unwrap();
+                        set_state(&mut listing, udid, "Booted", Some(&at));
+                        *self.last_boot.lock().unwrap() = Some(at);
+                    }
                     let ends_now = !self.ran.lock().unwrap().is_empty() && std::mem::take(&mut *self.goes_down_when_asked.lock().unwrap());
                     if ends_now {
                         // The run's own program ran, so this look is clean-up's: the boot ends here, and a
@@ -825,6 +1066,16 @@ mod tests {
     fn exit(code: i32) -> ExitStatus {
         use std::os::unix::process::ExitStatusExt;
         ExitStatus::from_raw(code << 8)
+    }
+
+    /// A boot time `secs` seconds from now, written as `simctl list --json` writes `lastBootedAt` —
+    /// whole seconds, UTC — which is as finely as a boot is recorded at all, and how the stand-in stamps
+    /// the boots it makes: no stand-in boot a test did not name to a second is a whole second from now.
+    /// A named `T1` and the like is a stamp no `simctl` wrote, and stands for a boot no run can place.
+    fn stamp(secs: i64) -> String {
+        let now = SystemTime::now();
+        let at = if secs >= 0 { now.checked_add(Duration::from_secs(secs as u64)) } else { now.checked_sub(Duration::from_secs(secs.unsigned_abs())) };
+        recorded_second(at.unwrap_or(now))
     }
 
     /// The locks of the test's own, in a scratch of its own, off the machine's real `CRAFTBRIDGE_SIMULATOR_LOCKS`:
@@ -1016,7 +1267,6 @@ mod tests {
     #[test]
     fn no_program_the_run_starts_lists_the_machines_processes() {
         let stand = StandIn::answers(machine(&[]));
-        stand.boot_made_at("T1");
         let (_locks, folder) = lock_folder("starts");
         assert_eq!(drive(&stand, &folder), ExitCode::SUCCESS);
         let started = stand.started();
@@ -1121,13 +1371,16 @@ mod tests {
     #[test]
     fn a_simulator_a_run_booted_under_its_own_lock_is_shut_down_when_the_run_ends() {
         let stand = StandIn::answers(machine(&[]));
-        stand.boot_made_at("T2");
         let (_locks, folder) = lock_folder("own-boot");
         let marker = crate::filelock::for_id(&folder, "NEW");
         assert_eq!(drive(&stand, &folder), ExitCode::SUCCESS);
         assert_eq!(stand.started_naming(&["shutdown", "NEW"]), 1, "a boot this run made is this run's to undo");
         assert_eq!(stand.state("NEW"), "Shutdown", "it shut down what it booted, once nothing used it");
-        assert_eq!(std::fs::read_to_string(&marker).unwrap(), "booted at T2\n", "the boot was the run's, until somebody else's replaced it");
+        assert_eq!(
+            std::fs::read_to_string(&marker).unwrap(),
+            format!("booted at {}\n", stand.boot_stamp()),
+            "the boot was the run's, until somebody else's replaced it"
+        );
     }
 
     /// A boot a run of this command caused, with a test of another run running in it: shutting it down
@@ -1170,7 +1423,6 @@ mod tests {
     #[test]
     fn a_simulator_refusing_to_shut_down_while_it_runs_is_still_a_failing_run() {
         let stand = StandIn::answers(machine(&[]));
-        stand.boot_made_at("T2"); // the run boots the simulator itself: the boot is the run's
         stand.refuses_to_shut_down();
         let (_locks, folder) = lock_folder("refuses-shutdown");
         let marker = crate::filelock::for_id(&folder, "NEW");
@@ -1179,7 +1431,7 @@ mod tests {
             Err("the iPhone simulator iPhone 17 (NEW), which a run of the suite booted, would not shut down".to_string())
         );
         assert_eq!(stand.state("NEW"), "Booted", "the simulator that will not come down runs on, as the failure says");
-        assert_eq!(std::fs::read_to_string(&marker).unwrap(), "booted at T2\n", "the boot stays claimed, for a later run to undo");
+        assert_eq!(std::fs::read_to_string(&marker).unwrap(), format!("booted at {}\n", stand.boot_stamp()), "the boot stays claimed, for a later run to undo");
     }
 
     /// The run found a boot of a hand outside the lock, at T1, no file naming it; during its suite that
@@ -1213,6 +1465,94 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&marker).unwrap(), "", "the run's own boot gone under it, and the replacement no run's");
     }
 
+    /// The hand's moment falls between this run's own `boot` and the look that records it: the hand ends
+    /// the boot the call made and boots the simulator again before the run can read what `simctl`
+    /// recorded, and the listing names a time no later than which the call can have been recorded. A
+    /// boot outside the seconds of the run's own call is no boot the call made, whoever made it: the
+    /// suite runs under it all the same, and it is left running and unclaimed, as every boot is that no
+    /// look ties to a run's own operation.
+    #[test]
+    fn a_boot_a_hand_made_before_the_run_could_record_its_own_is_left_running_and_unclaimed() {
+        let stand = StandIn::answers(machine(&[]));
+        stand.a_hand_replaces_the_run_s_own_boot_at_the_next_look();
+        let (_locks, folder) = lock_folder("hand-beats-the-record");
+        let marker = crate::filelock::for_id(&folder, "NEW");
+        assert_eq!(drive(&stand, &folder), ExitCode::SUCCESS);
+        assert_eq!(
+            stand.started_naming(&["shutdown"]),
+            0,
+            "a run shut down a boot its own call cannot have made: the hand's, replacing the run's before the run's look could place it"
+        );
+        assert_eq!(stand.state("NEW"), "Booted", "the boot the hand made runs on for the hand");
+        assert_eq!(std::fs::read_to_string(&marker).unwrap(), "", "the file says, for the next run, that this boot is no run's");
+        assert_eq!(stand.ran().len(), 1, "the suite ran under it all the same");
+    }
+
+    /// The run's own boot ends after its call recorded it, before the readiness wait; `simctl bootstatus
+    /// -b`, the run's own command, finds a stopped simulator and boots it again, as `-b` says it does.
+    /// That boot is the call's own, named by the same look-in-its-own-seconds rule as the run's `boot`,
+    /// and the run shuts it down when it ends, as it shuts down any boot of its own: what its own command
+    /// made is no hand's boot left running for a hand.
+    #[test]
+    fn a_boot_the_readiness_call_made_is_claimed_as_the_run_s_own_and_shut_down() {
+        let stand = StandIn::answers(machine(&["NEW"]));
+        stand.its_boot_ends_as_the_readiness_wait_starts();
+        let (_locks, folder) = lock_folder("readiness-booted-again");
+        let marker = crate::filelock::for_id(&folder, "NEW");
+        std::fs::write(&marker, "booted at T1\n").unwrap(); // an earlier run of this command booted the boot this one found
+        assert_eq!(drive(&stand, &folder), ExitCode::SUCCESS);
+        let boot = stand.boot_stamp(); // the second `simctl` recorded the readiness call's own boot at
+        assert_eq!(
+            stand.started_naming(&["shutdown", "NEW"]),
+            1,
+            "the boot this run's own readiness call made is this run's to undo, as the merge base undid it"
+        );
+        assert_eq!(stand.state("NEW"), "Shutdown");
+        assert_eq!(
+            std::fs::read_to_string(&marker).unwrap(),
+            format!("booted at {boot}\n"),
+            "the file says whose the readiness call's boot was, for whatever comes after this run"
+        );
+    }
+
+    /// The listing the run reads to name its own boot does not answer at all. The run cannot take its
+    /// turn on a simulator whose boot it cannot name, and it leaves no boot of its own both running and
+    /// unsaid — the next run would find it as a hand's boot no rule may stop: the boot is given back on
+    /// the spot, the way clean-up gives back any boot of the run's, and the run fails with the look's
+    /// own failure.
+    #[test]
+    fn a_failed_look_at_the_run_s_own_boot_leaves_that_boot_undone_and_fails_the_run() {
+        let stand = StandIn::answers(machine(&[]));
+        stand.the_look_after_its_next_boot_fails();
+        let (_locks, folder) = lock_folder("record-fails");
+        let failure = on_simulator(&stand, &folder, PROGRAM, &ARGS).unwrap_err();
+        assert!(failure.contains("xcrun simctl list --json failed"), "the look's own failure did not reach the run: {failure}");
+        assert_eq!(
+            stand.started_naming(&["shutdown", "NEW"]),
+            1,
+            "a boot of the run's own was left booted and unrecorded, for a later run to mistake for a hand's"
+        );
+        assert_eq!(stand.state("NEW"), "Shutdown", "the run gave back the boot it made");
+        assert!(stand.ran().is_empty(), "the run failed before its program, as the look's failure says");
+    }
+
+    /// Clean-up's look inside the simulator answers, and while it is being asked a hand ends the claimed
+    /// boot and boots the simulator again. The boot is looked at once more, at the point of acting, and
+    /// the shutdown is asked only if the simulator still runs the boot the claim names: what this
+    /// shutdown would stop is the hand's boot, so none is asked, the file is said back as it says of any
+    /// boot no run made, and the simulator runs on.
+    #[test]
+    fn a_boot_replaced_before_the_shutdown_is_left_running_and_stops_being_claimed() {
+        let stand = StandIn::answers(machine(&[]));
+        stand.a_hand_reboots_it_as_it_is_asked_what_it_runs();
+        let (_locks, folder) = lock_folder("hand-before-shutdown");
+        let marker = crate::filelock::for_id(&folder, "NEW");
+        assert_eq!(drive(&stand, &folder), ExitCode::SUCCESS);
+        assert_eq!(stand.started_naming(&["shutdown"]), 0, "clean-up shut down a boot no rule here lets it shut down: the hand's, made after the last look");
+        assert_eq!(stand.state("NEW"), "Booted", "the hand's boot runs on for the hand");
+        assert_eq!(std::fs::read_to_string(&marker).unwrap(), "", "the file now says the boot it claimed is gone, and what stands is no run's");
+    }
+
     /// Under its lock a run passes over a simulator that is gone, one a run outside the lock uses — asked
     /// with the state the listing under the lock reads — and one somebody else booted as this run booted
     /// it; it takes a running one with the boot it had, and boots a stopped one itself.
@@ -1230,11 +1570,10 @@ mod tests {
         tested.with_jobs(XCTEST_JOBS);
         assert_eq!(under_the_lock(&tested, &listed, &device("NEW")).unwrap(), Held::PassedOver, "running, and a test of another run is in it");
         let stopped = StandIn::answers(listed.clone());
-        stopped.boot_made_at("T2");
         assert_eq!(
             under_the_lock(&stopped, &listed, &device("NEWER")).unwrap(),
-            Held::Taken { found: None, made: Some("T2".to_string()) },
-            "stopped and free: booted by this run, at what simctl named as its boot ended"
+            Held::Taken { found: None, made: Some(stopped.boot_stamp()) },
+            "stopped and free: booted by this run, at the second simctl recorded inside its own call"
         );
         assert_eq!(stopped.started_naming(&["boot", "NEWER"]), 1, "and it is this run's boot the machine made");
         assert_eq!(stopped.state("NEWER"), "Booted");
@@ -1292,6 +1631,32 @@ mod tests {
         assert_eq!(claim(None, "", Some("T2")), Some("T2"));
         assert_eq!(said_while_running(claim(None, "", Some("T2")), "T2"), "booted at T2\n");
         assert_eq!(said_while_running(claim(None, "", Some("T2")), "T3"), "", "a boot later than the run's own was not made by the run");
+    }
+
+    /// A boot falls inside a call's span only when it is written the way `simctl` writes a record, at a
+    /// second the span holds: whole seconds since the epoch, UTC, as `simctl list --json` itself writes
+    /// `lastBootedAt` — the reading is checked against dated epochs, a leap day and the example of a
+    /// real machine's listing — and a stamp not of that writing falls in no span, which is the safe way
+    /// to fall: the boot goes unclaimed, as a boot no look can place is claimed by nobody.
+    #[test]
+    fn a_boot_falls_in_a_call_only_if_recorded_within_its_seconds() {
+        let at = |secs: u64| recorded_second(UNIX_EPOCH + Duration::from_secs(secs));
+        assert_eq!(at(0), "1970-01-01T00:00:00Z");
+        assert_eq!(at(951_782_400), "2000-02-29T00:00:00Z", "the leap day the algorithm must not skip");
+        assert_eq!(at(1_796_452_374), "2026-12-05T06:32:54Z", "a second as its own machine's listing wrote one");
+        assert!(
+            recorded_in("2026-12-05T06:32:52Z", "2026-12-05T06:32:52Z", "2026-12-05T06:32:54Z"),
+            "the call started in the second the boot was recorded in: it made it"
+        );
+        assert!(recorded_in("2026-12-05T06:32:54Z", "2026-12-05T06:32:52Z", "2026-12-05T06:32:54Z"), "and so of the second it ended in");
+        assert!(
+            !recorded_in("2026-12-05T06:32:51Z", "2026-12-05T06:32:52Z", "2026-12-05T06:32:54Z"),
+            "a boot recorded before the call started is none of its doing"
+        );
+        assert!(!recorded_in("2026-12-05T06:32:55Z", "2026-12-05T06:32:52Z", "2026-12-05T06:32:54Z"), "and a boot recorded after it ended came from a hand");
+        for not_a_record in ["", "T-boot", "T2", "1970-01-01T00:00:00", "2026-12-05T06:32:54Z ", "2026:12:05T06:32:54Z", "2026-12-05 06:32:54Z"] {
+            assert!(!recorded_in(not_a_record, "2026-12-05T06:32:52Z", "2026-12-05T06:32:54Z"), "{not_a_record:?} is no record and falls in no span");
+        }
     }
 
     /// The lock file across runs, each run taking the simulator as the last one left it, and claiming only
