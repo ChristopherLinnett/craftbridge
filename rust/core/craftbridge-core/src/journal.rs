@@ -127,8 +127,11 @@
 //! opened or taken, rather than find another process holding it, deals with nothing too: with no
 //! lock the journal has no owner across processes, and an entry kept for another process's live
 //! writer reads exactly like a killed run's left one, so the journal, and every file it lists, wait
-//! for a start that can lock it, while the start itself goes on as the one process it is used by.
-//! The lock is never held
+//! for a start that can lock it, while the start itself goes on as the one process it is used by. A
+//! listing whose lock fails the same way is refused too, so nothing it would have listed is left for
+//! another process to deal with: what a listing claims runs on past its answer, and it is the lock
+//! alone that keeps other processes from that work's files until it ends — work whose files outlive
+//! a call is not taken on with a journal that cannot be locked. The lock is never held
 //! longer, because iOS terminates a suspended app that holds a file lock outside its own data
 //! container, as in an App Group container a host may share with an extension (Apple's developer
 //! forums, thread 655225: "You must release file locks before coming eligible for suspension"), and
@@ -229,7 +232,7 @@ static NEXT_EXPORT: AtomicU64 = AtomicU64::new(1);
 static KNOWN: Mutex<BTreeMap<PathBuf, Known>> = Mutex::new(BTreeMap::new());
 
 /// What one journal holds, as this process wrote it while holding it.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct Known {
     /// Entries no export runs for now (files a start or a cancelled export could not delete, and what
     /// a killed run left), kept for a start to deal with, or for an export that lists the same file
@@ -240,8 +243,11 @@ struct Known {
     /// The files whose set-aside entries yield ([`TAKEN`]).
     taken: Taken,
     /// The lock on [`LOCK_FILE`], which keeps every other process from the journal while this one
-    /// holds it; none on a disk that has no locks, where this process is the one it is used by.
-    lock: Option<Hold>,
+    /// holds it. It is here because a start took it or a listing was refused its absence: this type
+    /// has no lockless form, because a journal on which this process runs exports is a journal it has
+    /// locked, and whatever an export leaves claimed to outlive its call is kept from other
+    /// processes by nothing else.
+    lock: Hold,
 }
 
 /// This process's hold on the lock on [`LOCK_FILE`], taken through the handle it keeps, and let go
@@ -1198,7 +1204,7 @@ impl Journal {
         let (Known { held, running, taken, lock }, taken_now) = match known.remove(&self.file) {
             Some(ours) => (ours, false),
             None => match self.take_lock() {
-                Locked::Taken(hold) => (Known { lock: Some(hold), ..Known::default() }, true),
+                Locked::Taken(hold) => (Known { held: Vec::new(), running: Vec::new(), taken: Taken::default(), lock: hold }, true),
                 // With no lock the journal has no owner across processes: this start cannot tell an
                 // entry another process's live writer is keeping from a killed run's left one, so it
                 // deals with nothing at all — neither an entry nor a file it lists. What the writer
@@ -1417,8 +1423,18 @@ impl Journal {
             Slot::Occupied(ours) => Ok(ours.into_mut()),
             Slot::Vacant(slot) => {
                 let lock = match self.take_lock() {
-                    Locked::Taken(hold) => Some(hold),
-                    Locked::Unsupported(_) => None,
+                    Locked::Taken(hold) => hold,
+                    // With no lock the journal has no owner across processes, and this process cannot
+                    // tell a later start which entries its own live writers are keeping: they read
+                    // exactly as a killed run's to any process that can lock the journal later, and
+                    // that start deals with the live writer's files as left behind — and a write that
+                    // lands after is nothing's. So a listing is refused here, as one is when another
+                    // process holds the lock: a process the lock will not serve runs no export.
+                    Locked::Unsupported(why) => {
+                        return Err(CraftError::io(format!(
+                            "{why}; so nothing can be listed now, and a later export lists once the journal can be locked again"
+                        )));
+                    }
                     Locked::Elsewhere(why) => return Err(CraftError::io(format!("{why}; nothing can be listed while it does"))),
                 };
                 let found = self.take_entries().map_err(|why| CraftError::io(format!("{why}, so nothing can be listed until a start reads it")))?;
@@ -5136,7 +5152,7 @@ mod tests {
         let engine = sand.start_running(Box::new(move |_, list_outputs| {
             list_outputs(std::slice::from_ref(&card))?;
             // What a process the app starts now keeps: a copy of the handle the export holds the lock through.
-            let copy = lock(&KNOWN).get(&journal).and_then(|ours| ours.lock.as_ref()).map(|held| held.0.try_clone());
+            let copy = lock(&KNOWN).get(&journal).map(|ours| ours.lock.0.try_clone());
             sent.send(copy).unwrap();
             Ok(Value::Null)
         }))?;
@@ -6494,6 +6510,30 @@ mod tests {
         let after = paths.id("NEW/late.png");
         assert!(before.numbers.is_none() && after.numbers.is_some(), "{before:?} {after:?}");
         assert!(one_file(&before, &after), "a file under a folder made between one operation's two looks was told two files: {before:?} {after:?}");
+        Ok(())
+    }
+
+    /// A listing whose lock cannot be opened or taken, rather than find another process holding it,
+    /// is refused, as one is when another process holds it: with no lock the journal has no owner
+    /// across processes, and a start that can lock it later cannot tell this process's live writers
+    /// from a killed run's — it would delete what a running writer has half written, clear its
+    /// entries, and never learn of the write that lands after. A process the lock will not serve
+    /// runs no export. Once the lock can be taken again, the listing lists as any other.
+    #[cfg(unix)]
+    #[test]
+    fn a_listing_that_cannot_lock_the_journal_is_refused_a_live_writer_may_run() -> Test {
+        let sand = Sandbox::new()?;
+        let lock = sand.folders.config.join(LOCK_FILE);
+        fs::create_dir(&lock)?;
+        let refused = sand.journal().pending().list(&[sand.folders.container.join("movie.mp4")]);
+        let why = refused.expect_err("a listing went ahead while the journal could not be locked").to_string();
+        assert!(why.contains("cannot lock") && why.contains("nothing can be listed now"), "{why}");
+        assert!(!sand.file().exists(), "a refused listing wrote the journal anyway");
+        fs::remove_dir(&lock)?;
+        let mut later = sand.journal().pending();
+        later.list(&[sand.folders.container.join("movie.mp4")])?;
+        later.clear()?;
+        assert!(!sand.file().exists());
         Ok(())
     }
 }

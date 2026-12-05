@@ -137,13 +137,23 @@ pub(crate) fn export_request(params: &Value) -> Option<&Value> {
 /// request renders one item, and a queue's items each count their own frames.
 pub(crate) fn export(backend: &mut Backend, params: &Value, on_progress: Progress<'_>, list_outputs: ListOutputs<'_>) -> Result<Value> {
     let request = RenderRequest::from_params(params)?;
-    // The undo history as it stands before anything is added: queueing the item and taking it back
-    // on a refused listing each record a step, and a refused export puts the queue back as it found
-    // it — so it puts the record back too, leaving a `no` the app was told nothing for `edit.undo`
-    // to find and nothing to crowd the user's own edits out of history, however short
-    // `general.undoLevels` keeps it. EffectCraft's own rollback of a failed command batch puts the
-    // history back the same way it puts the project back, which is the behaviour this follows.
-    let recorded = session(backend)?.history.clone();
+    // The undo history and the project as they stand before anything is added: queueing the item and
+    // taking it back on a refused listing each record a step and replace the project, and a refused
+    // export puts the queue back as it found it — so it puts that record and that project back too,
+    // leaving a `no` the app was told nothing for `edit.undo` to find and nothing to crowd the
+    // user's own edits out of history, however short `general.undoLevels` keeps it. The two go back
+    // together because the history finds every state, and every branch's parent, by the identity of
+    // the project it holds (`history::key`): a history put back under a project the queueing and
+    // removing installed detaches the branch that grew from the state before the export, so it can
+    // be listed no more nor reached. EffectCraft's own rollback of a failed command batch restores
+    // the project and the history from one snapshot, which is the behaviour this follows
+    // (cmd/batch.rs). The two queue commands reach nothing else of what that rollback
+    // restores — no editor state, no selection, no epoch — so an export puts back what it changed,
+    // and nothing more.
+    let (recorded, project) = {
+        let session = session(backend)?;
+        (session.history.clone(), session.project.clone())
+    };
     // A request is added to the queue first, since only the engine names the files an item writes, and
     // it is then the only item listed and rendered.
     let added = match request.to_queue_params()? {
@@ -174,10 +184,12 @@ pub(crate) fn export(backend: &mut Backend, params: &Value, on_progress: Progres
             && execute(backend, None, "renderQueue.remove", object([("item", Value::from(item))]), None).is_ok()
             && let Some(session) = backend.session()
         {
-            // The queue is back as it was and the record goes back with it, so the two steps this
-            // export never made are not left in the undo history. Where the engine would not take
-            // the item back the queue still holds it, and the record must stay the truth.
+            // The queue is back as it was and the record and the project the two steps replaced go
+            // back with it, so the steps this export never made are not left in the undo history and
+            // no branch of it is left growing from a state nothing holds. Where the engine would not
+            // take the item back the queue still holds it, and the record must stay the truth.
             session.history = recorded;
+            session.project = project;
         }
         return Err(refused);
     }
@@ -416,6 +428,16 @@ pub(crate) mod tests {
     fn queue(rig: &mut Rig) -> Vec<(u64, bool, String)> {
         let session = rig.backend.session().expect("a session");
         session.project.render_queue.iter().map(|item| (item.id, item.render, item.status.label().to_string())).collect()
+    }
+
+    /// Run an export of its own file that the journal refuses to list, and say it was refused: the
+    /// one refusal both history tests stand on, put in one place.
+    fn refused_export(rig: &mut Rig, name: &str) {
+        let refused_out = out(rig, name);
+        let refused = export(&mut rig.backend, &serde_json::json!({"output": refused_out, "format": "h264"}), &mut |_, _, _| true, &mut |_| {
+            Err(CraftError::io("the journal cannot be written"))
+        });
+        assert_eq!(refused, Err(CraftError::io("the journal cannot be written")));
     }
 
     #[test]
@@ -1057,17 +1079,50 @@ pub(crate) mod tests {
         rig.backend.exec("prefs.set", serde_json::json!({"key": "general.undoLevels", "value": 2})).expect("the undo history is kept two steps short");
         let own = out(&rig, "own.mp4");
         rig.backend.exec("renderQueue.add", serde_json::json!({"output": own, "format": "h264"})).expect("the user queues an item");
-        let refused_out = out(&rig, "refused.mp4");
-        let refused = export(&mut rig.backend, &serde_json::json!({"output": refused_out, "format": "h264"}), &mut |_, _, _| true, &mut |_| {
-            Err(CraftError::io("the journal cannot be written"))
-        });
-        assert_eq!(refused, Err(CraftError::io("the journal cannot be written")));
+        refused_export(&mut rig, "refused.mp4");
         rig.backend.exec("edit.undo", serde_json::json!({})).expect("the undo reaches a step");
         assert_eq!(
             queue(&mut rig),
             Vec::<(u64, bool, String)>::new(),
             "one edit.undo after a refused export reached the export's own queueing, or restored its refused item, instead of the user's"
         );
+    }
+
+    /// The history finds each branch by the identity of the project it grows from, and a state no
+    /// undo, redo or branch entry names is held by nothing but the session's own project: a refused
+    /// export that puts the history back while leaving the project at the one its queueing and
+    /// removing installed detaches the branch that grew from the state before it. Then
+    /// `edit.history.list` omits that branch and `edit.history.goto` cannot reach it. A refused
+    /// export puts the project back with its history, as EffectCraft's own rolled-back batch
+    /// restores the two together: the state is back, and the branch grows from it as it did.
+    #[test]
+    fn a_refused_export_leaves_the_history_and_its_branches_as_they_were() {
+        let mut rig = rig(1);
+        let own = out(&rig, "own.mp4");
+        rig.backend.exec("renderQueue.add", serde_json::json!({"output": own, "format": "h264"})).expect("the user queues an item from the current state");
+        rig.backend.exec("edit.undo", serde_json::json!({})).expect("the undo reaches back to that state");
+        let other = out(&rig, "other.mp4");
+        rig.backend.exec("renderQueue.add", serde_json::json!({"output": other, "format": "h264"})).expect("the user queues another item from the same state");
+        rig.backend.exec("edit.undo", serde_json::json!({})).expect("the undo reaches back to that state again");
+        // The undone queueing of `own` is a branch off the working line, growing from the current
+        // state, which only the session's own project holds.
+        let before = rig.backend.exec("edit.history.list", serde_json::json!({})).expect("the history is listed");
+        let states = before["states"].as_array().expect("the history list holds its states");
+        let branch = states.iter().find(|state| state["line"] == Value::Bool(false)).cloned().expect("the second undo kept the first edit as a branch");
+        refused_export(&mut rig, "refused.mp4");
+        let after = rig.backend.exec("edit.history.list", serde_json::json!({})).expect("the history is listed after the refusal");
+        assert_eq!(after, before, "a refused export left the history other than as it was: {after}");
+        rig.backend.exec("edit.history.goto", serde_json::json!({"id": branch["id"]})).expect("the branch is reachable after a refused export");
+        let reached = rig.backend.exec("edit.history.list", serde_json::json!({})).expect("the history is listed at the branch");
+        assert!(
+            reached["states"]
+                .as_array()
+                .expect("the history list holds its states")
+                .iter()
+                .any(|state| state["id"] == branch["id"] && state["current"] == Value::Bool(true)),
+            "reaching the branch did not make it the current state"
+        );
+        assert_eq!(queue(&mut rig).len(), 1, "the branch's state did not bring back its own queued item");
     }
 
     #[test]
