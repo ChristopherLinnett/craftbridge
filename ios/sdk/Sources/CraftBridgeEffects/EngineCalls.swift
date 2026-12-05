@@ -142,7 +142,7 @@ extension EffectsEngine {
     @MainActor
     public func preview(_ comp: ItemReference? = nil, into layer: CAMetalLayer, at time: Duration? = nil) async throws {
         try await previewTarget.attach(layer)
-        try await handle.present(params: previewRequest(comp: comp, at: time).jsonText())
+        try await handle.present(params: presentRequest(comp: comp, at: time).jsonText())
     }
 
     /// Ends the preview: the engine gives its surface up, and the next ``preview(_:into:at:)`` attaches the
@@ -182,7 +182,7 @@ extension EffectsEngine {
 
     /// The request `preview` makes of the engine's `present`: the fields of a `frame` request, which are
     /// the composition and the time in seconds, each left out when the caller left it out.
-    package func previewRequest(comp: ItemReference?, at time: Duration?) -> JSONValue {
+    package func presentRequest(comp: ItemReference?, at time: Duration?) -> JSONValue {
         given([
             "comp": comp?.jsonValue,
             "time": time.map { .number(engineSeconds($0)) },
