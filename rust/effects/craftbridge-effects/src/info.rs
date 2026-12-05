@@ -7,14 +7,16 @@ use serde_json::Value;
 
 use crate::generated::version::{ENGINE_PIN, ENGINE_VERSION};
 use crate::methods::{empty_params, object, tool_json};
+use crate::session::with_project_identity;
 
 /// The engine this plugin answers for, named as plan §21 spells it.
 const ENGINE: &str = "effectcraft";
 
-/// `info`: `{engine, version, pin, commands, effects, project, activeComp, gpu, hardwareDecoding, decoding, encoding}`.
+/// `info`: `{engine, version, pin, commands, effects, project, activeComp, gpu, hardwareDecoding, decoding, encoding, projectEpoch}`.
 ///
 /// The project and active comp come from EffectCraft's own tools, so the document is the command
-/// line's `info` with the plugin's identity beside it. `gpu` says where the engine renders
+/// line's `info` with the plugin's identity beside it. `projectEpoch` answers the project's identity
+/// ([`crate::session::with_project_identity`]), as every other read of the document's state does. `gpu` says where the engine renders
 /// (plan §17): the attached device as `"<adapter> (<backend>)"`, the same words the core names the
 /// device by, or — with no device attached — the session's own note of why it renders on the CPU,
 /// or null only for a session this app did not build. `hardwareDecoding` reports whether this build
@@ -40,19 +42,22 @@ pub(crate) fn info(backend: &mut Backend, params: &Value) -> Result<Value> {
         },
         None => Value::Null,
     };
-    Ok(object([
-        ("engine", Value::from(ENGINE)),
-        ("version", Value::from(ENGINE_VERSION)),
-        ("pin", Value::from(ENGINE_PIN)),
-        ("commands", Value::from(effectcraft_engine::command_specs().len())),
-        ("effects", Value::from(effectcraft_engine::effects::registry().len())),
-        ("project", project),
-        ("activeComp", active_comp),
-        ("gpu", gpu),
-        ("hardwareDecoding", Value::Bool(decodes_on_hardware(craftbridge_media::availability()))),
-        ("decoding", decoding(craftbridge_media::decoding_stats())),
-        ("encoding", encoding(craftbridge_media::encoding_stats())),
-    ]))
+    Ok(with_project_identity(
+        backend,
+        object([
+            ("engine", Value::from(ENGINE)),
+            ("version", Value::from(ENGINE_VERSION)),
+            ("pin", Value::from(ENGINE_PIN)),
+            ("commands", Value::from(effectcraft_engine::command_specs().len())),
+            ("effects", Value::from(effectcraft_engine::effects::registry().len())),
+            ("project", project),
+            ("activeComp", active_comp),
+            ("gpu", gpu),
+            ("hardwareDecoding", Value::Bool(decodes_on_hardware(craftbridge_media::availability()))),
+            ("decoding", decoding(craftbridge_media::decoding_stats())),
+            ("encoding", encoding(craftbridge_media::encoding_stats())),
+        ]),
+    ))
 }
 
 /// `info.decoding`: `{sessions, pictures, declined, fallbacks}`, FilmCraft's counters for its hardware
