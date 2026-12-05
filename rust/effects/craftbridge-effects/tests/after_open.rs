@@ -1,0 +1,805 @@
+//! The check every opening runs before it answers: EffectCraft's own footage check, run inline by
+//! the plugin after any call that replaced the project, so an opened project answers with its media
+//! already looked at (AD25). A project names each of its media by a full path, and the folder an
+//! app's files sit in moves: iOS builds a new path for the container at every update of the app,
+//! and Android documents a moved app's path as one that can change. So this test stands a project
+//! whose two media lie under the project's own folder, deletes one of them, moves the whole
+//! container under a new name, and opens the project from where it now lies — through one of the
+//! six ways a call can reach the session: the table's `open`, `exec` and a single `run` step, a
+//! `replay` script's `start` line, and an MCP line's `open_project` tool and `execute_command`
+//! tool. Each one answers with the medium that came along named by its new path and present there,
+//! the deleted one saying `missing`, the undo history still empty and the project still clean, and
+//! exactly one finished footage check in the job log; the edit that follows that opening adds no
+//! second check. A call that replaces no project runs no check at all: the imports and their probes,
+//! the saving and the deleting that stand a project answer no footage check of their own, and a
+//! door's own reads of the state, which replace nothing, run none either.
+
+mod scratch;
+
+use craftbridge_core::CraftApp;
+use craftbridge_effects::EffectCraftApp;
+use scratch::mcp_line;
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
+
+/// A one-pixel PNG: real media, which the import probes from the file itself and the check then
+/// only has to find where it lies.
+const PIXEL: &[u8] = &[
+    137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, 0, 0, 0, 1, 0, 0, 0, 1, 8, 6, 0, 0, 0, 31, 21, 196, 137, 0, 0, 0, 13, 73, 68, 65, 84, 120,
+    218, 99, 100, 96, 248, 95, 15, 0, 2, 135, 1, 128, 235, 71, 186, 146, 0, 0, 0, 0, 73, 69, 78, 68, 174, 66, 96, 130,
+];
+
+/// The media's folder, under the project's own folder: where a moved project can look its media up
+/// again, and where both of these lie until one is deleted.
+const MEDIA: &str = "card/media";
+/// The medium that comes along with the moved container, which the check finds at its new path.
+const FOUND: &str = "clip.png";
+/// The medium deleted before the move, which the check leaves as missing.
+const GONE: &str = "gone.png";
+/// The saved project, in its own folder inside the container.
+const PROJECT: &str = "card/card.ecproj";
+
+/// One way a call reaches the session, told to open a project: the table's `open`, `exec` and a
+/// single `run` step, `replay`'s `start` line, and the MCP line's `open_project`, whose opening the
+/// server builds itself, and `execute_command`, whose command the server runs itself.
+const DOORS: [(&str, fn(&mut EffectCraftApp, &Path) -> Result<(), String>); 6] = [
+    ("the table's `open`", |app, path| call(app, "open", &json!({"path": path}))),
+    ("`exec`", |app, path| call(app, "exec", &json!({"command": "file.open", "params": {"path": path}}))),
+    ("a `run` step", |app, path| call(app, "run", &json!({"steps": [{"command": "file.open", "params": {"path": path}}]}))),
+    ("a `replay` start", |app, path| call(app, "replay", &json!({"script": json!({"start": {"project": path}}).to_string()}))),
+    ("the line's `open_project`", |app, path| mcp_line(app, "open_project", &json!({"path": path})).map(|_| ())),
+    ("the line's `execute_command`", |app, path| mcp_line(app, "execute_command", &json!({"command": "file.open", "params": {"path": path}})).map(|_| ())),
+];
+
+fn call(app: &mut EffectCraftApp, method: &str, params: &Value) -> Result<(), String> {
+    app.request(method, params.clone()).map(|_| ()).map_err(|error| format!("`{method}` {params}: {error}"))
+}
+
+/// One query through the plain door of `exec`: a read of the state, which replaces nothing and so
+/// runs no check of its own.
+fn query(app: &mut EffectCraftApp, name: &str, params: &Value) -> Result<Value, String> {
+    app.request("exec", json!({"command": name, "params": params})).map_err(|error| format!("`{name}` answers: {error}"))
+}
+
+/// The footage checks the job log holds, oldest first: each row's number and how it ended. The
+/// number is the one in the row's `id`, `task:<n>` — the session gives every job the number one
+/// past the last as it starts it and repeats none, openings included — and a row carries nothing
+/// else a caller could tell an opening by: no hour but its own seconds, and no project at all.
+fn check_rows(app: &mut EffectCraftApp) -> Result<Vec<(u64, String)>, String> {
+    let jobs = query(app, "jobs.list", &json!({}))?;
+    Ok(jobs
+        .get("finished")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter(|job| job.get("kind").and_then(Value::as_str) == Some("footageCheck"))
+        .map(|job| {
+            let number =
+                job.get("id").and_then(Value::as_str).and_then(|id| id.strip_prefix("task:")).and_then(|number| number.parse().ok()).unwrap_or_default();
+            (number, job.get("status").and_then(Value::as_str).unwrap_or("no status").to_string())
+        })
+        .collect())
+}
+
+/// The finished footage checks the job log holds, by how each ended: the check's own records, one
+/// for every opening that had media to look at.
+fn finished_checks(app: &mut EffectCraftApp) -> Result<Vec<String>, String> {
+    Ok(check_rows(app)?.into_iter().map(|(_, ended)| ended).collect())
+}
+
+/// The container standing moved, with everything an app needs to open the project from where it
+/// now lies: the moved folder, and the scratch holding the original's parent, which takes them
+/// both away afterwards.
+struct Moved {
+    scratch: scratch::Scratch,
+    new: PathBuf,
+}
+
+impl Moved {
+    /// The project as the moved container holds it now.
+    fn project(&self) -> PathBuf {
+        self.new.join(PROJECT)
+    }
+
+    /// The medium that came along with the container, as the project names it now.
+    fn clip(&self) -> PathBuf {
+        self.new.join(MEDIA).join(FOUND)
+    }
+
+    /// An app on the moved container, as an app is on the container it was given. The scratch is
+    /// held alive to, so the moved folder still sits under a temporary root that outlives the app.
+    fn app(&self) -> Result<EffectCraftApp, String> {
+        assert!(self.new.starts_with(self.scratch.root()), "the moved container still lies in the scratch's root");
+        let folders = scratch::folders_in(&self.new, None, Vec::new());
+        folders.prepare().map_err(|error| format!("the moved container is prepared: {error}"))?;
+        EffectCraftApp::new(&folders).map_err(|error| format!("an app on the moved container: {error}"))
+    }
+}
+
+/// Stand a project whose two media lie under the project's own folder, delete one of them, and
+/// move the whole container under a new name, as an iOS update or a move to adopted storage moves
+/// everything at once. No call along the way replaced a project — the imports went through the door
+/// that copies what an import writes beside its source, and that door's probes run on sessions of
+/// their own, not doors — so the saving app answers no finished footage check before the move.
+fn a_moved_project() -> Result<Moved, String> {
+    let scratch = scratch::Scratch::new().map_err(|error| format!("a scratch container: {error}"))?;
+    let container = scratch.path().to_path_buf();
+    for medium in [FOUND, GONE] {
+        let file = scratch.path().join(MEDIA).join(medium);
+        std::fs::create_dir_all(file.parent().ok_or_else(|| "the medium's folder".to_string())?).map_err(|error| format!("the medium's folder: {error}"))?;
+        std::fs::write(&file, PIXEL).map_err(|error| format!("{}: {error}", file.display()))?;
+    }
+    let mut app = scratch.app().map_err(|error| format!("an app on the container: {error}"))?;
+    let media = container.join(MEDIA);
+    let mut items = Vec::new();
+    for medium in [FOUND, GONE] {
+        let made = app
+            .request("exec", json!({"command": "file.import", "params": {"paths": [media.join(medium).to_string_lossy()]}}))
+            .map_err(|error| format!("importing the {medium} medium: {error}"))?;
+        items.push(
+            made.get("items")
+                .and_then(Value::as_array)
+                .and_then(|items| items.first())
+                .and_then(Value::as_u64)
+                .ok_or_else(|| format!("the {medium} import answers its item: {made}"))?,
+        );
+    }
+    // The composition is the project's one layer's holder: the media are in it, so the opened
+    // project shows what it shows and not an inventory of unused items.
+    call(&mut app, "exec", &json!({"command": "comp.new", "params": {"name": "Main", "width": 4, "height": 4, "duration": 2, "frameRate": 30}}))?;
+    for item in items {
+        call(&mut app, "exec", &json!({"command": "layer.addItem", "params": {"item": item}}))?;
+    }
+    call(&mut app, "exec", &json!({"command": "file.saveAs", "params": {"path": container.join(PROJECT).to_string_lossy()}}))?;
+    std::fs::remove_file(media.join(GONE)).map_err(|error| format!("{} deleted: {error}", media.join(GONE).display()))?;
+    let checks = finished_checks(&mut app)?;
+    assert!(checks.is_empty(), "nothing that stood the project replaced a project, so no footage check ran: {checks:?}");
+    let new = scratch.root().join("moved");
+    std::fs::rename(&container, &new).map_err(|error| format!("the container moved to {}: {error}", new.display()))?;
+    Ok(Moved { scratch, new })
+}
+
+/// Open the moved project through every door in turn, and hold each answer to what the check must
+/// have written before it: the found medium named by its new path, and a file there, the deleted
+/// one saying `missing`, the undo history empty, the project clean, and exactly one finished
+/// footage check. Then an edit, and no second check.
+#[test]
+fn every_open_answers_with_the_projects_media_already_checked() -> Result<(), String> {
+    for (door, open) in DOORS {
+        let moved = a_moved_project()?;
+        let mut app = moved.app()?;
+        open(&mut app, &moved.project()).map_err(|error| format!("{door} opens the moved project: {error}"))?;
+
+        let checks = finished_checks(&mut app)?;
+        assert_eq!(checks, vec!["done".to_string()], "{door}: exactly one finished footage check, finished: {checks:?}");
+        let summary = standing_at_the_moved_project(&mut app, &moved, door)?;
+        let clip = medium_of(&mut app, &summary, FOUND)?.ok_or_else(|| format!("{door}: the found medium is in the opened project"))?;
+        assert_eq!(
+            resolved(held(&clip, "path").as_str().unwrap_or_default())?,
+            resolved(&moved.clip().to_string_lossy())?,
+            "{door}: the found medium is named by a path the disk resolves to where it now lies"
+        );
+        assert!(held(&clip, "fileSize").is_number(), "{door}: the found medium is a file where it is now named: {clip}");
+        assert_eq!(held(row(&summary, &clip)?, "missing"), &json!(false), "{door}: the found medium says missing `false`");
+        let deleted = medium_of(&mut app, &summary, GONE)?.ok_or_else(|| format!("{door}: the deleted medium is in the opened project"))?;
+        assert_eq!(held(&deleted, "missing"), &json!(true), "{door}: the deleted medium says missing: {deleted}");
+        assert_eq!(held(&summary, "undo"), &json!([]), "{door}: the check wrote no undo step: {}", held(&summary, "undo"));
+        assert_eq!(held(&summary, "dirty"), &json!(false), "{door}: the check left the project clean: {}", held(&summary, "dirty"));
+
+        call(&mut app, "exec", &json!({"command": "layer.newSolid", "params": {"name": "Plate"}}))
+            .map_err(|error| format!("{door}: an edit after the opening: {error}"))?;
+        let after = finished_checks(&mut app)?;
+        assert_eq!(after.len(), 1, "{door}: the edit after the opening ran no second footage check: {after:?}");
+    }
+    Ok(())
+}
+
+/// The project summary the session answers once the call stands at the moved project's file, which
+/// it holds: the call opened the moved project, whether or not it then searched for its media.
+fn standing_at_the_moved_project(app: &mut EffectCraftApp, moved: &Moved, door: &str) -> Result<Value, String> {
+    let summary = query(app, "project.summary", &json!({})).map_err(|error| format!("{door}: the opened project answers: {error}"))?;
+    let opened = summary.get("path").and_then(Value::as_str).ok_or_else(|| format!("{door}: the opened project names its file: {summary}"))?;
+    assert_eq!(resolved(opened)?, resolved(&moved.project().to_string_lossy())?, "{door}: the call answers the project where the container now lies");
+    Ok(summary)
+}
+
+/// A path the way the disk spells it, so a folder reached through a symbolic link and one reached
+/// by its own name are told alike.
+fn resolved(path: &str) -> Result<String, String> {
+    std::fs::canonicalize(path).map(|path| path.to_string_lossy().to_string()).map_err(|error| format!("`{path}` is a path on the disk: {error}"))
+}
+
+/// One of the project's media, as its own `item.metadata` answers it, found by the file it names
+/// however the project spells it: `None` when no footage item names a file called `file`.
+fn medium_of(app: &mut EffectCraftApp, summary: &Value, file: &str) -> Result<Option<Value>, String> {
+    for item in summary.get("items").and_then(Value::as_array).ok_or_else(|| "the project answers its items".to_string())? {
+        let Some(id) = item.get("id").and_then(Value::as_u64) else { continue };
+        let meta = query(app, "item.metadata", &json!({"item": id})).map_err(|error| format!("the item {id} answers its metadata: {error}"))?;
+        let meta = meta.get("item").cloned().unwrap_or(Value::Null);
+        if meta.get("path").and_then(Value::as_str).is_some_and(|path| Path::new(path).file_name().is_some_and(|name| name == file)) {
+            return Ok(Some(meta));
+        }
+    }
+    Ok(None)
+}
+
+/// The value a key holds in an answered object, or nothing: an answer read is JSON, and JSON
+/// read by key may hold nothing, so no read of one indexes.
+fn held<'a>(object: &'a Value, key: &str) -> &'a Value {
+    object.get(key).unwrap_or(&Value::Null)
+}
+
+/// The `project.summary` row of the footage item that metadata `meta` describes.
+fn row<'a>(summary: &'a Value, meta: &Value) -> Result<&'a Value, String> {
+    let id = meta.get("id").and_then(Value::as_u64).ok_or_else(|| "the metadata names its item".to_string())?;
+    summary
+        .get("items")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .find(|item| item.get("id").and_then(Value::as_u64) == Some(id))
+        .ok_or_else(|| format!("the project answers the row of item {id}"))
+}
+
+// A route that runs several commands in one call searches once, after the call, and only the
+// folder of the file the session stands at; so it searches only when the project open came from
+// the call's own opening of that very file. Each command is read by how it ended, never by how the
+// whole call did: a failed call that keeps its opening is checked as one that answered well, and
+// an opening an atomic batch rolled back, or one that failed, vouches for no folder. The latest
+// opening that stands produced the project open when nothing ran after it, or when the engine
+// counted no replacement the call did not; otherwise a replacement the call did not count, a save
+// that gave the project another file, or a rollback that left the session at a file the restored
+// project was never opened from, each leave the call answered with no search at all. A line whose
+// ending the replay's report does not show is read as one that never ended: a miss, and a safe one.
+
+/// A second project standing beside the moved one, with a medium of its own at its folder's top.
+struct Neighbour {
+    /// The second project's file.
+    project: PathBuf,
+}
+
+/// Stand the moved container's neighbour: a project in its own folder whose one medium lies at
+/// that folder's top, named `gone.png` — the very name the first project's deleted medium answers.
+/// A check that searched this folder for the first project would take that medium for its own, and
+/// a check of the neighbour's own project anywhere finds a medium to look at, and so leaves a
+/// finished check in the job log.
+fn a_neighbour(moved: &Moved) -> Result<Neighbour, String> {
+    let dir = moved.new.join("neighbour");
+    std::fs::create_dir_all(&dir).map_err(|error| format!("the neighbour's folder: {error}"))?;
+    let medium = dir.join(GONE);
+    std::fs::write(&medium, PIXEL).map_err(|error| format!("{}: {error}", medium.display()))?;
+    let project = dir.join("neighbour.ecproj");
+    let mut builder = moved.app().map_err(|error| format!("an app to stand the neighbour: {error}"))?;
+    call(&mut builder, "exec", &json!({"command": "file.import", "params": {"paths": [medium.to_string_lossy()]}}))?;
+    call(&mut builder, "exec", &json!({"command": "file.saveAs", "params": {"path": project.to_string_lossy()}}))?;
+    Ok(Neighbour { project })
+}
+
+/// The report of a `replay` of a script whose lines are `lines`, in order.
+fn replayed(app: &mut EffectCraftApp, lines: &[Value]) -> Result<Value, String> {
+    let script = lines.iter().map(Value::to_string).collect::<Vec<_>>().join("\n");
+    app.request("replay", json!({"script": script})).map_err(|error| format!("the replay answers: {error}"))
+}
+
+/// An opening of `path` as a step of an engine batch.
+fn opening(path: &Path) -> Value {
+    json!({"command": "file.open", "params": {"path": path.to_string_lossy()}})
+}
+
+/// The step of a tool batch that fails whatever else the batch holds: an opening of a file that
+/// is not there, so the row answers its failure and the tool keeps the rows before it. Tool
+/// batches name their rows' commands with `id`.
+fn an_opening_of_a_file_that_is_not_there() -> Value {
+    json!({"id": "file.open", "params": {"path": "/no/such/project.ecproj"}})
+}
+
+/// The step of an engine batch, or the line of a replay, that fails whatever else the call holds: a
+/// text layer for a composition that is not there, which fails where the session stands and
+/// replaces nothing.
+fn a_layer_for_no_composition() -> Value {
+    json!({"command": "layer.newText", "params": {"text": "No", "comp": 999999}})
+}
+
+/// The step of an `engine.batch` that fails whatever else the batch holds: the batch's own command,
+/// which a batch refuses inside itself.
+fn a_batch_inside_a_batch() -> Value {
+    json!({"command": "engine.batch", "params": {"steps": []}})
+}
+
+/// The check that a project's opening ran: exactly one finished footage check, the found medium
+/// named where the moved container puts it, and the deleted medium still saying missing.
+fn opened_and_checked(app: &mut EffectCraftApp, moved: &Moved, door: &str) -> Result<(), String> {
+    let checks = finished_checks(app)?;
+    assert_eq!(checks, vec!["done".to_string()], "{door}: exactly one finished footage check, finished: {checks:?}");
+    let summary = query(app, "project.summary", &json!({}))?;
+    let clip = medium_of(app, &summary, FOUND)?.ok_or_else(|| format!("{door}: the found medium is in the opened project"))?;
+    assert_eq!(
+        resolved(held(&clip, "path").as_str().unwrap_or_default())?,
+        resolved(&moved.clip().to_string_lossy())?,
+        "{door}: the found medium is named by a path the disk resolves to where it now lies"
+    );
+    assert_eq!(held(row(&summary, &clip)?, "missing"), &json!(false), "{door}: the found medium says missing `false`");
+    let deleted = medium_of(app, &summary, GONE)?.ok_or_else(|| format!("{door}: the deleted medium is in the opened project"))?;
+    assert_eq!(held(&deleted, "missing"), &json!(true), "{door}: the deleted medium says missing: {deleted}");
+    Ok(())
+}
+
+/// The check that a call answered the moved project with no search at all: no finished footage
+/// check, and both media still named where the old container left them.
+fn answered_unchecked(app: &mut EffectCraftApp, moved: &Moved, door: &str) -> Result<(), String> {
+    let checks = finished_checks(app)?;
+    assert!(checks.is_empty(), "{door}: no search ran at all: {checks:?}");
+    media_answer_where_they_lie(app, moved, door)
+}
+
+/// The media of an opening that searched no folder: each still names its place in the old container
+/// — the found one where nothing lies any more, the deleted one not a file of any other folder —
+/// where the findings of a check that ran stand where the disk now has them.
+fn media_answer_where_they_lie(app: &mut EffectCraftApp, moved: &Moved, door: &str) -> Result<(), String> {
+    let summary = query(app, "project.summary", &json!({}))?;
+    for medium in [FOUND, GONE] {
+        let meta = medium_of(app, &summary, medium)?.ok_or_else(|| format!("{door}: the project still shows its {medium} medium"))?;
+        assert_eq!(
+            held(&meta, "path"),
+            &json!(moved.scratch.path().join(MEDIA).join(medium).to_string_lossy()),
+            "{door}: the {medium} medium is still named where the old container left it: {meta}"
+        );
+    }
+    Ok(())
+}
+
+/// An atomic batch that opens a second project and then fails restores the first project, but the
+/// engine's own rollback leaves the session's file and the count of replacements where the opened
+/// project put them. So the call answers with the first project while the session names the
+/// second's folder, and a check of the answer there would relink the first's missing medium onto a
+/// file of the second's folder. The restored project must answer exactly as its own opening left
+/// it, and the failed batch may run no search of its own.
+#[test]
+fn a_batch_that_opened_a_project_and_fails_leaves_the_restored_project_as_its_own_opening_left_it() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let neighbour = a_neighbour(&moved)?;
+    let mut app = moved.app()?;
+    call(&mut app, "open", &json!({"path": moved.project()}))?;
+    let batch = json!({"command": "engine.batch", "params": {"steps": [
+        {"command": "file.open", "params": {"path": neighbour.project.to_string_lossy()}},
+        a_batch_inside_a_batch(),
+    ]}});
+    if let Ok(answer) = app.request("exec", batch) {
+        return Err(format!("the batch's second step is one a batch cannot run inside itself: {answer}"));
+    }
+    let checks = finished_checks(&mut app)?;
+    assert_eq!(checks, vec!["done".to_string()], "only the opening of the first project checked; the rolled-back batch ran no search: {checks:?}");
+    let summary = query(&mut app, "project.summary", &json!({}))?;
+    let deleted = medium_of(&mut app, &summary, GONE)?.ok_or("the restored project still shows its deleted medium")?;
+    assert_eq!(held(&deleted, "missing"), &json!(true), "the restored project still says its deleted medium is missing: {deleted}");
+    assert_eq!(
+        held(&deleted, "path"),
+        &json!(moved.scratch.path().join(MEDIA).join(GONE).to_string_lossy()),
+        "the deleted medium is still named where the project left it, not by a file of the neighbour's folder: {deleted}"
+    );
+    let clip = medium_of(&mut app, &summary, FOUND)?.ok_or("the restored project still shows its found medium")?;
+    assert_eq!(
+        resolved(held(&clip, "path").as_str().unwrap_or_default())?,
+        resolved(&moved.clip().to_string_lossy())?,
+        "the found medium kept the path its own opening found"
+    );
+    Ok(())
+}
+
+/// A batch that fails without restoring keeps the opening its earlier step did: that opening
+/// stands, and the failed call checks it just as a whole call that answered well is checked. Not
+/// every failed call skips the search.
+#[test]
+fn a_batch_that_kept_its_opening_after_a_failed_step_still_checks_the_opened_project() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let mut app = moved.app()?;
+    let batch = json!({"command": "engine.batch", "params": {"atomic": false, "steps": [
+        {"command": "file.open", "params": {"path": moved.project().to_string_lossy()}},
+        a_layer_for_no_composition(),
+    ]}});
+    if let Ok(answer) = app.request("exec", batch) {
+        return Err(format!("the batch's second step names a composition that is not there: {answer}"));
+    }
+    opened_and_checked(&mut app, &moved, "the kept batch")
+}
+
+/// A call that saves the project somewhere else before it answers has moved the project out of
+/// the folder its opening opened it from; a search that may only look in the folder an opening
+/// opened looks nowhere, and the call answers unchecked, the opening's answers as they stood.
+#[test]
+fn a_call_that_moved_the_project_out_of_the_folder_it_opened_it_from_answers_unchecked() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let elsewhere = moved.new.join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).map_err(|error| format!("the elsewhere folder: {error}"))?;
+    let mut app = moved.app()?;
+    let report = replayed(
+        &mut app,
+        &[
+            json!({"start": {"project": moved.project().to_string_lossy()}}),
+            json!({"command": "file.saveAs", "params": {"path": elsewhere.join("copy.ecproj").to_string_lossy()}}),
+        ],
+    )?;
+    assert_eq!(held(&report, "ok"), &json!(true), "every line of the replay stood: {report}");
+    answered_unchecked(&mut app, &moved, "the project saved out of the folder it was opened from")
+}
+
+/// The batch tool answers its opening checked after its steps: the route that runs a whole batch
+/// in one call searches once, after the call, when the answer still stands in the folder its
+/// opening opened from.
+#[test]
+fn a_batch_tool_answers_its_opening_checked_after_its_steps() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let mut app = moved.app()?;
+    mcp_line(&mut app, "batch", &json!({"steps": [{"command": "file.open", "params": {"path": moved.project().to_string_lossy()}}]})).map(|_| ())?;
+    opened_and_checked(&mut app, &moved, "the batch tool")
+}
+
+/// The batch tool that keeps its steps answers a failed step as a failed tool call, in the engine's
+/// words, which name the step that failed: the opening before it stands, and is checked.
+#[test]
+fn a_kept_batch_tool_that_failed_a_step_still_checks_its_opening() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let mut app = moved.app()?;
+    let answer = mcp_line(&mut app, "batch", &json!({"atomic": false, "steps": [opening(&moved.project()), a_layer_for_no_composition()]}));
+    assert!(answer.is_err(), "the second step names a composition that is not there, so the tool answers its failure");
+    opened_and_checked(&mut app, &moved, "the kept batch tool")
+}
+
+/// The tool's own command batch stops at the failing row and keeps what the first row did: that
+/// opening stands, and the failed call checks it all the same.
+#[test]
+fn a_tool_batch_that_stopped_at_a_failed_row_checks_the_opening_it_kept() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let mut app = moved.app()?;
+    let answer = mcp_line(
+        &mut app,
+        "command_batch",
+        &json!({"steps": [
+            {"id": "file.open", "params": {"path": moved.project().to_string_lossy()}},
+            an_opening_of_a_file_that_is_not_there(),
+        ]}),
+    );
+    assert!(answer.is_err(), "the second row opens a file that is not there, so the tool answers its failure");
+    opened_and_checked(&mut app, &moved, "the stopped tool batch")
+}
+
+/// A batch that keeps its steps refuses a batch among them before running it, and keeps the
+/// opening before it. The refused step never ran, so it says nothing of whether the outer batch
+/// restores what it did: the opening stands and is checked.
+#[test]
+fn a_kept_batch_that_refused_a_batch_among_its_steps_still_checks_its_opening() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let mut app = moved.app()?;
+    let batch = json!({"command": "engine.batch", "params": {"atomic": false, "steps": [opening(&moved.project()), a_batch_inside_a_batch()]}});
+    if let Ok(answer) = app.request("exec", batch) {
+        return Err(format!("the batch's second step is one a batch cannot run inside itself: {answer}"));
+    }
+    opened_and_checked(&mut app, &moved, "the kept batch with a refused batch")
+}
+
+/// A batch that makes a new project and then opens the moved one, as its last step, leaves open the
+/// project that opening read, at the file it read it from: the engine counted a replacement the
+/// call's openings do not account for, but it came before the opening, which nothing followed.
+#[test]
+fn a_batch_whose_last_step_opened_a_project_after_another_replacement_checks_the_opened_project() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let mut app = moved.app()?;
+    a_batch_of(&mut app, vec![json!({"command": "file.newProject"}), opening(&moved.project())])?;
+    opened_and_checked(&mut app, &moved, "the batch that made a new project, then opened the moved one")
+}
+
+/// A replay line that failed after an earlier line's batch opened the project leaves that opening
+/// standing: the report fails, the opening is checked all the same.
+#[test]
+fn a_replay_whose_later_line_failed_still_checks_the_opening_an_earlier_batch_made() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let mut app = moved.app()?;
+    let report = replayed(&mut app, &[json!({"command": "engine.batch", "params": {"steps": [opening(&moved.project())]}}), a_layer_for_no_composition()])?;
+    assert_eq!(held(&report, "ok"), &json!(false), "the second line fails: {report}");
+    opened_and_checked(&mut app, &moved, "the replay whose later line failed")
+}
+
+/// The replay of a script whose lines may fail, `allow_errors`, and of a line that expects its
+/// command to fail, `expect_error`, both report an atomic batch that opened the neighbour and then
+/// failed as a line that is ok. The batch restored the first project and left the session at the
+/// neighbour's file, so the report's ok says nothing of where the project was opened from.
+fn a_replay_of_a_rolled_back_opening(moved: &Moved, allow_errors: bool, expect_error: bool) -> Result<EffectCraftApp, String> {
+    let neighbour = a_neighbour(moved)?;
+    let mut app = moved.app()?;
+    let report = replayed(
+        &mut app,
+        &[
+            json!({"start": {"project": moved.project().to_string_lossy()}, "allow_errors": allow_errors}),
+            json!({"command": "engine.batch", "params": {"steps": [opening(&neighbour.project), a_layer_for_no_composition()]}, "expect_error": expect_error}),
+        ],
+    )?;
+    assert_eq!(held(&report, "ok"), &json!(true), "the replay reports every line ok: {report}");
+    Ok(app)
+}
+
+/// `allow_errors`: the failed batch line is reported ok, and the restored project is not searched for.
+#[test]
+fn a_replay_that_allows_errors_answers_a_rolled_back_opening_unchecked() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let mut app = a_replay_of_a_rolled_back_opening(&moved, true, false)?;
+    answered_unchecked(&mut app, &moved, "the replay that allows errors")
+}
+
+/// `expect_error`: the batch line that failed as it expected is reported ok, and the restored project
+/// is not searched for.
+#[test]
+fn a_replay_line_that_expects_its_batch_to_fail_answers_the_rolled_back_opening_unchecked() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let mut app = a_replay_of_a_rolled_back_opening(&moved, false, true)?;
+    answered_unchecked(&mut app, &moved, "the replay line that expects an error")
+}
+
+/// The report of a replay of one line that opens the moved project and expects `expect_error`.
+fn a_replay_expecting_the_opening_to_fail(app: &mut EffectCraftApp, moved: &Moved, expect_error: Value) -> Result<Value, String> {
+    let report = replayed(app, &[json!({"command": "file.open", "params": {"path": moved.project().to_string_lossy()}, "expect_error": expect_error})])?;
+    assert_eq!(held(&report, "ok"), &json!(false), "the opening succeeded, so the line's expectation failed: {report}");
+    Ok(report)
+}
+
+/// `expect_error: true` holds exactly when the line's command fails, so a line the report says
+/// failed it, and did not panic, ran its command to its end: the opening stands, and is checked.
+#[test]
+fn a_replay_line_that_expected_its_opening_to_fail_checks_the_project_it_opened() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let mut app = moved.app()?;
+    a_replay_expecting_the_opening_to_fail(&mut app, &moved, json!(true))?;
+    opened_and_checked(&mut app, &moved, "the replay line that expected its opening to fail")
+}
+
+/// An expectation of an error holding a text fails alike when the command succeeds and when it
+/// fails in other words, and only the report's words, which are the expectation's, tell the two
+/// apart. The opening stood, but nothing the report says shows it, so the call searches no folder:
+/// a miss, and a safe one, which the app closes with the engine's own `footage.check`.
+#[test]
+fn a_replay_line_that_expected_its_opening_to_fail_with_a_text_is_a_safe_miss_answered_unchecked() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let mut app = moved.app()?;
+    a_replay_expecting_the_opening_to_fail(&mut app, &moved, json!("cannot read"))?;
+    standing_at_the_moved_project(&mut app, &moved, "the replay line that expected a text")?;
+    answered_unchecked(&mut app, &moved, "the replay line that expected its opening to fail with a text")
+}
+
+/// A line that expects a batch which keeps its steps to fail, whose batch opened the moved project
+/// before a later step failed, is reported ok with no error: a met expectation drops the error, the
+/// engine's only account of which step failed, so nothing the report says shows whether the opening
+/// ran. The batch kept it, and the call still searches no folder: a miss, and a safe one, which the
+/// app closes with the engine's own `footage.check`.
+#[test]
+fn a_replay_line_that_expects_a_kept_batch_to_fail_is_a_safe_miss_answered_unchecked() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let mut app = moved.app()?;
+    let batch = json!({"atomic": false, "steps": [opening(&moved.project()), a_layer_for_no_composition()]});
+    let report = replayed(&mut app, &[json!({"command": "engine.batch", "params": batch, "expect_error": true})])?;
+    assert_eq!(held(&report, "ok"), &json!(true), "the batch failed at its second step, as the line expects: {report}");
+    standing_at_the_moved_project(&mut app, &moved, "the replay line that expects a kept batch to fail")?;
+    answered_unchecked(&mut app, &moved, "the replay line that expects a kept batch to fail")
+}
+
+/// A batch of `steps` run whole through `exec`, which answers well.
+fn a_batch_of(app: &mut EffectCraftApp, steps: Vec<Value>) -> Result<(), String> {
+    call(app, "exec", &json!({"command": "engine.batch", "params": {"steps": steps}}))
+}
+
+/// The neighbour's project saved over the moved project's file, by a call that opened the moved
+/// project first: the session stands at a file one of its openings opened, but the project open
+/// came from the neighbour's file, so the search of the moved project's folder is not its own.
+#[test]
+fn a_call_that_saved_a_later_opening_over_an_earlier_ones_file_answers_unchecked() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let neighbour = a_neighbour(&moved)?;
+    let mut app = moved.app()?;
+    a_batch_of(
+        &mut app,
+        vec![opening(&moved.project()), opening(&neighbour.project), json!({"command": "file.saveAs", "params": {"path": moved.project().to_string_lossy()}})],
+    )?;
+    let checks = finished_checks(&mut app)?;
+    assert!(checks.is_empty(), "the neighbour's project, saved over the moved project's file, was searched for nowhere: {checks:?}");
+    Ok(())
+}
+
+/// The moved project saved over the neighbour's file, by a call that opened the neighbour first: a
+/// search of the neighbour's folder would take the neighbour's medium for the moved project's
+/// deleted one.
+#[test]
+fn a_call_that_saved_its_opening_over_an_earlier_openings_file_answers_unchecked() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let neighbour = a_neighbour(&moved)?;
+    let mut app = moved.app()?;
+    a_batch_of(
+        &mut app,
+        vec![
+            opening(&neighbour.project),
+            opening(&moved.project()),
+            json!({"command": "file.saveAs", "params": {"path": neighbour.project.to_string_lossy()}}),
+        ],
+    )?;
+    answered_unchecked(&mut app, &moved, "the moved project saved over the neighbour's file")
+}
+
+/// A project that a command other than `file.open` put in place after the call's latest
+/// `file.open`, then saved over that opening's file: the session stands at the opening's file, but
+/// the engine counted a replacement the call did not, so the project open did not come from it.
+#[test]
+fn a_call_whose_latest_opening_was_replaced_by_another_command_answers_unchecked() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let neighbour = a_neighbour(&moved)?;
+    let mut app = moved.app()?;
+    a_batch_of(
+        &mut app,
+        vec![
+            opening(&neighbour.project),
+            json!({"command": "file.openRecent", "params": {"path": moved.project().to_string_lossy()}}),
+            json!({"command": "file.saveAs", "params": {"path": neighbour.project.to_string_lossy()}}),
+        ],
+    )?;
+    answered_unchecked(&mut app, &moved, "the project another command put in place")
+}
+
+/// A call whose only opening is a command other than `file.open`, and which then saves the project
+/// elsewhere: no opening of the call's own is known to have produced the project, so nothing is
+/// searched, least of all the folder it was saved to. The recent opening needs a recent project,
+/// which an earlier call's opening, checked on its own, provides.
+#[test]
+fn a_call_that_opened_only_by_another_command_and_saved_it_elsewhere_answers_unchecked() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let neighbour = a_neighbour(&moved)?;
+    let mut app = moved.app()?;
+    call(&mut app, "open", &json!({"path": moved.project()}))?;
+    a_batch_of(
+        &mut app,
+        vec![
+            json!({"command": "file.openRecent", "params": {"path": neighbour.project.to_string_lossy()}}),
+            json!({"command": "file.saveAs", "params": {"path": moved.new.join("elsewhere.ecproj").to_string_lossy()}}),
+        ],
+    )?;
+    let checks = finished_checks(&mut app)?;
+    assert_eq!(
+        checks,
+        vec!["done".to_string()],
+        "only the earlier opening checked; the neighbour's project saved elsewhere was searched for nowhere: {checks:?}"
+    );
+    Ok(())
+}
+
+/// A replay runs a `start` line only as its first line, and reports one anywhere else as invalid
+/// without running it: a project such a line names was never opened, and vouches for no folder,
+/// though the session was saved to that very file before it.
+#[test]
+fn a_replay_start_line_that_never_ran_answers_unchecked() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let neighbour = a_neighbour(&moved)?;
+    let copy = neighbour.project.with_file_name("copy.ecproj");
+    let mut app = moved.app()?;
+    let report = replayed(
+        &mut app,
+        &[
+            json!({"start": {"project": moved.project().to_string_lossy()}}),
+            json!({"command": "file.saveAs", "params": {"path": copy.to_string_lossy()}}),
+            json!({"start": {"project": copy.to_string_lossy()}}),
+        ],
+    )?;
+    assert_eq!(held(&report, "ok"), &json!(false), "the third line is a start that is not the first, which the replay reports invalid: {report}");
+    answered_unchecked(&mut app, &moved, "the replay whose later start line never ran")
+}
+
+/// An opening that failed replaced nothing, and its path vouches for no folder however the disk
+/// would resolve it: a tool batch row that opens the saved copy by a path through `..`, which the
+/// confinement refuses, leaves the session at the copy, in the neighbour's folder, with the moved
+/// project that was never opened from there.
+#[test]
+fn a_failed_opening_of_the_sessions_file_answers_unchecked() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let neighbour = a_neighbour(&moved)?;
+    let folder = neighbour.project.parent().ok_or("the neighbour's folder")?;
+    let copy = folder.join("copy.ecproj");
+    let name = folder.file_name().ok_or("the neighbour's folder's name")?;
+    let mut app = moved.app()?;
+    let answer = mcp_line(
+        &mut app,
+        "command_batch",
+        &json!({"steps": [
+            {"id": "file.open", "params": {"path": moved.project().to_string_lossy()}},
+            {"id": "file.saveAs", "params": {"path": copy.to_string_lossy()}},
+            {"id": "file.open", "params": {"path": folder.join("..").join(name).join("copy.ecproj").to_string_lossy()}},
+        ]}),
+    );
+    let refused = answer.err().ok_or("the third row opens a path through `..`, which the confinement refuses")?;
+    assert!(refused.contains(".."), "the third row is refused for its `..`: {refused}");
+    answered_unchecked(&mut app, &moved, "the failed opening of the session's file")
+}
+
+/// The engine's own `footage.check`, waited for, runs the check again on the project open: what an
+/// app runs for a project a call answered unchecked.
+#[test]
+fn the_engines_own_command_runs_the_check_again() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let mut app = moved.app()?;
+    call(&mut app, "open", &json!({"path": moved.project()}))?;
+    query(&mut app, "footage.check", &json!({"wait": true}))?;
+    let checks = finished_checks(&mut app)?;
+    assert_eq!(checks, vec!["done".to_string(), "done".to_string()], "the opening's check and the command's: {checks:?}");
+    Ok(())
+}
+
+/// Two openings, only the first of them checked: the log does not name the opening a finished row
+/// belongs to — its rows outlive the opening that wrote them, and their numbers give order only —
+/// so a call that answers unchecked leaves the first opening's done row standing, and an app that
+/// takes that row for its own takes an unchecked project for a checked one. Nor does a call that
+/// checked nothing write a row at all above the numbers the log held before it: a row belongs to
+/// the call that ran a check, and this call ran none. The second
+/// opening hides its ending the safe way round: a replay line whose expected error text a success
+/// never matches leaves the report silent about its `file.open`, and the file opens as it lies on
+/// disk — the first opening's check rewrote the open project, never the file.
+#[test]
+fn an_earlier_openings_done_row_says_nothing_about_a_later_opening_answered_unchecked() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let mut app = moved.app()?;
+    assert!(check_rows(&mut app)?.is_empty(), "a session that has opened nothing answers no check row");
+    call(&mut app, "open", &json!({"path": moved.project()}))?;
+    let rows = check_rows(&mut app)?;
+    assert_eq!(rows.len(), 1, "the checked opening ran its own check, and no other: {rows:?}");
+    assert_eq!(finished_checks(&mut app)?, vec!["done".to_string()], "the opening's own check ended before it answered");
+    let mark = rows.first().ok_or("the checked opening left its row to mark the log by")?.0;
+    standing_at_the_moved_project(&mut app, &moved, "the opening that checked")?;
+    a_replay_expecting_the_opening_to_fail(&mut app, &moved, json!("cannot read"))?;
+    standing_at_the_moved_project(&mut app, &moved, "the opening that hid its ending")?;
+    media_answer_where_they_lie(&mut app, &moved, "the opening after a checked one")?;
+    assert_eq!(
+        check_rows(&mut app)?,
+        rows,
+        "the unchecked opening added no row: what stands is the first opening's own, none above the mark {mark} the log held before the call"
+    );
+    Ok(())
+}
+
+/// A row's number orders the log and names no project, so no row, the newest above all, confirms the
+/// project open. A call that checks one project itself and then leaves a later opening unchecked
+/// still adds a finished `footageCheck` row above every row the log held before the call: that row
+/// is the check the call ran over the earlier project, while the project the call left open answers
+/// as the disk holds it, looked at nowhere — an app reading the new row as the call's own takes an
+/// unchecked project for a checked one. Here the check stands inside the call, an explicit `wait`
+/// line over a neighbour's project the script opens first; the moved project follows it on a replay
+/// line whose expected error text the success never satisfies, the safe miss that leaves the call
+/// answered unchecked. What confirms the open project is an app's own waited `footage.check`, whose
+/// answer is a check of whatever stands open.
+#[test]
+fn a_check_of_an_earlier_project_in_the_same_call_says_nothing_about_the_project_left_open() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let neighbour = a_neighbour(&moved)?;
+    let mut app = moved.app()?;
+    // One opening of its own over the neighbour first, so the log holds a done row to mark by and
+    // the check the replay call runs over the neighbour has an earlier number to stand above.
+    call(&mut app, "open", &json!({"path": neighbour.project}))?;
+    let before = check_rows(&mut app)?;
+    assert_eq!(before.len(), 1, "the opening of the neighbour checked its own project once: {before:?}");
+    let mark = before.last().ok_or("the neighbour's opening left its own row to mark the log by")?.0;
+    let report = replayed(
+        &mut app,
+        &[
+            json!({"start": {"project": neighbour.project.to_string_lossy()}}),
+            json!({"command": "footage.check", "params": {"wait": true}}),
+            json!({"command": "file.open", "params": {"path": moved.project().to_string_lossy()}, "expect_error": "cannot read"}),
+        ],
+    )?;
+    assert_eq!(
+        held(&report, "ok"),
+        &json!(false),
+        "the moved project opens, so the last line's expected error text is never met and its ending stands hidden: {report}"
+    );
+    standing_at_the_moved_project(&mut app, &moved, "the call that left the project open")?;
+    media_answer_where_they_lie(&mut app, &moved, "the project the call left open, looked at nowhere")?;
+    let after = check_rows(&mut app)?;
+    assert_eq!(after.len(), 2, "the check inside the call wrote a row of its own: {after:?}");
+    let (number, ended) = after.last().ok_or("the check inside the call left its row behind")?;
+    assert_eq!(ended, "done", "the waited check ended before the call answered: {after:?}");
+    assert!(
+        after.iter().all(|(earlier, _)| earlier <= number) && *number > mark,
+        "the row of the check on the neighbour stands above the mark {mark} the log held before the call, though the project left open answers unchecked: {after:?}"
+    );
+    Ok(())
+}

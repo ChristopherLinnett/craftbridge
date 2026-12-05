@@ -20,6 +20,7 @@ use effectcraft_automation::server::call_result;
 use effectcraft_automation::{Backend, Error, McpServer, tools};
 use serde_json::{Map, Value};
 
+use crate::after_open::{Openings, Outcome};
 use crate::fonts::{TEXT_FONTS, filtered};
 use crate::imports;
 use crate::methods::{empty_params, object, withheld};
@@ -100,10 +101,15 @@ fn handle(server: &mut McpServer, folder: Option<&Path>, message: &Value, filter
 /// Answer a message the door lets through, its commands first handed the copy in `folder` of each
 /// file they would write beside where the session may not write ([`imports::staged`]): a copy that
 /// cannot be made is a failed tool call in the disk's words, and what the door leaves for after the
-/// call is done once the server has answered.
+/// call is done once the server has answered. A call that replaced the project, the server's own
+/// `open_project` among them, passes [`crate::after_open`] before the line is answered, its commands
+/// read by how the reply says each ended ([`opened_by`]).
 fn handle_staged(server: &mut McpServer, folder: Option<&Path>, message: &Value, filter: Filter) -> Option<Value> {
     let Some(mut commands) = commands_in(message) else {
+        let mut openings = Openings::new(server.backend());
+        openings.alone();
         let reply = server.handle(message);
+        openings.check(server.backend());
         return reply.map(|reply| listed(message, reply, filter, server.backend()));
     };
     let mut calls: Vec<(&str, &mut Value)> = commands.steps.iter_mut().flatten().map(|(command, params)| (command.as_str(), params)).collect();
@@ -118,10 +124,42 @@ fn handle_staged(server: &mut McpServer, folder: Option<&Path>, message: &Value,
     } else {
         Cow::Borrowed(message)
     };
+    let mut openings = Openings::new(server.backend());
     let reply = server.handle(&message);
-    let reply = reply.map(|reply| listed(&message, reply, filter, server.backend()));
     staged.finish(server.backend());
-    reply
+    opened_by(&mut openings, &commands, reply.as_ref());
+    openings.check(server.backend());
+    reply.map(|reply| listed(&message, reply, filter, server.backend()))
+}
+
+/// What the commands of a tool call did to the project, read by how its reply says each ended. A
+/// tool that runs one command answers it as the call: a reply with `isError` is its failure in
+/// the engine's words (`crates/automation/src/server.rs`:249-262), and a JSON-RPC error or no reply
+/// at all ran nothing. `command_batch` answers each row it ran in order, `ok` with its result or
+/// the row's failure in the engine's words, and stops at a failure unless told to go on, so a step
+/// past its last row never ran (`crates/automation/src/tools.rs`:1107-1131).
+fn opened_by(openings: &mut Openings, commands: &Commands, reply: Option<&Value>) {
+    let words = reply.and_then(|reply| reply.pointer("/result/content/0/text")).and_then(Value::as_str);
+    if let Shape::Rows = commands.shape {
+        let answer = words.and_then(|words| serde_json::from_str::<Value>(words).ok());
+        let rows = answer.as_ref().and_then(|answer| answer.get("results")).and_then(Value::as_array).into_iter().flatten();
+        for (row, step) in rows.zip(&commands.steps) {
+            let Some((command, params)) = step else { continue };
+            let outcome = match row.get("ok").and_then(Value::as_bool) {
+                Some(true) => Outcome::Answered,
+                _ => Outcome::failed(row.get("error").and_then(Value::as_str)),
+            };
+            openings.ran(command, params, outcome);
+        }
+        return;
+    }
+    let Some(Some((command, params))) = commands.steps.first() else { return };
+    let outcome = match reply.and_then(|reply| reply.pointer("/result/isError")).and_then(Value::as_bool) {
+        Some(false) => Outcome::Answered,
+        Some(true) => Outcome::failed(words),
+        None => Outcome::failed(None),
+    };
+    openings.one(command, params, outcome);
 }
 
 /// Write each command's parameters, as `commands` holds them now, where the tool reads them in
@@ -185,7 +223,11 @@ fn commands_in(message: &Value) -> Option<Commands> {
     }
     let steps = json_of(args.get("steps")?)?;
     if name == "batch" {
-        return Some(Commands { shape: Shape::Batch, steps: vec![Some(("engine.batch".to_string(), object([("steps", steps)])))] });
+        let mut arguments = object([("steps", steps)]);
+        if let (Some(atomic), Some(fields)) = (args.get("atomic"), arguments.as_object_mut()) {
+            fields.insert("atomic".to_string(), atomic.clone());
+        }
+        return Some(Commands { shape: Shape::Batch, steps: vec![Some(("engine.batch".to_string(), arguments))] });
     }
     Some(Commands { shape: Shape::Rows, steps: steps.as_array()?.iter().map(step_of).collect() })
 }

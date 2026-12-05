@@ -12,7 +12,7 @@ mod scratch;
 
 use craftbridge_core::CraftApp;
 use craftbridge_effects::EffectCraftApp;
-use scratch::Scratch;
+use scratch::{Scratch, mcp_line};
 use serde_json::{Value, json};
 
 /// The commands that replace the project, each a replacement only because the engine reloads or
@@ -81,18 +81,6 @@ fn run_one(app: &mut EffectCraftApp, command: &str, params: &Value) -> Result<()
 /// undo step, which rolls back whole when a step fails, so a failed replacement says so as an error.
 fn batch_one(app: &mut EffectCraftApp, command: &str, params: &Value) -> Result<(), String> {
     exec(app, "engine.batch", &json!({"steps": [{"command": command, "params": params}]})).map_err(|error| format!("`{command}` through the batch: {error}"))
-}
-
-/// Answer one MCP line, refusing as an error what the server answered as a failed tool call.
-fn mcp_line(app: &mut EffectCraftApp, tool: &str, arguments: &Value) -> Result<Value, String> {
-    let message = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": arguments}});
-    let line = app.mcp(&message.to_string()).ok_or("the line is answered")?;
-    let answer: Value = serde_json::from_str(&line).map_err(|error| format!("the answer is JSON: {error}"))?;
-    if answer.pointer("/result/isError").and_then(Value::as_bool) == Some(true) {
-        let words = answer.pointer("/result/content/0/text").and_then(Value::as_str).unwrap_or("the call failed");
-        return Err(format!("`{tool}` through an MCP line: {words}"));
-    }
-    Ok(answer)
 }
 
 /// The command as one step of the `batch` tool over an MCP line.

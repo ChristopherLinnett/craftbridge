@@ -83,7 +83,10 @@ struct Call<'a> {
 /// withholds, hand a command that writes beside its source a copy of it to read ([`crate::imports`]),
 /// then run the command, map its failure and pass a font listing through the platform's face list.
 /// That filter sits on the value returned here, so `exec`, every `run` step and the file methods
-/// answer through it, and nothing built over them can answer untrimmed. A render or a fill is
+/// answer through it, and nothing built over them can answer untrimmed. A call that replaced the
+/// project passes [`crate::after_open`] before it answers, with how the engine answered it: when
+/// the project open came from the call's own opening, EffectCraft's own check of its media has run
+/// and finished by the time the call is answered. A render or a fill is
 /// started only by its runner, through [`execute_listed`], once it has listed. A render's failed
 /// items are not read here: a render started without waiting answers while its other items still
 /// render, so the runner reads every item once the render has ended.
@@ -103,21 +106,25 @@ pub(crate) fn execute(backend: &mut Backend, folder: Option<&Path>, command: &st
         CraftError::Unsupported { message } => CraftError::unsupported(said(command, message, step)),
         other => other,
     })?;
-    let answered = exec_on_engine(backend, command, &params, step);
+    let mut openings = crate::after_open::Openings::new(backend);
+    let answered = backend.exec(command, params.clone());
     staged.finish(backend);
-    answered.map(|value| crate::fonts::filtered(command, &params, value))
+    openings.one(command, &params, crate::after_open::Outcome::of(&answered));
+    openings.check(backend);
+    mapped(answered, command, &params, step).map(|value| crate::fonts::filtered(command, &params, value))
 }
 
 /// The runners' one way to start a command the door withholds ([`RENDER`] for the render runner,
 /// [`FILL`] for the fill runner): the engine's command past the door's refusal, because the runner
 /// has handed the journal every file the command may write first.
 pub(crate) fn execute_listed(backend: &mut Backend, command: &str, params: Value) -> Result<Value> {
-    exec_on_engine(backend, command, &params, None)
+    let answered = backend.exec(command, params.clone());
+    mapped(answered, command, &params, None)
 }
 
-/// Run one command on the engine and map its failure.
-fn exec_on_engine(backend: &mut Backend, command: &str, params: &Value, step: Option<u32>) -> Result<Value> {
-    backend.exec(command, params.clone()).map_err(|error| map_error(error, &Call { command, params, step, tool: false }))
+/// The engine's answer to one command, its failure mapped.
+fn mapped(answered: std::result::Result<Value, Error>, command: &str, params: &Value, step: Option<u32>) -> Result<Value> {
+    answered.map_err(|error| map_error(error, &Call { command, params, step, tool: false }))
 }
 
 /// The model downloads fetch their weights by starting the system's `curl`
