@@ -27,7 +27,7 @@ use serde_json::map::Map;
 
 use crate::methods::{FILL, execute_listed, failure, object_params};
 use crate::outputs;
-use crate::runner::{Ended, ListOutputs, Progress, session, wait_for_end, watching};
+use crate::runner::{Ended, ListOutputs, Observer, Progress, reap_outliving, session, wait_for_end, watching};
 
 /// The name of frame `k` of a fill's sequence, which the command numbers from zero whatever the
 /// frame of the composition it fills (`crates/engine/src/cmd/content_fill.rs`:423).
@@ -307,6 +307,9 @@ pub(crate) fn render_request(_: &Value) -> Option<&Value> {
 /// The progress is the task's own `(done, total)`: the layer's frames read, then the fill, then the
 /// files written. It has no estimate of the time left.
 pub(crate) fn generate(backend: &mut Backend, params: &Value, on_progress: Progress<'_>, list_outputs: ListOutputs<'_>) -> Result<Value> {
+    // Fill writers abandoned on earlier calls that have since ended free their entries before this call
+    // lists any path its frames may share with them.
+    reap_outliving(session(backend)?);
     let fields = object_params(params, FILL)?.into_owned();
     let Some(plan) = Plan::of(session(backend)?, &fields) else { return Err(refused(backend, fields)) };
     plan.check_writes(backend).map_err(|error| failure(error, FILL, params, false))?;
@@ -318,7 +321,11 @@ pub(crate) fn generate(backend: &mut Backend, params: &Value, on_progress: Progr
         _ => return Err(CraftError::internal(format!("`{FILL}` did not start a background task: {started}"))),
     };
     let stop = |session: &mut Session, limit| stop_and_wait(session, &task, limit);
-    let answer = match watching(session(backend)?, stop, |session| watch(session, &task, on_progress)) {
+    let observe = {
+        let task = task.clone();
+        move |_: &Session| fill_ended(task)
+    };
+    let answer = match watching(session(backend)?, stop, observe, |session| watch(session, &task, on_progress)) {
         Ended::Stopped => Err(CraftError::Cancelled),
         Ended::Ran => outcome(session(backend)?, &task, params),
     };
@@ -370,6 +377,15 @@ fn watch(session: &mut Session, task: &str, on_progress: Progress<'_>) -> Ended 
             session.poll_jobs();
         }
     }
+}
+
+/// How to see that a fill's writer ended: its task is gone from the session, which happens only once it
+/// has taken back the frames a stopped one still saw, or written out all a finished one wrote.
+fn fill_ended(task: String) -> Observer {
+    Box::new(move |session: &mut Session| {
+        session.poll_jobs();
+        !session.jobs().iter().any(|job| job.id == task)
+    })
 }
 
 /// Tell the task to stop and wait until it has ended, for at most `limit` when there is one, and answer

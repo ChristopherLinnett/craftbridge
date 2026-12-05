@@ -155,6 +155,17 @@ const PROGRESS_METHODS: [(&str, ProgressMethod, RequestOf); 3] = [
     (methods::FILL, fill::generate, fill::render_request),
 ];
 
+impl Drop for EffectCraftApp {
+    /// Hand over every abandoned writer that has ended by the time the engine closes, and keep claimed
+    /// whatever is still running, as [`crate::runner::claims_at_close`] spells out: an engine's close
+    /// is not the writer's end, and its files must stay listed until it comes.
+    fn drop(&mut self) {
+        if let Some(session) = self.server.backend().session() {
+            crate::runner::claims_at_close(session);
+        }
+    }
+}
+
 impl CraftApp for EffectCraftApp {
     /// Answer one method of the plan's §14 table through the function [`METHODS`] names for it.
     /// Every other name — a §14 method `request` does not answer, or no method at all — answers

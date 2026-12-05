@@ -140,7 +140,7 @@ use crate::engine::lock;
 use crate::error::CraftError;
 use crate::folders::{Confined, Confinement, Folders, resolved};
 use serde_json::{Map, Value};
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::btree_map::Entry as Slot;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
@@ -1043,8 +1043,92 @@ enum Ending {
     Succeeded,
     /// It did not: what it did not finish is deleted now.
     Removed,
-    /// It did not, and its work may still write: what it did not finish is left for the next start.
+    /// It did not, and its work may still write: what it did not finish stays claimed as running, with
+    /// the journal's lock held along with it, until the app says the writer has ended
+    /// ([`Claim`]), and only then is left for the next start.
     Left,
+}
+
+/// Where a claimed export's entries wait to be handed over: which journal lists them, and which export
+/// of this process made them. [`Claim`] fills it as that export ends, and empties it as it hands them
+/// over.
+struct Settling {
+    journal: Journal,
+    export: u64,
+}
+
+/// The core's half of the handle an app is given when its export said that work it started outlived the
+/// call ([`crate::export::work_outlives_the_call`]). While the handle lives the export's entries stay
+/// claimed: listed and running, holding the journal's lock, as if the export had not ended, so a start
+/// deletes nothing the writer is writing and a second export of its paths is refused. The handle's drop
+/// is the app's word that the writer has ended; it hands the entries over to the next start as the end
+/// would have handed them over at once. A handle dropped before the end fills this claim has told that
+/// ending during the call: that end settles as a plain leave, moving the entries to the held ones at
+/// once.
+#[derive(Default)]
+pub(crate) struct Claim {
+    /// Where the handover waits, once the export that claimed has ended. Filled and emptied on the
+    /// thread that made the claim; a handle handed to no other use can only drop, which is the same
+    /// thread's own doing.
+    settling: Cell<Option<Settling>>,
+    /// Whether the handle dropped before the export ended, its word heard while the call was still
+    /// running: there is nothing left to claim when the end comes.
+    told_end: Cell<bool>,
+}
+
+impl std::fmt::Debug for Claim {
+    /// The handover's resting place is read by taking it, which is nobody's to do while looking: the
+    /// word told during the call, and whether a handover waits, are enough to say in a debug line.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Claim").field("told_end", &self.told_end.get()).field("waiting", &self.settling_has()).finish()
+    }
+}
+
+impl Claim {
+    /// Whether a handover waits: the cell is read by taking the handover out and putting it back.
+    fn settling_has(&self) -> bool {
+        self.settling.take().is_some_and(|settling| {
+            self.settling.set(Some(settling));
+            true
+        })
+    }
+}
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        match self.settling.take() {
+            Some(settling) => settle_claimed(&settling),
+            None => self.told_end.set(true),
+        }
+    }
+}
+
+/// Hand a claimed export's entries to the next start: its writer has ended, so what it left at the
+/// entries is now what a killed export leaves, and the lock the claim held goes with it once no other
+/// export of this process runs.
+fn settle_claimed(settling: &Settling) {
+    let Settling { journal, export } = settling;
+    let mut known = lock(&KNOWN);
+    // The claim holds the journal's lock, and a claim outlives the state that holds it only when the
+    // process let go of the whole thing, which its next start treats as a kill: nothing is left to hand.
+    let Some(state) = known.get_mut(&journal.file) else { return };
+    let mut handed = Vec::new();
+    state.running.retain(|entry| {
+        let mine = entry.export == Some(*export);
+        if mine {
+            handed.push(entry.clone());
+        }
+        !mine
+    });
+    if handed.is_empty() {
+        return;
+    }
+    // A held entry and a running one are the same bytes in the journal: the handover changes what a
+    // start treats as killed, not what the file lists, so nothing is rewritten here.
+    state.held.extend(handed);
+    if state.running.is_empty() {
+        known.remove(&journal.file);
+    }
 }
 
 /// One listed path.
@@ -1778,7 +1862,7 @@ impl Pending {
     /// wrote, finished or not, so the error says that and the caller must pass it on rather than
     /// answer success.
     pub(crate) fn clear(self) -> Result<()> {
-        self.end(Ending::Succeeded)
+        self.end(Ending::Succeeded, None)
     }
 
     /// End an export that did not succeed, cancelled or failed: delete what it wrote by the rules a
@@ -1790,21 +1874,23 @@ impl Pending {
     /// will not remove, which then holds nothing of the export, stays listed for the next start too,
     /// and like entries that cannot be cleared once every file has gone, it is no error.
     pub(crate) fn remove(self) -> Result<()> {
-        self.end(Ending::Removed)
+        self.end(Ending::Removed, None)
     }
 
     /// End an export that did not succeed while work it started may still write: delete nothing now,
-    /// since a file deleted under that work could be written again once the export has ended, and
-    /// leave the entries of what it did not list again as finished for the next start, as a killed
-    /// export's are, which a later export that lists one of those files takes over. The files it
-    /// listed again as finished are its own and stay, and their entries are cleared as
-    /// [`Pending::remove`] clears them.
-    pub(crate) fn leave(self) -> Result<()> {
-        self.end(Ending::Left)
+    /// since a file deleted under that work could be written again once the export has ended. What it
+    /// did not list again as finished stays claimed as running, with the lock, until `claim`'s handle
+    /// says the writer ended ([`Claim`]); only then do the entries go over to the next start as a
+    /// killed export's, which a later export that lists one of those files takes over. A claim already
+    /// told the writer ended, and one given by no handle, goes over at once, which is what the end of
+    /// an app that died mid-call amounts to. The files it listed again as finished are its own and
+    /// stay, and their entries are cleared as [`Pending::remove`] clears them.
+    pub(crate) fn leave(self, claim: Option<&Claim>) -> Result<()> {
+        self.end(Ending::Left, claim)
     }
 
-    fn end(self, ending: Ending) -> Result<()> {
-        let Self { journal, listed, finished, .. } = self;
+    fn end(self, ending: Ending, claim: Option<&Claim>) -> Result<()> {
+        let Self { journal, listed, finished, export, .. } = self;
         if listed.is_empty() {
             return Ok(());
         }
@@ -1822,8 +1908,14 @@ impl Pending {
             ))
         };
         let state = journal.hold(&mut known).map_err(|error| uncleared(&files().collect::<Vec<_>>(), error.to_string()))?;
+        // While the handle lives its writer has not said it ended: the entries it did not list again as
+        // finished stay in the running list, holding their paths and the lock on as the export's own
+        // listing held them.
+        let claimed = ending == Ending::Left && claim.is_some_and(|claim| !claim.told_end.get());
         for entry in &listed {
-            take_one(&mut state.running, entry);
+            if !claimed || finished.contains(&entry.path) {
+                take_one(&mut state.running, entry);
+            }
         }
         // What the export leaves at its paths as its own: all it wrote when it succeeded, and otherwise
         // the files it said were finished.
@@ -1834,6 +1926,9 @@ impl Pending {
         if ending != Ending::Succeeded {
             let unfinished: Vec<Entry> = listed.iter().filter(|entry| !finished.contains(&entry.path)).cloned().collect();
             let held = match ending {
+                // The claimed entries are still running, lock and all; they are handed over when the
+                // handle drops ([`Claim`]), not now.
+                Ending::Left if claimed => Vec::new(),
                 Ending::Left => unfinished,
                 _ => {
                     let held = journal.deal_with_all(&journal.paths(), unfinished, &state.running, &mut removal);
@@ -1850,6 +1945,9 @@ impl Pending {
             // deals with what was there before, as the entry this export would have taken over from it
             // would.
             state.taken.extend(kept.iter().map(|entry| entry.path.clone()));
+        }
+        if let Some(claim) = claim.filter(|_| claimed) {
+            claim.settling.set(Some(Settling { journal: journal.clone(), export }));
         }
         let written = journal.write(&state.entries(), &state.taken);
         // The process's last export with the journal has ended: the lock goes, and another process may
@@ -3249,6 +3347,35 @@ mod tests {
         let listed = fs::read_to_string(sand.file()).unwrap_or_default();
         assert!(first.exists() && listed.contains("first.mp4"), "the export whose work outlived it was settled: {listed}");
         assert!(!second.exists() && !listed.contains("second.mp4"), "the next export was left as if its work outlived it too: {listed}");
+        engine.close()?;
+        Ok(())
+    }
+
+    /// An export that said its work outlived the call and then finished that work before a stop asked
+    /// after it answers `Cancelled` is settled as its answer, not as work still running: the work has
+    /// ended by the time the call is, so its finished file is deleted now and its entry cleared, as any
+    /// cancelled export's is, rather than kept listed for the next start to delete a whole file the
+    /// writer had already finished. What is read is what the call returned before a late stop rewrites
+    /// it: an error or a panic keeps the deferred settlement, a returned answer does not.
+    #[test]
+    fn an_export_whose_work_finishes_before_a_late_stop_is_settled_as_it_answers() -> Test {
+        let sand = Sandbox::new()?;
+        let cut = sand.folders.container.join("cut.mp4");
+        let stop = CancelToken::new();
+        let asked = stop.clone();
+        let late = cut.clone();
+        let script: Script = Box::new(move |_, list_outputs| {
+            list_outputs(std::slice::from_ref(&late))?;
+            fs::write(&late, b"the whole movie, finished before the stop was asked").unwrap();
+            crate::export::work_outlives_the_call();
+            asked.cancel();
+            Ok(Value::Null)
+        });
+        let engine = sand.start_running(script)?;
+        let answered = engine.request_with_progress("export", Value::Null, |_, _, _| {}, &stop);
+        assert_eq!(answered, Err(CraftError::Cancelled), "the stop asked inside the call was not answered");
+        assert!(!cut.exists(), "a finished file was left listed instead of deleted as the call answered");
+        assert!(!sand.file().exists(), "the entry of a finished export stayed in the journal: {}", fs::read_to_string(sand.file()).unwrap_or_default());
         engine.close()?;
         Ok(())
     }

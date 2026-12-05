@@ -90,6 +90,7 @@ depends = [
   { item = "JobState", at = [{ file = "crates/engine/src/render_queue.rs", lines = ["123"] }] },
   { item = "RenderJob::wait", at = [{ file = "crates/engine/src/render_queue.rs", lines = ["231"] }] },
   { item = "the public Session::render_job", at = [{ file = "crates/engine/src/lib.rs", lines = ["144"] }] },
+  { item = "RenderJob::shared, which hands the render's shared state to the runner's later looks when the render outlives the call, and JobShared::snapshot, which answers from it whether the render's thread has ended", at = [{ file = "crates/engine/src/render_queue.rs", lines = ["149", "210", "217"] }]},
   { item = "the item status `{format} export is not available` of a format the exporter does not write, and start_render's refusal when no queued item can render, which names none refused for its format", at = [{ file = "crates/engine/src/render_queue.rs", lines = ["566", "625-630"] }] },
   { item = "Backend::session, the headless session behind the backend", at = [{ file = "crates/automation/src/backend.rs", lines = ["68"] }] },
   { item = "RenderQueueItem with is_queued", at = [{ file = "crates/project/src/render_queue.rs", lines = ["1477", "1637"] }] },

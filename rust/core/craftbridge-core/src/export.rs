@@ -30,10 +30,11 @@ use crate::app::CraftApp;
 use crate::cancel::CancelToken;
 use crate::engine::{Answering, Message, guarded};
 use crate::error::CraftError;
-use crate::journal::{Journal, Pending};
+use crate::journal::{Claim, Journal, Pending};
 use serde_json::Value;
 use std::cell::Cell;
 use std::collections::VecDeque;
+use std::rc::Rc;
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
@@ -48,13 +49,15 @@ pub const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 pub(crate) const INFO_METHOD: &str = "info";
 
 thread_local! {
-    /// Whether the export on this thread has said that work it started may write after the call
-    /// answers ([`work_outlives_the_call`]): the engine reads it, and resets it, as each export ends.
+    /// The word the export on this thread has said that work it started may write after the call
+    /// answers ([`work_outlives_the_call`]), as the claim the word carries: the engine empties it, and
+    /// resets it, as each export ends, and empties it again as each export begins, so a word said
+    /// outside any export is no export's to settle by.
     // The initializer is `const` already. On Android, whose standard library keeps thread-locals in the
     // system's keys, the macro still wraps it in a function, which clippy then reads as one that could be
     // `const`.
     #[allow(clippy::missing_const_for_thread_local)]
-    static OUTLIVED: Cell<bool> = const { Cell::new(false) };
+    static OUTLIVED: Cell<Option<Rc<Claim>>> = const { Cell::new(None) };
 }
 
 /// Say, from inside [`CraftApp::request_with_progress`] and on the thread that runs it, that work the
@@ -64,10 +67,34 @@ thread_local! {
 /// nothing as it answers, and leaves in the pending-export journal the entries of what the call did not
 /// list again as finished (after a panic, all of them), as a killed export's are: the next start
 /// deletes what the work left at them, and a later export that lists one of those files takes its
-/// entry over, so the file it finishes there is kept. A success is the app's word that its work ended,
-/// and is settled as one.
-pub fn work_outlives_the_call() {
-    OUTLIVED.set(true);
+/// entry over, so the file it finishes there is kept. What this leaves for the next start turns on the
+/// handle the word answers with: while that handle lives the unfinished entries stay claimed, listed
+/// and running as the listing itself, holding the journal's lock along with them, so no start deletes
+/// a file they name and no second export lists one of their paths, and the file the work finishes is
+/// a listed file all along. The handle's drop is the word that the writer ended: the entries then go
+/// over as a killed export's, the next start deletes what it left, and an export that lists one of the
+/// paths takes its entry over and, once it succeeds, clears it as its own. A handle dropped before the
+/// engine reads the word tells that ending as heard during the call: the entries go over at once, as
+/// they did before this handle was asked for. A call that returns in answer is the app's own word that
+/// its work ended, however a stop asked after the return is then answered, and settles claimed by no
+/// handle; a success is the same word, and is settled as one.
+pub fn work_outlives_the_call() -> Outlived {
+    let claim = Rc::new(Claim::default());
+    OUTLIVED.set(Some(claim.clone()));
+    Outlived(claim)
+}
+
+/// The word that a call's work may outlive it, as the handle that word is claimed with: the engine
+/// keeps the call's entries claimed as running while this handle lives. The one place that spells out
+/// the whole contract is [`work_outlives_the_call`].
+pub struct Outlived(Rc<Claim>);
+
+impl std::fmt::Debug for Outlived {
+    /// The handle is read as the claim it keeps: nothing else is in it, and reading the field is what
+    /// says the field serves.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("Outlived").field(&self.0).finish()
+    }
 }
 
 /// One export handed to the engine thread: the request to run, the token it is cancelled by, where
@@ -119,6 +146,9 @@ pub(crate) fn run_export(app: &mut dyn CraftApp, call: ExportCall, side: EngineS
     // What the app lists while it runs, so a kill before it ends leaves files the next start deletes;
     // the list is settled below however the call ends, a panic included.
     let mut listed = side.journal.map(Journal::pending);
+    // A word said by some earlier call, or outside any call, is no part of this one: the slot is read
+    // again before the app runs, and once more as it ends.
+    OUTLIVED.take();
     let mut stopped = false;
     let ran = guarded(|| {
         app.request_with_progress(
@@ -135,7 +165,11 @@ pub(crate) fn run_export(app: &mut dyn CraftApp, call: ExportCall, side: EngineS
             &mut |outputs| listed.as_mut().map_or(Ok(()), |listed| listed.list(outputs)),
         )
     });
-    let outlived = OUTLIVED.replace(false);
+    // A call that answers `Ok` is the app's own word that its work ended, whatever a stop asked after
+    // the return makes the caller hear: the read comes before that rewrite, so only a failure or a
+    // panic carries the word that work is still outstanding, claimed as its handle holds it.
+    let ended_in_the_call = matches!(ran, Ok(Ok(_)));
+    let outlived = OUTLIVED.take();
     let outcome = match ran {
         // A panic is answered as one in any call is: `Internal`, with the session kept. After one
         // nothing the app said of its files is trusted, so every file it listed goes: now, or at the
@@ -156,7 +190,7 @@ pub(crate) fn run_export(app: &mut dyn CraftApp, call: ExportCall, side: EngineS
         Ok(answered) => answered,
     };
     let _ = answer.send(match listed {
-        Some(listed) => cleared(outcome, listed, outlived),
+        Some(listed) => cleared(outcome, listed, (!ended_in_the_call).then_some(outlived).flatten().as_deref()),
         None => outcome,
     });
 }
@@ -167,15 +201,20 @@ pub(crate) fn run_export(app: &mut dyn CraftApp, call: ExportCall, side: EngineS
 /// than a success. Every other end, a `Cancelled`, a failure the app answered and a panic the guard
 /// caught alike, first deletes what the call listed, but for the files it listed again as finished,
 /// which a panic never keeps, since nothing the app held is trusted after one, so a file at an output
-/// path always means a finished render. When the work `outlived` the call, a file deleted now could be
-/// written again after the answer, so the end is settled as [`work_outlives_the_call`] says instead.
+/// path always means a finished render. When the work `outlived` the call and its handle still lives,
+/// a file deleted now could be written again after the answer, so the entries stay claimed as
+/// [`work_outlives_the_call`] says; a handle already dropped told that ending during the call, and the
+/// entries go over at once.
 /// The caller hears the export's own error unchanged. A file the disk will not let go of stays listed for the next start and is said
 /// as well: after the error's own message, or in place of `Cancelled`, which carries none
 /// ([`CraftError::and_left`]).
-fn cleared(outcome: Result<Value>, listed: Pending, outlived: bool) -> Result<Value> {
+fn cleared(outcome: Result<Value>, listed: Pending, outlived: Option<&Claim>) -> Result<Value> {
     match outcome {
         Ok(value) => listed.clear().map(|()| value),
-        Err(ended) => match if outlived { listed.leave() } else { listed.remove() } {
+        Err(ended) => match match outlived {
+            Some(claim) => listed.leave(Some(claim)),
+            None => listed.remove(),
+        } {
             Ok(()) => Err(ended),
             Err(left) => Err(ended.and_left(&left)),
         },
