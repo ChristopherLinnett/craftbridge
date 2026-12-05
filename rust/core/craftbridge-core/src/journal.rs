@@ -123,7 +123,12 @@
 //! runs its program, so a close would leave the lock with that copy, and the app's next start or
 //! listing would be refused as if another process ran exports with the journal. A start that finds
 //! another process holding it deals with nothing and says so; a listing that does is refused, so
-//! its export does not run; each later start and listing tries again. The lock is never held
+//! its export does not run; each later start and listing tries again. A start whose lock cannot be
+//! opened or taken, rather than find another process holding it, deals with nothing too: with no
+//! lock the journal has no owner across processes, and an entry kept for another process's live
+//! writer reads exactly like a killed run's left one, so the journal, and every file it lists, wait
+//! for a start that can lock it, while the start itself goes on as the one process it is used by.
+//! The lock is never held
 //! longer, because iOS terminates a suspended app that holds a file lock outside its own data
 //! container, as in an App Group container a host may share with an extension (Apple's developer
 //! forums, thread 655225: "You must release file locks before coming eligible for suspension"), and
@@ -1194,11 +1199,14 @@ impl Journal {
             Some(ours) => (ours, false),
             None => match self.take_lock() {
                 Locked::Taken(hold) => (Known { lock: Some(hold), ..Known::default() }, true),
-                // A disk with no locks cannot keep a second process out: the start goes on as the one
-                // process there is.
+                // With no lock the journal has no owner across processes: this start cannot tell an
+                // entry another process's live writer is keeping from a killed run's left one, so it
+                // deals with nothing at all — neither an entry nor a file it lists. What the writer
+                // finishes later stays listed, and the first start that can lock the journal again
+                // deals with it as a killed run's. The start itself goes on as the one process there is.
                 Locked::Unsupported(why) => {
-                    recovery.journal.push(why);
-                    (Known::default(), true)
+                    recovery.journal.push(format!("{why}; so nothing is dealt with now, and the next start that can lock the journal deals with it all"));
+                    return recovery;
                 }
                 // The process that holds it may be running an export, which a start cannot tell from a
                 // killed one's, so nothing is touched.
@@ -4198,6 +4206,31 @@ mod tests {
         sand.write_journal(&[entry("old.mp4")]);
         let engine = sand.start()?;
         assert!(!old.exists() && engine.recovery().removed == [sand.real("old.mp4")], "{:?}", engine.recovery());
+        Ok(())
+    }
+
+    /// A start that cannot lock the journal, because the lock cannot be opened or taken for a reason
+    /// other than another process holding it, has no cross-process owner of the journal and cannot
+    /// tell an entry another process's live writer is keeping from a killed run's left one: it deals
+    /// with nothing, neither an entry nor a file one lists. Here the lock's name holds a folder,
+    /// which no opening for writing can open. The entry of the writer's file, still absent as it was
+    /// listed, stays listed, so the write that ends the writer's work is not left untracked; the
+    /// first start that can lock the journal again deletes it, as a killed run's.
+    #[test]
+    fn a_start_that_cannot_lock_the_journal_deals_with_nothing_a_live_writer_may_own() -> Test {
+        let sand = Sandbox::new()?;
+        fs::create_dir(sand.folders.config.join(LOCK_FILE))?;
+        sand.write_journal(&[entry("card.mp4")]);
+        let start = sand.start()?;
+        assert!(start.recovery().removed.is_empty(), "{:?}", start.recovery());
+        assert!(start.recovery().journal.iter().any(|line| line.contains("cannot lock") && line.contains("nothing is dealt with")), "{:?}", start.recovery());
+        assert!(fs::read_to_string(sand.file())?.contains("card.mp4"), "a start with no usable lock cleared an entry a live writer may still own");
+        // The writer ends: the file its entry waited on is there now, and stayed listed until the
+        // start that can lock the journal again deleted it.
+        sand.put("card.mp4", b"finished after the writer ended");
+        fs::remove_dir(sand.folders.config.join(LOCK_FILE))?;
+        let later = sand.start()?;
+        assert_eq!(later.recovery().removed, [sand.real("card.mp4")], "{:?}", later.recovery());
         Ok(())
     }
 
