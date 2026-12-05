@@ -14,9 +14,12 @@
 //!
 //! Runs of this command take turns through the system's file locks in `CRAFTBRIDGE_SIMULATOR_LOCKS`
 //! (`tools/env.sh`), which the system lets go however a run ends. A run hands its lock to the program it
-//! starts, as that program's input: a program still running when its run was killed holds the lock with it,
-//! and the next run of the suite waits for that program as it would have waited for the run. A run holds
-//! one simulator's lock whole
+//! starts, as a descriptor above that program's three streams — descriptor 3: a file crosses the exec in
+//! a stream slot or through nothing safe else, every stream slot is spoken for, and 3 is the first number
+//! none is — so a program still running when its run was killed holds the lock with it, and the next run
+//! of the suite waits for that program as it would have waited for the run. The program's input stays its
+//! caller's own: what a program run through this command reads, it reads from whoever ran the command. A
+//! run holds one simulator's lock whole
 //! while its program runs on it, so two runs never test on one simulator together, and the run on it
 //! decides alone whether to shut down one it booted: a program may write into the simulator's own data
 //! folder, which is every run's on that simulator — a Swift package's tests do, as their app sandbox,
@@ -81,13 +84,21 @@
 //! shutdown only once its last looks found no test of another run in the simulator and then the boot it
 //! claims running.
 
+use command_fds::{CommandFdExt, FdMapping};
 use serde_json::Value;
 use std::fs::File;
+use std::os::fd::{OwnedFd, RawFd};
 use std::path::Path;
 use std::process::{Command, ExitCode, ExitStatus, Output, Stdio};
 
 /// What a program's arguments say where the simulator's id goes.
 const PLACEHOLDER: &str = "{simulator}";
+
+/// Where the lock of a run stands inside the program it starts: the first descriptor above the three
+/// streams. A file crosses the exec into a program in a stream slot or through a descriptor mapping, and
+/// every stream is spoken for — the program's outputs are the gate's, its input the caller's — so the
+/// lock rides on a mapping at 3, the first number no stream sits on.
+const LOCK_DESCRIPTOR: RawFd = 3;
 
 /// What the machine is told when it holds no iPhone simulator the suite could run on: `where_to_run`
 /// says it, finding nothing to take and no run to wait for.
@@ -114,12 +125,13 @@ trait Machine: Send + Sync {
 
     /// Start the program the run was given, sharing this command's own output streams with it — its output
     /// is the gate's output, and a test program that filled a pipe nobody read would hang the wait on it —
-    /// with `lock`, the simulator lock this run holds, in its input, and give how it ended. The input is
-    /// where a descriptor can cross into the program: a stdio slot is dup'd into place, and a dup holds the
-    /// same lock as the file it was dup'd from, so a program that outlives a killed run holds the lock
-    /// while it runs. Nothing else of this run's descriptors crosses: the `simctl`s of `start` keep their
-    /// own nulled input. What the gate runs reads no input, and the lock file is opened for writing only,
-    /// so a program that read its input would be turned away, not handed the run's words.
+    /// with `lock`, the simulator lock this run holds, mapped into the program onto `LOCK_DESCRIPTOR`, and
+    /// give how it ended. A mapping is the one safe way a file crosses the exec beside a stream slot: the
+    /// descriptor it lays down holds the same lock as the file it was mapped from and carries no
+    /// close-on-exec mark, so a program that outlives a killed run holds the lock while it runs. The
+    /// program's input stays its caller's — no lock rides in a stream the caller can write to, and the lock
+    /// file is opened for writing only, so nothing of a run reaches a program that reads its input.
+    /// Nothing else of this run's descriptors crosses: the `simctl`s of `start` keep their own nulled input.
     fn run_program(&self, program: &str, arguments: &[String], lock: &File) -> Result<ExitStatus, std::io::Error>;
 
     /// `simctl`'s whole listing, as its JSON.
@@ -219,12 +231,17 @@ impl Machine for Simctl {
     }
 
     fn run_program(&self, program: &str, arguments: &[String], lock: &File) -> Result<ExitStatus, std::io::Error> {
-        // The lock rides into the program's input: the slot is dup'd into place, and the dup carries no
-        // close-on-exec mark — Rust put that mark on the file when it opened it, and only a program of
-        // hand-written unsafe could have kept the file itself across the exec. The dup and its lock
-        // outlive this process, holding the simulator against the program's own life; when run and
-        // program have both let go, and not before, the next run of the suite takes its turn.
-        Command::new(program).args(arguments).stdin(Stdio::from(lock.try_clone()?)).status()
+        // The lock rides on `LOCK_DESCRIPTOR`, above the streams: the dup a mapping lays down crosses the
+        // exec holding the same lock as the file it was mapped from and carries no close-on-exec mark —
+        // the mark sits on this run's own copy, which std put there when the file was opened — and a
+        // mapping is the only safe way to lay a file anywhere but a stream: the wider hook, `pre_exec`, is
+        // unsafe, which no host tool of this repository writes. The input stays the caller's own. A
+        // mapping collides only when two are given for one child descriptor, and this is the one mapping.
+        let mut command = Command::new(program);
+        command.args(arguments).stdin(Stdio::inherit());
+        let mapping = FdMapping { parent_fd: OwnedFd::from(lock.try_clone()?), child_fd: LOCK_DESCRIPTOR };
+        command.fd_mappings(vec![mapping]).map_err(std::io::Error::other)?;
+        command.status()
     }
 }
 
@@ -619,22 +636,30 @@ fn recorded_in(at: &str, from: &str, through: &str) -> bool {
 /// Give the simulator back: the one way a run that took a simulator ends its turn. The lock file hands this
 /// run's claim on first, so whatever follows — a test of another run that keeps the simulator running, a
 /// look that cannot answer, a kill — leaves the next run what this one claimed. A claim ends with its boot:
-/// when the looks find the simulator running none, or this run shuts down the boot the claim names, the
+/// when a look finds the simulator running none, or this run shuts down the boot the claim names, the
 /// file is written back with no claim — a boot standing in the simulator after either belongs to whoever
 /// made it then, and no later run may undo it on a claim whose own boot is gone. With nothing claimed,
-/// nothing is asked. Otherwise `used_now` says whether a test of another
-/// run runs in the simulator, asking its launchd only when its state shows it running, and then one look
-/// at the boot it runs decides: the claimed boot is shut down, a simulator that runs none ends the turn,
-/// and any other boot is left running, a boot not timed yet among them. The launchd question comes before
-/// that look, so a boot that replaces the claimed one while the simulator is being asked is the one the
-/// look sees. This run has held the simulator's lock since it took it — `_using` is that hold, dropped
-/// only as this ends — so no run of this command is on the simulator meanwhile.
+/// nothing is asked. One look at the boot decides whether the claim ends: a simulator found stopped runs
+/// no test of another run and runs no boot, so the turn ends there — asked nothing, looked at no more —
+/// and whatever a hand boots after that look is the hand's, in whatever second it stands, for a second
+/// look could only mistake such a boot for the claimed one. The launchd and the further look come only
+/// to a simulator the first look found running: `used_now` says whether a test of another run runs in
+/// it, asking the launchd only while the state shows the simulator running, and one further look at the
+/// boot decides: the claimed boot is shut down, a simulator that runs none ends the turn, and any other
+/// boot is left running, a boot not timed yet among them. The launchd question comes before that
+/// further look, so a boot that replaces the claimed one while the simulator is being asked is the one
+/// the look sees. This run has held the simulator's lock since it took it — `_using` is that hold,
+/// dropped only as this ends — so no run of this command is on the simulator meanwhile.
 fn give_back(machine: &dyn Machine, marker: &Path, device: &Device, claim: Option<&Claim>, _using: File) -> Result<(), String> {
     let said = hand_on(marker, claim);
     let Some(claim) = claim else {
         println!("simulator: {} is left to whoever booted it: this run claims no boot of it", device.name);
         return said;
     };
+    if machine.booted_now(&device.udid)?.is_none() {
+        println!("simulator: {} is shut down already: something else shut it down", device.name);
+        return said.and(hand_on(marker, None));
+    }
     if let Some(used) = used_now(machine, device)? {
         println!("simulator: {} is left running: {used}", device.name);
         return said;
@@ -816,8 +841,8 @@ mod tests {
         hand_as_it_is_asked_what_it_runs: Mutex<bool>,
         /// After the program: a hand boots the simulator right after a look found it stopped.
         hand_boots_once_seen_stopped: Mutex<bool>,
-        /// After the program: clean-up's looks have found the simulator stopped twice — its state, then
-        /// its boot — and a hand boots it in the last second of the claim the lock file hands on.
+        /// After the program: once the number of clean-up's looks the test named have each found the
+        /// simulator stopped, a hand boots it in the last second of the claim the lock file hands on.
         hand_in_the_claim_after_seen_gone: Mutex<Option<(PathBuf, u32)>>,
         /// While the program runs: a hand ends the boot and boots again.
         hand_during_the_program: Mutex<bool>,
@@ -977,11 +1002,12 @@ mod tests {
             *self.hand_boots_once_seen_stopped.lock().unwrap() = true;
         }
 
-        /// After clean-up's two looks — the state, then the boot — have each found the simulator stopped,
-        /// a hand outside the lock boots it again, recorded in the very last second of the claim the lock
-        /// file hands on: a boot within that claim's seconds, made only after the boot the claim names ended.
-        fn a_hand_boots_it_in_the_claim_once_its_boot_was_seen_gone(&self, marker: &Path) {
-            *self.hand_in_the_claim_after_seen_gone.lock().unwrap() = Some((marker.to_path_buf(), 2));
+        /// Once `after_looks` of the clean-up looks following the program have each found the simulator
+        /// stopped, a hand outside the lock boots it again, recorded in the very last second of the claim
+        /// the lock file hands on: a boot within that claim's seconds, made only after the boot the claim
+        /// names ended, and only once the looks the test named have each answered that it has.
+        fn a_hand_boots_it_in_the_claim_once_its_boot_was_seen_gone(&self, marker: &Path, after_looks: u32) {
+            *self.hand_in_the_claim_after_seen_gone.lock().unwrap() = Some((marker.to_path_buf(), after_looks));
         }
 
         /// While the program runs, after it has read the lock file, a hand outside the lock ends the boot the
@@ -1050,8 +1076,9 @@ mod tests {
                             *self.hand_in_the_claim_after_seen_gone.lock().unwrap() = Some((marker, seen - 1));
                         } else {
                             *self.hand_in_the_claim_after_seen_gone.lock().unwrap() = None;
-                            // Both of clean-up's looks have answered stopped; a hand boots the simulator now,
-                            // recorded in the last second of the claim the file holds as this look answers.
+                            // The looks the test named have each answered stopped; a hand boots the
+                            // simulator now, recorded in the last second of the claim the file holds as
+                            // this look answers.
                             if let Some(claim) = claimed_in(&marker) {
                                 self.set(&udid, "Booted", Some(&claim.through));
                             }
@@ -1829,12 +1856,13 @@ mod tests {
         let alive = scratch.0.join("alive");
         let release = scratch.0.join("release");
         // The program: it says it is up, puts a process of its own to wait until released, and ends —
-        // its process outliving it. The job’s own `<&0` is what carries the lock across: a background
-        // job takes `/dev/null` for its input unless it redirects that itself. Every step waits on a
-        // file, never on time; the process gives itself over at a minute at the latest, whatever the
-        // test below goes on to do.
+        // its process outliving it. The job's own `< /dev/null` is what narrows the proof: the job lets
+        // go of the input, so only the descriptor above the streams — the one the run hands the program
+        // — can carry the lock into it and hold it past the run. Every step waits on a file, never on
+        // time; the process gives itself over at a minute at the latest, whatever the test below goes
+        // on to do.
         let script =
-            format!("touch {}; ( i=0; while [ ! -e {} ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done ) <&0 &", alive.display(), release.display());
+            format!("touch {}; ( i=0; while [ ! -e {} ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done ) < /dev/null &", alive.display(), release.display());
         let (ended, run_ended) = std::sync::mpsc::channel();
         let held_by_run = marker.clone();
         let runner = std::thread::spawn(move || {
@@ -1855,6 +1883,55 @@ mod tests {
             craftbridge_process::poll_until(PATIENCE, || !crate::filelock::held(&marker).unwrap()),
             "the lock stayed held after the program's own process ended"
         );
+    }
+
+    /// What the program a run starts reads, it reads from the caller: the lock crossed on a descriptor
+    /// above the streams, so the input stands free for whoever ran the command. The test binary cannot
+    /// say what its own input holds, so this test is the caller of a second run of itself, started with
+    /// its input already in a file — as `craftbridge_process::rerun` starts an `#[ignore]`d child, except
+    /// that `rerun` hands a child extra variables and reads its streams, and cannot give it a descriptor.
+    /// The child holds a lock the way a run holds one and starts its program through the same seam; the
+    /// program reads its input and writes back what it read; this test weighs those words against the
+    /// ones it put in the file itself.
+    #[test]
+    fn a_program_run_through_the_entrypoint_reads_the_input_its_caller_gives() {
+        let scratch = Scratch::new("simulator-caller-input");
+        let words = "words the caller gave\n";
+        let words_file = scratch.0.join("words");
+        std::fs::write(&words_file, words).unwrap();
+        let read_back = scratch.0.join("read-back");
+        let child = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "simulator::tests::the_child_whose_program_reads_its_input", "--ignored", "--test-threads=1"])
+            .env("CRAFTBRIDGE_SIMULATOR_CALLER_READ_BACK", &read_back)
+            .stdin(Stdio::from(std::fs::File::open(&words_file).unwrap()))
+            .output()
+            .unwrap();
+        let answer = format!("{}{}", String::from_utf8_lossy(&child.stdout), String::from_utf8_lossy(&child.stderr));
+        assert!(child.status.success(), "the child whose program reads its input did not pass: {answer}");
+        assert!(answer.contains("running 1 test"), "the child ran no test, so it proved nothing: {answer}");
+        assert_eq!(
+            std::fs::read_to_string(&read_back).unwrap(),
+            words.trim_end(),
+            "the program run through the entrypoint read something other than its caller's input"
+        );
+    }
+
+    /// The child half of `a_program_run_through_the_entrypoint_reads_the_input_its_caller_gives`: its
+    /// input is a file its caller chose, it holds a simulator lock the way a run holds one, and it starts
+    /// its program through the very seam a run starts its program through. The program reads its input
+    /// and writes what it read where the caller said to look.
+    #[test]
+    #[ignore = "run by a_program_run_through_the_entrypoint_reads_the_input_its_caller_gives, which gives the child its input"]
+    fn the_child_whose_program_reads_its_input() {
+        let read_back = std::env::var_os("CRAFTBRIDGE_SIMULATOR_CALLER_READ_BACK").expect("the caller names where the program writes what it read");
+        let (_locks, folder) = lock_folder("caller-input-child");
+        let marker = crate::filelock::for_id(&folder, "NEW");
+        let lock = crate::filelock::hold(&marker).expect("the child holds a lock the way a run holds one");
+        let script = "read -r line; printf %s \"$line\" > \"$1\"";
+        let ended = Simctl
+            .run_program("/bin/sh", &["-c".to_string(), script.to_string(), "simulator".to_string(), read_back.to_string_lossy().to_string()], &lock)
+            .expect("the child's program started");
+        assert!(ended.success(), "the program ended badly: {ended}");
     }
 
     /// Clean-up's look inside the simulator answers, and while it is being asked a hand ends the claimed
@@ -1885,18 +1962,19 @@ mod tests {
         assert_eq!(stand.state("NEW"), "Booted", "the hand's boot runs on for the hand");
     }
 
-    /// The claim ends with its boot. The run's own boot ends while its program runs; clean-up's two looks —
-    /// the state, then the boot — both find the simulator stopped, and straight after the second a hand
+    /// The claim ends with its boot. The run's own boot ends while its program runs; clean-up's first look
+    /// at the simulator — the one that decides — finds it stopped, and straight after that look a hand
     /// outside the lock boots it again, recorded in the very last second the claim in the lock file names.
-    /// That boot is no boot this run made: the file keeps no claim whose boot has gone, and the run that
-    /// comes after leaves the hand's boot running, owning nothing that names it.
+    /// The turn ended on the first look, so the run never saw this boot: the file keeps no claim whose
+    /// boot has gone, and the run that comes after leaves the hand's boot running, owning nothing that
+    /// names it.
     #[test]
     fn a_claim_ends_with_its_boot_and_hands_nothing_to_a_boot_made_after() {
         let stand = StandIn::answers(machine(&[]));
         stand.its_boot_ends_during_the_program();
         let (_locks, folder) = lock_folder("claim-ends-with-boot");
         let marker = crate::filelock::for_id(&folder, "NEW");
-        stand.a_hand_boots_it_in_the_claim_once_its_boot_was_seen_gone(&marker);
+        stand.a_hand_boots_it_in_the_claim_once_its_boot_was_seen_gone(&marker, 1);
         assert_eq!(drive(&stand, &folder), ExitCode::SUCCESS, "clean-up failed a suite whose boot had simply ended");
         assert!(
             claimed_in(&marker).is_none(),
