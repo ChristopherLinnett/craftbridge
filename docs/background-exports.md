@@ -130,6 +130,8 @@ fun timedOut() {
 }
 ```
 
+Android can deliver the timeout before the export's own block has run, and can destroy the timed-out service and hand the start to a fresh instance while that export still winds down. So the job starts in a way that its body always runs, and whatever reaches it first still ends the export and stops the service within the grace; and a fresh export waits for the stopped one's wind-down before it begins — one export at a time touches the card, its engine and its movie.
+
 A process that goes before its export has wound down leaves the partial movie to the engine's journal ([If the system kills anyway](#if-the-system-kills-anyway)).
 
 The service shows the export's progress in its notification (the sample re-notifies each report) and ends itself — `stopForeground` and `stopSelf` — however the export ends.

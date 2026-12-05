@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import io.github.christopherlinnett.craftbridge.core.ProgressHandler
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -85,6 +86,12 @@ class ExportService : Service() {
             studio.exportMovie(movie, onProgress)
             return movie
         }
+
+        override var lastWindDown: CompletableDeferred<Unit>?
+            get() = studio.lastWindDown
+            set(value) {
+                studio.lastWindDown = value
+            }
 
         override fun stop() {
             stopForeground(STOP_FOREGROUND_REMOVE)

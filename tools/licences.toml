@@ -29,6 +29,10 @@
 "org.jetbrains.kotlinx:kotlinx-coroutines-bom" = "Apache-2.0"
 "org.jetbrains.kotlinx:kotlinx-coroutines-core" = "Apache-2.0"
 "org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm" = "Apache-2.0"
+# The coroutine test dispatcher the samples' timeout tests run on: it joins the unit-test runtime classpath
+# alone, with the same coroutines modules already listed beside it.
+"org.jetbrains.kotlinx:kotlinx-coroutines-test" = "Apache-2.0"
+"org.jetbrains.kotlinx:kotlinx-coroutines-test-jvm" = "Apache-2.0"
 # Reads the conformance corpus, which is TOML, in the instrumented checks alone (android/sdk/effects); nothing
 # that ships carries it. The jar bundles the ANTLR runtime it parses with, which is BSD-3-Clause, and
 # both licences are on the allowlist.

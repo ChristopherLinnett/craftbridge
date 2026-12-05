@@ -3,7 +3,10 @@ package io.github.christopherlinnett.craftbridge.postcardstudio
 import io.github.christopherlinnett.craftbridge.core.CraftException
 import io.github.christopherlinnett.craftbridge.core.ProgressHandler
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -32,6 +35,15 @@ interface ExportHost {
     /** Records where the export is, for the screen and the notification. */
     fun exportIs(state: ExportState)
 
+    /**
+     * The wind-down of the export the app began last, completed when that export ends: Android can stop a timed-out
+     * service while its export still winds down and hand the start to a fresh instance, and one export at a time
+     * may touch the card, its engine and its movie, so a fresh service's export waits on it before it begins. The
+     * studio holds it, because the studio outlives every service; it is read and written on the main thread alone,
+     * where every start and every timeout arrives.
+     */
+    var lastWindDown: CompletableDeferred<Unit>?
+
     /** Exports the card, reporting each step to [onProgress], and answers the movie it made. */
     suspend fun exportCard(onProgress: ProgressHandler): File
 
@@ -51,13 +63,27 @@ class ForegroundExport(
 ) {
     private var exporting: Job? = null
 
-    /** Begins the export, unless one is running or Android refuses the service its foreground. */
+    /**
+     * Begins the export, unless one is running or Android refuses the service its foreground. The export waits for
+     * any export a stopped service left to wind down before it touches the card.
+     */
+    @OptIn(DelicateCoroutinesApi::class)
     fun begin() {
         if (exporting?.isActive == true || !startedInForeground()) return
         host.exportIs(ExportState.Running(0uL, 0uL))
+        // A fresh service's export waits while the export a stopped service left behind it winds down: the export
+        // to wait on is read before this one takes its place, and this one releases its own wait as it ends.
+        val windingDown = host.lastWindDown
+        val windDown = CompletableDeferred<Unit>()
+        host.lastWindDown = windDown
         exporting =
-            scope.launch {
+            // The job starts atomically — delicate in kotlinx precisely because a cancelled job still starts —
+            // so a stop or a timeout that reaches the job before its dispatcher does still runs the body,
+            // which is what ends the export, releases the wait and stops the service.
+            scope.launch(start = CoroutineStart.ATOMIC) {
                 try {
+                    // The wait ends when the export waited for ends, however that export ends.
+                    windingDown?.await()
                     val movie =
                         lock.heldDuring {
                             host.exportCard { done, total, _ ->
@@ -75,6 +101,8 @@ class ForegroundExport(
                     // The template could not be copied out of the app for the engine to open, as on a full disk.
                     host.exportIs(ExportState.Failed(failure.message.orEmpty()))
                 } finally {
+                    // The export has ended, however it ended: anyone waiting on its wind-down may go.
+                    windDown.complete(Unit)
                     host.stop()
                 }
             }

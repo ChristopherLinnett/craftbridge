@@ -76,6 +76,9 @@ testng = { module = "org.testng:testng", version.ref = "testng" }
 jna = { module = "net.java.dev.jna:jna", version.ref = "jna" }
 # UniFFI's async functions are `suspend` functions of this library, in the bindings' public API.
 kotlinx-coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "kotlinx-coroutines" }
+# The coroutine test dispatcher the samples' timeout tests hold the service's stops on: its virtual clock
+# lets a test name the moment a stop is due, not wait real seconds for one. Test-only, at the coroutines' own version.
+kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinx-coroutines" }
 # The engine speaks JSON text; the plugin module reads and writes it with kotlinx's own parser rather
 # than a hand-written one. The json artifact brings the serialization core it is built on, at its own version.
 kotlinx-serialization-json = { module = "org.jetbrains.kotlinx:kotlinx-serialization-json", version.ref = "kotlinx-serialization" }
