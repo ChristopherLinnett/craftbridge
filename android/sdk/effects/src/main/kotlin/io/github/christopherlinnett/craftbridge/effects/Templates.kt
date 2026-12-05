@@ -6,14 +6,12 @@
 
 package io.github.christopherlinnett.craftbridge.effects
 
-import io.github.christopherlinnett.craftbridge.core.CommandFailedException
 import io.github.christopherlinnett.craftbridge.core.CraftException
 import io.github.christopherlinnett.craftbridge.core.JSONRepresentable
 import io.github.christopherlinnett.craftbridge.core.JSONValue
 import io.github.christopherlinnett.craftbridge.core.ProgressHandler
 import io.github.christopherlinnett.craftbridge.core.jsonValue
 import java.io.File
-import java.util.concurrent.atomic.AtomicReference
 
 /** The engine's template methods all name the template's own path and the values to put on its controls
  * as it opens. */
@@ -24,8 +22,9 @@ private fun templateFields(
 
 /**
  * Open the `.ectemplate` at [template], applying [values] to its controls as it opens, and answer the
- * [TemplateInstance] they made: its composition to preview and export, and the template's text layers
- * whose fonts this phone lacks, the warnings §5 shows beside the card.
+ * [TemplateInstance] they made: its composition to preview and export, the composition's layer that holds
+ * the template, which the settings after the open name, and the template's text layers whose fonts this
+ * phone lacks, the warnings §5 shows beside the card.
  *
  * @throws CraftException with the engine's own answer, its refusal of a bad control value among them,
  * which it makes before it imports anything.
@@ -37,8 +36,9 @@ public suspend fun TemplatesCommands.open(
     val answer = engine.request("template.open", JSONValue.Object(templateFields(template, values)))
     val entries = (answer as? JSONValue.Object)?.entries.orEmpty()
     val comp = entries["comp"] as? JSONValue.Number ?: throw engineAnsweredBadly("`template.open` answered no composition")
+    val instance = entries["instance"] as? JSONValue.Number ?: throw engineAnsweredBadly("`template.open` answered no instance")
     val warnings = (entries["warnings"] as? JSONValue.Array)?.values.orEmpty()
-    return TemplateInstance(engine, comp, warnings)
+    return TemplateInstance(engine, comp, instance, warnings)
 }
 
 /**
@@ -62,21 +62,18 @@ public suspend fun TemplatesCommands.render(
     )
 
 /**
- * An opened template: its composition, and the controls to fill before previewing or exporting it.
- *
- * The engine answers an open with the composition and the warnings alone, and names a control's layer
- * by id, so the first call finds the composition's one instance layer once and the calls after it go
- * straight to one `essential.set` each.
+ * An opened template: its composition, and the controls to fill before previewing or exporting it. Each
+ * setting is one call naming the instance layer the open answered.
  */
 public class TemplateInstance internal constructor(
     private val engine: EffectsEngine,
     /** The composition the engine wrapped the template's instance in: what a frame, a preview and an export name. */
     public val comp: JSONValue.Number,
+    /** The composition's layer that holds the template, as the open answered it: the layer each control is named on. */
+    private val instance: JSONValue.Number,
     /** The text layers whose fonts this phone lacks, as the engine describes them: what §5 warns about. */
     public val warnings: List<JSONValue>,
 ) {
-    private val instanceLayer = AtomicReference<JSONValue.Number?>()
-
     /**
      * Set the template's control named [name] to [value], as the engine takes it for that control's kind.
      *
@@ -85,60 +82,23 @@ public class TemplateInstance internal constructor(
     public suspend fun set(
         name: String,
         value: JSONRepresentable,
-    ): JSONValue = controlWrite(name, "value" to value.jsonValue)
+    ): JSONValue =
+        engine.command("essential.set", null, "comp" to comp, "layer" to instance, "control" to name.jsonValue, "value" to value.jsonValue)
 
     /**
-     * Give the template's media control named [name] the image or video file [media]: it is imported into
-     * the project first, as the engine's own template runner imports a media control's file, and then
-     * replaces the control's footage. A [File], not a path's text, so a text value meant for a text control
-     * can never be read as a file to import.
+     * Give the template's media control named [name] the image or video file [media] through the engine's
+     * `template.setMedia`, which imports the file and points the control at it as a media value given to the
+     * open is applied. A [File], not a path's text, so a text value meant for a text control can never be
+     * read as a file to import.
      *
-     * @throws CraftException when the file cannot be imported or imports as no footage, in the words the
-     * engine's own template runner refuses it with, or when the named control is none this card has.
+     * @throws CraftException when the engine refuses the file or the control, in its own words.
      */
     public suspend fun set(
         name: String,
         media: File,
-    ): JSONValue {
-        val path = media.path
-        val imported = engine.command("file.import", null, "paths" to JSONValue.Array(listOf(JSONValue.Text(path))))
-        val entries = (imported as? JSONValue.Object)?.entries.orEmpty()
-        val failure = (entries["errors"] as? JSONValue.Array)?.values?.firstOrNull()
-        if (failure != null) {
-            throw importRefused("control `$name`: cannot import $path: ${jsonText(failure)}")
-        }
-        val item =
-            (entries["items"] as? JSONValue.Array)?.values?.firstOrNull()
-                ?: throw importRefused("control `$name`: $path did not import as footage")
-        return controlWrite(name, "item" to item)
-    }
-
-    /** The one `essential.set` a control write is: the named control of this card's instance layer,
-     * taking [written] — a value, or an imported item to stand in for one. */
-    private suspend fun controlWrite(
-        name: String,
-        written: Pair<String, JSONValue>,
-    ): JSONValue = engine.command("essential.set", null, "comp" to comp, "layer" to instanceLayerOf(), "control" to name.jsonValue, written)
-
-    /** The instance layer: found once, by the one composition a template open makes, and kept. */
-    private suspend fun instanceLayerOf(): JSONValue.Number {
-        instanceLayer.get()?.let { return it }
-        val info = engine.command("comp.info", null, "comp" to comp)
-        val layer =
-            ((info as? JSONValue.Object)?.entries?.get("layers") as? JSONValue.Array)
-                ?.values
-                ?.filterIsInstance<JSONValue.Object>()
-                ?.firstNotNullOfOrNull { row -> row.entries["id"] as? JSONValue.Number }
-                ?: throw engineAnsweredBadly("`comp.info`: the template composition ${jsonText(comp)} holds no instance layer")
-        instanceLayer.compareAndSet(null, layer)
-        return instanceLayer.get() ?: layer
-    }
+    ): JSONValue =
+        engine.request(
+            "template.setMedia",
+            JSONValue.Object(mapOf("comp" to comp, "layer" to instance, "control" to name.jsonValue, "path" to JSONValue.Text(media.path))),
+        )
 }
-
-/**
- * A media control's file the engine did not import, in the words the engine's own template runner
- * refuses one with (`craftbridge-effects`' `templates.rs`, `import_footage`), the error it was answered
- * printed as the JSON it came in, so its detail reads as the engine's own does. No engine call answers this
- * failure itself, so the detail is its message too.
- */
-private fun importRefused(words: String): CommandFailedException = CommandFailedException("file.import", words, null, words)

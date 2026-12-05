@@ -9,6 +9,8 @@
 //! them, so a value of every kind `essential.set` takes is applied: text, media, a colour and a
 //! number.
 
+mod set_media;
+
 use super::common::Scratch;
 use super::export::{QUEUED_HARDWARE, entries_under, same_files};
 use super::{cli, scrub, scrubbed};
@@ -99,11 +101,20 @@ fn plugin_frame(scratch: &Scratch, template: &Path, values: Option<&Value>, fram
     app.frame(call(template, values, "frame", frame), PixelFormat::Png).map(|frame| frame.data)
 }
 
-/// The parameters of a template call: the template, its values and the request under `key`.
-fn call(template: &Path, values: Option<&Value>, key: &str, request: Value) -> Value {
-    let mut params = json!({"template": template.display().to_string(), key: request});
+/// The parameters of a template call: the template, and its values when there are any.
+fn template_params(template: &Path, values: Option<&Value>) -> Value {
+    let mut params = json!({"template": template.display().to_string()});
     if let (Some(values), Some(fields)) = (values, params.as_object_mut()) {
         fields.insert("values".into(), values.clone());
+    }
+    params
+}
+
+/// The parameters of a template call: the template, its values and the request under `key`.
+fn call(template: &Path, values: Option<&Value>, key: &str, request: Value) -> Value {
+    let mut params = template_params(template, values);
+    if let Some(fields) = params.as_object_mut() {
+        fields.insert(key.into(), request);
     }
     params
 }
@@ -393,17 +404,27 @@ fn a_template_outside_the_container_is_refused_by_the_confinement() {
 /// An app that has opened a small template with no values, and what `template.open` answered.
 fn opened_template(scratch: &Scratch) -> Result<(EffectCraftApp, Value), String> {
     let (template, _) = make(scratch, (96, 64), 1.0, "Arial")?;
-    let mut app = scratch.app().map_err(|e| e.to_string())?;
-    let opened = app.request("template.open", json!({"template": template.display().to_string()})).map_err(|e| e.to_string())?;
+    opened(scratch, &template).map_err(|e| e.to_string())
+}
+
+/// A fresh app that has opened the template at `template` with no values, and what `template.open`
+/// answered.
+fn opened(scratch: &Scratch, template: &Path) -> Result<(EffectCraftApp, Value), CraftError> {
+    let mut app = scratch.app()?;
+    let opened = app.request("template.open", template_params(template, None))?;
     Ok((app, opened))
 }
 
 #[test]
 fn an_instance_is_the_one_layer_of_a_wrapper_the_template_names() {
     // The wrapper is named as the template's composition is, its layer ends where it does and the
-    // layer carries the source's motion blur switch, as the command line sets the instance up.
+    // layer carries the source's motion blur switch, as the command line sets the instance up. The
+    // open answers that layer as the instance.
     let scratch = Scratch::new().expect("a scratch folder");
     let (mut app, opened) = opened_template(&scratch).expect("the template opens");
+    let wrapper = app.request("exec", json!({"command": "comp.info", "params": {"comp": opened["comp"]}})).expect("the wrapper reads");
+    let layers: Vec<&Value> = wrapper["layers"].as_array().into_iter().flatten().map(|layer| &layer["id"]).collect();
+    assert_eq!(layers, [&opened["instance"]], "the instance is the wrapper's one layer: {opened}");
     let layer = app.request("props", json!({"comp": opened["comp"], "layer": "#1"})).expect("the instance's layer reads");
     assert_eq!(layer["out"], json!(1.0), "the instance ends where the composition does");
     assert_eq!(layer["switches"]["motion_blur"], json!(true), "the instance carries the source's motion blur");

@@ -435,8 +435,7 @@ fn copy_of(backend: &Backend, folder: &Path, copies: &mut Vec<(String, String)>,
 /// next still runs, as the call may still run it.
 fn reads_in_what_needs_a_copy(backend: &mut Backend, confinement: &Confinement, commands: &[(&str, Value)]) -> bool {
     let Some(session) = backend.session() else { return false };
-    let probe = Arc::new(Probe { inner: session.services.clone(), writes: Mutex::new(Vec::new()) });
-    let mut scratch = scratch(session, probe, confinement, false);
+    let mut scratch = scratch(session, Probe::over(session.services.clone()), Some(confinement), false);
     for (command, given) in commands {
         // The call itself answers a command refused here, and may run the next all the same.
         let _ = scratch.exec(command, given.clone());
@@ -520,8 +519,8 @@ fn substitute(value: &mut Value, source: &str, copy: &str) -> bool {
 /// file names, in the order the import makes them. The import's own failure is the real run's to answer.
 fn probe(backend: &mut Backend, confinement: &Confinement, params: &Value) -> (Vec<String>, Vec<String>) {
     let Some(session) = backend.session() else { return (Vec::new(), Vec::new()) };
-    let probe = Arc::new(Probe { inner: session.services.clone(), writes: Mutex::new(Vec::new()) });
-    let mut scratch = scratch(session, probe.clone(), confinement, true);
+    let probe = Probe::over(session.services.clone());
+    let mut scratch = scratch(session, probe.clone(), Some(confinement), true);
     let made = scratch.exec(LOTTIE, params.clone()).ok();
     let ids = made.as_ref().and_then(|made| made.get("items")).and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_u64);
     let project = scratch.session().map(|scratch| scratch.project.clone());
@@ -536,11 +535,11 @@ fn probe(backend: &mut Backend, confinement: &Confinement, params: &Value) -> (V
 
 /// A scratch session that shares the file service of `session`, through `probe`, its project's path,
 /// its settings and its importer, which tells the footage of an import what it is, and, `with_project`,
-/// its project and editor state, and is confined as `session` is, so the confinement checks every
-/// command and every read the scratch makes as it checks the real session's, and the probe sees what
-/// the session may see and no more. Without the project it starts from an empty one, so what a command
-/// reads into it is all it holds.
-fn scratch(session: &Session, probe: Arc<Probe>, confinement: &Confinement, with_project: bool) -> Backend {
+/// its project and editor state, and is confined as `session` is (`confinement`, none for a session
+/// that is not), so the confinement checks every command and every read the scratch makes as it checks
+/// the real session's, and the probe sees what the session may see and no more. Without the project it
+/// starts from an empty one, so what a command reads into it is all it holds.
+fn scratch(session: &Session, probe: Arc<Probe>, confinement: Option<&Confinement>, with_project: bool) -> Backend {
     let mut scratch = Session::new();
     scratch.services = probe;
     scratch.path = session.path.clone();
@@ -551,8 +550,20 @@ fn scratch(session: &Session, probe: Arc<Probe>, confinement: &Confinement, with
         scratch.state = session.state.clone();
     }
     let mut scratch = Backend::headless(scratch);
-    scratch.confine(confinement.clone());
+    if let Some(confinement) = confinement {
+        scratch.confine(confinement.clone());
+    }
     scratch
+}
+
+/// A rehearsal of the session `backend` runs: a scratch session ([`scratch`]) holding its project and
+/// editor state, confined as it is, on which a change is made first to learn how it ends. A command
+/// refused there is refused in the words and kind the session itself would answer, while the session
+/// stays as it was and nothing is written: the probe beneath refuses every write ([`Probe`]).
+pub(crate) fn rehearsal(backend: &mut Backend) -> Result<Backend> {
+    let confinement = backend.confinement().cloned();
+    let session = crate::runner::session(backend)?;
+    Ok(scratch(session, Probe::over(session.services.clone()), confinement.as_ref(), true))
 }
 
 /// Make every footage item that shows `source` show `copy`. It is no undo step, since the item shows
@@ -585,6 +596,11 @@ struct Probe {
 }
 
 impl Probe {
+    /// A probe that reads through `inner` and has noted no write yet.
+    fn over(inner: Arc<dyn Services>) -> Arc<Self> {
+        Arc::new(Self { inner, writes: Mutex::new(Vec::new()) })
+    }
+
     fn refuse(&self, path: &str) -> io::Error {
         match self.writes.lock() {
             Ok(mut held) => held.push(path.to_string()),
@@ -653,8 +669,8 @@ mod tests {
         }
         let confinement = Confinement::new(std::slice::from_ref(&inside), &[]).expect("the confinement");
         let beneath = Arc::new(Nothing::default());
-        let probe = Arc::new(Probe { inner: beneath.clone(), writes: Mutex::new(Vec::new()) });
-        let mut scratch = scratch(&Session::new(), probe.clone(), &confinement, true);
+        let probe = Probe::over(beneath.clone());
+        let mut scratch = scratch(&Session::new(), probe.clone(), Some(&confinement), true);
         let services = scratch.session().expect("a session").services.clone();
         let file = |folder: &Path| folder.join("there.txt").display().to_string();
         assert!(services.read_file(&file(&inside)).is_err(), "a file is read by the service beneath");
