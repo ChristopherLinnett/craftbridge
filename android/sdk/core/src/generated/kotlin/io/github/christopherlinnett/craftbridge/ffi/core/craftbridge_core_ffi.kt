@@ -714,8 +714,6 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_func_window_address(
     ): Int
-    external fun uniffi_craftbridge_core_ffi_checksum_func_free_native_reply(
-    ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_canceltoken_cancel(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_canceltoken_is_cancelled(
@@ -748,9 +746,15 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_attach_window_with_alpha(
     ): Int
+    external fun uniffi_craftbridge_core_ffi_checksum_method_nativereply_address(
+    ): Int
+    external fun uniffi_craftbridge_core_ffi_checksum_method_nativereply_size(
+    ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_progresslistener_progress(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_constructor_canceltoken_new(
+    ): Int
+    external fun uniffi_craftbridge_core_ffi_checksum_constructor_nativereply_new(
     ): Int
     external fun ffi_craftbridge_core_ffi_uniffi_contract_version(
     ): Int
@@ -801,7 +805,7 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_request(`ptr`: Long,`method`: RustBuffer.ByValue,`params`: RustBuffer.ByValue,
     ): Long
-    external fun uniffi_craftbridge_core_ffi_fn_method_engine_request_to_native(`ptr`: Long,`method`: RustBuffer.ByValue,`params`: RustBuffer.ByValue,
+    external fun uniffi_craftbridge_core_ffi_fn_method_engine_request_to_native(`ptr`: Long,`method`: RustBuffer.ByValue,`params`: RustBuffer.ByValue,`into`: Long,
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_request_with_progress(`ptr`: Long,`method`: RustBuffer.ByValue,`params`: RustBuffer.ByValue,`listener`: Long,`cancel`: Long,
     ): Long
@@ -814,6 +818,16 @@ internal object UniffiLib {
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_attach_window(`ptr`: Long,`id`: Long,
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_attach_window_with_alpha(`ptr`: Long,`id`: Long,`alpha`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_craftbridge_core_ffi_fn_clone_nativereply(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_craftbridge_core_ffi_fn_free_nativereply(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Unit
+    external fun uniffi_craftbridge_core_ffi_fn_constructor_nativereply_new(uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_craftbridge_core_ffi_fn_method_nativereply_address(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
+    ): Long
+    external fun uniffi_craftbridge_core_ffi_fn_method_nativereply_size(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_clone_progresslistener(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
@@ -831,8 +845,6 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_func_window_address(`id`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
-    external fun uniffi_craftbridge_core_ffi_fn_func_free_native_reply(`block`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
-    ): Unit
     external fun ffi_craftbridge_core_ffi_rustbuffer_alloc(`size`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun ffi_craftbridge_core_ffi_rustbuffer_from_bytes(`bytes`: ForeignBytes.ByValue,uniffi_out_err: UniffiRustCallStatus, 
@@ -964,9 +976,6 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_func_window_address() and 0xFFFF) != 45084) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_craftbridge_core_ffi_checksum_func_free_native_reply() and 0xFFFF) != 17777) {
-        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
-    }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_canceltoken_cancel() and 0xFFFF) != 60755) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -994,7 +1003,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_request() and 0xFFFF) != 47503) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_request_to_native() and 0xFFFF) != 16528) {
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_request_to_native() and 0xFFFF) != 39820) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_request_with_progress() and 0xFFFF) != 8687) {
@@ -1015,10 +1024,19 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_attach_window_with_alpha() and 0xFFFF) != 2435) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_nativereply_address() and 0xFFFF) != 60310) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_nativereply_size() and 0xFFFF) != 25809) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_progresslistener_progress() and 0xFFFF) != 54350) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_constructor_canceltoken_new() and 0xFFFF) != 38661) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_constructor_nativereply_new() and 0xFFFF) != 14791) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
 }
@@ -1875,15 +1893,15 @@ public interface EngineInterface {
     suspend fun `request`(`method`: kotlin.String, `params`: kotlin.String): kotlin.String
     
     /**
-     * Run one named request and answer, instead of its JSON text, that text's UTF-8 as a native block
-     * the caller takes over: the same bytes [`Engine::request`] answers, moved into a block and crossing
-     * as an address and a length, with no copy of the reply made on the way out. The boundary's text cap
-     * guards what UniFFI lowers as a buffer; this lowers two numbers, and the bytes they describe are
-     * the reply the engine has already built. Who frees the block, and how, is one rule — the receiver
-     * frees it exactly once — held by [`crate::platform`]'s native reply and stated in full in
-     * `docs/integration-android.md`.
+     * Run one named request and answer it into `into`, a [`NativeReply`] the caller made for this call:
+     * the same bytes [`Engine::request`] answers as text, held in native memory `into` owns, so the
+     * reply crosses with no copy on the foreign side's heap. The call itself answers nothing: whatever
+     * the foreign side does with the call's future, the reply is `into`'s, and is given back when the
+     * caller's last handle to `into` goes, as `docs/integration-android.md` states for Android. A reply
+     * the boundary cannot carry is refused as [`Engine::request`] refuses it, before `into` holds it,
+     * and so is an `into` an earlier call already had.
      */
-    suspend fun `requestToNative`(`method`: kotlin.String, `params`: kotlin.String): NativeReplyBlock
+    suspend fun `requestToNative`(`method`: kotlin.String, `params`: kotlin.String, `into`: NativeReply)
     
     /**
      * Run one request that reports progress to `listener` and stops when `cancel` is set, and answer
@@ -2247,17 +2265,17 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
 
     
     /**
-     * Run one named request and answer, instead of its JSON text, that text's UTF-8 as a native block
-     * the caller takes over: the same bytes [`Engine::request`] answers, moved into a block and crossing
-     * as an address and a length, with no copy of the reply made on the way out. The boundary's text cap
-     * guards what UniFFI lowers as a buffer; this lowers two numbers, and the bytes they describe are
-     * the reply the engine has already built. Who frees the block, and how, is one rule — the receiver
-     * frees it exactly once — held by [`crate::platform`]'s native reply and stated in full in
-     * `docs/integration-android.md`.
+     * Run one named request and answer it into `into`, a [`NativeReply`] the caller made for this call:
+     * the same bytes [`Engine::request`] answers as text, held in native memory `into` owns, so the
+     * reply crosses with no copy on the foreign side's heap. The call itself answers nothing: whatever
+     * the foreign side does with the call's future, the reply is `into`'s, and is given back when the
+     * caller's last handle to `into` goes, as `docs/integration-android.md` states for Android. A reply
+     * the boundary cannot carry is refused as [`Engine::request`] refuses it, before `into` holds it,
+     * and so is an `into` an earlier call already had.
      */
     @Throws(CraftException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
-    override suspend fun `requestToNative`(`method`: kotlin.String, `params`: kotlin.String) : NativeReplyBlock {
+    override suspend fun `requestToNative`(`method`: kotlin.String, `params`: kotlin.String, `into`: NativeReply) {
         return uniffiRustCallAsync(
         callWithHandle { uniffiHandle ->
             UniffiLib.uniffi_craftbridge_core_ffi_fn_method_engine_request_to_native(
@@ -2265,13 +2283,15 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
                 
         FfiConverterString.lower(`method`),
         FfiConverterString.lower(`params`),
+        FfiConverterTypeNativeReply.lower(`into`),
             )
         },
-        { future, callback, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
-        { future, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_complete_rust_buffer(future, continuation) },
-        { future -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_free_rust_buffer(future) },
+        { future, callback, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_free_void(future) },
         // lift function
-        { FfiConverterTypeNativeReplyBlock.lift(it) },
+        { },
+        
         // Error FFI converter
         CraftException.ErrorHandler,
     )
@@ -2501,6 +2521,311 @@ public object FfiConverterTypeEngine: FfiConverter<Engine, Long> {
     override fun allocationSize(value: Engine) = 8UL
 
     override fun write(value: Engine, buf: ByteBuffer) {
+        buf.putLong(lower(value))
+    }
+}
+
+
+// This template implements a class for working with a Rust struct via a handle
+// to the live Rust struct on the other side of the FFI.
+//
+// There's some subtlety here, because we have to be careful not to operate on a Rust
+// struct after it has been dropped, and because we must expose a public API for freeing
+// theq Kotlin wrapper object in lieu of reliable finalizers. The core requirements are:
+//
+//   * Each instance holds an opaque handle to the underlying Rust struct.
+//     Method calls need to read this handle from the object's state and pass it in to
+//     the Rust FFI.
+//
+//   * When an instance is no longer needed, its handle should be passed to a
+//     special destructor function provided by the Rust FFI, which will drop the
+//     underlying Rust struct.
+//
+//   * Given an instance, calling code is expected to call the special
+//     `destroy` method in order to free it after use, either by calling it explicitly
+//     or by using a higher-level helper like the `use` method. Failing to do so risks
+//     leaking the underlying Rust struct.
+//
+//   * We can't assume that calling code will do the right thing, and must be prepared
+//     to handle Kotlin method calls executing concurrently with or even after a call to
+//     `destroy`, and to handle multiple (possibly concurrent!) calls to `destroy`.
+//
+//   * We must never allow Rust code to operate on the underlying Rust struct after
+//     the destructor has been called, and must never call the destructor more than once.
+//     Doing so may trigger memory unsafety.
+//
+//   * To mitigate many of the risks of leaking memory and use-after-free unsafety, a `Cleaner`
+//     is implemented to call the destructor when the Kotlin object becomes unreachable.
+//     This is done in a background thread. This is not a panacea, and client code should be aware that
+//      1. the thread may starve if some there are objects that have poorly performing
+//     `drop` methods or do significant work in their `drop` methods.
+//      2. the thread is shared across the whole library. This can be tuned by using `android_cleaner = true`,
+//         or `android = true` in the [`kotlin` section of the `uniffi.toml` file](https://mozilla.github.io/uniffi-rs/kotlin/configuration.html).
+//
+// If we try to implement this with mutual exclusion on access to the handle, there is the
+// possibility of a race between a method call and a concurrent call to `destroy`:
+//
+//    * Thread A starts a method call, reads the value of the handle, but is interrupted
+//      before it can pass the handle over the FFI to Rust.
+//    * Thread B calls `destroy` and frees the underlying Rust struct.
+//    * Thread A resumes, passing the already-read handle value to Rust and triggering
+//      a use-after-free.
+//
+// One possible solution would be to use a `ReadWriteLock`, with each method call taking
+// a read lock (and thus allowed to run concurrently) and the special `destroy` method
+// taking a write lock (and thus blocking on live method calls). However, we aim not to
+// generate methods with any hidden blocking semantics, and a `destroy` method that might
+// block if called incorrectly seems to meet that bar.
+//
+// So, we achieve our goals by giving each instance an associated `AtomicLong` counter to track
+// the number of in-flight method calls, and an `AtomicBoolean` flag to indicate whether `destroy`
+// has been called. These are updated according to the following rules:
+//
+//    * The initial value of the counter is 1, indicating a live object with no in-flight calls.
+//      The initial value for the flag is false.
+//
+//    * At the start of each method call, we atomically check the counter.
+//      If it is 0 then the underlying Rust struct has already been destroyed and the call is aborted.
+//      If it is nonzero them we atomically increment it by 1 and proceed with the method call.
+//
+//    * At the end of each method call, we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+//    * When `destroy` is called, we atomically flip the flag from false to true.
+//      If the flag was already true we silently fail.
+//      Otherwise we atomically decrement and check the counter.
+//      If it has reached zero then we destroy the underlying Rust struct.
+//
+// Astute readers may observe that this all sounds very similar to the way that Rust's `Arc<T>` works,
+// and indeed it is, with the addition of a flag to guard against multiple calls to `destroy`.
+//
+// The overall effect is that the underlying Rust struct is destroyed only when `destroy` has been
+// called *and* all in-flight method calls have completed, avoiding violating any of the expectations
+// of the underlying Rust code.
+//
+// This makes a cleaner a better alternative to _not_ calling `destroy()` as
+// and when the object is finished with, but the abstraction is not perfect: if the Rust object's `drop`
+// method is slow, and/or there are many objects to cleanup, and it's on a low end Android device, then the cleaner
+// thread may be starved, and the app will leak memory.
+//
+// In this case, `destroy`ing manually may be a better solution.
+//
+// The cleaner can live side by side with the manual calling of `destroy`. In the order of responsiveness, uniffi objects
+// with Rust peers are reclaimed:
+//
+// 1. By calling the `destroy` method of the object, which calls `rustObject.free()`. If that doesn't happen:
+// 2. When the object becomes unreachable, AND the Cleaner thread gets to call `rustObject.free()`. If the thread is starved then:
+// 3. The memory is reclaimed when the process terminates.
+//
+// [1] https://stackoverflow.com/questions/24376768/can-java-finalize-an-object-when-it-is-still-in-scope/24380219
+//
+
+
+/**
+ * One reply's UTF-8 in native memory, as [`crate::Engine::request_to_native`] answers into it: `size`
+ * bytes beginning at `address`, the same bytes [`crate::Engine::request`] answers as text. It belongs
+ * to the caller that made it, and its memory is given back when the caller's last handle to it goes.
+ */
+public interface NativeReplyInterface {
+    
+    /**
+     * The address of the reply's first byte, or 0 while it holds no reply. The bytes stay there until
+     * the reply is freed, and never move.
+     */
+    fun `address`(): kotlin.ULong
+    
+    /**
+     * How many bytes of UTF-8 the reply is, or 0 while it holds none.
+     */
+    fun `size`(): kotlin.ULong
+    
+    companion object
+}
+
+/**
+ * One reply's UTF-8 in native memory, as [`crate::Engine::request_to_native`] answers into it: `size`
+ * bytes beginning at `address`, the same bytes [`crate::Engine::request`] answers as text. It belongs
+ * to the caller that made it, and its memory is given back when the caller's last handle to it goes.
+ */
+open class NativeReply: Disposable, AutoCloseable, NativeReplyInterface
+{
+
+    @Suppress("UNUSED_PARAMETER")
+    /**
+     * @suppress
+     */
+    constructor(withHandle: UniffiWithHandle, handle: Long) {
+        this.handle = handle
+        this.cleanable = UniffiLib.CLEANER.register(this, UniffiCleanAction(handle))
+    }
+
+    /**
+     * @suppress
+     *
+     * This constructor can be used to instantiate a fake object. Only used for tests. Any
+     * attempt to actually use an object constructed this way will fail as there is no
+     * connected Rust object.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    constructor(noHandle: NoHandle) {
+        this.handle = 0
+        this.cleanable = null
+    }
+    /**
+     * A reply that holds nothing yet, to hand to one call.
+     */
+    constructor() :
+        this(UniffiWithHandle, 
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_craftbridge_core_ffi_fn_constructor_nativereply_new(
+    
+        _status)
+}
+    )
+
+    protected val handle: Long
+    protected val cleanable: UniffiCleaner.Cleanable?
+
+    private val wasDestroyed = AtomicBoolean(false)
+    private val callCounter = AtomicLong(1)
+
+    /**
+     * Whether the current object has been destroyed and its reference is gone in the Rust side.
+     */
+    val uniffiIsDestroyed: Boolean get() = wasDestroyed.get()
+
+    override fun destroy() {
+        // Only allow a single call to this method.
+        // TODO: maybe we should log a warning if called more than once?
+        if (this.wasDestroyed.compareAndSet(false, true)) {
+            // This decrement always matches the initial count of 1 given at creation time.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    @Synchronized
+    override fun close() {
+        this.destroy()
+    }
+
+    internal inline fun <R> callWithHandle(block: (handle: Long) -> R): R {
+        // Check and increment the call counter, to keep the object alive.
+        // This needs a compare-and-set retry loop in case of concurrent updates.
+        do {
+            val c = this.callCounter.get()
+            if (c == 0L) {
+                throw IllegalStateException("${this.javaClass.simpleName} object has already been destroyed")
+            }
+            if (c == Long.MAX_VALUE) {
+                throw IllegalStateException("${this.javaClass.simpleName} call counter would overflow")
+            }
+        } while (! this.callCounter.compareAndSet(c, c + 1L))
+        // Now we can safely do the method call without the handle being freed concurrently.
+        try {
+            return block(this.uniffiCloneHandle())
+        } finally {
+            // This decrement always matches the increment we performed above.
+            if (this.callCounter.decrementAndGet() == 0L) {
+                cleanable?.clean()
+            }
+        }
+    }
+
+    // Use a static inner class instead of a closure so as not to accidentally
+    // capture `this` as part of the cleanable's action.
+    private class UniffiCleanAction(private val handle: Long) : Runnable {
+        override fun run() {
+            if (handle == 0.toLong()) {
+                // Fake object created with `NoHandle`, don't try to free.
+                return;
+            }
+            uniffiRustCall { status ->
+                UniffiLib.uniffi_craftbridge_core_ffi_fn_free_nativereply(handle, status)
+            }
+        }
+    }
+
+    /**
+     * @suppress
+     */
+    fun uniffiCloneHandle(): Long {
+        if (handle == 0.toLong()) {
+            throw InternalException("uniffiCloneHandle() called on NoHandle object");
+        }
+        return uniffiRustCall() { status ->
+            UniffiLib.uniffi_craftbridge_core_ffi_fn_clone_nativereply(handle, status)
+        }
+    }
+
+    
+    /**
+     * The address of the reply's first byte, or 0 while it holds no reply. The bytes stay there until
+     * the reply is freed, and never move.
+     */override fun `address`(): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_craftbridge_core_ffi_fn_method_nativereply_address(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+    /**
+     * How many bytes of UTF-8 the reply is, or 0 while it holds none.
+     */override fun `size`(): kotlin.ULong {
+            return FfiConverterULong.lift(
+    callWithHandle {
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_craftbridge_core_ffi_fn_method_nativereply_size(
+        it,
+        _status)
+}
+    }
+    )
+    }
+    
+
+    
+
+    
+
+
+    
+    
+    /**
+     * @suppress
+     */
+    companion object
+    
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeNativeReply: FfiConverter<NativeReply, Long> {
+    override fun lower(value: NativeReply): Long {
+        return value.uniffiCloneHandle()
+    }
+
+    override fun lift(value: Long): NativeReply {
+        return NativeReply(UniffiWithHandle, value)
+    }
+
+    override fun read(buf: ByteBuffer): NativeReply {
+        return lift(buf.getLong())
+    }
+
+    override fun allocationSize(value: NativeReply) = 8UL
+
+    override fun write(value: NativeReply, buf: ByteBuffer) {
         buf.putLong(lower(value))
     }
 }
@@ -3028,55 +3353,6 @@ public object FfiConverterTypeFrameBytes: FfiConverterRustBuffer<FrameBytes> {
             FfiConverterUInt.write(value.`height`, buf)
             FfiConverterTypePixelFormat.write(value.`format`, buf)
             FfiConverterByteArray.write(value.`data`, buf)
-    }
-}
-
-
-
-/**
- * A reply's UTF-8 in a native block the caller owns, as [`crate::Engine::request_to_native`] answers it.
- */
-data class NativeReplyBlock (
-    /**
-     * The block's first byte. Zero only if the allocator ever answers an empty reply with no address;
-     * an empty reply has no bytes to read either way.
-     */
-    var `address`: kotlin.ULong
-    , 
-    /**
-     * The block's length: the bytes of UTF-8 the reply is. Nothing sits past it, and its bytes are
-     * exactly what the plain door's answer text holds, byte for byte.
-     */
-    var `size`: kotlin.ULong
-    
-){
-    
-
-    
-
-    
-    companion object
-}
-
-/**
- * @suppress
- */
-public object FfiConverterTypeNativeReplyBlock: FfiConverterRustBuffer<NativeReplyBlock> {
-    override fun read(buf: ByteBuffer): NativeReplyBlock {
-        return NativeReplyBlock(
-            FfiConverterULong.read(buf),
-            FfiConverterULong.read(buf),
-        )
-    }
-
-    override fun allocationSize(value: NativeReplyBlock) = (
-            FfiConverterULong.allocationSize(value.`address`) +
-            FfiConverterULong.allocationSize(value.`size`)
-    )
-
-    override fun write(value: NativeReplyBlock, buf: ByteBuffer) {
-            FfiConverterULong.write(value.`address`, buf)
-            FfiConverterULong.write(value.`size`, buf)
     }
 }
 
@@ -3790,22 +4066,6 @@ public object FfiConverterSequenceTypeRecoveryNote: FfiConverterRustBuffer<List<
 }
     )
     }
-    
-
-        /**
-         * Give the block back to the allocator its bytes came from.
-         *
-         * The one free of a block, by whoever its call handed it to. A block the caller was never handed is
-         * freed by the call that made it, so a block reaches this exactly once on every path.
-         */ fun `freeNativeReply`(`block`: NativeReplyBlock)
-        = 
-    uniffiRustCall() { _status ->
-    UniffiLib.uniffi_craftbridge_core_ffi_fn_func_free_native_reply(
-    
-        
-        FfiConverterTypeNativeReplyBlock.lower(`block`),_status)
-}
-    
     
 
 

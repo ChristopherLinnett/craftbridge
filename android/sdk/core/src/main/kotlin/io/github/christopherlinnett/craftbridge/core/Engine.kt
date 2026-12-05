@@ -6,10 +6,10 @@ import android.graphics.Bitmap
 import android.hardware.HardwareBuffer
 import android.view.Surface
 import io.github.christopherlinnett.craftbridge.ffi.core.FrameBytes
+import io.github.christopherlinnett.craftbridge.ffi.core.NativeReply
 import io.github.christopherlinnett.craftbridge.ffi.core.PixelFormat
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewAlpha
 import io.github.christopherlinnett.craftbridge.ffi.core.Recovery
-import io.github.christopherlinnett.craftbridge.ffi.core.freeNativeReply
 import io.github.christopherlinnett.craftbridge.ffi.core.setDeviceCodecs
 import io.github.christopherlinnett.craftbridge.ffi.core.windowAddress
 import kotlinx.coroutines.CancellationException
@@ -30,15 +30,16 @@ import io.github.christopherlinnett.craftbridge.ffi.core.Engine as BoundaryEngin
 import io.github.christopherlinnett.craftbridge.ffi.core.Folders as BoundaryFolders
 
 /**
- * One engine, called as Kotlin coroutines: [request] for the calls that answer at once,
- * [requestWithProgress] for the long ones that report how far they have got, [shutDown] to end it.
+ * One engine, called as Kotlin coroutines: [request] for the calls that answer at once, [requestToNative]
+ * for one whose reply is wanted in native memory, [requestWithProgress] for the long ones that report how
+ * far they have got, [shutDown] to end it.
  *
  * Every call fails with a [CraftException] and with nothing else, so an app handles a refusal by
  * catching one of the plan's rows and never by guessing what a foreign exception type holds
  * (AGENTS.md §3). Every call can be cancelled as a coroutine, and ends as a cancelled coroutine does,
  * with a `CancellationException`; what the cancel stops differs: a [requestWithProgress] is stopped in
- * the engine itself, as the app would stop it with its own hand, while a [request] the engine has taken
- * runs to its end there and only the wait for its answer stops.
+ * the engine itself, as the app would stop it with its own hand, while a [request] or a [requestToNative]
+ * the engine has taken runs to its end there and only the wait for its answer stops.
  *
  * The preview and the frames are here too: [attachPreview] and [present] draw into a [Surface] the app
  * holds, [frameBitmap] and [frameHardwareBuffer] answer a rendered frame as the pictures Android draws
@@ -89,28 +90,21 @@ public class Engine internal constructor(
     ): String = mapped { boundary.request(method, params) }
 
     /**
-     * Ask the engine for one method and answer its reply's UTF-8 as a native block, as [NativeReply]:
-     * the same [method] and [params] [request] takes, and the reply in memory no heap of yours holds
-     * whole instead of as text. Ask it only when the reply is carried onward as native memory — nothing
-     * about a block is a Kotlin string until one is made, and making one defeats the door.
+     * Ask the engine for one method and answer its reply's UTF-8 in native memory, as a [NativeReply]:
+     * the same [method] and [params] [request] takes, and the reply's bytes, [NativeReply.size] of them
+     * from [NativeReply.address], read where they lie instead of as text. Ask it only when the reply is
+     * carried onward as native memory: nothing about it is a Kotlin string until one is made, and
+     * making one defeats the door.
      *
-     * Who frees the block, and how, is one rule, stated in full in the Android guide's "Big replies".
-     * Two of its paths belong to this call: one that returns hands the block over, and its receiver
-     * frees it exactly once with [NativeReply.close]; one whose coroutine was cancelled while the
-     * engine was still answering waits for the answer, frees the block that arrives to nobody, and ends
-     * as a cancelled coroutine does — a `CancellationException` whose cause is what the engine answered
-     * if it answered a failure and nothing if it answered a reply — so the block comes to its one free
-     * on every path, and the scope that cancelled reads the cancel it sent. A call that answered a
-     * failure, a shut-down engine included, made no block and frees nothing.
+     * Who frees the reply, and how, on every path, is one rule, stated in the Android guide's "Big replies".
      *
-     * @throws CancellationException when this call's coroutine was cancelled: its cause is what the
-     * engine answered a failure with, and nothing when the engine answered a reply.
-     * @throws CraftException when the engine answers this call with a failure of its own.
+     * @throws CraftException as [request] throws one, [InvalidParamsException] among them for a reply
+     * larger than one `ByteBuffer` holds.
      */
     public suspend fun requestToNative(
         method: String,
         params: String = "{}",
-    ): NativeReply = nativeReply(ask = { boundary.requestToNative(method = method, params = params) }, free = ::freeNativeReply)
+    ): NativeReply = answeredInto(NativeReply()) { reply -> boundary.requestToNative(method, params, reply) }
 
     /**
      * Ask the engine for a method that reports progress: `export` is one, and methods that report
@@ -451,6 +445,25 @@ internal inline fun attachingWindow(
     } finally {
         release(window)
     }
+}
+
+/**
+ * Make [call], which answers into [reply], and hand [reply] over once it has; when the call throws, the
+ * engine's refusal or the caller's cancel, free [reply] before the failure goes on, since nobody else is
+ * handed it. A reply is a native object the call can have filled even on a cancel, so this is what frees
+ * it on every path where the caller never sees it.
+ */
+internal suspend fun answeredInto(
+    reply: NativeReply,
+    call: suspend (NativeReply) -> Unit,
+): NativeReply {
+    try {
+        mapped { call(reply) }
+    } catch (failed: Throwable) {
+        reply.close()
+        throw failed
+    }
+    return reply
 }
 
 /** What names no window: the id the native library hands out for a surface that is no live window, and

@@ -1,147 +1,77 @@
-// The native block door frees exactly once on every path, counted at the door's own free seam: no
-// native library sits under these tests, and what the seam counts is what a real boundary frees.
+// The native door hands its reply over or frees it, counted at the reply's own free: the generated
+// class's `destroy`, which `close` calls. No native library sits under these tests.
 
 package io.github.christopherlinnett.craftbridge.core
 
-import io.github.christopherlinnett.craftbridge.ffi.core.NativeReplyBlock
+import io.github.christopherlinnett.craftbridge.ffi.core.NativeReply
+import io.github.christopherlinnett.craftbridge.ffi.core.NoHandle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.job
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertNull
+import kotlin.test.assertSame
 
 /**
- * [nativeReply] is all the door that answers in a native block is: the reply crosses as a block or it
- * does not, and a block that was made comes to its one free on every path. The door's own free seam
- * stands in for the boundary's free and counts every block that passes it, so a missing free, or a
- * second one, is named by a count here; the free itself, and the heap a block keeps off, are the
- * device's to measure.
+ * [answeredInto] is the whole of the door's own work on the Kotlin side: the reply the engine answers
+ * into is handed to the caller, or freed before the call throws. That the reply's memory is the reply's
+ * alone, whatever becomes of the call, is the native library's to hold, and its tests hold it.
  */
 class NativeReplyTest {
-    /** One block as a boundary would answer it: an address no engine holds, and a size. */
-    private fun madeBlock(size: ULong = 42uL) = NativeReplyBlock(address = 0xC0FFEEuL, size)
+    /** A reply with no native memory under it, counting how often it is freed. */
+    private class CountedReply : NativeReply(NoHandle) {
+        val frees = AtomicInteger()
 
-    /**
-     * A door call stood waiting on the engine's answer: [reached] completes the moment the call is
-     * waiting, [answer] is the engine's still-pending answer, [outcome] how the call ended, and
-     * [caller] the call's own coroutine — the one a test cancels mid-answer.
-     */
-    private class Waiting(
-        val reached: CompletableDeferred<Unit>,
-        val answer: CompletableDeferred<NativeReplyBlock>,
-        val outcome: CompletableDeferred<Throwable?>,
-        val caller: Job,
-    )
-
-    /** Stand one door call waiting on the engine's answer, freeing through [free] however it ends. */
-    private fun CoroutineScope.callWaitingOnTheAnswer(free: (NativeReplyBlock) -> Unit): Waiting {
-        val reached = CompletableDeferred<Unit>()
-        val answer = CompletableDeferred<NativeReplyBlock>()
-        val outcome = CompletableDeferred<Throwable?>()
-        val caller =
-            launch {
-                outcome.complete(
-                    runCatching {
-                        nativeReply(
-                            ask = {
-                                reached.complete(Unit)
-                                answer.await()
-                            },
-                            free = free,
-                        )
-                    }.exceptionOrNull(),
-                )
-            }
-        return Waiting(reached, answer, outcome, caller)
+        override fun destroy() {
+            frees.incrementAndGet()
+        }
     }
 
     @Test
-    fun aReplyTakenOverCarriesItsBlockAndFreesItOnceAndNeverAgain(): Unit =
+    fun aReplyTheEngineAnsweredIntoIsHandedOverAndNotFreed(): Unit =
         runBlocking {
-            val made = madeBlock()
-            val freed = mutableListOf<NativeReplyBlock>()
-            val reply = nativeReply(ask = { made }, free = { freed += it })
-            assertEquals(made.address, reply.address)
-            assertEquals(made.size, reply.size)
-            assertEquals(emptyList<NativeReplyBlock>(), freed, "the block was freed while the side it was handed to still held it")
-            reply.close()
-            assertEquals(listOf(made), freed)
-            reply.close()
-            assertEquals(listOf(made), freed, "the same block was freed twice")
+            val made = CountedReply()
+            val handed = answeredInto(made) { into -> assertSame(made, into, "the call was handed another reply") }
+            assertSame(made, handed)
+            assertEquals(0, made.frees.get(), "the reply was freed before the caller it was handed to was done with it")
         }
 
     @Test
-    fun aReplyTakenButNeverReadIsFreedOnceByItsClose(): Unit =
+    fun aCallTheEngineRefusedFreesItsReplyOnceAndThrowsTheRefusal(): Unit =
         runBlocking {
-            val made = madeBlock()
-            val freed = mutableListOf<NativeReplyBlock>()
-            nativeReply(ask = { made }, free = { freed += it }).close()
-            assertEquals(listOf(made), freed, "a reply nobody read did not come to its one free")
+            // The refusal as the core throws it once mapped: mapping a boundary refusal asks the native
+            // library for its words, and none sits under these tests; CraftExceptionTest holds the mapping.
+            val refusal = NotFoundException("no method missing", "the engine has no method missing")
+            val made = CountedReply()
+            val refused = runCatching { answeredInto(made) { throw refusal } }
+            assertSame(refusal, refused.exceptionOrNull(), "the call did not throw the engine's refusal")
+            assertEquals(1, made.frees.get(), "a reply no caller was handed did not come to its one free")
         }
 
     @Test
-    fun aCallTheEngineRefusedMadeNoBlockToFree(): Unit =
+    fun aCallCancelledWhileTheEngineAnswersFreesItsReplyOnceAndEndsCancelled(): Unit =
         runBlocking {
-            val freed = mutableListOf<NativeReplyBlock>()
-            val refused =
-                runCatching {
-                    nativeReply(ask = { throw CancelledException("the engine was stopped") }, free = { freed += it })
-                }
-            assertIs<CancelledException>(refused.exceptionOrNull())
-            assertEquals(emptyList<NativeReplyBlock>(), freed, "a call that answered no block had nothing to free")
-        }
-
-    @Test
-    fun aCallerCancelledBeforeTheCallStillFreesTheBlockThatArrivedToNobody(): Unit =
-        runBlocking {
-            val made = madeBlock()
-            val freed = mutableListOf<NativeReplyBlock>()
+            val made = CountedReply()
+            val waiting = CompletableDeferred<Unit>()
             val ended = CompletableDeferred<Throwable?>()
-            launch {
-                ended.complete(
-                    runCatching {
-                        currentCoroutineContext().job.cancel()
-                        nativeReply(ask = { made }, free = { freed += it })
-                    }.exceptionOrNull(),
-                )
-            }
+            val caller =
+                launch {
+                    ended.complete(
+                        runCatching {
+                            answeredInto(made) {
+                                waiting.complete(Unit)
+                                awaitCancellation()
+                            }
+                        }.exceptionOrNull(),
+                    )
+                }
+            waiting.await() // the call stands where the test puts it: waiting on the engine's answer
+            caller.cancel() // and its caller walks away
             assertIs<CancellationException>(ended.await())
-            assertEquals(listOf(made), freed, "a block that reached nobody did not come to its one free")
-        }
-
-    @Test
-    fun aCallerCancelledWhileTheReplyWasAnsweredIsToldTheCancelAndTheBlockIsFreedOnce(): Unit =
-        runBlocking {
-            val made = madeBlock()
-            val freed = mutableListOf<NativeReplyBlock>()
-            val waiting = callWaitingOnTheAnswer { freed += it }
-            waiting.reached.await() // the call stands where the test puts it: waiting on the engine's answer
-            waiting.caller.cancel() // and the caller walks away while the engine is still answering
-            waiting.answer.complete(made) // the engine answers, and nobody is there to take the reply
-            val told = waiting.outcome.await()
-            assertIs<CancellationException>(told)
-            assertNull(told.cause, "the engine answered a reply; the cancel carries nothing else")
-            assertEquals(listOf(made), freed, "a block that reached nobody did not come to its one free")
-        }
-
-    @Test
-    fun aFailureUnderTheCallersCancelEndsAsTheCancelCarryingTheFailureAndFreeingNothing(): Unit =
-        runBlocking {
-            val freed = mutableListOf<NativeReplyBlock>()
-            val waiting = callWaitingOnTheAnswer { freed += it }
-            waiting.reached.await()
-            waiting.caller.cancel()
-            waiting.answer.completeExceptionally(CancelledException("the engine was stopped"))
-            val stopped = waiting.outcome.await()
-            assertIs<CancellationException>(stopped)
-            assertIs<CancelledException>(stopped.cause, "the engine's own answer is the cause the cancel carries")
-            assertEquals(emptyList<NativeReplyBlock>(), freed, "a call that answered no block had nothing to free")
+            assertEquals(1, made.frees.get(), "a reply no caller was handed did not come to its one free")
         }
 }

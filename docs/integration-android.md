@@ -169,25 +169,23 @@ suspend fun addTitleAndCaption(
 ## Big replies
 
 A reply can be answered where it lies, instead of copied: `Engine.requestToNative` asks one command —
-the same `method` and `params` as `request` takes, as JSON text — and answers the reply's UTF-8 as a
-`NativeReply`: `size` bytes beginning at `address`, native memory that no heap of yours holds the
-whole of. Read it where it lies — with JNA, `Pointer(reply.address.toLong()).getByteBuffer(0,
-reply.size.toLong())` gives the bytes as they stand — and ask it only of commands whose reply your code
+the same `method` and `params` as `request` takes, as JSON text — and answers the reply's UTF-8 in
+native memory, as a `NativeReply`: `size()` bytes beginning at `address()`, which no heap of yours holds
+the whole of. Read them where they lie — with JNA, `Pointer(reply.address().toLong()).getByteBuffer(0,
+reply.size().toLong())` gives them as they stand — and ask it only of commands whose reply your code
 carries onward as native memory, since nothing about it is a Kotlin string until you make one, and
-making one defeats the door.
+making one defeats the door. A `ByteBuffer` holds at most `Int.MAX_VALUE` bytes, so a reply larger than
+that is refused with `InvalidParamsException`, in the same words `request` refuses it with.
 
-Who frees the block, and how, is one rule, and it is this: whoever a `requestToNative` call handed the
-reply to frees it exactly once, by calling `close` — or at the end of a `use` block — when it is done
-with the bytes; a `close` after the first frees nothing again, so a `use` and a later `close` together
-still free it once. Every path where a block was made but handed to nobody frees it itself: a call
-whose coroutine was cancelled while the engine was still answering waits for the answer, frees the
-block that arrives to nobody, and ends as a cancelled coroutine does — a `CancellationException` whose
-cause is what the engine answered if it answered a failure, and nothing if it answered a reply. A call
-that answered a failure, a shut-down engine included, made no block and has nothing to free. Reading
-the bytes after the block is closed is reading memory the allocator has already handed to the next
-allocation, so finish with them before freeing them. `requestToNative`'s own documentation keeps this
-rule as the code reads it; this section is its one statement in the guide, and elsewhere one sentence
-names this section.
+Who frees the reply, and how, is one rule, and it is this: the `NativeReply` a call returns is yours,
+and you free it exactly once, by calling `close` — or at the end of a `use` block — when you are done
+with its bytes; a `close` after the first frees nothing again. Finish with the bytes before you close
+it: once it is closed, `address()` and `size()` throw, and the memory they named may already belong to
+the next allocation. A call that throws — the engine's refusal, a shut-down engine, or a cancel of its
+coroutine, which ends it as a cancelled `request` ends — has freed its reply before it throws, so
+nothing is left for you to free. A reply you never close is freed only once the garbage collector
+finds it, which may be long after the memory was needed elsewhere. This section is the rule's one
+statement; elsewhere one sentence names it.
 
 ## Fonts
 

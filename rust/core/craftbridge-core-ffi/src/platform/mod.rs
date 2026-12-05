@@ -4,9 +4,9 @@
 //!
 //! The boundary's hand-written `unsafe` lives here and nowhere else in the crate: the layer pointer the
 //! app hands over, the JNI call that takes Android's window in, and the wgpu surfaces made from them.
-//! The id table that carries a window between that call and `attach_window` is plain code. The block a
-//! reply crosses in, and the free that ends it, are here too: a block's free belongs beside the hand
-//! that gives the block away, and this is where the rule says to put it.
+//! The id table that carries a window between that call and `attach_window` is plain code. The tests
+//! that drive a call through UniFFI's own future, as the generated bindings do, are here too: its calls
+//! are `unsafe`.
 //!
 //! Every attach call, and the window's address, is exported from every build, each answering
 //! `Unsupported` where its platform's object does not exist. The Swift and Kotlin bindings are generated once, from the host's build of the
@@ -34,9 +34,8 @@ pub enum PreviewAlpha {
 #[cfg(any(test, target_os = "android"))]
 mod ids;
 
-mod native_reply;
-pub use native_reply::NativeReplyBlock;
-pub(crate) use native_reply::to_reply_block;
+#[cfg(test)]
+mod foreign_futures;
 
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod ios;

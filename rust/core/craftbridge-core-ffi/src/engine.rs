@@ -5,7 +5,7 @@ use crate::cancel::CancelToken;
 use crate::crossing::{Crossing, Limits, carry};
 use crate::error::CraftError;
 use crate::frames::{FrameBytes, PixelFormat};
-use crate::platform::{NativeReplyBlock, to_reply_block};
+use crate::native_reply::NativeReply;
 use crate::progress::ProgressListener;
 use crate::recovery::Recovery;
 use craftbridge_core::SurfaceMaker;
@@ -55,16 +55,18 @@ impl Engine {
         self.carry_answer(answer.answered().await?)
     }
 
-    /// Run one named request and answer, instead of its JSON text, that text's UTF-8 as a native block
-    /// the caller takes over: the same bytes [`Engine::request`] answers, moved into a block and crossing
-    /// as an address and a length, with no copy of the reply made on the way out. The boundary's text cap
-    /// guards what UniFFI lowers as a buffer; this lowers two numbers, and the bytes they describe are
-    /// the reply the engine has already built. Who frees the block, and how, is one rule — the receiver
-    /// frees it exactly once — held by [`crate::platform`]'s native reply and stated in full in
-    /// `docs/integration-android.md`.
-    pub async fn request_to_native(&self, method: String, params: String) -> Result<NativeReplyBlock, CraftError> {
+    /// Run one named request and answer it into `into`, a [`NativeReply`] the caller made for this call:
+    /// the same bytes [`Engine::request`] answers as text, held in native memory `into` owns, so the
+    /// reply crosses with no copy on the foreign side's heap. The call itself answers nothing: whatever
+    /// the foreign side does with the call's future, the reply is `into`'s, and is given back when the
+    /// caller's last handle to `into` goes, as `docs/integration-android.md` states for Android. A reply
+    /// the boundary cannot carry is refused as [`Engine::request`] refuses it, before `into` holds it,
+    /// and so is an `into` an earlier call already had.
+    pub async fn request_to_native(&self, method: String, params: String, into: Arc<NativeReply>) -> Result<(), CraftError> {
+        into.take_for_a_call()?;
         let answer = self.core.send_request(&method, parse(&params)?)?;
-        Ok(to_reply_block(answer.answered().await?.to_string()))
+        into.hold(self.carry_answer(answer.answered().await?)?);
+        Ok(())
     }
 
     /// Run one request that reports progress to `listener` and stops when `cancel` is set, and answer
