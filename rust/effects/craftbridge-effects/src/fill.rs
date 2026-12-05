@@ -27,7 +27,7 @@ use serde_json::map::Map;
 
 use crate::methods::{FILL, execute_listed, failure, object_params};
 use crate::outputs;
-use crate::runner::{Ended, ListOutputs, Observer, Progress, reap_outliving, session, wait_for_end, watching};
+use crate::runner::{Ended, ListOutputs, Progress, WriterEnd, session, started_with, wait_for_end, watching};
 
 /// The name of frame `k` of a fill's sequence, which the command numbers from zero whatever the
 /// frame of the composition it fills (`crates/engine/src/cmd/content_fill.rs`:423).
@@ -139,9 +139,13 @@ impl Plan {
 /// while a frame is written would leave that file, and the folders that hold it, for good. Written in
 /// place, a frame a kill cuts short is one the journal lists. A link at a frame's name is taken away
 /// first, as the session's own rename over it would replace it, so no frame is written through one.
+/// The writer's end rides along with it, since the task lets go of the services it started with only as
+/// it ends (`crates/engine/src/cmd/content_fill.rs`:576, :583-598, `crates/engine/src/background/jobs.rs`:131-137).
 struct FrameWrites {
     inner: Arc<dyn Services>,
     frames: HashSet<PathBuf>,
+    /// Held for its drop alone, which is the task's end.
+    _end: WriterEnd,
 }
 
 impl Services for FrameWrites {
@@ -185,17 +189,12 @@ impl Services for FrameWrites {
     }
 }
 
-/// Start the fill's task as the plan calls it, with the session's services the [`FrameWrites`] over
-/// its own while the task starts, and its own again once it has: the task keeps the services it
-/// started with, and no other call writes the frames.
-fn start(backend: &mut Backend, plan: &Plan, fields: Map<String, Value>) -> Result<Value> {
-    let own = session(backend)?.services.clone();
-    session(backend)?.services = Arc::new(FrameWrites { inner: own.clone(), frames: plan.files().collect() });
-    let started = execute_listed(backend, FILL, plan.call(fields));
-    if let Some(session) = backend.session() {
-        session.services = own;
-    }
-    started
+/// Start the fill's task as the plan calls it, with the session's services the [`FrameWrites`] over its
+/// own, carrying `end`, while the task starts ([`started_with`]): no other call writes the frames.
+fn start(backend: &mut Backend, plan: &Plan, fields: Map<String, Value>, end: &WriterEnd) -> Result<Value> {
+    let frames = plan.files().collect();
+    let writes = |own: &Arc<dyn Services>| Arc::new(FrameWrites { inner: own.clone(), frames, _end: end.clone() }) as Arc<dyn Services>;
+    started_with(backend, |session| &mut session.services, writes, FILL, plan.call(fields))
 }
 
 /// The frames the command fills between `from` and `to`: the frame the nearest frame boundary to
@@ -307,25 +306,19 @@ pub(crate) fn render_request(_: &Value) -> Option<&Value> {
 /// The progress is the task's own `(done, total)`: the layer's frames read, then the fill, then the
 /// files written. It has no estimate of the time left.
 pub(crate) fn generate(backend: &mut Backend, params: &Value, on_progress: Progress<'_>, list_outputs: ListOutputs<'_>) -> Result<Value> {
-    // Fill writers abandoned on earlier calls that have since ended free their entries before this call
-    // lists any path its frames may share with them.
-    reap_outliving(session(backend)?);
     let fields = object_params(params, FILL)?.into_owned();
     let Some(plan) = Plan::of(session(backend)?, &fields) else { return Err(refused(backend, fields)) };
     plan.check_writes(backend).map_err(|error| failure(error, FILL, params, false))?;
     outputs::list_in_chunks(plan.files(), list_outputs)?;
     let before = plan.before();
-    let started = start(backend, &plan, fields)?;
+    let end = WriterEnd::default();
+    let started = start(backend, &plan, fields, &end)?;
     let task = match started.get("job").and_then(Value::as_str) {
         Some(job) if job.starts_with("task:") => job.to_string(),
         _ => return Err(CraftError::internal(format!("`{FILL}` did not start a background task: {started}"))),
     };
     let stop = |session: &mut Session, limit| stop_and_wait(session, &task, limit);
-    let observe = {
-        let task = task.clone();
-        move |_: &Session| fill_ended(task)
-    };
-    let answer = match watching(session(backend)?, stop, observe, |session| watch(session, &task, on_progress)) {
+    let answer = match watching(session(backend)?, stop, end, |session| watch(session, &task, on_progress)) {
         Ended::Stopped => Err(CraftError::Cancelled),
         Ended::Ran => outcome(session(backend)?, &task, params),
     };
@@ -379,15 +372,6 @@ fn watch(session: &mut Session, task: &str, on_progress: Progress<'_>) -> Ended 
     }
 }
 
-/// How to see that a fill's writer ended: its task is gone from the session, which happens only once it
-/// has taken back the frames a stopped one still saw, or written out all a finished one wrote.
-fn fill_ended(task: String) -> Observer {
-    Box::new(move |session: &mut Session| {
-        session.poll_jobs();
-        !session.jobs().iter().any(|job| job.id == task)
-    })
-}
-
 /// Tell the task to stop and wait until it has ended, for at most `limit` when there is one, and answer
 /// whether it ended: it takes away the frames it wrote only when it sees the stop, and may write one
 /// more frame before it does, so nothing may delete what the call listed while it runs.
@@ -415,7 +399,9 @@ fn outcome(session: &Session, task: &str, params: &Value) -> Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::runner::tests::{folders_in, journal_of, removed_by_a_start, removed_once_released};
     use crate::session;
+    use craftbridge_core::{CancelToken, CraftApp, Engine, GpuChoice};
     use serde_json::json;
     use std::collections::BTreeSet;
     use std::sync::{Condvar, Mutex};
@@ -838,7 +824,7 @@ mod tests {
         let listed = dir.path().join(frame_name(0));
         let other = dir.path().join("not-a-frame.txt");
         let recorder = Arc::<Recorder>::default();
-        let writes = FrameWrites { inner: recorder.clone(), frames: [listed.clone()].into_iter().collect() };
+        let writes = FrameWrites { inner: recorder.clone(), frames: [listed.clone()].into_iter().collect(), _end: WriterEnd::default() };
         writes.store_file(&listed.to_string_lossy(), b"frame").expect("the listed frame is written");
         writes.store_file(&other.to_string_lossy(), b"other").expect("the other path is passed on");
         assert_eq!(std::fs::read(&listed).expect("the frame reads"), b"frame", "the listed frame was not written in place");
@@ -933,6 +919,61 @@ mod tests {
         assert_eq!(files_below(&out), BTreeSet::new(), "the stopped fill left its frames");
     }
 
+    /// The fill runner behind the core's own engine, which keeps the pending-export journal of its
+    /// folders: its beat panics once the task is held at its first frame's write, so the stop the panic
+    /// makes gives up on a task that has not ended.
+    struct Filling {
+        backend: Backend,
+        gate: Arc<Gate>,
+    }
+
+    impl CraftApp for Filling {
+        fn request(&mut self, _method: &str, _params: Value) -> Result<Value> {
+            Ok(Value::Null)
+        }
+
+        fn request_with_progress(
+            &mut self,
+            _method: &str,
+            params: Value,
+            _on_progress: &mut dyn FnMut(u64, u64, Option<f64>) -> bool,
+            list_outputs: &mut dyn FnMut(&[PathBuf]) -> Result<()>,
+        ) -> Result<Value> {
+            let gate = self.gate.clone();
+            generate(
+                &mut self.backend,
+                &params,
+                &mut |_, _, _| {
+                    gate.wait_until_arrived(1);
+                    panic!("boom in the beat")
+                },
+                list_outputs,
+            )
+        }
+    }
+
+    /// A fill whose task outlives a panic's stop keeps its frames claimed for as long as the task runs: a
+    /// start deletes nothing of them, though the engine that ran the fill sits idle and is asked nothing
+    /// more. The task's own end, as it sees its stop and takes its frames away, hands the entries to the
+    /// next start, and no frame of the fill is left.
+    #[test]
+    fn a_fill_that_outlives_a_panics_stop_keeps_its_frames_claimed_until_its_task_ends() {
+        let mut rig = rig(5);
+        let gate = rig.gate();
+        let folders = folders_in(&rig.dir);
+        let out = folders.container.join("fill");
+        let Rig { backend, dir: _scratch } = rig;
+        let engine = Engine::start_in(&folders, Filling { backend, gate: gate.clone() }, GpuChoice::CpuOnly).expect("the engine starts");
+        let answered = engine.request_with_progress(FILL, json!({"layer": 1, "outputDir": out}), |_, _, _| {}, &CancelToken::new());
+        assert_eq!(answered, Err(CraftError::Internal { message: "boom in the beat".to_string() }));
+        assert_eq!(removed_by_a_start(&folders), Vec::<PathBuf>::new(), "a start deleted what the fill's task may still write");
+        assert!(journal_of(&folders).contains(&frame_name(0)), "the frames the task may still write are listed by nothing");
+        gate.open();
+        removed_once_released(&folders);
+        assert_eq!(files_below(&out.display().to_string()), BTreeSet::new(), "a frame of the stopped fill outlived its task");
+        engine.close().expect("the engine closes");
+    }
+
     /// The stop answers whether the task ended inside its limit: no while the task is held at its write,
     /// and yes once the task, let go, has seen the stop and ended.
     #[test]
@@ -941,7 +982,7 @@ mod tests {
         let gate = rig.gate();
         let fields = object_params(&json!({"layer": 1, "outputDir": rig.out("fill")}), FILL).expect("the call is an object").into_owned();
         let plan = Plan::of(session(&mut rig.backend).expect("a session"), &fields).expect("the call names a layer");
-        let started = start(&mut rig.backend, &plan, fields).expect("the fill starts");
+        let started = start(&mut rig.backend, &plan, fields, &WriterEnd::default()).expect("the fill starts");
         let task = started["job"].as_str().expect("the fill started a task").to_string();
         gate.wait_until_arrived(1);
         let session = rig.backend.session().expect("a session");

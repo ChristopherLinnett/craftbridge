@@ -9,7 +9,8 @@
 //! outcome; an export that does not succeed, whether it is answered `Cancelled` or a failure, has its
 //! files deleted first, by the rules below, since a file at an output path must mean a finished
 //! render, all but those the app listed again as finished; one whose work may still write once it has
-//! ended leaves those entries listed instead, as a kill does. At the next start each file the
+//! ended deletes nothing and keeps those entries claimed until that work ends
+//! ([`crate::export::work_outlives_the_call`]). At the next start each file the
 //! journal still lists is dealt with as the clean cancel the kill prevented would have dealt with it,
 //! and the journal is cleared.
 //!
@@ -114,7 +115,8 @@
 //! app's container, a launch while the last one is still being torn down), and a start cannot tell
 //! another process's running export from a killed one's. So a process holds an exclusive lock on
 //! [`LOCK_FILE`], beside the journal, while a start of its own deals with the journal and while
-//! exports of its own run with it: from the first listing until the last of them clears. The system
+//! exports of its own run with it: from the first listing until the last of them clears, an export
+//! whose work outlives its call counting as running until that work ends. The system
 //! releases the lock when a process ends, however it ends. A process lets go of it by unlocking it
 //! before it closes its handle, never by the close alone: the lock belongs to the open file, and a
 //! process the app starts from any thread keeps a copy of every handle the app has open until it
@@ -140,7 +142,7 @@ use crate::engine::lock;
 use crate::error::CraftError;
 use crate::folders::{Confined, Confinement, Folders, resolved};
 use serde_json::{Map, Value};
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::btree_map::Entry as Slot;
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
@@ -149,8 +151,8 @@ use std::io::{self, Read, Write};
 use std::iter;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tempfile::NamedTempFile;
 use unicase::UniCase;
@@ -1043,62 +1045,32 @@ enum Ending {
     Succeeded,
     /// It did not: what it did not finish is deleted now.
     Removed,
-    /// It did not, and its work may still write: what it did not finish stays claimed as running, with
-    /// the journal's lock held along with it, until the app says the writer has ended
-    /// ([`Claim`]), and only then is left for the next start.
+    /// It did not, and its work may still write: what it did not finish stays claimed ([`Claim`]).
     Left,
 }
 
 /// Where a claimed export's entries wait to be handed over: which journal lists them, and which export
-/// of this process made them. [`Claim`] fills it as that export ends, and empties it as it hands them
-/// over.
+/// of this process made them.
+#[derive(Debug)]
 struct Settling {
     journal: Journal,
     export: u64,
 }
 
-/// The core's half of the handle an app is given when its export said that work it started outlived the
-/// call ([`crate::export::work_outlives_the_call`]). While the handle lives the export's entries stay
-/// claimed: listed and running, holding the journal's lock, as if the export had not ended, so a start
-/// deletes nothing the writer is writing and a second export of its paths is refused. The handle's drop
-/// is the app's word that the writer has ended; it hands the entries over to the next start as the end
-/// would have handed them over at once. A handle dropped before the end fills this claim has told that
-/// ending during the call: that end settles as a plain leave, moving the entries to the held ones at
-/// once.
-#[derive(Default)]
+/// The core's half of the handles a call's words that its work outlives it answer
+/// ([`crate::export::work_outlives_the_call`], which spells out the contract): every handle of one call
+/// holds this one claim, and the drop of the last hands the export's claimed entries to the next start.
+#[derive(Debug, Default)]
 pub(crate) struct Claim {
-    /// Where the handover waits, once the export that claimed has ended. Filled and emptied on the
-    /// thread that made the claim; a handle handed to no other use can only drop, which is the same
-    /// thread's own doing.
-    settling: Cell<Option<Settling>>,
-    /// Whether the handle dropped before the export ended, its word heard while the call was still
-    /// running: there is nothing left to claim when the end comes.
-    told_end: Cell<bool>,
-}
-
-impl std::fmt::Debug for Claim {
-    /// The handover's resting place is read by taking it, which is nobody's to do while looking: the
-    /// word told during the call, and whether a handover waits, are enough to say in a debug line.
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Claim").field("told_end", &self.told_end.get()).field("waiting", &self.settling_has()).finish()
-    }
-}
-
-impl Claim {
-    /// Whether a handover waits: the cell is read by taking the handover out and putting it back.
-    fn settling_has(&self) -> bool {
-        self.settling.take().is_some_and(|settling| {
-            self.settling.set(Some(settling));
-            true
-        })
-    }
+    /// Where the handover waits once the export that claimed has ended: filled by that end while it holds
+    /// the journal's state, and taken by the last handle's drop, on whichever thread that is.
+    settling: Mutex<Option<Settling>>,
 }
 
 impl Drop for Claim {
     fn drop(&mut self) {
-        match self.settling.take() {
-            Some(settling) => settle_claimed(&settling),
-            None => self.told_end.set(true),
+        if let Some(settling) = self.settling.get_mut().unwrap_or_else(PoisonError::into_inner).take() {
+            settle_claimed(&settling);
         }
     }
 }
@@ -1879,14 +1851,12 @@ impl Pending {
 
     /// End an export that did not succeed while work it started may still write: delete nothing now,
     /// since a file deleted under that work could be written again once the export has ended. What it
-    /// did not list again as finished stays claimed as running, with the lock, until `claim`'s handle
-    /// says the writer ended ([`Claim`]); only then do the entries go over to the next start as a
-    /// killed export's, which a later export that lists one of those files takes over. A claim already
-    /// told the writer ended, and one given by no handle, goes over at once, which is what the end of
-    /// an app that died mid-call amounts to. The files it listed again as finished are its own and
-    /// stay, and their entries are cleared as [`Pending::remove`] clears them.
-    pub(crate) fn leave(self, claim: Option<&Claim>) -> Result<()> {
-        self.end(Ending::Left, claim)
+    /// did not list again as finished stays claimed by `claim`, as running, with the lock, and goes over
+    /// to the next start as a killed export's once the claim's last handle drops
+    /// ([`crate::export::work_outlives_the_call`]). The files it listed again as finished are its own
+    /// and stay, and their entries are cleared as [`Pending::remove`] clears them.
+    pub(crate) fn leave(self, claim: &Claim) -> Result<()> {
+        self.end(Ending::Left, Some(claim))
     }
 
     fn end(self, ending: Ending, claim: Option<&Claim>) -> Result<()> {
@@ -1908,10 +1878,10 @@ impl Pending {
             ))
         };
         let state = journal.hold(&mut known).map_err(|error| uncleared(&files().collect::<Vec<_>>(), error.to_string()))?;
-        // While the handle lives its writer has not said it ended: the entries it did not list again as
-        // finished stay in the running list, holding their paths and the lock on as the export's own
-        // listing held them.
-        let claimed = ending == Ending::Left && claim.is_some_and(|claim| !claim.told_end.get());
+        // While the claim's handles live their writer has not said it ended: the entries it did not list
+        // again as finished stay in the running list, holding their paths and the lock on as the export's
+        // own listing held them.
+        let claimed = ending == Ending::Left;
         for entry in &listed {
             if !claimed || finished.contains(&entry.path) {
                 take_one(&mut state.running, entry);
@@ -1927,9 +1897,8 @@ impl Pending {
             let unfinished: Vec<Entry> = listed.iter().filter(|entry| !finished.contains(&entry.path)).cloned().collect();
             let held = match ending {
                 // The claimed entries are still running, lock and all; they are handed over when the
-                // handle drops ([`Claim`]), not now.
-                Ending::Left if claimed => Vec::new(),
-                Ending::Left => unfinished,
+                // claim's last handle drops ([`Claim`]), not now.
+                Ending::Left => Vec::new(),
                 _ => {
                     let held = journal.deal_with_all(&journal.paths(), unfinished, &state.running, &mut removal);
                     file_held = held.iter().any(|entry| matches!(entry.kind, Kind::File(_)));
@@ -1946,8 +1915,8 @@ impl Pending {
             // would.
             state.taken.extend(kept.iter().map(|entry| entry.path.clone()));
         }
-        if let Some(claim) = claim.filter(|_| claimed) {
-            claim.settling.set(Some(Settling { journal: journal.clone(), export }));
+        if let Some(claim) = claim {
+            *lock(&claim.settling) = Some(Settling { journal: journal.clone(), export });
         }
         let written = journal.write(&state.entries(), &state.taken);
         // The process's last export with the journal has ended: the lock goes, and another process may
@@ -3268,27 +3237,30 @@ mod tests {
 
     /// An export whose work the app says may still write once the call has answered
     /// ([`crate::export::work_outlives_the_call`]) deletes nothing as it ends without a success: the
-    /// caller hears its own end unchanged, the entries of what it did not list again as finished stay in
-    /// the journal, and once the work has finished its file after the answer, the next start deletes it,
-    /// as it does a killed export's. A file it listed again as finished is its own and stays, except
-    /// after a panic, after which nothing the app said is trusted. A success is the app's word that its
-    /// work ended, and is settled as one.
+    /// caller hears its own end unchanged, and while the writer holds the word's handle, the entries of
+    /// what the call did not list again as finished stay listed with the journal's lock held, as a running
+    /// export's do. Once the work has finished its file and its handle drops, the lock goes, and the next
+    /// start deletes the file, as it does a killed export's. A file it listed again as finished is its
+    /// own and stays, except after a panic, after which nothing the app said is trusted. A success is the
+    /// app's word that its work ended, and is settled as one, whatever handle still lives.
     #[test]
     fn an_export_whose_work_outlives_the_call_leaves_what_it_did_not_finish_to_the_next_start() -> Test {
         for how in ["fails", "cancels", "panics", "finishes"] {
             let sand = Sandbox::new()?;
             let (done, cut) = (sand.folders.container.join("done.mp4"), sand.folders.container.join("cut.mp4"));
             let (first, second) = (done.clone(), cut.clone());
+            let (keep, kept) = mpsc::channel();
             let script: Script = Box::new(move |_, list_outputs| {
                 list_outputs(&[first.clone(), second.clone()])?;
                 fs::write(&first, b"the whole first movie").unwrap();
                 list_outputs(std::slice::from_ref(&first))?;
                 fs::write(&second, b"half the second").unwrap();
-                crate::export::work_outlives_the_call();
+                keep.send(crate::export::work_outlives_the_call()).unwrap();
                 ends_as(how, Value::Null)
             });
             let engine = sand.start_running(script)?;
             let answered = engine.request_with_progress("export", Value::Null, |_, _, _| {}, &CancelToken::new());
+            let writer = kept.recv()?;
             let succeeded = how == "finishes";
             match how {
                 "finishes" => assert_eq!(answered, Ok(Value::Null)),
@@ -3303,12 +3275,15 @@ mod tests {
                 "{how}: what stays listed once the call has answered: {listed}"
             );
             assert!(done.is_file() && cut.is_file(), "{how}: a file was deleted as the call answered");
+            assert_eq!(lock_is_free(&sand)?, succeeded, "{how}: whether another process may take the journal while the writer runs");
             if !succeeded {
                 // The work the call left running finishes the second movie once the call has answered.
                 fs::write(&cut, b"the whole second movie, finished after the answer")?;
             }
+            // The writer ends, and its handle drops with it.
+            drop(writer);
+            assert!(lock_is_free(&sand)?, "{how}: the journal's lock outlived the writer's end");
             engine.close()?;
-            sand.journal().process_ended();
             let restarted = sand.start()?;
             let due: Vec<PathBuf> = match how {
                 "finishes" => Vec::new(),
@@ -3321,13 +3296,76 @@ mod tests {
         Ok(())
     }
 
+    /// A word whose handle dropped before the call returned has said, during the call, that its writer
+    /// ended: nothing is claimed, and the call is settled as any call that does not succeed, its
+    /// unfinished file deleted, its entries cleared and the journal's lock let go of by the time the
+    /// caller hears the answer.
+    #[test]
+    fn a_word_whose_handle_dropped_during_the_call_claims_nothing() -> Test {
+        let sand = Sandbox::new()?;
+        let cut = sand.folders.container.join("cut.mp4");
+        let written = cut.clone();
+        let script: Script = Box::new(move |_, list_outputs| {
+            list_outputs(std::slice::from_ref(&written))?;
+            fs::write(&written, b"half a movie").unwrap();
+            drop(crate::export::work_outlives_the_call());
+            ends_as("fails", Value::Null)
+        });
+        let engine = sand.start_running(script)?;
+        let answered = engine.request_with_progress("export", Value::Null, |_, _, _| {}, &CancelToken::new());
+        assert_eq!(answered, Err(CraftError::command_failed("export", "disk full", None)));
+        assert!(lock_is_free(&sand)?, "the journal's lock outlived the answer of a call whose writer had ended");
+        assert!(!cut.exists() && !sand.file().exists(), "a writer that ended during the call left its file or its entry");
+        engine.close()?;
+        Ok(())
+    }
+
+    /// Every word said in one call shares the call's one claim, which lasts until the last of their
+    /// handles drops: of two writers that each said the word, whichever ends first leaves the path
+    /// claimed while the other runs, so a new export of it is refused; once both have ended, the same
+    /// export takes the path over.
+    #[test]
+    fn every_word_said_in_one_call_keeps_its_entries_claimed_until_the_last_handle_drops() -> Test {
+        for later_ends_first in [true, false] {
+            let sand = Sandbox::new()?;
+            let cut = sand.folders.container.join("cut.mp4");
+            let listed = cut.clone();
+            let (keep, kept) = mpsc::channel();
+            let mut calls = 0;
+            let script: Script = Box::new(move |_, list_outputs| {
+                calls += 1;
+                list_outputs(std::slice::from_ref(&listed))?;
+                if calls > 1 {
+                    return Ok(Value::Null);
+                }
+                fs::write(&listed, b"half a movie").unwrap();
+                keep.send([crate::export::work_outlives_the_call(), crate::export::work_outlives_the_call()]).unwrap();
+                ends_as("fails", Value::Null)
+            });
+            let engine = sand.start_running(script)?;
+            let export = || engine.request_with_progress("export", Value::Null, |_, _, _| {}, &CancelToken::new());
+            assert_eq!(export(), Err(CraftError::command_failed("export", "disk full", None)));
+            let [earlier, later] = kept.recv()?;
+            let (ends_first, ends_last) = if later_ends_first { (later, earlier) } else { (earlier, later) };
+            drop(ends_first);
+            assert_eq!(export(), Err(sand.held_by_another("cut.mp4")), "later ends first: {later_ends_first}");
+            assert!(cut.is_file(), "later ends first: {later_ends_first}: the writer still running lost its file");
+            drop(ends_last);
+            assert_eq!(export(), Ok(Value::Null), "later ends first: {later_ends_first}: the end of the last writer left the path claimed");
+            engine.close()?;
+        }
+        Ok(())
+    }
+
     /// The word that work outlives the call is its own export's: the next export on the engine's thread,
-    /// which says nothing of the kind, has its file deleted and its entry cleared as it fails.
+    /// which says nothing of the kind, has its file deleted and its entry cleared as it fails, while the
+    /// first export's writer still runs.
     #[test]
     fn the_word_that_work_outlives_the_call_holds_for_its_own_export_alone() -> Test {
         let sand = Sandbox::new()?;
         let (first, second) = (sand.folders.container.join("first.mp4"), sand.folders.container.join("second.mp4"));
         let (outlived, ended) = (first.clone(), second.clone());
+        let (keep, kept) = mpsc::channel();
         let mut calls = 0;
         let script: Script = Box::new(move |_, list_outputs| {
             calls += 1;
@@ -3335,7 +3373,7 @@ mod tests {
             list_outputs(std::slice::from_ref(output))?;
             fs::write(output, b"half a movie").unwrap();
             if calls == 1 {
-                crate::export::work_outlives_the_call();
+                keep.send(crate::export::work_outlives_the_call()).unwrap();
             }
             ends_as("fails", Value::Null)
         });
@@ -3344,6 +3382,7 @@ mod tests {
             let answered = engine.request_with_progress("export", Value::Null, |_, _, _| {}, &CancelToken::new());
             assert_eq!(answered, Err(CraftError::command_failed("export", "disk full", None)));
         }
+        let _writer = kept.recv()?;
         let listed = fs::read_to_string(sand.file()).unwrap_or_default();
         assert!(first.exists() && listed.contains("first.mp4"), "the export whose work outlived it was settled: {listed}");
         assert!(!second.exists() && !listed.contains("second.mp4"), "the next export was left as if its work outlived it too: {listed}");
@@ -3352,11 +3391,11 @@ mod tests {
     }
 
     /// An export that said its work outlived the call and then finished that work before a stop asked
-    /// after it answers `Cancelled` is settled as its answer, not as work still running: the work has
-    /// ended by the time the call is, so its finished file is deleted now and its entry cleared, as any
-    /// cancelled export's is, rather than kept listed for the next start to delete a whole file the
-    /// writer had already finished. What is read is what the call returned before a late stop rewrites
-    /// it: an error or a panic keeps the deferred settlement, a returned answer does not.
+    /// after it answers `Cancelled` is settled as its answer, not as work still running, though the
+    /// word's handle still lives: the work has ended by the time the call is, so its finished file is
+    /// deleted now and its entry cleared, as any cancelled export's is, rather than kept claimed for a
+    /// writer that is done. What is read is what the call returned before a late stop rewrites it: an
+    /// error or a panic keeps the claim, a returned answer does not.
     #[test]
     fn an_export_whose_work_finishes_before_a_late_stop_is_settled_as_it_answers() -> Test {
         let sand = Sandbox::new()?;
@@ -3364,18 +3403,21 @@ mod tests {
         let stop = CancelToken::new();
         let asked = stop.clone();
         let late = cut.clone();
+        let (keep, kept) = mpsc::channel();
         let script: Script = Box::new(move |_, list_outputs| {
             list_outputs(std::slice::from_ref(&late))?;
             fs::write(&late, b"the whole movie, finished before the stop was asked").unwrap();
-            crate::export::work_outlives_the_call();
+            keep.send(crate::export::work_outlives_the_call()).unwrap();
             asked.cancel();
             Ok(Value::Null)
         });
         let engine = sand.start_running(script)?;
         let answered = engine.request_with_progress("export", Value::Null, |_, _, _| {}, &stop);
+        let _writer = kept.recv()?;
         assert_eq!(answered, Err(CraftError::Cancelled), "the stop asked inside the call was not answered");
         assert!(!cut.exists(), "a finished file was left listed instead of deleted as the call answered");
         assert!(!sand.file().exists(), "the entry of a finished export stayed in the journal: {}", fs::read_to_string(sand.file()).unwrap_or_default());
+        assert!(lock_is_free(&sand)?, "a call that answered its work ended kept the journal's lock");
         engine.close()?;
         Ok(())
     }
@@ -3697,17 +3739,20 @@ mod tests {
                     }
                     LeftBy::PanicTheWorkOutlived => {
                         let listed = path.clone();
+                        let (keep, kept) = mpsc::channel();
                         let script: Script = Box::new(move |_, list_outputs| {
                             list_outputs(std::slice::from_ref(&listed))?;
                             fs::create_dir_all(listed.parent().unwrap()).unwrap();
                             fs::write(&listed, b"half").unwrap();
-                            crate::export::work_outlives_the_call();
+                            keep.send(crate::export::work_outlives_the_call()).unwrap();
                             ends_as("panics", Value::Null)
                         });
                         let engine = sand.start_running(script)?;
                         let answered = engine.request_with_progress("export", Value::Null, |_, _, _| {}, &CancelToken::new());
                         assert_eq!(answered, Err(CraftError::Internal { message: "boom mid-export".to_string() }), "{left:?}");
                         fs::write(&path, b"what the work finished once the call had answered")?;
+                        // The work has ended: its handle drops, and its entry goes over to be taken.
+                        drop(kept.recv()?);
                         engine
                     }
                 };

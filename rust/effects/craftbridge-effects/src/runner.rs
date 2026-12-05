@@ -16,10 +16,11 @@ use craftbridge_core::export::{Outlived, work_outlives_the_call};
 use craftbridge_core::{CraftError, PROGRESS_INTERVAL, Result};
 use effectcraft_automation::Backend;
 use effectcraft_engine::Session;
-use effectcraft_engine::project::render_queue::RenderStatus;
+use effectcraft_engine::project::render_queue::{OutputFormat, RenderSettings, RenderStatus};
+use effectcraft_engine::render_queue::{ExportJob, ExportResult, Exporter, LocalFuture};
 use serde_json::Value;
-use std::cell::RefCell;
 use std::path::PathBuf;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use crate::methods::{RENDER, execute, execute_listed, lacks_capability, object};
@@ -38,11 +39,10 @@ const WIND_DOWN: Duration = Duration::from_millis(2);
 
 /// How long a panic's unwinding waits for the job it stopped. A job that never reaches its next look at
 /// the stop would otherwise hold the engine's thread for ever, turning one caught panic into a hang of
-/// every later call. Past this the panic unwinds with the job told to stop, and the core told that the
-/// job outlives the call ([`craftbridge_core::export::work_outlives_the_call`]), so the export's
-/// entries stay for the next start, which deletes whatever the job leaves at their files, finished or
-/// not. A job that does look removes them itself: the exporter the files it opened, the fill the frames
-/// it wrote.
+/// every later call. Past this the panic unwinds with the job told to stop, and the core is told that
+/// the job outlives the call, with a handle the job's writer holds until it ends ([`WriterEnd`]); what
+/// the core does then is [`work_outlives_the_call`]'s to say. A job that does look removes its files
+/// itself: the exporter the files it opened, the fill the frames it wrote.
 const PANIC_WAIT: Duration = Duration::from_secs(if cfg!(test) { 2 } else { 10 });
 
 /// How a render or a fill ended as the watch saw it.
@@ -52,6 +52,74 @@ pub(crate) enum Ended {
     Ran,
     /// The listener answered `false` and the job was stopped.
     Stopped,
+}
+
+/// The end of a job's writer, as the core hears of it. The job keeps one copy inside what it is started
+/// with ([`started_with`]): the render inside its exporter, the fill inside its file services. It lets
+/// go of that copy, on its own thread, only as it ends, and the runner keeps another. A stop that gives
+/// up waiting for the job puts here the handle of the word that the job outlives the call
+/// ([`work_outlives_the_call`]), which then drops with the last copy: as the writer ends, or with the
+/// runner's own copy, within the call, should the writer have ended already.
+#[derive(Clone, Default)]
+pub(crate) struct WriterEnd(Arc<OnceLock<Outlived>>);
+
+impl WriterEnd {
+    /// Say that the job outlives the call, the word held until its writer ends. One word is enough: a
+    /// second in the same call would share the first's claim.
+    fn outlives_the_call(&self) {
+        let _ = self.0.set(work_outlives_the_call());
+    }
+}
+
+/// The session's exporter while a render starts, which the render's thread keeps for the whole run and
+/// lets go of only once the run has ended (`crates/engine/src/render_queue.rs`:597, :649, :667-671, :353
+/// at the pin): every call is the session's own exporter's, and the writer's end rides along with it.
+struct Rendering {
+    exporter: Arc<dyn Exporter>,
+    /// Held for its drop alone, which is the render's end.
+    _end: WriterEnd,
+}
+
+impl Exporter for Rendering {
+    fn export_async<'a>(
+        &'a self,
+        job: &'a ExportJob<'a>,
+        progress: &'a mut dyn FnMut(u64, u64) -> bool,
+    ) -> LocalFuture<'a, std::result::Result<ExportResult, String>> {
+        self.exporter.export_async(job, progress)
+    }
+
+    fn export(&self, job: &ExportJob, progress: &mut dyn FnMut(u64, u64) -> bool) -> std::result::Result<ExportResult, String> {
+        self.exporter.export(job, progress)
+    }
+
+    fn formats(&self) -> Vec<OutputFormat> {
+        self.exporter.formats()
+    }
+
+    fn supports_skip_existing(&self, settings: &RenderSettings) -> bool {
+        self.exporter.supports_skip_existing(settings)
+    }
+}
+
+/// Start a job with `command`, with one of the session's parts (`part`) set to what `stand_in` makes of
+/// the session's own while the job starts, and the session's own put back once it has: the job keeps
+/// what it started with, and the stand-in, kept by the job alone, lasts as long as the job does.
+pub(crate) fn started_with<T>(
+    backend: &mut Backend,
+    part: impl Fn(&mut Session) -> &mut T,
+    stand_in: impl FnOnce(&T) -> T,
+    command: &str,
+    params: Value,
+) -> Result<Value> {
+    let slot = part(session(backend)?);
+    let standing_in = stand_in(slot);
+    let own = std::mem::replace(slot, standing_in);
+    let started = execute_listed(backend, command, params);
+    if let Some(session) = backend.session() {
+        *part(session) = own;
+    }
+    started
 }
 
 /// Where an `export` call's render request sits: its parameters are the request.
@@ -68,21 +136,17 @@ pub(crate) fn export_request(params: &Value) -> Option<&Value> {
 /// The progress is the current item's frames, as the command line's progress lines give it: a
 /// request renders one item, and a queue's items each count their own frames.
 pub(crate) fn export(backend: &mut Backend, params: &Value, on_progress: Progress<'_>, list_outputs: ListOutputs<'_>) -> Result<Value> {
-    // Abandoned writers that have since ended free their entries before this call lists any path: an
-    // export of a freed path is taken over, not refused, and a start is owed whatever a finished one left.
-    reap_outliving(session(backend)?);
     let request = RenderRequest::from_params(params)?;
-    let queued = request.to_queue_params()?;
-    let single = queued.is_some();
-    if let Some(queued) = queued {
-        // The request is the only item the render may write, so every item the project had already
-        // ticked for rendering is taken off first, as the command line's `render` takes them off.
-        for index in 1..=session(backend)?.project.render_queue.len() {
-            execute(backend, None, "renderQueue.setRender", object([("index", Value::from(index)), ("render", Value::Bool(false))]), None)?;
-        }
-        execute(backend, None, "renderQueue.add", queued, None)?;
-    }
-    let attempted: Vec<u64> = session(backend)?.project.render_queue.iter().filter(|item| item.is_queued()).map(|item| item.id).collect();
+    // A request is added to the queue first, since only the engine names the files an item writes, and
+    // it is then the only item listed and rendered.
+    let added = match request.to_queue_params()? {
+        Some(queued) => Some(added_item(&execute(backend, None, "renderQueue.add", queued, None)?)?),
+        None => None,
+    };
+    let attempted: Vec<u64> = match added {
+        Some(item) => vec![item],
+        None => session(backend)?.project.render_queue.iter().filter(|item| item.is_queued()).map(|item| item.id).collect(),
+    };
     // The file names are known only now: the render writes `card_00000.png` on for a PNG sequence asked
     // for at `card.png`. A refusal to list stops the export before any file is written.
     //
@@ -92,10 +156,30 @@ pub(crate) fn export(backend: &mut Backend, params: &Value, on_progress: Progres
     // looks at a single file, and a listener that answers `false` stops the export there, where
     // nothing is written and nothing has to be taken back. Nothing is done yet and no frame has been
     // timed, so each of those reports says so and carries no estimate.
-    outputs::list_queued(session(backend)?, &mut |paths| {
+    let listed = outputs::list_queued(session(backend)?, &attempted, &mut |paths| {
         if on_progress(0, 0, None) { list_outputs(paths) } else { Err(CraftError::Cancelled) }
-    })?;
-    if let Err(refused) = execute_listed(backend, RENDER, object([("wait", Value::Bool(false))])) {
+    });
+    if let Err(refused) = listed {
+        // A refused export leaves the project's queue as it found it: the item it added is taken back,
+        // and nothing else of the queue has been touched yet. Should the engine refuse to take the item
+        // back, the caller still hears the refusal, which is what it needs.
+        if let Some(item) = added {
+            let _ = execute(backend, None, "renderQueue.remove", object([("item", Value::from(item))]), None);
+        }
+        return Err(refused);
+    }
+    if let Some(item) = added {
+        // The request is the only item the render may write, so every other item the project has is
+        // taken off, as the command line's `render` takes them off: only now that the export is listed,
+        // since a tick taken off cannot be put back as it was, its status lost with it.
+        let others: Vec<u64> = session(backend)?.project.render_queue.iter().map(|other| other.id).filter(|other| *other != item).collect();
+        for other in others {
+            execute(backend, None, "renderQueue.setRender", object([("item", Value::from(other)), ("render", Value::Bool(false))]), None)?;
+        }
+    }
+    let end = WriterEnd::default();
+    let writing = |own: &Option<Arc<dyn Exporter>>| own.clone().map(|exporter| Arc::new(Rendering { exporter, _end: end.clone() }) as Arc<dyn Exporter>);
+    if let Err(refused) = started_with(backend, |session| &mut session.exporter, writing, RENDER, object([("wait", Value::Bool(false))])) {
         // The engine refuses a render whose every item is refused with a sentence about an empty
         // queue; the reason each item got is the one that says why.
         return Err(match report(session(backend)?, &attempted) {
@@ -103,13 +187,13 @@ pub(crate) fn export(backend: &mut Backend, params: &Value, on_progress: Progres
             _ => refused,
         });
     }
-    let ended = watching(session(backend)?, stop_and_wait, render_ended, |session| watch(session, on_progress));
+    let ended = watching(session(backend)?, stop_and_wait, end, |session| watch(session, on_progress));
     let session = session(backend)?;
     session.poll_render();
     let answer = if ended == Ended::Stopped { Err(CraftError::Cancelled) } else { report(session, &attempted) };
     // A single export has no finished part to keep: a stop that lands as its one item finishes, which
     // the engine then reports `Done`, leaves nothing like any other stop.
-    if !single {
+    if added.is_none() {
         // A queue renders on past a failed item and stops at a cancel, and its status says which items
         // finished and where, so their files stay: the files of a success too, since a stop asked after
         // the last report is read only as this returns. Should this listing be refused they are deleted
@@ -119,25 +203,28 @@ pub(crate) fn export(backend: &mut Backend, params: &Value, on_progress: Progres
     answer
 }
 
+/// The id of the item `renderQueue.add` answered it added.
+fn added_item(answer: &Value) -> Result<u64> {
+    answer.get("item").and_then(Value::as_u64).ok_or_else(|| CraftError::internal(format!("`renderQueue.add` answered no item: {answer}")))
+}
+
 /// Run `watch` over a job running on `session`, and `stop` it should `watch` panic, waiting for it to end
 /// for at most [`PANIC_WAIT`]. The answer to a panic deletes what the export listed, so a job left
 /// running would write its next files after that, where no list names them: `stop` answers whether the
-/// job ended, and a job that did not, or whose stop panicked too, is said to outlive the call, its word
-/// claimed with the handle [`work_outlives_the_call`] answers, which `observe` shows how to watch: the
-/// handle waits in this thread's keeping, and the entries go over as a later call or the close sees the
-/// writer end.
+/// job ended, and a job that did not, or whose stop panicked too, is said to outlive the call, the word
+/// held by the job's `end` until its writer ends.
 pub(crate) fn watching<T>(
     session: &mut Session,
     stop: impl FnMut(&mut Session, Option<Duration>) -> bool,
-    observe: impl FnOnce(&Session) -> Observer,
+    end: WriterEnd,
     watch: impl FnOnce(&mut Session) -> T,
 ) -> T {
-    struct StopOnPanic<'s, F: FnMut(&mut Session, Option<Duration>) -> bool, G: FnOnce(&Session) -> Observer> {
+    struct StopOnPanic<'s, F: FnMut(&mut Session, Option<Duration>) -> bool> {
         session: &'s mut Session,
         stop: F,
-        observe: Option<G>,
+        end: WriterEnd,
     }
-    impl<F: FnMut(&mut Session, Option<Duration>) -> bool, G: FnOnce(&Session) -> Observer> Drop for StopOnPanic<'_, F, G> {
+    impl<F: FnMut(&mut Session, Option<Duration>) -> bool> Drop for StopOnPanic<'_, F> {
         fn drop(&mut self) {
             if std::thread::panicking() {
                 // A stop that panics as well while this one unwinds would abort the process, so it is caught
@@ -148,15 +235,12 @@ pub(crate) fn watching<T>(
                     false
                 });
                 if !ended {
-                    let outlived = work_outlives_the_call();
-                    if let Some(observe) = self.observe.take() {
-                        abandoned(observe(self.session), outlived);
-                    }
+                    self.end.outlives_the_call();
                 }
             }
         }
     }
-    let guard = StopOnPanic { session, stop, observe: Some(observe) };
+    let guard = StopOnPanic { session, stop, end };
     watch(&mut *guard.session)
 }
 
@@ -183,64 +267,6 @@ fn stop_and_wait(session: &mut Session, limit: Option<Duration>) -> bool {
     }
     job.wait();
     true
-}
-
-/// How the plugin sees that a writer it abandoned has ended: handed the running session, it answers
-/// whether that writer can still write a file it listed.
-pub(crate) type Observer = Box<dyn FnMut(&mut Session) -> bool>;
-
-thread_local! {
-    /// The words left by jobs abandoned on this engine thread: each pairs the handle a call's word was
-    /// claimed with, as [`work_outlives_the_call`] answered it, with how to see that its writer ended,
-    /// and waits for a later call, or the close, to look. Dropping a handle hands that export's entries
-    /// to the next start; every abandoned writer is watched by the one engine thread its own call ran
-    /// on, which is why a per-thread list needs no lock.
-    // The initializer is `const` already. On Android, whose standard library keeps thread-locals in the
-    // system's keys, the macro still wraps it in a function, which clippy then reads as one that could be
-    // `const`.
-    #[allow(clippy::missing_const_for_thread_local)]
-    static ABANDONED: RefCell<Vec<(Outlived, Observer)>> = const { RefCell::new(Vec::new()) };
-}
-
-/// Keep the word that this call's job outlived it, along with `observe`, how a later look sees that its
-/// writer ended.
-fn abandoned(observe: Observer, outlived: Outlived) {
-    ABANDONED.with(|abandoned| abandoned.borrow_mut().push((outlived, observe)));
-}
-
-/// How to see that a render's writer ended: the job it left is finished, or there is no such job any
-/// more. An absent job counts as ended: a session with no render to watch keeps none still writing.
-fn render_ended(session: &Session) -> Observer {
-    let job = session.render_job.as_ref().map(|job| job.shared.clone());
-    Box::new(move |_: &mut Session| job.as_ref().is_none_or(|job| job.snapshot().finished))
-}
-
-/// Look at the jobs abandoned on this thread and let go of every one whose writer has ended: dropping
-/// its word hands the export's entries to the next start, which may now delete what the writer left,
-/// and a new export of those paths takes them over now.
-pub(crate) fn reap_outliving(session: &mut Session) {
-    let mut still = Vec::new();
-    ABANDONED.with(|abandoned| {
-        for (outlived, mut observe) in std::mem::take(&mut *abandoned.borrow_mut()) {
-            if observe(session) {
-                drop(outlived);
-            } else {
-                still.push((outlived, observe));
-            }
-        }
-        *abandoned.borrow_mut() = still;
-    });
-}
-
-/// Look once more as the engine closes, and keep whatever is still claimed: its writer may still write
-/// the files it listed, and until it ends neither the next start nor a new export of those paths may
-/// take them; this process owes the handover until then, and an engine's close is not the writer's end.
-/// The claim is forgotten on purpose: it must outlive the engine's thread, and its thread's exit would
-/// otherwise drop it with nobody left to watch. The next process gets the journal's lock as this one
-/// ends with it still held, and deletes what the writer left, as a kill's does.
-pub(crate) fn claims_at_close(session: &mut Session) {
-    reap_outliving(session);
-    ABANDONED.with(|abandoned| std::mem::forget(std::mem::take(&mut *abandoned.borrow_mut())));
 }
 
 /// The in-process session behind the backend, which the plugin always builds headless.
@@ -295,17 +321,15 @@ fn report(session: &Session, attempted: &[u64]) -> Result<Value> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use std::collections::BTreeSet;
     use std::path::Path;
-    use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
     use craftbridge_core::folders::Folders;
     use craftbridge_core::{CancelToken, CraftApp, Engine, GpuChoice, JOURNAL_FILE};
-    use effectcraft_engine::project::render_queue::OutputFormat;
-    use effectcraft_engine::render_queue::{CANCELLED, ExportJob, ExportResult, Exporter};
+    use effectcraft_engine::render_queue::CANCELLED;
 
     use crate::outputs::tests::files_below;
 
@@ -759,7 +783,7 @@ mod tests {
     fn a_stop_that_panics_again_leaves_the_first_panic_to_unwind() {
         let mut session = Session::default();
         let unwound = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            watching(&mut session, |_, _| panic!("boom in the stop"), render_ended, |_| -> () { panic!("boom in the watch") })
+            watching(&mut session, |_, _| panic!("boom in the stop"), WriterEnd::default(), |_| -> () { panic!("boom in the watch") })
         }));
         let said = unwound.err().and_then(|payload| payload.downcast_ref::<&str>().map(|text| (*text).to_string()));
         assert_eq!(said.as_deref(), Some("boom in the watch"));
@@ -769,15 +793,15 @@ mod tests {
     /// `export` is the runner's export with a beat that panics once the job has reported a frame: a panic
     /// in the runner's watch, since the core runs the caller's own listener behind a guard of its own.
     /// `export runs` is the same export with the caller's beat untouched. Any other method lists the
-    /// file its `output` names, writes the start of it, and then has a stop panic
-    /// while a panic in the watch unwinds. `request` answers whether the session still renders.
-    struct Behind(Backend);
+    /// file its `output` names, writes the start of it, and then has a stop panic while a panic in the
+    /// watch unwinds, over a job that stands in for one the stop could not stop: the job's copy of the
+    /// writer's end, which the app keeps until it closes. `request` answers whether the session still
+    /// renders.
+    struct Behind(Backend, Vec<WriterEnd>);
 
-    impl Drop for Behind {
-        fn drop(&mut self) {
-            if let Some(session) = self.0.session() {
-                claims_at_close(session);
-            }
+    impl Behind {
+        fn over(backend: Backend) -> Self {
+            Self(backend, Vec::new())
         }
     }
 
@@ -813,19 +837,21 @@ mod tests {
             let output = PathBuf::from(params["output"].as_str().expect("the test names an output"));
             list_outputs(std::slice::from_ref(&output))?;
             std::fs::write(&output, b"the start of the movie").expect("the file is written");
-            watching(session(&mut self.0)?, |_, _| panic!("boom in the stop"), render_ended, |_| -> Result<Value> { panic!("boom in the watch") })
+            let job = WriterEnd::default();
+            self.1.push(job.clone());
+            watching(session(&mut self.0)?, |_, _| panic!("boom in the stop"), job, |_| -> Result<Value> { panic!("boom in the watch") })
         }
     }
 
     /// The folders of an engine, in `dir`.
-    fn folders_in(dir: &tempfile::TempDir) -> Folders {
+    pub(crate) fn folders_in(dir: &tempfile::TempDir) -> Folders {
         Folders::inside(dir.path().join("container"), "")
     }
 
     /// Run `method` behind an engine over `backend` with the folders `folders`, to the file `name` in their
     /// container: the engine, the output and what the call answered.
     fn behind_an_engine(backend: Backend, folders: &Folders, method: &str, name: &str) -> (Engine, PathBuf, Result<Value>) {
-        let engine = Engine::start_in(folders, Behind(backend), GpuChoice::CpuOnly).expect("the engine starts");
+        let engine = Engine::start_in(folders, Behind::over(backend), GpuChoice::CpuOnly).expect("the engine starts");
         let output = folders.container.join(name);
         let request = serde_json::json!({"output": output, "format": "h264"});
         let answered = engine.request_with_progress(method, request, |_, _, _| {}, &CancelToken::new());
@@ -838,17 +864,36 @@ mod tests {
     }
 
     /// What the pending-export journal of `folders` holds, as text: nothing when there is none.
-    fn journal_of(folders: &Folders) -> String {
+    pub(crate) fn journal_of(folders: &Folders) -> String {
         std::fs::read_to_string(folders.config.join(JOURNAL_FILE)).unwrap_or_default()
     }
 
-    /// Close `engine` and start another on `folders`: what the new start removed, below the container as
-    /// the start resolves it.
-    fn removed_by_the_next_start(engine: Engine, folders: &Folders) -> Vec<PathBuf> {
-        engine.close().expect("the engine closes");
-        let next = Engine::start_in(folders, Behind(Backend::headless(Session::default())), GpuChoice::CpuOnly).expect("the next engine starts");
+    /// What a start on `folders` removes, below the container as the start resolves it, with the engine it
+    /// made closed again at once.
+    pub(crate) fn removed_by_a_start(folders: &Folders) -> Vec<PathBuf> {
+        let next = Engine::start_in(folders, Behind::over(Backend::headless(Session::default())), GpuChoice::CpuOnly).expect("the next engine starts");
         let removed = next.recovery().removed.clone();
         next.close().expect("the next engine closes");
+        removed
+    }
+
+    /// Close `engine` and start another on `folders`: what the new start removed.
+    fn removed_by_the_next_start(engine: Engine, folders: &Folders) -> Vec<PathBuf> {
+        engine.close().expect("the engine closes");
+        removed_by_a_start(folders)
+    }
+
+    /// Start engines on `folders` one after another until one leaves the journal empty, and answer what
+    /// that one removed. A start deals with nothing a claim still keeps, so the first to empty the journal
+    /// is the first after the claim's release; the bound is a failure's, never a time the passing test
+    /// waits out.
+    pub(crate) fn removed_once_released(folders: &Folders) -> Vec<PathBuf> {
+        let mut removed = Vec::new();
+        let released = wait_for_end(Some(Duration::from_secs(30)), || {
+            removed = removed_by_a_start(folders);
+            journal_of(folders).is_empty()
+        });
+        assert!(released, "no start dealt with the entries once their writer had ended: {}", journal_of(folders));
         removed
     }
 
@@ -870,8 +915,9 @@ mod tests {
         (dir, engine, output)
     }
 
-    /// Let the abandoned writer end its file, and wait until its thread has gone: the release is the
-    /// test's, and the end it waits for is the writer's own, not a pause in place of one.
+    /// Let the abandoned writer end its file, and wait until the render reports that it has ended: its
+    /// file is finished then, though its thread may hold its exporter a moment longer. The release is the
+    /// test's, and the end it waits for is the render's own report, not a pause in place of one.
     fn release_and_wait(released: &AtomicBool, engine: &Engine) {
         released.store(true, Ordering::SeqCst);
         assert!(wait_for_end(Some(Duration::from_secs(30)), || !rendering(engine)), "the render never ended");
@@ -890,8 +936,9 @@ mod tests {
         release_and_wait(&released, &engine);
         assert_eq!(std::fs::read(&output).ok().as_deref(), Some(&b"the movie"[..]), "the render did not finish its file once the call had answered");
         assert!(journal_of(&folders).contains("late.mp4"), "the file the render finished once the call had answered is not listed");
-        assert_eq!(removed_by_the_next_start(engine, &folders), [resolved(&folders, "late.mp4")]);
-        assert!(!output.exists() && journal_of(&folders).is_empty(), "the next start left the file or its entry");
+        engine.close().expect("the engine closes");
+        assert_eq!(removed_once_released(&folders), [resolved(&folders, "late.mp4")]);
+        assert!(!output.exists(), "the next start left the file");
     }
 
     /// A render that ends inside the bound a panic's stop waits for is settled as the call answers: the
@@ -910,72 +957,78 @@ mod tests {
     }
 
     /// A stop that panics as well, while a panic in the watch unwinds, may have left the job running, so
-    /// the core is told so: the file stays listed for the next start, which deletes it.
+    /// the core is told so: the file stays claimed while the job's copy of the writer's end lives, and the
+    /// start after the job's end deletes it.
     #[test]
     fn a_stop_that_panics_leaves_the_exports_file_listed_for_the_next_start() {
         let Rig { backend, dir, .. } = rig(1);
         let folders = folders_in(&dir);
         let (engine, output, answered) = behind_an_engine(backend, &folders, "stop panics", "cut.mp4");
         assert_eq!(answered, Err(CraftError::Internal { message: "boom in the watch".to_string() }));
+        assert_eq!(removed_by_a_start(&folders), Vec::<PathBuf>::new(), "a start deleted what the job the stop could not stop may still write");
         assert!(output.exists() && journal_of(&folders).contains("cut.mp4"), "the core settled an export whose stop panicked as one whose job ended");
         assert_eq!(removed_by_the_next_start(engine, &folders), [resolved(&folders, "cut.mp4")]);
     }
 
-    /// A second engine started in the same process while an abandoned render still runs deletes nothing
-    /// it is writing: the call whose stop gave up leaves the export's entries claimed as running, with the
-    /// journal's lock held along with them, until the plugin learns the render has ended; only then do the
-    /// entries go over to the next start. The file the abandoned render finishes is listed all along, and
-    /// once its writer has ended the next start deletes it as a killed export's.
+    /// An abandoned render's claim lasts as long as the render's writer, not as long as its engine: closed
+    /// while the writer still runs, the engine leaves the export's entries claimed, so a start deletes
+    /// nothing the writer is writing; the writer's own end, with no engine left to see it, hands them to
+    /// the next start, which deletes what the writer finished as a killed export's.
     #[test]
-    fn a_second_start_in_the_same_process_deletes_nothing_an_abandoned_writer_is_writing() {
+    fn an_abandoned_render_keeps_its_file_from_every_start_until_its_writer_ends_though_its_engine_closed_first() {
         let released = Arc::new(AtomicBool::new(false));
         let (dir, engine, output) = abandoned_writer(&released, "late.mp4");
         let folders = folders_in(&dir);
-        let second = Engine::start_in(&folders, Behind(Backend::headless(Session::default())), GpuChoice::CpuOnly).expect("the second engine starts");
-        assert_eq!(second.recovery().removed, Vec::<PathBuf>::new(), "a second start deleted what the abandoned render was still writing");
-        assert!(output.is_file(), "a second start deleted the file the abandoned render is writing");
-        release_and_wait(&released, &engine);
-        assert_eq!(std::fs::read(&output).ok().as_deref(), Some(&b"the movie"[..]), "the abandoned render did not finish its file");
-        assert!(journal_of(&folders).contains("late.mp4"), "the file the finished render wrote is listed by nothing");
         engine.close().expect("the engine closes");
-        second.close().expect("the second engine closes");
-        let third = Engine::start_in(&folders, Behind(Backend::headless(Session::default())), GpuChoice::CpuOnly).expect("the next engine starts");
-        assert_eq!(third.recovery().removed, [resolved(&folders, "late.mp4")], "the start after the writer ended did not take what it left");
-        third.close().expect("the next engine closes");
+        assert_eq!(removed_by_a_start(&folders), Vec::<PathBuf>::new(), "a start deleted what the abandoned render was still writing");
+        assert!(output.is_file() && journal_of(&folders).contains("late.mp4"), "the file the abandoned render is writing is gone, or listed by nothing");
+        released.store(true, Ordering::SeqCst);
+        assert_eq!(removed_once_released(&folders), [resolved(&folders, "late.mp4")], "the start after the writer ended did not take what it left");
+        assert!(!output.exists(), "the file the writer left outlived the start that removed it");
     }
 
     /// An export of a path whose abandoned writer still runs is refused, in the same words as for an
     /// export that has not ended, by the journal the claim keeps: the writer's BufWriter would land its
     /// late flush at its old offsets inside the movie the new export finished. The refusal comes to a
-    /// second engine on the same folders, whose own session sits idle: a second export asked of the
-    /// first would be refused by the render itself before it ever listed. Once the writer has ended the
-    /// first engine's next call frees the entries, and its own export then takes them over, succeeds,
-    /// its movie the only bytes at the path, and clears the entries it takes as its own.
+    /// second engine on the same folders, and lasts exactly as long as the writer: once the writer has
+    /// ended, the same export asked of the second engine again takes the entry over and succeeds, while
+    /// the first engine, which abandoned the writer, is asked nothing. The bytes at the path are then the
+    /// second export's own, and it clears the entries it took over as its own.
     #[test]
     fn a_same_path_export_is_refused_while_the_abandoned_writer_runs_and_taken_over_once_it_ends() {
         let released = Arc::new(AtomicBool::new(false));
         let (dir, engine, output) = abandoned_writer(&released, "same.mp4");
         let folders = folders_in(&dir);
-        // The idle engine only ever lists and is refused, never renders: its exporter is a stand-in that
-        // is let go at once, present so the export command is offered at all.
-        let idle_session = Session { exporter: Some(Arc::new(Held::stuck(Arc::new(AtomicBool::new(true)), false))), ..Default::default() };
-        let mut idle = Backend::headless(idle_session);
-        idle.exec("comp.new", serde_json::json!({"name": "Idle", "width": 16, "height": 16, "duration": 1, "frameRate": 10}))
-            .expect("the idle engine has a comp to queue");
-        let second = Engine::start_in(&folders, Behind(idle), GpuChoice::CpuOnly).expect("the second engine starts");
+        // The second engine's exporter writes `partial`, which the abandoned writer never writes.
+        let other = rig(1);
+        let second = Engine::start_in(&folders, Behind::over(other.backend), GpuChoice::CpuOnly).expect("the second engine starts");
         let request = serde_json::json!({"output": output, "format": "h264"});
-        let refused = second.request_with_progress("export runs", request.clone(), |_, _, _| {}, &CancelToken::new());
-        let why = refused.expect_err("a same-path export was allowed while its abandoned writer still ran").to_string();
+        let export_again = || second.request_with_progress("export runs", request.clone(), |_, _, _| {}, &CancelToken::new());
+        let why = export_again().expect_err("a same-path export was allowed while its abandoned writer still ran").to_string();
         assert!(why.contains("has not ended"), "{why}");
         assert!(output.is_file(), "the refused export deleted what its writer is still writing");
-        release_and_wait(&released, &engine);
-        engine
-            .request_with_progress("export runs", request, |_, _, _| {}, &CancelToken::new())
-            .expect("the export was still refused once its writer had ended");
-        assert_eq!(std::fs::read(&output).ok().as_deref(), Some(&b"the movie"[..]), "the finished export's file is not the movie it wrote");
+        released.store(true, Ordering::SeqCst);
+        assert!(wait_for_end(Some(Duration::from_secs(30)), || export_again().is_ok()), "the export was still refused once its writer had ended");
+        assert_eq!(std::fs::read(&output).ok().as_deref(), Some(&b"partial"[..]), "the bytes at the path are not the second export's own");
         assert!(journal_of(&folders).is_empty(), "the export that took over left entries behind: {}", journal_of(&folders));
         engine.close().expect("the engine closes");
         second.close().expect("the second engine closes");
+    }
+
+    /// A single export whose listing is refused leaves the project's queue as it found it: the item it
+    /// added is taken back, and the items the project had ticked stay ticked, so a later export of the
+    /// project's own queue renders what the project chose.
+    #[test]
+    fn a_refused_listing_leaves_the_projects_queue_as_it_was() {
+        let mut rig = rig(1);
+        let own = out(&rig, "own.mp4");
+        rig.backend.exec("renderQueue.add", serde_json::json!({"output": own, "format": "h264"})).expect("the project's own item is queued");
+        let before = queue(&mut rig);
+        let held = CraftError::io("the output file is listed by an export that has not ended");
+        let request = serde_json::json!({"output": out(&rig, "refused.mp4"), "format": "h264"});
+        let refused = export(&mut rig.backend, &request, &mut |_, _, _| true, &mut |_| Err(held.clone()));
+        assert_eq!(refused, Err(held));
+        assert_eq!(queue(&mut rig), before, "the refused export left the project's queue changed");
     }
 
     #[test]
