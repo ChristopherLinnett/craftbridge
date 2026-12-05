@@ -66,9 +66,7 @@ pub(crate) fn replay(backend: &mut Backend, folder: &Path, params: &Value) -> Re
 /// answered report, not a failed call, and a line that failed keeps what it did, so each line is
 /// read by its own ending and never by the report's. The `start` line, the replay's own when the
 /// script has none (:532-534), replaces the project with a new one, the demo or the project it
-/// names. A command's or a query's line ran to its end when the report holds no error for it and
-/// it did not panic, except a command's line that expects an error, which the report holds as ok
-/// with no error when its command failed: such a line is never read as one that ran to its end.
+/// names. Every other line is read by [`ended`].
 fn opened_by(openings: &mut Openings, report: &replay::Report, script: &str, found: &[Found]) {
     let params: HashMap<(usize, Option<&str>), &Value> = found.iter().map(|(line, _, params, at)| ((*line, *at), params)).collect();
     let lines: Vec<&str> = lines_of(script).collect();
@@ -87,21 +85,35 @@ fn opened_by(openings: &mut Openings, report: &replay::Report, script: &str, fou
             _ => continue,
         };
         let (Some(command), Some(step_params)) = (step.command.as_deref(), params.get(&(step.line, at))) else { continue };
-        let outcome = match &step.error {
-            _ if step.panicked => Outcome::failed(None),
-            None if step.kind == "command" && expects_error(step.line.checked_sub(1).and_then(|index| lines.get(index).copied())) => Outcome::failed(None),
-            None => Outcome::Answered,
-            Some(words) => Outcome::failed(Some(words)),
-        };
-        openings.ran(command, step_params, outcome);
+        let expected = if step.kind == "command" { expected_error(step.line.checked_sub(1).and_then(|index| lines.get(index).copied())) } else { None };
+        openings.ran(command, step_params, ended(step, expected.as_ref()));
     }
 }
 
-/// Whether a script's line expects its command to fail: an `expect_error` that is true or a text the
-/// error holds (`crates/engine/src/replay.rs`:298-306).
-fn expects_error(line: Option<&str>) -> bool {
-    let parsed = line.and_then(|line| serde_json::from_str::<Value>(line.trim()).ok());
-    parsed.as_ref().and_then(|line| line.get("expect_error")).is_some_and(|expected| matches!(expected, Value::Bool(true) | Value::String(_)))
+/// How the command of a line the replay ran ended, as far as the report shows it. The report's `ok`
+/// and `error` are the line's verdict, not its command's (`crates/engine/src/replay.rs`:466-473):
+/// a line that expects no error ran to its end when the report holds no error for it, and failed
+/// with the engine's words otherwise. A line that expects an error turns them round: met, it holds
+/// no error, and its command failed in words the report drops; not met and true, it holds the one
+/// failure the replay gives a command that returned, so its command ran to its end. A text the
+/// error should hold that is not met tells the two apart only in the report's words, and an
+/// `expect` line's comparison that is not met fails in the same field as its query (:424-438,
+/// :483): neither is read as a command that ran to its end. A line that panicked ran to no known end.
+fn ended(step: &replay::StepReport, expected: Option<&Value>) -> Outcome {
+    match (expected, &step.error) {
+        _ if step.panicked => Outcome::failed(None),
+        (Some(Value::Bool(true)), _) if !step.ok => Outcome::Answered,
+        (Some(_), _) => Outcome::failed(None),
+        (None, None) => Outcome::Answered,
+        (None, Some(words)) => Outcome::failed(Some(words)),
+    }
+}
+
+/// What a script's line expects its command to fail with: an `expect_error` that is true or a text
+/// the error holds, as the replay reads it (`crates/engine/src/replay.rs`:298-306).
+fn expected_error(line: Option<&str>) -> Option<Value> {
+    let mut parsed = line.and_then(|line| serde_json::from_str::<Value>(line.trim()).ok())?;
+    parsed.get_mut("expect_error").map(Value::take).filter(|expected| matches!(expected, Value::Bool(true) | Value::String(_)))
 }
 
 /// Every command a replay of `script` could run, with its line (counted from one, as the report

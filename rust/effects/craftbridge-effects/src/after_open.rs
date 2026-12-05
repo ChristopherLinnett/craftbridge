@@ -27,12 +27,17 @@
 //! does not keep the two together: a failing atomic `engine.batch` restores the project it found but
 //! leaves the session's file, and the count of replacements, where an opening among its steps put
 //! them (`crates/engine/src/cmd/batch.rs`:102-108); a save gives the open project another file; and
-//! commands other than an opening replace the project too. So each door keeps [`Openings`], the
-//! call's own account of the openings it ran, from what the call ran and how each of its commands
-//! ended as its route answers it, and [`Openings::check`] runs the check only when that account is
-//! the whole story of the project open now: the engine's count of replacements moved by exactly the
-//! openings the account holds, and the latest of them that stands opened the file the session
-//! stands at.
+//! commands other than an opening replace the project too, while the engine marks none of them as
+//! such. What does hold is that a replacement either reads the project from a file and gives the
+//! session that very file in the same step, as `file::open` does (`crates/engine/src/cmd/file.rs`:55),
+//! or gives the session no file (AD25 lists them): a call of one command left the session at the
+//! file its project was read from, if any. A call of several is read by [`Openings`], the call's own
+//! account of the openings it ran, which each door keeps from what the call ran and how each of its
+//! commands ended as its route answers it, and [`Openings::check`] runs the check only when that
+//! account shows the project open now came from the latest of those openings that stands, at the
+//! file the session stands at: either that opening was the last command the call ran, so nothing
+//! after it can have replaced the project or moved it, or the engine's count of replacements moved
+//! by exactly the openings the account holds, so no other command replaced it.
 
 use effectcraft_automation::Backend;
 use serde_json::Value;
@@ -52,8 +57,9 @@ enum Opened {
     /// ran after: whatever replaced the project was that call, and it left the session's file
     /// where the session stands.
     Alone,
-    /// The latest replacement of the call known to stand was an opening of this file.
-    File(String),
+    /// The latest replacement of the call known to stand was an opening of `file`, and `last` while
+    /// no command of the call has run after it.
+    File { file: String, last: bool },
 }
 
 /// How one command of a call ended, as the route that ran it answers it.
@@ -61,9 +67,10 @@ pub(crate) enum Outcome {
     /// It ran to its end.
     Answered,
     /// It failed, or the route's answer does not show that it ran to its end: either way nothing of
-    /// it is counted, so a replacement it did make leaves the engine's count past the call's account
-    /// and the call unchecked. For an `engine.batch`, `at` is the step its failure names, the first
-    /// that failed, when the failure's words name one.
+    /// it is counted, so a replacement it did make leaves the engine's count past the call's account,
+    /// and the call unchecked unless a later opening was the last command it ran. For an
+    /// `engine.batch`, `at` is the step its failure names, the first that failed, when the failure's
+    /// words name one.
     Failed { at: Option<usize> },
 }
 
@@ -127,7 +134,8 @@ impl Openings {
     }
 
     /// One command of a call that runs several, in the order they ran, with how it ended. A
-    /// `file.open` that ran to its end replaced the project with the file its parameters name. An
+    /// `file.open` that ran to its end replaced the project with the file its parameters name; any
+    /// other command that ran, or ran and failed, ran after the call's latest opening. An
     /// `engine.batch` is read by its own answer: every step ran and stood when it answered; when it
     /// failed, the steps before the one its failure names ran and the rest never did (:76-86), and
     /// those that ran stand unless the batch was atomic, which restores the project it found
@@ -135,8 +143,9 @@ impl Openings {
     /// batch among its steps (:14, :82), so its steps are read as commands of their own.
     pub(crate) fn ran(&mut self, command: &str, params: &Value, outcome: Outcome) {
         if command != BATCH {
-            if command == OPEN && matches!(outcome, Outcome::Answered) {
-                self.replaced(params.get("path").and_then(Value::as_str));
+            match outcome {
+                Outcome::Answered if command == OPEN => self.replaced(params.get("path").and_then(Value::as_str)),
+                _ => self.followed(),
             }
             return;
         }
@@ -145,14 +154,20 @@ impl Openings {
         let (ran, stood) = match outcome {
             Outcome::Answered => (usize::MAX, true),
             Outcome::Failed { at: Some(failing) } => (failing.saturating_sub(1), !atomic),
-            Outcome::Failed { at: None } => return,
+            Outcome::Failed { at: None } => (0, false),
         };
-        for (_, params) in steps_of(params).take(ran).filter(|(command, _)| *command == OPEN) {
-            if stood {
-                self.replaced(params.get("path").and_then(Value::as_str));
-            } else {
-                self.counted += 1;
+        for (command, params) in steps_of(params).take(ran) {
+            match (stood, command == OPEN) {
+                (true, true) => self.replaced(params.get("path").and_then(Value::as_str)),
+                (true, false) => self.followed(),
+                (false, true) => self.counted += 1,
+                (false, false) => {}
             }
+        }
+        // A failed batch ran at least its failing step after those, and an atomic one then put
+        // back the project it found.
+        if !matches!(outcome, Outcome::Answered) {
+            self.followed();
         }
     }
 
@@ -161,23 +176,30 @@ impl Openings {
     /// of a new project.
     pub(crate) fn replaced(&mut self, file: Option<&str>) {
         self.counted += 1;
-        self.opened = file.map_or(Opened::Nothing, |file| Opened::File(file.to_string()));
+        self.opened = file.map_or(Opened::Nothing, |file| Opened::File { file: file.to_string(), last: true });
+    }
+
+    /// A command of the call ran after its latest opening, which is then no longer the last.
+    fn followed(&mut self) {
+        if let Opened::File { last, .. } = &mut self.opened {
+            *last = false;
+        }
     }
 
     /// The step, once the call has answered: run EffectCraft's footage check over the whole
     /// project, waiting for it, when the project open now came from the call's own opening of the
-    /// file the session stands at — the call alone replaced it, or the engine's count moved by
-    /// exactly the replacements the call counted and the latest of them that stands opened the
-    /// session's file, the two compared as the strings the engine stores, with no lookup on the
-    /// disk. Nothing runs otherwise. The check's own ending is not the call's: the call answers its
-    /// command, and a check that failed is a record of the job log that says so, its findings
-    /// unwritten.
+    /// file the session stands at — the call alone replaced it, or the latest replacement it
+    /// counted that stands opened the session's file, the two compared as the strings the engine
+    /// stores, with no lookup on the disk, and either nothing ran after that opening or the
+    /// engine's count moved by exactly the replacements the call counted. Nothing runs otherwise.
+    /// The check's own ending is not the call's: the call answers its command, and a check that
+    /// failed is a record of the job log that says so, its findings unwritten.
     pub(crate) fn check(self, backend: &mut Backend) {
         let (Some(session), Some(before)) = (backend.session(), self.before) else { return };
         let moved = session.script_ui.project_epoch.wrapping_sub(before);
         let stands = match &self.opened {
             Opened::Alone => moved != 0,
-            Opened::File(file) => moved == self.counted && session.path.as_deref() == Some(file.as_str()),
+            Opened::File { file, last } => session.path.as_deref() == Some(file.as_str()) && (*last || moved == self.counted),
             Opened::Nothing => false,
         };
         if stands {

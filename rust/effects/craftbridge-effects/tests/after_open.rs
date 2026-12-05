@@ -160,9 +160,7 @@ fn every_open_answers_with_the_projects_media_already_checked() -> Result<(), St
 
         let checks = finished_checks(&mut app)?;
         assert_eq!(checks, vec!["done".to_string()], "{door}: exactly one finished footage check, finished: {checks:?}");
-        let summary = query(&mut app, "project.summary", &json!({})).map_err(|error| format!("{door}: the opened project answers: {error}"))?;
-        let opened = summary.get("path").and_then(Value::as_str).ok_or_else(|| format!("{door}: the opened project names its file: {summary}"))?;
-        assert_eq!(resolved(opened)?, resolved(&moved.project().to_string_lossy())?, "{door}: the call answers the project where the container now lies");
+        let summary = standing_at_the_moved_project(&mut app, &moved, door)?;
         let clip = medium_of(&mut app, &summary, FOUND)?.ok_or_else(|| format!("{door}: the found medium is in the opened project"))?;
         assert_eq!(
             resolved(held(&clip, "path").as_str().unwrap_or_default())?,
@@ -182,6 +180,15 @@ fn every_open_answers_with_the_projects_media_already_checked() -> Result<(), St
         assert_eq!(after.len(), 1, "{door}: the edit after the opening ran no second footage check: {after:?}");
     }
     Ok(())
+}
+
+/// The project summary the session answers once the call stands at the moved project's file, which
+/// it holds: the call opened the moved project, whether or not it then searched for its media.
+fn standing_at_the_moved_project(app: &mut EffectCraftApp, moved: &Moved, door: &str) -> Result<Value, String> {
+    let summary = query(app, "project.summary", &json!({})).map_err(|error| format!("{door}: the opened project answers: {error}"))?;
+    let opened = summary.get("path").and_then(Value::as_str).ok_or_else(|| format!("{door}: the opened project names its file: {summary}"))?;
+    assert_eq!(resolved(opened)?, resolved(&moved.project().to_string_lossy())?, "{door}: the call answers the project where the container now lies");
+    Ok(summary)
 }
 
 /// A path the way the disk spells it, so a folder reached through a symbolic link and one reached
@@ -227,9 +234,11 @@ fn row<'a>(summary: &'a Value, meta: &Value) -> Result<&'a Value, String> {
 // the call's own opening of that very file. Each command is read by how it ended, never by how the
 // whole call did: a failed call that keeps its opening is checked as one that answered well, and
 // an opening an atomic batch rolled back, or one that failed, vouches for no folder. The latest
-// opening that stands is the one that produced the project, and a replacement the call did not
-// count, a save that gave the project another file, or a rollback that left the session at a file
-// the restored project was never opened from, each leave the call answered with no search at all.
+// opening that stands produced the project open when nothing ran after it, or when the engine
+// counted no replacement the call did not; otherwise a replacement the call did not count, a save
+// that gave the project another file, or a rollback that left the session at a file the restored
+// project was never opened from, each leave the call answered with no search at all. A line whose
+// ending the replay's report does not show is read as one that never ended: a miss, and a safe one.
 
 /// A second project standing beside the moved one, with a medium of its own at its folder's top.
 struct Neighbour {
@@ -450,6 +459,17 @@ fn a_kept_batch_that_refused_a_batch_among_its_steps_still_checks_its_opening() 
     opened_and_checked(&mut app, &moved, "the kept batch with a refused batch")
 }
 
+/// A batch that makes a new project and then opens the moved one, as its last step, leaves open the
+/// project that opening read, at the file it read it from: the engine counted a replacement the
+/// call's openings do not account for, but it came before the opening, which nothing followed.
+#[test]
+fn a_batch_whose_last_step_opened_a_project_after_another_replacement_checks_the_opened_project() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let mut app = moved.app()?;
+    a_batch_of(&mut app, vec![json!({"command": "file.newProject"}), opening(&moved.project())])?;
+    opened_and_checked(&mut app, &moved, "the batch that made a new project, then opened the moved one")
+}
+
 /// A replay line that failed after an earlier line's batch opened the project leaves that opening
 /// standing: the report fails, the opening is checked all the same.
 #[test]
@@ -494,6 +514,52 @@ fn a_replay_line_that_expects_its_batch_to_fail_answers_the_rolled_back_opening_
     let moved = a_moved_project()?;
     let mut app = a_replay_of_a_rolled_back_opening(&moved, false, true)?;
     answered_unchecked(&mut app, &moved, "the replay line that expects an error")
+}
+
+/// The report of a replay of one line that opens the moved project and expects `expect_error`.
+fn a_replay_expecting_the_opening_to_fail(app: &mut EffectCraftApp, moved: &Moved, expect_error: Value) -> Result<Value, String> {
+    let report = replayed(app, &[json!({"command": "file.open", "params": {"path": moved.project().to_string_lossy()}, "expect_error": expect_error})])?;
+    assert_eq!(held(&report, "ok"), &json!(false), "the opening succeeded, so the line's expectation failed: {report}");
+    Ok(report)
+}
+
+/// `expect_error: true` holds exactly when the line's command fails, so a line the report says
+/// failed it, and did not panic, ran its command to its end: the opening stands, and is checked.
+#[test]
+fn a_replay_line_that_expected_its_opening_to_fail_checks_the_project_it_opened() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let mut app = moved.app()?;
+    a_replay_expecting_the_opening_to_fail(&mut app, &moved, json!(true))?;
+    opened_and_checked(&mut app, &moved, "the replay line that expected its opening to fail")
+}
+
+/// An expectation of an error holding a text fails alike when the command succeeds and when it
+/// fails in other words, and only the report's words, which are the expectation's, tell the two
+/// apart. The opening stood, but nothing the report says shows it, so the call searches no folder:
+/// a miss, and a safe one, which the app closes with the engine's own `footage.check`.
+#[test]
+fn a_replay_line_that_expected_its_opening_to_fail_with_a_text_is_a_safe_miss_answered_unchecked() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let mut app = moved.app()?;
+    a_replay_expecting_the_opening_to_fail(&mut app, &moved, json!("cannot read"))?;
+    standing_at_the_moved_project(&mut app, &moved, "the replay line that expected a text")?;
+    answered_unchecked(&mut app, &moved, "the replay line that expected its opening to fail with a text")
+}
+
+/// A line that expects a batch which keeps its steps to fail, whose batch opened the moved project
+/// before a later step failed, is reported ok with no error: a met expectation drops the error, the
+/// engine's only account of which step failed, so nothing the report says shows whether the opening
+/// ran. The batch kept it, and the call still searches no folder: a miss, and a safe one, which the
+/// app closes with the engine's own `footage.check`.
+#[test]
+fn a_replay_line_that_expects_a_kept_batch_to_fail_is_a_safe_miss_answered_unchecked() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let mut app = moved.app()?;
+    let batch = json!({"atomic": false, "steps": [opening(&moved.project()), a_layer_for_no_composition()]});
+    let report = replayed(&mut app, &[json!({"command": "engine.batch", "params": batch, "expect_error": true})])?;
+    assert_eq!(held(&report, "ok"), &json!(true), "the batch failed at its second step, as the line expects: {report}");
+    standing_at_the_moved_project(&mut app, &moved, "the replay line that expects a kept batch to fail")?;
+    answered_unchecked(&mut app, &moved, "the replay line that expects a kept batch to fail")
 }
 
 /// A batch of `steps` run whole through `exec`, which answers well.
