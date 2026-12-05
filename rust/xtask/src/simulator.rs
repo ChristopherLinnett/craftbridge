@@ -13,7 +13,10 @@
 //! and chooses again.
 //!
 //! Runs of this command take turns through the system's file locks in `CRAFTBRIDGE_SIMULATOR_LOCKS`
-//! (`tools/env.sh`), which the system lets go however a run ends. A run holds one simulator's lock whole
+//! (`tools/env.sh`), which the system lets go however a run ends. A run hands its lock to the program it
+//! starts, as that program's input: a program still running when its run was killed holds the lock with it,
+//! and the next run of the suite waits for that program as it would have waited for the run. A run holds
+//! one simulator's lock whole
 //! while its program runs on it, so two runs never test on one simulator together, and the run on it
 //! decides alone whether to shut down one it booted: a program may write into the simulator's own data
 //! folder, which is every run's on that simulator — a Swift package's tests do, as their app sandbox,
@@ -39,7 +42,10 @@
 //! place: it hands its claim on in the lock file, and, when it claims a boot, looks at the simulator's
 //! state, asks the launchd of a simulator that runs whether a test of another run runs in it, then looks
 //! once more at the boot the simulator runs, and shuts it down only when that is the claimed boot; a
-//! simulator that runs no boot ends the turn there, and any other boot is left running.
+//! simulator that runs no boot ends the turn there, and any other boot is left running. A claim ends with
+//! its boot: a give-back that finds the simulator running no boot, or shuts down the boot its claim names,
+//! writes the file back handing on none — a boot standing in the simulator after either is whoever made it
+//! then's, whatever second it stands in.
 //!
 //! What the command reads is what the runs and the simulators themselves say, and nothing else about the
 //! machine: the lock files of the paragraphs above, the state `simctl list --json` keeps — which runtimes
@@ -106,10 +112,15 @@ trait Machine: Send + Sync {
     /// started, what follows is its `Answer`, a failure to read it among it.
     fn start(&self, program: &str, arguments: &[&str]) -> Result<Answer, std::io::Error>;
 
-    /// Start the program the run was given, this command's own streams shared with it — its output is the
-    /// gate's output, and a test program that filled a pipe nobody read would hang the wait on it — and
-    /// give how it ended.
-    fn run_program(&self, program: &str, arguments: &[String]) -> Result<ExitStatus, std::io::Error>;
+    /// Start the program the run was given, sharing this command's own output streams with it — its output
+    /// is the gate's output, and a test program that filled a pipe nobody read would hang the wait on it —
+    /// with `lock`, the simulator lock this run holds, in its input, and give how it ended. The input is
+    /// where a descriptor can cross into the program: a stdio slot is dup'd into place, and a dup holds the
+    /// same lock as the file it was dup'd from, so a program that outlives a killed run holds the lock
+    /// while it runs. Nothing else of this run's descriptors crosses: the `simctl`s of `start` keep their
+    /// own nulled input. What the gate runs reads no input, and the lock file is opened for writing only,
+    /// so a program that read its input would be turned away, not handed the run's words.
+    fn run_program(&self, program: &str, arguments: &[String], lock: &File) -> Result<ExitStatus, std::io::Error>;
 
     /// `simctl`'s whole listing, as its JSON.
     fn listing(&self) -> Result<Value, String> {
@@ -207,8 +218,13 @@ impl Machine for Simctl {
         Ok(started.wait_with_output())
     }
 
-    fn run_program(&self, program: &str, arguments: &[String]) -> Result<ExitStatus, std::io::Error> {
-        Command::new(program).args(arguments).status()
+    fn run_program(&self, program: &str, arguments: &[String], lock: &File) -> Result<ExitStatus, std::io::Error> {
+        // The lock rides into the program's input: the slot is dup'd into place, and the dup carries no
+        // close-on-exec mark — Rust put that mark on the file when it opened it, and only a program of
+        // hand-written unsafe could have kept the file itself across the exec. The dup and its lock
+        // outlive this process, holding the simulator against the program's own life; when run and
+        // program have both let go, and not before, the next run of the suite takes its turn.
+        Command::new(program).args(arguments).stdin(Stdio::from(lock.try_clone()?)).status()
     }
 }
 
@@ -298,7 +314,7 @@ fn on_simulator(machine: &dyn Machine, locks: &Path, program: &str, arguments: &
     let marker = crate::filelock::for_id(locks, &device.udid);
     let ran = ready(machine, &marker, &device, &mut claim).and_then(|()| {
         println!("simulator: the suite runs on {} ({})", device.name, device.udid);
-        machine.run_program(program, &with_simulator(arguments, &device.udid)).map_err(|error| format!("could not run {program}: {error}"))
+        machine.run_program(program, &with_simulator(arguments, &device.udid), &using).map_err(|error| format!("could not run {program}: {error}"))
     });
     let left = give_back(machine, &marker, &device, claim.as_ref(), using);
     let status = ran?;
@@ -602,9 +618,11 @@ fn recorded_in(at: &str, from: &str, through: &str) -> bool {
 
 /// Give the simulator back: the one way a run that took a simulator ends its turn. The lock file hands this
 /// run's claim on first, so whatever follows — a test of another run that keeps the simulator running, a
-/// look that cannot answer, a kill — leaves the next run what this one claimed; once its boot is shut down
-/// here, the claim names no later boot but one recorded within its own seconds, a window the module's doc
-/// states. With nothing claimed, nothing is asked. Otherwise `used_now` says whether a test of another
+/// look that cannot answer, a kill — leaves the next run what this one claimed. A claim ends with its boot:
+/// when the looks find the simulator running none, or this run shuts down the boot the claim names, the
+/// file is written back with no claim — a boot standing in the simulator after either belongs to whoever
+/// made it then, and no later run may undo it on a claim whose own boot is gone. With nothing claimed,
+/// nothing is asked. Otherwise `used_now` says whether a test of another
 /// run runs in the simulator, asking its launchd only when its state shows it running, and then one look
 /// at the boot it runs decides: the claimed boot is shut down, a simulator that runs none ends the turn,
 /// and any other boot is left running, a boot not timed yet among them. The launchd question comes before
@@ -622,14 +640,20 @@ fn give_back(machine: &dyn Machine, marker: &Path, device: &Device, claim: Optio
         return said;
     }
     match machine.booted_now(&device.udid)? {
-        None => println!("simulator: {} is shut down already: something else shut it down", device.name),
+        None => {
+            println!("simulator: {} is shut down already: something else shut it down", device.name);
+            said.and(hand_on(marker, None))
+        }
         Some(at) if claim.names(&at) => {
             machine.shutdown(device)?;
             println!("simulator: {} shut down: a run of the suite booted it, and nothing uses it now", device.name);
+            said.and(hand_on(marker, None))
         }
-        Some(_) => println!("simulator: {} is left running: this run's claim does not name the boot it runs", device.name),
+        Some(_) => {
+            println!("simulator: {} is left running: this run's claim does not name the boot it runs", device.name);
+            said
+        }
     }
-    said
 }
 
 /// The look of a run outside the lock using the simulator as it is now: its state read first, so that
@@ -792,6 +816,9 @@ mod tests {
         hand_as_it_is_asked_what_it_runs: Mutex<bool>,
         /// After the program: a hand boots the simulator right after a look found it stopped.
         hand_boots_once_seen_stopped: Mutex<bool>,
+        /// After the program: clean-up's looks have found the simulator stopped twice — its state, then
+        /// its boot — and a hand boots it in the last second of the claim the lock file hands on.
+        hand_in_the_claim_after_seen_gone: Mutex<Option<(PathBuf, u32)>>,
         /// While the program runs: a hand ends the boot and boots again.
         hand_during_the_program: Mutex<bool>,
         /// While the program runs: the boot ends, and the simulator stands stopped.
@@ -950,6 +977,13 @@ mod tests {
             *self.hand_boots_once_seen_stopped.lock().unwrap() = true;
         }
 
+        /// After clean-up's two looks — the state, then the boot — have each found the simulator stopped,
+        /// a hand outside the lock boots it again, recorded in the very last second of the claim the lock
+        /// file hands on: a boot within that claim's seconds, made only after the boot the claim names ended.
+        fn a_hand_boots_it_in_the_claim_once_its_boot_was_seen_gone(&self, marker: &Path) {
+            *self.hand_in_the_claim_after_seen_gone.lock().unwrap() = Some((marker.to_path_buf(), 2));
+        }
+
         /// While the program runs, after it has read the lock file, a hand outside the lock ends the boot the
         /// program runs under and boots the simulator again.
         fn booted_again_by_a_hand_during_the_program(&self) {
@@ -1007,6 +1041,21 @@ mod tests {
                     {
                         // The look has answered that the simulator is stopped; a hand boots it straight after.
                         self.booted_by_a_hand(&udid);
+                    }
+                    let in_the_claim = self.hand_in_the_claim_after_seen_gone.lock().unwrap().clone();
+                    if let Some((marker, seen)) = in_the_claim
+                        && let Some(udid) = self.program_simulator().filter(|udid| after_the_program && self.state(udid) == "Shutdown")
+                    {
+                        if seen > 1 {
+                            *self.hand_in_the_claim_after_seen_gone.lock().unwrap() = Some((marker, seen - 1));
+                        } else {
+                            *self.hand_in_the_claim_after_seen_gone.lock().unwrap() = None;
+                            // Both of clean-up's looks have answered stopped; a hand boots the simulator now,
+                            // recorded in the last second of the claim the file holds as this look answers.
+                            if let Some(claim) = claimed_in(&marker) {
+                                self.set(&udid, "Booted", Some(&claim.through));
+                            }
+                        }
                     }
                     answer(0, &listed, "")
                 }
@@ -1086,7 +1135,8 @@ mod tests {
             }
         }
 
-        fn run_program(&self, program: &str, arguments: &[String]) -> Result<ExitStatus, std::io::Error> {
+        /// The stand-in starts nothing, so the lock it is handed crosses into no program of its own.
+        fn run_program(&self, program: &str, arguments: &[String], _lock: &File) -> Result<ExitStatus, std::io::Error> {
             self.ran.lock().unwrap().push(line(program, arguments));
             let reads = self.read_by_the_program.lock().unwrap().clone();
             if let Some(marker) = reads {
@@ -1449,7 +1499,7 @@ mod tests {
     }
 
     /// The mirror, so the leaving test means something: a simulator this run booted under its own lock is
-    /// shut down when the run ends, and the file names the run's boot, for as long as it holds that boot.
+    /// shut down when the run ends — and its claim ends with it, the file written back with none to hand on.
     #[test]
     fn a_simulator_a_run_booted_under_its_own_lock_is_shut_down_when_the_run_ends() {
         let stand = StandIn::answers(machine(&[]));
@@ -1458,8 +1508,7 @@ mod tests {
         assert_eq!(drive(&stand, &folder), ExitCode::SUCCESS);
         assert_eq!(stand.started_naming(&["shutdown", "NEW"]), 1, "a boot this run made is this run's to undo");
         assert_eq!(stand.state("NEW"), "Shutdown", "it shut down what it booted, once nothing used it");
-        let claimed = claimed_in(&marker).expect("the file names what the run claimed");
-        assert!(claimed.names(&stand.boot_stamp()), "the claim does not name the run's own boot: {claimed:?}");
+        assert!(claimed_in(&marker).is_none(), "the boot this run claimed is shut down and the file still hands its claim on: {:?}", claimed_in(&marker));
     }
 
     /// A boot an earlier run of this command claimed and left running, its claim in the lock file: the next
@@ -1640,13 +1689,12 @@ mod tests {
         let stand = StandIn::answers(machine(&[]));
         let (_locks, folder) = lock_folder("readiness-booted-again");
         let marker = crate::filelock::for_id(&folder, "NEW");
-        let earlier = left_running_by_an_earlier_run(&stand, &marker);
+        left_running_by_an_earlier_run(&stand, &marker);
         stand.its_boot_ends_once_asked_under(&marker);
         assert_eq!(drive(&stand, &folder), ExitCode::SUCCESS);
         assert_eq!(stand.started_naming(&["shutdown", "NEW"]), 1, "the boot this run's own readiness call made is this run's to undo");
         assert_eq!(stand.state("NEW"), "Shutdown");
-        let claimed = claimed_in(&marker).expect("the file names what the run claimed");
-        assert!(claimed.names(&stand.boot_stamp()) && !claimed.names(&earlier), "the claim is not the readiness call's own: {claimed:?}");
+        assert!(claimed_in(&marker).is_none(), "the readiness call's boot was shut down with the run: the file hands on no claim of a boot that is gone");
     }
 
     /// The look after the run's own boot does not answer at all. The run cannot take its turn on a simulator
@@ -1769,6 +1817,46 @@ mod tests {
         assert!(started.is_err(), "a program that never started answered as one that did: {started:?}");
     }
 
+    /// The lock goes to the program the run starts, so a program outliving its run holds the simulator
+    /// against the runs after it. Here the shape stands out through the real seam: the program says it is
+    /// up, puts a process of its own to wait until released, and ends — that end is the run's end, the
+    /// wrapper dying while its program lives on — and the test sees the lock held all the while the
+    /// process runs, and free once it has ended itself.
+    #[test]
+    fn a_program_outliving_its_run_holds_the_lock_the_run_handed_it() {
+        let (scratch, folder) = lock_folder("outliving-program");
+        let marker = crate::filelock::for_id(&folder, "NEW");
+        let alive = scratch.0.join("alive");
+        let release = scratch.0.join("release");
+        // The program: it says it is up, puts a process of its own to wait until released, and ends —
+        // its process outliving it. The job’s own `<&0` is what carries the lock across: a background
+        // job takes `/dev/null` for its input unless it redirects that itself. Every step waits on a
+        // file, never on time; the process gives itself over at a minute at the latest, whatever the
+        // test below goes on to do.
+        let script =
+            format!("touch {}; ( i=0; while [ ! -e {} ] && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done ) <&0 &", alive.display(), release.display());
+        let (ended, run_ended) = std::sync::mpsc::channel();
+        let held_by_run = marker.clone();
+        let runner = std::thread::spawn(move || {
+            let lock = crate::filelock::hold(&held_by_run).expect("the test holds what a run hands to its program");
+            let started = Simctl.run_program("/bin/sh", &["-c".to_string(), script], &lock).is_ok();
+            drop(lock); // the run ends, wrapper and all, while the program's process lives on
+            let _ = ended.send(started);
+        });
+        assert!(craftbridge_process::poll_until(PATIENCE, || alive.exists()), "the program never said it started");
+        assert!(run_ended.recv().expect("the run ended, its program left running"), "the program could not start");
+        assert!(runner.join().is_ok(), "the run carrying the lock to its program could not be waited on");
+        assert!(
+            crate::filelock::held(&marker).expect("the machine answers whether the lock is held"),
+            "the lock let go when its run ended while the program it started still lives: a run taking its turn now would wait for nothing"
+        );
+        std::fs::write(&release, "").expect("the test releases the program's process");
+        assert!(
+            craftbridge_process::poll_until(PATIENCE, || !crate::filelock::held(&marker).unwrap()),
+            "the lock stayed held after the program's own process ended"
+        );
+    }
+
     /// Clean-up's look inside the simulator answers, and while it is being asked a hand ends the claimed
     /// boot and boots the simulator again. The look at the boot comes after that question, and the shutdown
     /// is asked only if the simulator runs the boot the claim names: what this shutdown would stop is the
@@ -1794,6 +1882,29 @@ mod tests {
         let (_locks, folder) = lock_folder("stopped-at-the-last-look");
         assert_eq!(drive(&stand, &folder), ExitCode::SUCCESS);
         assert_eq!(stand.started_naming(&["shutdown"]), 0, "clean-up asked for a shutdown its last look found nothing to shut down for");
+        assert_eq!(stand.state("NEW"), "Booted", "the hand's boot runs on for the hand");
+    }
+
+    /// The claim ends with its boot. The run's own boot ends while its program runs; clean-up's two looks —
+    /// the state, then the boot — both find the simulator stopped, and straight after the second a hand
+    /// outside the lock boots it again, recorded in the very last second the claim in the lock file names.
+    /// That boot is no boot this run made: the file keeps no claim whose boot has gone, and the run that
+    /// comes after leaves the hand's boot running, owning nothing that names it.
+    #[test]
+    fn a_claim_ends_with_its_boot_and_hands_nothing_to_a_boot_made_after() {
+        let stand = StandIn::answers(machine(&[]));
+        stand.its_boot_ends_during_the_program();
+        let (_locks, folder) = lock_folder("claim-ends-with-boot");
+        let marker = crate::filelock::for_id(&folder, "NEW");
+        stand.a_hand_boots_it_in_the_claim_once_its_boot_was_seen_gone(&marker);
+        assert_eq!(drive(&stand, &folder), ExitCode::SUCCESS, "clean-up failed a suite whose boot had simply ended");
+        assert!(
+            claimed_in(&marker).is_none(),
+            "the file hands on the claim of a boot clean-up watched leave: a boot recorded in its last second now stands claimed by a run that never made it"
+        );
+        assert_eq!(stand.state("NEW"), "Booted", "the hand's boot is recorded within the seconds the claim named");
+        assert_eq!(drive(&stand, &folder), ExitCode::SUCCESS);
+        assert_eq!(stand.started_naming(&["shutdown"]), 0, "a later run shut down a boot made after the claim it read had already ended");
         assert_eq!(stand.state("NEW"), "Booted", "the hand's boot runs on for the hand");
     }
 
