@@ -3,7 +3,7 @@
 //! that does not import, a control the instance lacks or one the file cannot stand in for is refused
 //! in the words the open refuses it in, with the project left as it was.
 
-use super::{make, opened, sam, template_params};
+use super::{make, make_media, opened, sam, template_params};
 use crate::common::Scratch;
 use craftbridge_core::{CraftApp, CraftError, PixelFormat};
 use craftbridge_effects::EffectCraftApp;
@@ -68,6 +68,29 @@ fn a_media_control_of_an_open_instance_is_set_from_a_file_as_one_undo_step() {
     exec(&mut app, "edit.undo", json!({})).expect("the step is undone");
     let undone = state(&mut app, &opened).expect("the state reads");
     assert_eq!((&undone[0], &undone[1]), (&before[0], &before[1]), "one undo takes back the set and the import together");
+}
+
+/// `engine.batch` rewrites a string parameter that begins `$` and a step number as a reference to
+/// that step (`batch.rs:17-53` at the pin), so a control named `$2` reads as a reference to the set,
+/// which has not run. The batch names the control by its number instead, so the control's name never
+/// reaches the batch: the open's media value and `template.setMedia` both set such a control.
+#[test]
+fn a_media_control_whose_name_reads_as_a_batch_reference_is_set_by_the_open_and_by_set_media() {
+    let scratch = Scratch::new().expect("a scratch folder");
+    for name in ["$2", "$1", "$1.items.0"] {
+        let (template, photo) = make_media(&scratch, (96, 64), 1.0, "Arial", name).expect("a template whose media control bears that name");
+        let (mut app, opened) = opened(&scratch, &template).expect("the template opens");
+        let answer = set_media(&mut app, &opened, name, &photo).expect("the control named like a batch reference is set");
+        let item = answer["item"].as_f64();
+        assert!(item.is_some(), "the answer is `essential.set`'s own, naming the imported item: {answer}");
+        assert!(answer["control"].is_number(), "the set answers the control's number, which is what the batch sends: {answer}");
+        assert_eq!(shown(&mut app, &opened, name).expect("the controls read"), item, "the control shows the imported footage");
+        let mut fresh = scratch.app().expect("the app starts");
+        let at_open = fresh
+            .request("template.open", template_params(&template, Some(&json!({ name: photo.display().to_string() }))))
+            .expect("the open sets the control named like a batch reference too");
+        assert!(shown(&mut fresh, &at_open, name).expect("the controls read").is_some(), "the open's value reached the control");
+    }
 }
 
 #[test]

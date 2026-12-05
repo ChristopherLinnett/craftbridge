@@ -45,11 +45,16 @@ fn sam(photo: &Path) -> Value {
 /// Photo media control over a small red picture, a Colour control on the background's Fill and an
 /// Opacity control on the name. Answers the template's path and a green picture to put in its place.
 pub(crate) fn make(scratch: &Scratch, size: (u32, u32), seconds: f64, font: &str) -> Result<(PathBuf, PathBuf), String> {
-    make_over(scratch, size, seconds, font, [200, 30, 30])
+    make_over(scratch, size, seconds, font, [200, 30, 30], "Photo")
 }
 
-/// [`make`], with the template's own Photo picture of this colour.
-fn make_over(scratch: &Scratch, size: (u32, u32), seconds: f64, font: &str, picture: [u8; 3]) -> Result<(PathBuf, PathBuf), String> {
+/// [`make`], with its media control called `media` instead of Photo.
+pub(crate) fn make_media(scratch: &Scratch, size: (u32, u32), seconds: f64, font: &str, media: &str) -> Result<(PathBuf, PathBuf), String> {
+    make_over(scratch, size, seconds, font, [200, 30, 30], media)
+}
+
+/// [`make`], with the template's own Photo picture of this colour and its media control so called.
+fn make_over(scratch: &Scratch, size: (u32, u32), seconds: f64, font: &str, picture: [u8; 3], media: &str) -> Result<(PathBuf, PathBuf), String> {
     let (photo, replacement) = (scratch.path().join("photo.png"), scratch.path().join(REPLACEMENT));
     for (file, colour) in [(&photo, picture), (&replacement, [30, 200, 30])] {
         image::RgbImage::from_pixel(32, 32, image::Rgb(colour)).save(file).map_err(|e| format!("the picture is written: {e}"))?;
@@ -69,7 +74,7 @@ fn make_over(scratch: &Scratch, size: (u32, u32), seconds: f64, font: &str, pict
         exec("prop.addKey", json!({"comp": 1, "layer": layer, "path": "transform/position", "time": time, "value": at}))?;
     }
     exec("essential.addProperty", json!({"comp": 1, "layer": "Name", "path": "text/sourceText", "name": "Name"}))?;
-    exec("essential.addMedia", json!({"layer": layer, "name": "Photo"}))?;
+    exec("essential.addMedia", json!({"layer": layer, "name": media}))?;
     exec("essential.addProperty", json!({"comp": 1, "layer": "Bg", "path": "effects/#1/color", "name": "Colour"}))?;
     exec("essential.addProperty", json!({"comp": 1, "layer": "Name", "path": "transform/opacity", "name": "Opacity"}))?;
     exec("essential.exportTemplate", json!({"comp": 1, "path": template.display().to_string()}))?;
@@ -463,7 +468,7 @@ fn a_template_in_the_bundle_is_imported_from_a_copy_inside_the_container() {
     let in_bundle = bundled(&first, &bundle, "a").expect("the first template is bundled");
     let kept = scratch.path().join("first.ectemplate");
     std::fs::copy(&first, &kept).expect("the first template is kept, as the next one is made at its name");
-    let (second, _) = make_over(&scratch, (64, 48), 1.0, "Arial", [30, 30, 200]).expect("the second template is made");
+    let (second, _) = make_over(&scratch, (64, 48), 1.0, "Arial", [30, 30, 200], "Photo").expect("the second template is made");
     let their_second = cli_frame(&scratch, &second, None, &[]).expect("the command line rendered the second frame");
     let also_bundled = bundled(&second, &bundle, "b").expect("the second template is bundled");
     assert_ne!(theirs, their_second, "the two templates are told apart by their frames");
@@ -607,7 +612,7 @@ fn a_bundled_template_keeps_one_copy_across_updates_and_a_saved_project_its_medi
     let scratch = Scratch::with_bundle().expect("a scratch folder");
     let (first, _) = make(&scratch, (96, 64), 1.0, "Arial").expect("the template is made");
     let first = std::fs::read(&first).expect("the template reads");
-    let (second, _) = make_over(&scratch, (96, 64), 1.0, "Arial", [30, 30, 200]).expect("the changed template is made");
+    let (second, _) = make_over(&scratch, (96, 64), 1.0, "Arial", [30, 30, 200], "Photo").expect("the changed template is made");
     let theirs = cli_frame(&scratch, &second, None, &[]).expect("the command line rendered the changed template's frame");
     let second = std::fs::read(&second).expect("the changed template reads");
     let install = |bundle: &Path, bytes: &[u8]| {

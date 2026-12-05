@@ -6,6 +6,7 @@
 
 package io.github.christopherlinnett.craftbridge.effects
 
+import io.github.christopherlinnett.craftbridge.core.CommandFailedException
 import io.github.christopherlinnett.craftbridge.core.CraftException
 import io.github.christopherlinnett.craftbridge.core.JSONRepresentable
 import io.github.christopherlinnett.craftbridge.core.JSONValue
@@ -97,8 +98,23 @@ public class TemplateInstance internal constructor(
         name: String,
         media: File,
     ): JSONValue =
-        engine.request(
-            "template.setMedia",
-            JSONValue.Object(mapOf("comp" to comp, "layer" to instance, "control" to name.jsonValue, "path" to JSONValue.Text(media.path))),
-        )
+        try {
+            engine.request(
+                "template.setMedia",
+                JSONValue.Object(
+                    mapOf(
+                        "comp" to comp,
+                        "layer" to instance,
+                        "control" to name.jsonValue,
+                        "path" to JSONValue.Text(media.path),
+                    ),
+                ),
+            )
+        } catch (refused: CommandFailedException) {
+            // A refused file is told as the import's own detail: its detail already names the file and the
+            // control, and standing the command in front of it would only repeat what `command` already holds.
+            // Every other refusal, the control's among them, keeps the sentence the core answers it with.
+            if (refused.command != "file.import") throw refused
+            throw CommandFailedException(refused.command, refused.detail, refused.step, refused.detail)
+        }
 }

@@ -69,6 +69,20 @@ extension JSONValue {
         default: self
         }
     }
+
+    /// The undo states' ids taken out of an `edit.history.list` answer: the engine draws a state's id afresh
+    /// for every session, so two makings of one step differ in these and in nothing else, and a state stands
+    /// or falls by its label, its place and its current mark, which stay compared.
+    var unstated: JSONValue {
+        guard case .object(var fields) = self, case .array(let states)? = fields["states"] else { return self }
+        fields["states"] = .array(
+            states.map { state in
+                guard case .object(var fields) = state, fields["id"] != nil else { return state }
+                fields["id"] = nil
+                return .object(fields)
+            })
+        return .object(fields)
+    }
 }
 
 extension Call {
@@ -120,10 +134,12 @@ struct Measured: Sendable {
         }
     }
 
-    /// `answer`, the answer of a call named `call` here, with what the corpus says it measures taken out.
+    /// `answer`, the answer of a call named `call` here, with what the corpus says it measures taken out,
+    /// and with the undo states' session-drawn ids taken out whatever the call: a corpus rule cannot name
+    /// them, for they are not what the step measures but what one session names its own history by.
     func comparable(_ answer: JSONValue, of call: String) -> JSONValue {
         if throughout.contains(call) { return answer.unmeasured }
-        return (omitted[call] ?? []).reduce(answer) { $0.omitting($1) }
+        return (omitted[call] ?? []).reduce(answer.unstated) { $0.omitting($1) }
     }
 }
 

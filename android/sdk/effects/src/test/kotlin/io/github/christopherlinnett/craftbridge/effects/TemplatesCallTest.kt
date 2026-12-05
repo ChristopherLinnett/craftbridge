@@ -3,6 +3,7 @@
 
 package io.github.christopherlinnett.craftbridge.effects
 
+import io.github.christopherlinnett.craftbridge.core.CommandFailedException
 import io.github.christopherlinnett.craftbridge.core.InternalErrorException
 import io.github.christopherlinnett.craftbridge.core.JSONValue
 import io.github.christopherlinnett.craftbridge.core.jsonValue
@@ -10,6 +11,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNull
 
 private val openAnswer =
     JSONValue.Object(
@@ -105,4 +107,45 @@ class TemplatesCallTest {
         assertEquals(listOf("template.setMedia" to sent), asked.all.drop(1))
         assertEquals(set, answer)
     }
+
+    @Test
+    fun aRefusedMediaFileIsToldInTheImportsOwnDetail() {
+        // The refusal the engine answers `template.setMedia` with, as the core reports it: the
+        // command's own sentence standing in the message. The caller is told the import's detail.
+        val detail = "control `Photo`: cannot import /sdcard/Download/gone.png: no such file (read roots: /sdcard/Download)"
+        val card = refusedCard(CommandFailedException("file.import", detail, null, "file.import: $detail"))
+        val refusal = assertIs<CommandFailedException>(await { card.set("Photo", File("/sdcard/Download/gone.png")) }.exceptionOrNull())
+        assertEquals("file.import", refusal.command)
+        assertEquals(detail, refusal.detail)
+        assertNull(refusal.step)
+        assertEquals(detail, refusal.message)
+    }
+
+    @Test
+    fun aRefusalThatIsNotTheImportsKeepsTheCoresSentence() {
+        val refusal =
+            CommandFailedException(
+                "essential.set",
+                "replacement media must be footage with video",
+                null,
+                "essential.set: replacement media must be footage with video",
+            )
+        val card = refusedCard(refusal)
+        val caught = assertIs<CommandFailedException>(await { card.set("Photo", File("/sdcard/Download/song.mp3")) }.exceptionOrNull())
+        assertEquals(refusal.command, caught.command)
+        assertEquals(refusal.detail, caught.detail)
+        assertEquals(refusal.step, caught.step)
+        assertEquals(refusal.message, caught.message)
+    }
+}
+
+/** An open whose media set is always refused with [refused], however the refusal is worded. */
+private fun refusedCard(refused: CommandFailedException): TemplateInstance {
+    val asked = Asked(scripted = mapOf("template.open" to openAnswer))
+    val engine =
+        EffectsEngine(fakeCore()) { method, params ->
+            if (method == "template.setMedia") throw refused
+            asked.record(method, params)
+        }
+    return await { engine.templates.open("/cards/birthday.ectemplate") }.getOrThrow()
 }
