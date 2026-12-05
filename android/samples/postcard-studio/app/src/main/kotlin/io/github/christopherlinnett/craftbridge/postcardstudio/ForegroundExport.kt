@@ -9,6 +9,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import java.io.File
 import java.io.IOException
@@ -36,11 +37,13 @@ interface ExportHost {
     fun exportIs(state: ExportState)
 
     /**
-     * The wind-down of the export the app began last, completed when that export ends: Android can stop a timed-out
-     * service while its export still winds down and hand the start to a fresh instance, and one export at a time
-     * may touch the card, its engine and its movie, so a fresh service's export waits on it before it begins. The
-     * studio holds it, because the studio outlives every service; it is read and written on the main thread alone,
-     * where every start and every timeout arrives.
+     * The wind-down of the export the app began last, completed once that export has ended and — if it had begun
+     * while another export was still winding down — that one has ended too. Android can stop a timed-out service
+     * while its export still winds down and hand the start to a fresh instance, and one export at a time may touch
+     * the card, its engine and its movie, so a fresh service's export waits on it before it begins, and an export
+     * cancelled while it waits hands its own wait on rather than ending it early. The studio holds it, because the
+     * studio outlives every service; it is read and written on the main thread alone, where every start and every
+     * timeout arrives.
      */
     var lastWindDown: CompletableDeferred<Unit>?
 
@@ -72,16 +75,23 @@ class ForegroundExport(
         if (exporting?.isActive == true || !startedInForeground()) return
         host.exportIs(ExportState.Running(0uL, 0uL))
         // A fresh service's export waits while the export a stopped service left behind it winds down: the export
-        // to wait on is read before this one takes its place, and this one releases its own wait as it ends.
+        // to wait on is read before this one takes its place, and this one's own wait ends only when both it and
+        // whatever it waited for have ended, so a waiter Android stopped mid-wait hands that wait to whoever
+        // comes next rather than ending it.
         val windingDown = host.lastWindDown
         val windDown = CompletableDeferred<Unit>()
         host.lastWindDown = windDown
         exporting =
             // The job starts atomically — delicate in kotlinx precisely because a cancelled job still starts —
             // so a stop or a timeout that reaches the job before its dispatcher does still runs the body,
-            // which is what ends the export, releases the wait and stops the service.
+            // which is what ends the export, ends or hands on its wait, and stops the service.
             scope.launch(start = CoroutineStart.ATOMIC) {
                 try {
+                    // The body runs however soon a stop or a timeout reached the job, so its first step answers a
+                    // cancellation that got there first: a job cancelled before its export began ends the export
+                    // without disturbing anything of it — not the lock, not the engine, and not the movie above
+                    // all, which a run like this would otherwise delete before replacing it with nothing.
+                    coroutineContext.ensureActive()
                     // The wait ends when the export waited for ends, however that export ends.
                     windingDown?.await()
                     val movie =
@@ -101,8 +111,12 @@ class ForegroundExport(
                     // The template could not be copied out of the app for the engine to open, as on a full disk.
                     host.exportIs(ExportState.Failed(failure.message.orEmpty()))
                 } finally {
-                    // The export has ended, however it ended: anyone waiting on its wind-down may go.
-                    windDown.complete(Unit)
+                    // The export has ended, however it ended. Where it had waited for an earlier export, its own
+                    // wait ends when that one does: a waiter Android stopped mid-wait hands its wait on, so the
+                    // next export still cannot reach the card before the export that stopped earliest has ended,
+                    // and a wait already ended answers whoever holds it at once. Where there was no waiting, this
+                    // is where everyone waiting on it is freed.
+                    if (windingDown == null) windDown.complete(Unit) else windingDown.invokeOnCompletion { windDown.complete(Unit) }
                     host.stop()
                 }
             }

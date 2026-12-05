@@ -1,7 +1,9 @@
 // The export service's rules, held through its host: the wake lock outlasts an export longer than its backstop, a
 // foreground start Android refuses is the export's failure and not the app's end, and a service whose type's time is
 // spent stops within its grace however far its export has got — not started yet, winding down, or with a fresh
-// export waiting behind that wind-down. The grace and the waiting are held on a virtual clock, to the moment due.
+// export waiting behind that wind-down, which a waiter of it stopped mid-wait hands on rather than ending. A stop
+// reaching the job before its export starts takes neither lock, engine nor movie. The grace and the waiting are
+// held on a virtual clock, to the moment due.
 
 package io.github.christopherlinnett.craftbridge.postcardstudio
 
@@ -209,7 +211,7 @@ class ForegroundExportTest {
             export.timedOut()
             advanceTimeBy(STOP_GRACE)
             runCurrent()
-            assertEquals(ExportState.Stopped, host.states.last(), "the timeout ended a job that never ran its block")
+            assertEquals(ExportState.Stopped, host.states.last(), "the timeout that arrived first did not end the export")
             assertEquals(1, host.stops, "nothing stopped the service whose export never began")
         }
 
@@ -247,6 +249,79 @@ class ForegroundExportTest {
                 fresh.states.last(),
                 "the fresh export did not run once the stopped one had wound down",
             )
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun aStoppedWaiterHandsTheWindDownItWaitedOnToTheNextExport() =
+        runTest {
+            val woundDown = CompletableDeferred<Unit>()
+            val studio = Studio()
+            // Three services of one studio: an export timed out and still winding down, a second export begun
+            // behind it and stopped while it waits, and a third begun behind that stopped waiter.
+            val winding = exportingUntilStopped(studio) { woundDown.await() }
+            val stopped = exportingUntilStopped(studio)
+            val next = RecordingHost(studio = studio) { MOVIE }
+            try {
+                val first = ForegroundExport(winding, BackstopLock(Clock()), this)
+                first.begin()
+                runCurrent()
+                first.timedOut()
+                val waiting = ForegroundExport(stopped, BackstopLock(Clock()), this)
+                waiting.begin()
+                runCurrent()
+                assertFalse(
+                    stopped.began.isCompleted,
+                    "the waiting export touched the card while the first still wound down",
+                )
+                waiting.stop()
+                advanceTimeBy(STOP_GRACE)
+                runCurrent()
+                assertEquals(ExportState.Stopped, stopped.states.last(), "the stopped waiter did not end as stopped")
+                assertEquals(1, stopped.stops, "the stopped waiter's service did not stop at once")
+                assertEquals(1, winding.stops, "the timed-out service did not stop within its grace")
+                ForegroundExport(next, BackstopLock(Clock()), this).begin()
+                runCurrent()
+                assertFalse(next.began.isCompleted, "a third export reached the card while the first still wound down")
+            } finally {
+                woundDown.complete(Unit)
+            }
+            advanceUntilIdle()
+            assertEquals(ExportState.Stopped, winding.states.last(), "the export that was winding down did not end stopped")
+            assertEquals(
+                ExportState.Finished(MOVIE),
+                next.states.last(),
+                "the third export did not run once the wind-down it waited on had ended",
+            )
+            assertTrue(studio.lastWindDown?.isCompleted == true, "the third export left its own wind-down unfinished")
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun aStopBeforeTheExportStartsLeavesTheCachedMovieAndTakesNoLock() =
+        runTest {
+            // The movie a finished export left at the card's output, and a service export of the real one's shape:
+            // the cached movie deleted first, the engine's wait only after it.
+            val movie = File.createTempFile("postcard-studio", ".mp4")
+            try {
+                val lock = BackstopLock(Clock())
+                val host =
+                    RecordingHost {
+                        movie.delete()
+                        awaitCancellation()
+                    }
+                val export = ForegroundExport(host, lock, this)
+                export.begin()
+                // The user's stop reaches the service before its export's own block has been dispatched to run.
+                export.stop()
+                advanceUntilIdle()
+                assertTrue(movie.exists(), "a job stopped before its export started discarded a movie no export replaced")
+                assertEquals(0, lock.takes, "a job stopped before its export started took the wake lock")
+                assertEquals(ExportState.Stopped, host.states.last(), "the job stopped before its export began ended otherwise")
+                assertEquals(1, host.stops, "nothing stopped the service whose export never began")
+            } finally {
+                movie.delete()
+            }
         }
 
     /** A service that works in [studio], whose export runs until it is stopped, and then winds down as [windDown] does. */
