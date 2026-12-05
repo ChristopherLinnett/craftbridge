@@ -20,6 +20,7 @@ use effectcraft_automation::server::call_result;
 use effectcraft_automation::{Backend, Error, McpServer, tools};
 use serde_json::{Map, Value};
 
+use crate::after_open::{Openings, Outcome};
 use crate::fonts::{TEXT_FONTS, filtered};
 use crate::imports;
 use crate::methods::{empty_params, object, withheld};
@@ -29,8 +30,6 @@ use crate::session::with_project_identity;
 /// how they name it: one command, or a list of steps.
 const ONE_COMMAND: [&str; 2] = ["execute_command", "command_run"];
 const COMMAND_LISTS: [&str; 2] = ["command_batch", "batch"];
-/// The tool that is an opening of a project by path, whose `file.open` the server builds itself.
-const OPEN_PROJECT: &str = "open_project";
 /// The tool that is the font listing command itself, and the arguments it passes on.
 const LIST_FONTS: &str = "list_fonts";
 const LIST_FONTS_ARGS: [&str; 3] = ["query", "variable", "rescan"];
@@ -103,21 +102,14 @@ fn handle(server: &mut McpServer, folder: Option<&Path>, message: &Value, filter
 /// file they would write beside where the session may not write ([`imports::staged`]): a copy that
 /// cannot be made is a failed tool call in the disk's words, and what the door leaves for after the
 /// call is done once the server has answered. A call that replaced the project, the server's own
-/// `open_project` among them, passes [`crate::after_open`] before the line is answered.
+/// `open_project` among them, passes [`crate::after_open`] before the line is answered, its commands
+/// read by how the reply says each ended ([`opened_by`]).
 fn handle_staged(server: &mut McpServer, folder: Option<&Path>, message: &Value, filter: Filter) -> Option<Value> {
     let Some(mut commands) = commands_in(message) else {
-        let before = crate::after_open::identity(server.backend());
-        let mut seen = crate::after_open::Seen::new();
-        // The `open_project` opening: the server builds its `file.open` itself, so the door reads
-        // the opened file from the tool's own arguments, as it reads every other command's.
-        if message.pointer("/params/name").and_then(Value::as_str) == Some(OPEN_PROJECT) {
-            seen.saw("file.open", message.pointer("/params/arguments").unwrap_or(&Value::Null));
-        }
+        let mut openings = Openings::new(server.backend());
+        openings.alone();
         let reply = server.handle(message);
-        if reply.as_ref().is_some_and(answer_failed) {
-            seen.failed();
-        }
-        crate::after_open::check_replaced(server.backend(), before, &seen);
+        openings.check(server.backend());
         return reply.map(|reply| listed(message, reply, filter, server.backend()));
     };
     let mut calls: Vec<(&str, &mut Value)> = commands.steps.iter_mut().flatten().map(|(command, params)| (command.as_str(), params)).collect();
@@ -132,25 +124,42 @@ fn handle_staged(server: &mut McpServer, folder: Option<&Path>, message: &Value,
     } else {
         Cow::Borrowed(message)
     };
-    let before = crate::after_open::identity(server.backend());
+    let mut openings = Openings::new(server.backend());
     let reply = server.handle(&message);
-    let reply = reply.map(|reply| listed(&message, reply, filter, server.backend()));
     staged.finish(server.backend());
-    let mut seen = crate::after_open::Seen::new();
-    for (command, params) in commands.steps.iter().flatten() {
-        seen.saw(command, params);
-    }
-    if reply.as_ref().is_some_and(answer_failed) {
-        seen.failed();
-    }
-    crate::after_open::check_replaced(server.backend(), before, &seen);
-    reply
+    opened_by(&mut openings, &commands, reply.as_ref());
+    openings.check(server.backend());
+    reply.map(|reply| listed(&message, reply, filter, server.backend()))
 }
 
-/// Whether a reply to a call is a failed one: a tool call answered in band with `isError`, and a
-/// call the server refused outright with a JSON-RPC error, which ran nothing alike.
-fn answer_failed(reply: &Value) -> bool {
-    reply.get("error").is_some() || reply.pointer("/result/isError").and_then(Value::as_bool) == Some(true)
+/// What the commands of a tool call did to the project, read by how its reply says each ended. A
+/// tool that runs one command answers it as the call: a reply with `isError` is its failure in
+/// the engine's words (`crates/automation/src/server.rs`:249-262), and a JSON-RPC error or no reply
+/// at all ran nothing. `command_batch` answers each row it ran in order, `ok` with its result or
+/// the row's failure in the engine's words, and stops at a failure unless told to go on, so a step
+/// past its last row never ran (`crates/automation/src/tools.rs`:1107-1131).
+fn opened_by(openings: &mut Openings, commands: &Commands, reply: Option<&Value>) {
+    let words = reply.and_then(|reply| reply.pointer("/result/content/0/text")).and_then(Value::as_str);
+    if let Shape::Rows = commands.shape {
+        let answer = words.and_then(|words| serde_json::from_str::<Value>(words).ok());
+        let rows = answer.as_ref().and_then(|answer| answer.get("results")).and_then(Value::as_array).into_iter().flatten();
+        for (row, step) in rows.zip(&commands.steps) {
+            let Some((command, params)) = step else { continue };
+            let outcome = match row.get("ok").and_then(Value::as_bool) {
+                Some(true) => Outcome::Answered,
+                _ => Outcome::failed(row.get("error").and_then(Value::as_str)),
+            };
+            openings.ran(command, params, outcome);
+        }
+        return;
+    }
+    let Some(Some((command, params))) = commands.steps.first() else { return };
+    let outcome = match reply.and_then(|reply| reply.pointer("/result/isError")).and_then(Value::as_bool) {
+        Some(false) => Outcome::Answered,
+        Some(true) => Outcome::failed(words),
+        None => Outcome::failed(None),
+    };
+    openings.one(command, params, outcome);
 }
 
 /// Write each command's parameters, as `commands` holds them now, where the tool reads them in

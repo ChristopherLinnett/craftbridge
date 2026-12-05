@@ -7,11 +7,11 @@
 //! So a project opened after such a move names its media where they no longer lie, and every one of
 //! them would show missing until something looked at the disk again. EffectCraft's answer is
 //! `footage_check::start` (`crates/engine/src/footage/footage_check.rs`:32 at the pin): it looks at
-//! the disk for every source the project names, finds again what has come to lie under the project's
-//! own folder, by the tail of the path it saved, and marks as missing what it cannot find; writing
-//! its findings is no undo step and leaves a clean project clean, because what changed is the disk
-//! and not the document (`crates/engine/src/footage/footage_check.rs`:104-146). The desktop asks
-//! the engine to start the check at every opening through `Session::check_footage_on_open`
+//! the disk for every source the project names, finds again what has come to lie under the folder
+//! of the file the session stands at (:41), by the tail of the path it saved, and marks as missing
+//! what it cannot find; writing its findings is no undo step and leaves a clean project clean,
+//! because what changed is the disk and not the document (:104-146). The desktop asks the engine to
+//! start the check at every opening through `Session::check_footage_on_open`
 //! (`crates/engine/src/cmd/file.rs`:80-82), which starts it as a background job that the desktop's
 //! event loop then polls; a session with no event loop, which is what a phone holds, would leave
 //! such a job standing with nobody to wait for it, so the plugin's session leaves the flag off, as
@@ -19,140 +19,179 @@
 //! background job here: the plugin waits for it, and `wait` runs it to its end and applies it
 //! before it returns (`crates/engine/src/background/jobs.rs`:116-156), so that it is finished when
 //! the call that opened the project is answered. The reading is the session's own, confinement
-//! included: a file outside the roots the session reads is a file it cannot find, which is what the
-//! phone's own layout makes of media that left with a folder the session was never given.
+//! included: a file outside the roots the session reads is a file it cannot find.
 //!
-//! A call replaced the project when the engine's own count of this session's replacements,
-//! `script_ui.project_epoch`, moved while it ran: a door reads [`identity`] before the call reaches
-//! the session, notes what the call was seen to run in a [`Seen`], and hands both to
-//! [`check_replaced`] when the call has been answered; the step runs when the two identity readings
-//! differ and the step may search the disk for this call, and runs nothing when they do not, which
-//! is every edit, every save, every refused call and every opening that failed before it replaced
-//! anything.
-//!
-//! The step searches one folder and no other: the folder of the file the session stands at is where
-//! `footage_check::start` looks, so the step runs only for a call whose project still stands in the
-//! folder its own opening opened it from, and never for a call whose session's file is another
-//! project's or one the project only passed through. Two answers refuse the disk, and the doors tell
-//! both from what they can see of the call. The first is a failed call that ran an atomic
-//! `engine.batch`: its failing step restores the project, the history and the editor state, but
-//! not the session's file and not the count of replacements, which stay where a step of the batch
-//! opened a second project put them (`crates/engine/src/cmd/batch.rs`:72,:102-108 at the pin, which
-//! restore `project`, `history` and `state` alone, while a replacement sets the file and the count
-//! together with the project, `crates/engine/src/session/edit.rs`:198-249); such a call answers
-//! with the restored project, and a check of it in the opened project's folder would relink the
-//! restored project's missing media onto that other project's files. The second is a call whose
-//! answer leaves the session's file none of the files its own openings opened: the project
-//! moved on, by a save-as later in the call's own steps, and the folder the session stands at now
-//! is no folder an opening of this call opened a project from. What the check is to the answer is nothing:
-//! the call answers its command, and a check that ended without finishing left its findings
-//! unwritten and a record of itself in the job log that says so.
-
-use std::path::Path;
+//! The check searches the folder of the file the session stands at, so it may run only for a
+//! project that was opened from that file within the call, and nowhere else: searching another
+//! project's folder would relink this project's media onto that project's files. The engine itself
+//! does not keep the two together: a failing atomic `engine.batch` restores the project it found but
+//! leaves the session's file, and the count of replacements, where an opening among its steps put
+//! them (`crates/engine/src/cmd/batch.rs`:102-108); a save gives the open project another file; and
+//! commands other than an opening replace the project too. So each door keeps [`Openings`], the
+//! call's own account of the openings it ran, from what the call ran and how each of its commands
+//! ended as its route answers it, and [`Openings::check`] runs the check only when that account is
+//! the whole story of the project open now: the engine's count of replacements moved by exactly the
+//! openings the account holds, and the latest of them that stands opened the file the session
+//! stands at.
 
 use effectcraft_automation::Backend;
 use serde_json::Value;
 
-/// The project's identity before a call: the engine's own count of this session's replacements,
-/// `script_ui.project_epoch`, the one value every replacement moves and the same one every read of
-/// the document's state answers under `projectEpoch` ([`crate::session::with_project_identity`]).
-/// A backend that holds no session has no project to have replaced and answers nothing.
-pub(crate) fn identity(backend: &mut Backend) -> Option<u64> {
-    backend.session().map(|session| session.script_ui.project_epoch)
+/// The command that runs other commands as its steps, whose answer says which of them stood.
+const BATCH: &str = "engine.batch";
+/// The command that gives the session the file it opens: `file::open` stores the path it was given
+/// as the session's file, byte for byte, and it fails only before it replaces the project, the
+/// check on opening being off in the plugin's session (`crates/engine/src/cmd/file.rs`:43-84).
+const OPEN: &str = "file.open";
+
+/// What a call shows of the opening that produced the project it leaves open.
+enum Opened {
+    /// No opening of this call is known to have produced it.
+    Nothing,
+    /// The call was one command, or one tool call, that the engine ran on its own and nothing else
+    /// ran after: whatever replaced the project was that call, and it left the session's file
+    /// where the session stands.
+    Alone,
+    /// The latest replacement of the call known to stand was an opening of this file.
+    File(String),
 }
 
-/// What a call was seen to run, and whether it answered a failure: what the doors [`crate::methods`],
-/// [`crate::mcp`] and [`crate::replay`] can read of a call without looking into the engine while it
-/// runs, and what [`check_replaced`] needs beside [`identity`] to tell a call whose project stands
-/// in the folder it was opened from from one whose session's file names another project or a place
-/// the project only passed through — see the module's account of the engine's own rollback.
-pub(crate) struct Seen {
-    /// The files named by the openings this call was seen to run, however they spelled them. An
-    /// opening whose file the session no longer answers is an opening the call does not stand in.
-    opens: Vec<String>,
-    /// Whether the call runs an `engine.batch` whose failing step restores what the batch did: the
-    /// one thing in the engine that leaves a project and a session's file parted.
-    restoring: bool,
-    /// Whether the call answered a failure: an error of a door's own, a tool call answered in band,
-    /// and a replay script whose report names a failing line alike.
-    failed: bool,
+/// How one command of a call ended, as the route that ran it answers it.
+pub(crate) enum Outcome {
+    /// It ran to its end.
+    Answered,
+    /// It failed, or the route's answer does not show that it ran to its end: either way nothing of
+    /// it is counted, so a replacement it did make leaves the engine's count past the call's account
+    /// and the call unchecked. For an `engine.batch`, `at` is the step its failure names, the first
+    /// that failed, when the failure's words name one.
+    Failed { at: Option<usize> },
 }
 
-impl Seen {
-    /// Nothing seen yet.
-    pub(crate) fn new() -> Seen {
-        Seen { opens: Vec::new(), restoring: false, failed: false }
+impl Outcome {
+    /// A command that failed, in the engine's words where the route keeps them. A failing
+    /// `engine.batch` names the step that failed first, `step N (command): …`, which is the one
+    /// account the engine gives of which of its steps ran (`crates/engine/src/cmd/batch.rs`:64-65,
+    /// :114): those before it.
+    pub(crate) fn failed(words: Option<&str>) -> Outcome {
+        let at = words.and_then(|words| words.strip_prefix("step ")).and_then(|rest| rest.split_once(' ')).and_then(|(number, _)| number.parse().ok());
+        Outcome::Failed { at }
     }
 
-    /// Note one command this call runs, with the parameters it runs it with: every command the door
-    /// can see, including each step of an `engine.batch` the call hands whole to the engine — which
-    /// is where an opening hides that moves the project, the session's file and the count together,
-    /// and where the rollback of the batch around it would leave the count and the file behind the
-    /// project.
-    pub(crate) fn saw(&mut self, command: &str, params: &Value) {
-        match command {
-            "file.open" => {
-                if let Some(path) = params.get("path").and_then(Value::as_str) {
-                    self.opens.push(path.to_string());
-                }
-            }
-            "engine.batch" => {
-                if params.get("atomic").and_then(Value::as_bool) != Some(false) {
-                    self.restoring = true;
-                }
-                for step in params.get("steps").and_then(Value::as_array).into_iter().flatten() {
-                    if let Some(step_command) = step.get("command").or_else(|| step.get("id")).and_then(Value::as_str) {
-                        self.saw(step_command, step.get("params").unwrap_or(&Value::Null));
-                    }
-                }
-            }
-            _ => {}
+    /// How a command a door handed the engine ended, from the engine's own answer to it.
+    pub(crate) fn of<T, E: std::fmt::Display>(answered: &std::result::Result<T, E>) -> Outcome {
+        match answered {
+            Ok(_) => Outcome::Answered,
+            Err(error) => Outcome::failed(Some(&error.to_string())),
+        }
+    }
+}
+
+/// One call's account of the openings it ran, kept by the door the call passes, with the engine's
+/// count of replacements as it stood before the call.
+pub(crate) struct Openings {
+    before: Option<u64>,
+    /// The replacements of the project the call is known to have made: each opening that ran to its
+    /// end, a step an atomic batch then rolled back included, since the count it moved stays moved.
+    counted: u64,
+    opened: Opened,
+}
+
+impl Openings {
+    /// Before the call reaches the session: the engine's own count of this session's replacements,
+    /// `script_ui.project_epoch`, which every replacement moves by one
+    /// (`crates/engine/src/session/edit.rs`:224) and every read of the document's state answers as
+    /// `projectEpoch` ([`crate::session::with_project_identity`]). A backend that holds no session
+    /// has no project to replace and counts nothing.
+    pub(crate) fn new(backend: &mut Backend) -> Openings {
+        Openings { before: backend.session().map(|session| session.script_ui.project_epoch), counted: 0, opened: Opened::Nothing }
+    }
+
+    /// The call was one tool call that runs no list of commands. The one such tool that replaces
+    /// the project, `open_project`, runs one opening and then only reads
+    /// (`crates/automation/src/tools.rs`:515-526), and no other tool both replaces the project and
+    /// gives it another file, so whatever moved the count left the session where it stands.
+    pub(crate) fn alone(&mut self) {
+        self.opened = Opened::Alone;
+    }
+
+    /// The call was the one command `command`, which the engine ran on its own and which ended as
+    /// `outcome`. An `engine.batch` runs commands of its own and is read step by step
+    /// ([`Openings::ran`]); any other command is the call's one command, and nothing undoes a
+    /// command that is no batch, so it is [`Openings::alone`].
+    pub(crate) fn one(&mut self, command: &str, params: &Value, outcome: Outcome) {
+        if command == BATCH {
+            self.ran(command, params, outcome);
+        } else {
+            self.alone();
         }
     }
 
-    /// Note that the call answered a failure.
-    pub(crate) fn failed(&mut self) {
-        self.failed = true;
-    }
-
-    /// Whether the step may search the disk for this call, now the call has answered and the session
-    /// stands at `path`: not when a failed call may have restored its own opening, and not when the
-    /// session's file is none of the files this call's openings named — the project moved on within
-    /// the call, by a save-as of its own, or no opening of it stands, and the folder the session
-    /// stands at now is no folder this call opened a project from. An opening of a file that is not
-    /// there names nothing the session can stand in, which is why a call may name more than one
-    /// opening and only the file the answer stands at is asked about. A call that shows no opening
-    /// the doors could read is the engine's own replacement to answer for: a new project, a revert,
-    /// the recent opening, a template, and any later door of the engine's keep whatever folder the
-    /// session stands at for the project's own.
-    fn stands_in(&self, path: Option<&str>) -> bool {
-        if self.failed && self.restoring {
-            return false;
+    /// One command of a call that runs several, in the order they ran, with how it ended. A
+    /// `file.open` that ran to its end replaced the project with the file its parameters name. An
+    /// `engine.batch` is read by its own answer: every step ran and stood when it answered; when it
+    /// failed, the steps before the one its failure names ran and the rest never did (:76-86), and
+    /// those that ran stand unless the batch was atomic, which restores the project it found
+    /// (:102-108), so the opening before it still produced the project open. A batch never runs a
+    /// batch among its steps (:14, :82), so its steps are read as commands of their own.
+    pub(crate) fn ran(&mut self, command: &str, params: &Value, outcome: Outcome) {
+        if command != BATCH {
+            if command == OPEN && matches!(outcome, Outcome::Answered) {
+                self.replaced(params.get("path").and_then(Value::as_str));
+            }
+            return;
         }
-        self.opens.is_empty() || self.opens.iter().any(|opened| same_file(path, opened))
+        // The engine reads `atomic` as true unless it is the boolean false (:69).
+        let atomic = params.get("atomic").and_then(Value::as_bool) != Some(false);
+        let (ran, stood) = match outcome {
+            Outcome::Answered => (usize::MAX, true),
+            Outcome::Failed { at: Some(failing) } => (failing.saturating_sub(1), !atomic),
+            Outcome::Failed { at: None } => return,
+        };
+        for (_, params) in steps_of(params).take(ran).filter(|(command, _)| *command == OPEN) {
+            if stood {
+                self.replaced(params.get("path").and_then(Value::as_str));
+            } else {
+                self.counted += 1;
+            }
+        }
+    }
+
+    /// A replacement of the project the call made and that stands: an opening of `file`, or, with
+    /// no file, one that leaves the project no opening of the call's own, such as a replay's start
+    /// of a new project.
+    pub(crate) fn replaced(&mut self, file: Option<&str>) {
+        self.counted += 1;
+        self.opened = file.map_or(Opened::Nothing, |file| Opened::File(file.to_string()));
+    }
+
+    /// The step, once the call has answered: run EffectCraft's footage check over the whole
+    /// project, waiting for it, when the project open now came from the call's own opening of the
+    /// file the session stands at — the call alone replaced it, or the engine's count moved by
+    /// exactly the replacements the call counted and the latest of them that stands opened the
+    /// session's file, the two compared as the strings the engine stores, with no lookup on the
+    /// disk. Nothing runs otherwise. The check's own ending is not the call's: the call answers its
+    /// command, and a check that failed is a record of the job log that says so, its findings
+    /// unwritten.
+    pub(crate) fn check(self, backend: &mut Backend) {
+        let (Some(session), Some(before)) = (backend.session(), self.before) else { return };
+        let moved = session.script_ui.project_epoch.wrapping_sub(before);
+        let stands = match &self.opened {
+            Opened::Alone => moved != 0,
+            Opened::File(file) => moved == self.counted && session.path.as_deref() == Some(file.as_str()),
+            Opened::Nothing => false,
+        };
+        if stands {
+            let _ = effectcraft_engine::footage_check::start(session, None, true);
+        }
     }
 }
 
-/// The step, after the call it follows: run EffectCraft's footage check over the whole project,
-/// waiting for it, when `before` names a different identity than the session counts now — the call
-/// replaced the project — and [`Seen::stands_in`] lets the search go; run nothing when the
-/// identities are the same, when the search may not go, or when either identity reading found no
-/// session. The check's own ending is not the call's: the call answers its command, and a check
-/// that failed is a record of the job log that says so, its findings unwritten, the project as the
-/// call that opened it left it.
-pub(crate) fn check_replaced(backend: &mut Backend, before: Option<u64>, seen: &Seen) {
-    let Some(session) = backend.session() else { return };
-    if before == Some(session.script_ui.project_epoch) || !seen.stands_in(session.path.as_deref()) {
-        return;
-    }
-    let _ = effectcraft_engine::footage_check::start(session, None, true);
-}
-
-/// Whether the session's file and the file an opening named are one and the same file: alike as
-/// spelled, or alike to the disk through a symbolic link. No file where either cannot be read is
-/// the same file as any other, and the session standing at no file at all is standing nowhere a
-/// seen opening opened it from.
-fn same_file(path: Option<&str>, opened: &str) -> bool {
-    let Some(path) = path else { return false };
-    path == opened || Path::new(path).canonicalize().is_ok_and(|path| Path::new(opened).canonicalize().is_ok_and(|opened| path == opened))
+/// The steps of an `engine.batch`, each as the batch reads it: its `command`, else its `id`, with its
+/// `params` (`crates/engine/src/cmd/batch.rs`:76-86); a step that names no command fails the batch
+/// there and is never run.
+fn steps_of(params: &Value) -> impl Iterator<Item = (&str, &Value)> {
+    params.get("steps").and_then(Value::as_array).into_iter().flatten().map_while(|step| {
+        let command = step.get("command").or_else(|| step.get("id")).and_then(Value::as_str)?;
+        Some((command, step.get("params").unwrap_or(&Value::Null)))
+    })
 }

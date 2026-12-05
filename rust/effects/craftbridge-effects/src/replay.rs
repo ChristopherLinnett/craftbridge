@@ -7,11 +7,12 @@
 //! before running any of them and refuses the whole call if either check refuses one of them, the way `run` checks its whole batch before its
 //! first step: a refused line must not leave the earlier lines' work behind. The lines then pass the
 //! door that hands a command writing beside its source the copy to read (AD22), and a line whose
-//! parameters it rewrote is written again in the script the replay runs. A script whose start line
-//! opened a project passes [`crate::after_open`] before the report is answered, as every opening
-//! of a project does.
+//! parameters it rewrote is written again in the script the replay runs. A script that opened a
+//! project passes [`crate::after_open`] before the report is answered, each of its lines read by how
+//! the report says it ended.
 
 use std::borrow::Cow;
+use std::collections::HashMap;
 use std::path::Path;
 
 use craftbridge_core::{CraftError, Result};
@@ -19,6 +20,7 @@ use effectcraft_automation::Backend;
 use effectcraft_engine::replay;
 use serde_json::Value;
 
+use crate::after_open::{Openings, Outcome};
 use crate::imports;
 use crate::methods::{bool_param, check_unrun, empty_params, object_params, refuse_process, reject_unknown, string_param};
 
@@ -50,23 +52,56 @@ pub(crate) fn replay(backend: &mut Backend, folder: &Path, params: &Value) -> Re
     let mut calls: Vec<(&str, &mut Value)> = found.iter_mut().map(|(_, command, step_params, _)| (command.as_str(), step_params)).collect();
     let staged = imports::staged(backend, Some(folder), &mut calls)?;
     let script = if staged.rewritten() { Cow::Owned(rewritten(script, &found)) } else { Cow::Borrowed(script) };
-    let before = crate::after_open::identity(backend);
-    let mut seen = crate::after_open::Seen::new();
-    for (_, command, step_params, _) in &found {
-        seen.saw(command, step_params);
-    }
+    let mut openings = Openings::new(backend);
     let session = backend.session().ok_or_else(|| CraftError::internal("`replay`: the backend holds no session"))?;
     let report = replay::run(session, &script, &options);
     staged.finish(backend);
-    // A script whose lines fail is an answered report, not a failed call: its lines keep what they
-    // did, and an opening among them stands and is checked. The one line that restores what it did
-    // is an atomic `engine.batch`, which the report names among its failures as any other, and the
-    // step reads it, with its steps, from the script's own lines.
-    if !report.ok {
-        seen.failed();
-    }
-    crate::after_open::check_replaced(backend, before, &seen);
+    opened_by(&mut openings, &report, &script, &found);
+    openings.check(backend);
     serde_json::to_value(&report).map_err(|error| CraftError::internal(format!("`replay`: the report cannot be written: {error}")))
+}
+
+/// What the lines a replay ran did to the project, read in the order they ran by how the report
+/// says each ended (`crates/engine/src/replay.rs`:441-500). A script whose lines fail is an
+/// answered report, not a failed call, and a line that failed keeps what it did, so each line is
+/// read by its own ending and never by the report's. The `start` line, the replay's own when the
+/// script has none (:532-534), replaces the project with a new one, the demo or the project it
+/// names. A command's or a query's line ran to its end when the report holds no error for it and
+/// it did not panic, except a command's line that expects an error, which the report holds as ok
+/// with no error when its command failed: such a line is never read as one that ran to its end.
+fn opened_by(openings: &mut Openings, report: &replay::Report, script: &str, found: &[Found]) {
+    let params: HashMap<(usize, Option<&str>), &Value> = found.iter().map(|(line, _, params, at)| ((*line, *at), params)).collect();
+    let lines: Vec<&str> = lines_of(script).collect();
+    for step in &report.steps {
+        let at = match step.kind {
+            // Only a start line that names a project has parameters, its opening's; a start of a
+            // new project or of the demo has none, and leaves the project no file.
+            "start" => {
+                if step.ok {
+                    openings.replaced(params.get(&(step.line, None)).and_then(|params| params.get("path")).and_then(Value::as_str));
+                }
+                continue;
+            }
+            "command" => Some("/params"),
+            "expect" => Some("/expect/params"),
+            _ => continue,
+        };
+        let (Some(command), Some(step_params)) = (step.command.as_deref(), params.get(&(step.line, at))) else { continue };
+        let outcome = match &step.error {
+            _ if step.panicked => Outcome::failed(None),
+            None if step.kind == "command" && expects_error(step.line.checked_sub(1).and_then(|index| lines.get(index).copied())) => Outcome::failed(None),
+            None => Outcome::Answered,
+            Some(words) => Outcome::failed(Some(words)),
+        };
+        openings.ran(command, step_params, outcome);
+    }
+}
+
+/// Whether a script's line expects its command to fail: an `expect_error` that is true or a text the
+/// error holds (`crates/engine/src/replay.rs`:298-306).
+fn expects_error(line: Option<&str>) -> bool {
+    let parsed = line.and_then(|line| serde_json::from_str::<Value>(line.trim()).ok());
+    parsed.as_ref().and_then(|line| line.get("expect_error")).is_some_and(|expected| matches!(expected, Value::Bool(true) | Value::String(_)))
 }
 
 /// Every command a replay of `script` could run, with its line (counted from one, as the report
