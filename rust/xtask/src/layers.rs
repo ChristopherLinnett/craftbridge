@@ -1035,6 +1035,14 @@ mod tests {
         let original = std::fs::read_to_string(&manifest).unwrap();
         let with_path = original.replacen("[lib]", "[dependencies]\ncraftbridge-core = { path = \"../core/craftbridge-core\" }\n\n[lib]", 1);
         std::fs::write(&manifest, with_path).unwrap();
+        // The lint library's own lock names none of the planted crate's graph, so relocking would
+        // resolve that graph afresh — and when it builds the graph afresh Cargo ignores a yanked
+        // release unless the lock already lists it (the Cargo Book, "Yanked versions"), so offline
+        // nothing is left to choose once crates.io has yanked the locked version. Seed the copy's
+        // lock from the workspace's own: the planted crate is a workspace crate, so its graph keeps
+        // the versions the workspace locks, yanked or not, and the test reads the lint library's
+        // rule and nothing about crates.io's state.
+        std::fs::copy(copy.0.join("rust/Cargo.lock"), manifest.parent().unwrap().join("Cargo.lock")).unwrap();
         relock(manifest.parent().unwrap());
         let errors = check(&copy.0).unwrap();
         assert!(
