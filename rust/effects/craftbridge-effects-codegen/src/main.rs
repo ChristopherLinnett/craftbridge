@@ -212,7 +212,7 @@ mod tests {
     fn the_surface_is_written_where_asked() {
         let out = temp("written");
         let _ = std::fs::remove_dir_all(&out);
-        let pin = surface::workspace_pin().unwrap();
+        let pin = crate::replacing::linked_commit().unwrap();
         let done = write_surface(&pin, &out).unwrap();
         assert!(done.contains("commands") && done.contains("tools"), "{done}");
         let text = std::fs::read_to_string(out.join(surface::FILE)).unwrap();
@@ -253,7 +253,7 @@ mod tests {
 
     /// A surface file as small as one can be and still be read: what the tests of the commands that read a
     /// surface file write for them to read.
-    const ONE_COMMAND_SURFACE: &str = r#"{"app":"effectcraft","engineVersion":"9.9.9","pin":"0123456789abcdef0123456789abcdef01234567","commands":[{"id":"text.fonts","label":"List fonts","params":"","journal":false,"keys":[]}],"tools":[]}"#;
+    const ONE_COMMAND_SURFACE: &str = r#"{"app":"effectcraft","engineVersion":"9.9.9","pin":"0123456789abcdef0123456789abcdef01234567","replacesProjectDerived":true,"commands":[{"id":"text.fonts","label":"List fonts","params":"","journal":false,"keys":[]}],"tools":[]}"#;
 
     #[test]
     fn the_command_reference_is_written_from_a_surface_file_and_a_missing_one_is_named() {
@@ -299,7 +299,7 @@ mod tests {
         let out = temp("line");
         let _ = std::fs::remove_dir_all(&out);
         let line = |args: &[&[u8]]| args.iter().map(|arg| OsString::from_vec(arg.to_vec())).collect::<Vec<_>>();
-        let pin = surface::workspace_pin().unwrap();
+        let pin = crate::replacing::linked_commit().unwrap();
         let pin = pin.as_bytes();
         let folder = out.as_os_str().as_bytes();
         assert!(run(&line(&[b"surface", b"--pin", pin, folder])) == ExitCode::SUCCESS);

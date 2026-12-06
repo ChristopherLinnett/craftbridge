@@ -7,6 +7,7 @@
     "app": { "const": "effectcraft" },
     "engineVersion": { "type": "string" },
     "pin": { "type": "string", "pattern": "^[0-9a-f]{8,40}$" },
+    "replacesProjectDerived": { "type": "boolean" },
     "commands": {
       "type": "array",
       "items": {

@@ -1,0 +1,379 @@
+//! Which commands replace the caller's project: the readings of every function the session reaches
+//! from a command's handler, each keyed by the argument the session lands on, summed up until nothing
+//! more changes.
+
+use super::index::{Crate, Gate, Landing, Stored, expr_attrs, gate_of};
+use super::reading::{Arg, ArgValue, Callee, Origin, Reading, Session, read};
+use super::{DISPATCH, LIST_READER, REPLACER};
+use std::collections::{BTreeMap, BTreeSet};
+use syn::punctuated::Punctuated;
+use syn::visit::Visit;
+use syn::{Expr, Token};
+
+/// A function a reading can be of: one of the crate's, or a closure the function read at `.0` wrote.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Callable {
+    Item(usize),
+    Closure(usize, usize),
+}
+
+/// One reading's subject: a function, and the argument the caller's session lands on.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+struct Key {
+    callable: Callable,
+    slot: usize,
+}
+
+/// What a reading comes to, its callees' readings counted: whether the session it was handed ends
+/// replaced, which of its arguments it runs as a command's id or calls with the session, the shapes it
+/// refused, and the readings it leads to.
+#[derive(Clone, Default, PartialEq)]
+struct Summary {
+    replaces: bool,
+    param_dispatch: BTreeSet<usize>,
+    param_calls: BTreeSet<(usize, usize)>,
+    refusals: BTreeSet<String>,
+    follows: BTreeSet<usize>,
+}
+
+struct Table<'a> {
+    krate: &'a Crate,
+    session: Session,
+    replacer: BTreeSet<usize>,
+    listed: BTreeSet<usize>,
+    shown: &'a [String],
+    ids: BTreeMap<Key, usize>,
+    keys: Vec<Key>,
+    readings: Vec<Reading>,
+    summaries: Vec<Summary>,
+}
+
+/// The ids of every registered command whose run ends in replacing the caller's project, given the
+/// ids the tutorial lists hold. An unmarked command whose readings met a shape this cannot settle
+/// fails, naming the command and the shape: unread must never publish as unmarked.
+pub(super) fn marks(krate: &Crate, shown: &[String]) -> Result<BTreeSet<String>, String> {
+    let replacer: BTreeSet<usize> = krate.methods_named(REPLACER).into_iter().collect();
+    let owners: BTreeSet<String> = replacer.iter().filter_map(|at| krate.functions.get(*at)).filter_map(|function| function.owner.clone()).collect();
+    let owner = match owners.into_iter().collect::<Vec<_>>().as_slice() {
+        [owner] => owner.clone(),
+        found => return Err(format!("the engine defines `{REPLACER}` on {} types, so this cannot tell which is the session", found.len())),
+    };
+    let dispatch: BTreeSet<usize> = DISPATCH.iter().flat_map(|name| krate.methods_of(&owner, name)).collect();
+    let none = BTreeSet::new();
+    let shared_inert = replacer.iter().chain(&dispatch).all(|at| {
+        krate
+            .functions
+            .get(*at)
+            .and_then(|function| function.types.first().cloned().flatten())
+            .is_some_and(|ty| krate.landing(&ty, (&none, Some(&owner)), &owner) == Landing::Mut)
+    });
+    let mut table = Table {
+        krate,
+        session: Session { owner, dispatch, shared_inert },
+        replacer,
+        listed: listed(krate),
+        shown,
+        ids: BTreeMap::new(),
+        keys: Vec::new(),
+        readings: Vec::new(),
+        summaries: Vec::new(),
+    };
+    let roots: Vec<(String, Vec<usize>)> = krate
+        .specs
+        .iter()
+        .map(|spec| (spec.id.clone(), spec.handlers.iter().map(|handler| table.key(Key { callable: Callable::Item(*handler), slot: 0 })).collect()))
+        .collect();
+    let marked = loop {
+        table.read_new();
+        let known = table.keys.len();
+        let marked = table.settle(&roots);
+        if table.keys.len() == known {
+            break marked;
+        }
+    };
+    let refused: Vec<String> = roots
+        .iter()
+        .filter(|(id, _)| !marked.contains(id))
+        .filter_map(|(id, handlers)| {
+            let refusals = table.refusals_from(handlers);
+            let first = refusals.first()?;
+            let more = refusals.len().saturating_sub(1);
+            Some(if more == 0 { format!("`{id}`: {first}") } else { format!("`{id}`: {first} (and {more} more)") })
+        })
+        .collect();
+    if refused.is_empty() { Ok(marked) } else { Err(format!("cannot tell whether these commands replace the project:\n{}", refused.join("\n"))) }
+}
+
+impl Table<'_> {
+    fn key(&mut self, key: Key) -> usize {
+        if let Some(id) = self.ids.get(&key) {
+            return *id;
+        }
+        let id = self.keys.len();
+        self.keys.push(key);
+        self.ids.insert(key, id);
+        id
+    }
+
+    /// Read every key not read yet, adding the keys its hands lead to. A closure was read where its
+    /// writer is, so its key takes that reading.
+    fn read_new(&mut self) {
+        let krate = self.krate;
+        while let Some(key) = self.keys.get(self.readings.len()).copied() {
+            let id = self.readings.len();
+            let reading = match key.callable {
+                Callable::Item(at) if self.replacer.contains(&at) => Reading::default(),
+                Callable::Item(at) => krate.functions.get(at).map(|function| read(krate, &self.session, function, key.slot)).unwrap_or_default(),
+                Callable::Closure(writer, at) => {
+                    self.readings.get(writer).and_then(|reading| reading.closures.get(at)).and_then(|slots| slots.get(key.slot)).cloned().unwrap_or_default()
+                }
+            };
+            let writer = self.writer(id);
+            for hand in &reading.hands {
+                for callee in &hand.to {
+                    self.key(Key { callable: callable(writer, *callee), slot: hand.place });
+                }
+            }
+            self.readings.push(reading);
+            self.summaries.push(Summary::default());
+        }
+    }
+
+    /// The reading of the function whose closures a reading's hands name: its own, or for a closure's
+    /// reading, its writer's.
+    fn writer(&self, id: usize) -> usize {
+        match self.keys.get(id).map(|key| key.callable) {
+            Some(Callable::Closure(writer, _)) => writer,
+            _ => id,
+        }
+    }
+
+    /// Sum every reading up again and again, the marks with them, until a whole pass changes nothing:
+    /// every part only grows, so the passes end.
+    fn settle(&mut self, roots: &[(String, Vec<usize>)]) -> BTreeSet<String> {
+        let mut marked = BTreeSet::new();
+        loop {
+            let mut changed = false;
+            let mut wanted = Vec::new();
+            for id in 0..self.readings.len() {
+                let fresh = self.summary(id, &marked, &mut wanted);
+                if let Some(summary) = self.summaries.get_mut(id)
+                    && *summary != fresh
+                {
+                    *summary = fresh;
+                    changed = true;
+                }
+            }
+            for key in wanted {
+                self.key(key);
+            }
+            let now: BTreeSet<String> = roots
+                .iter()
+                .filter(|(_, handlers)| handlers.iter().any(|handler| self.summaries.get(*handler).is_some_and(|summary| summary.replaces)))
+                .map(|(id, _)| id.clone())
+                .collect();
+            if now != marked {
+                marked = now;
+                changed = true;
+            }
+            if !changed {
+                return marked;
+            }
+        }
+    }
+
+    fn summary(&self, id: usize, marked: &BTreeSet<String>, wanted: &mut Vec<Key>) -> Summary {
+        let mut out = Summary::default();
+        if let Some(Key { callable: Callable::Item(at), slot: 0 }) = self.keys.get(id)
+            && self.replacer.contains(at)
+        {
+            out.replaces = true;
+            return out;
+        }
+        let Some(reading) = self.readings.get(id) else { return out };
+        let shown_marked = self.shown.iter().any(|shown| marked.contains(shown));
+        out.replaces = reading.runs.iter().any(|run| marked.contains(run));
+        out.param_calls.extend(reading.param_calls.iter().copied());
+        out.refusals.extend(reading.refusals.iter().cloned());
+        for origin in &reading.dispatches {
+            self.data_dispatch(&mut out, origin, shown_marked);
+        }
+        let writer = self.writer(id);
+        for hand in &reading.hands {
+            for callee in &hand.to {
+                let Some(&callee_id) = self.ids.get(&Key { callable: callable(writer, *callee), slot: hand.place }) else { continue };
+                let Some(called) = self.summaries.get(callee_id) else { continue };
+                out.follows.insert(callee_id);
+                out.replaces |= called.replaces;
+                if let Callee::Closure(_) = callee {
+                    // A closure's reading speaks of its writer's own arguments, as this one does.
+                    out.param_dispatch.extend(called.param_dispatch.iter().copied());
+                    out.param_calls.extend(called.param_calls.iter().copied());
+                    continue;
+                }
+                for param in &called.param_dispatch {
+                    match hand.args.get(*param) {
+                        Some(Arg { literal: Some(run), .. }) => out.replaces |= marked.contains(run),
+                        Some(arg) => self.data_dispatch(&mut out, &arg.origin, shown_marked),
+                        None => {}
+                    }
+                }
+                for (param, slot) in &called.param_calls {
+                    self.called_back(&mut out, (id, hand.args.get(*param)), *slot, wanted);
+                }
+            }
+        }
+        out
+    }
+
+    /// A callee that calls its argument with the session: the closure or function the caller handed
+    /// there takes the session, or the caller's own argument passes the question up.
+    fn called_back(&self, out: &mut Summary, (id, arg): (usize, Option<&Arg>), slot: usize, wanted: &mut Vec<Key>) {
+        let callables: Vec<Callable> = match arg.map(|arg| &arg.value) {
+            Some(ArgValue::Closure(closure)) => vec![Callable::Closure(self.writer(id), *closure)],
+            Some(ArgValue::Functions(functions)) => functions.iter().copied().map(Callable::Item).collect(),
+            Some(ArgValue::Param(param)) => {
+                out.param_calls.insert((*param, slot));
+                return;
+            }
+            Some(ArgValue::Other) | None => {
+                let caller = self.function_named(id);
+                out.refusals.insert(format!("the session handed to a function value this cannot name, in {caller}"));
+                return;
+            }
+        };
+        for callable in callables {
+            let key = Key { callable, slot };
+            let Some(&found) = self.ids.get(&key) else {
+                wanted.push(key);
+                continue;
+            };
+            out.follows.insert(found);
+            let Some(called) = self.summaries.get(found) else { continue };
+            out.replaces |= called.replaces;
+            match callable {
+                Callable::Closure(..) => {
+                    out.param_dispatch.extend(called.param_dispatch.iter().copied());
+                    out.param_calls.extend(called.param_calls.iter().copied());
+                }
+                Callable::Item(_) if !called.param_dispatch.is_empty() || !called.param_calls.is_empty() => {
+                    let caller = self.function_named(id);
+                    out.refusals.insert(format!("a function called back with the session, which runs or calls what its caller hands it, in {caller}"));
+                }
+                Callable::Item(_) => {}
+            }
+        }
+    }
+
+    /// A command run by an id from data: a runner of the tutorial lists when the id came from them, a
+    /// question for the caller when it came from an argument; an id from neither is no answer.
+    fn data_dispatch(&self, out: &mut Summary, origin: &Origin, shown_marked: bool) {
+        let listed = origin.calls.iter().any(|call| self.listed.contains(call));
+        out.replaces |= listed && shown_marked;
+        out.param_dispatch.extend(origin.params.iter().copied());
+        if !listed && origin.params.is_empty() {
+            out.refusals.insert("a command run by an id that comes neither from the caller nor from the tutorial lists".to_string());
+        }
+    }
+
+    fn function_named(&self, id: usize) -> String {
+        match self.keys.get(id).map(|key| key.callable) {
+            Some(Callable::Item(at)) => self.krate.functions.get(at).map(|function| function.named()).unwrap_or_default(),
+            Some(Callable::Closure(writer, _)) => format!("a closure in {}", self.function_named(writer)),
+            None => String::new(),
+        }
+    }
+
+    /// Every refusal met on the readings a command's handlers lead to.
+    fn refusals_from(&self, handlers: &[usize]) -> Vec<String> {
+        let mut seen: BTreeSet<usize> = BTreeSet::new();
+        let mut stack: Vec<usize> = handlers.to_vec();
+        let mut refusals = BTreeSet::new();
+        while let Some(id) = stack.pop() {
+            if !seen.insert(id) {
+                continue;
+            }
+            if let Some(summary) = self.summaries.get(id) {
+                refusals.extend(summary.refusals.iter().cloned());
+                stack.extend(summary.follows.iter().copied());
+            }
+        }
+        refusals.into_iter().collect()
+    }
+}
+
+fn callable(reading: usize, callee: Callee) -> Callable {
+    match callee {
+        Callee::Item(at) => Callable::Item(at),
+        Callee::Closure(at) => Callable::Closure(reading, at),
+    }
+}
+
+/// The functions whose calls reach the engine's own reader of its tutorial lists: what a runner's id
+/// must come from for the runner to run those lists.
+fn listed(krate: &Crate) -> BTreeSet<usize> {
+    let calls: Vec<BTreeSet<usize>> = krate
+        .functions
+        .iter()
+        .map(|function| {
+            let mut calls = Calls { krate, module: &function.module, owner: function.owner.as_deref(), found: BTreeSet::new() };
+            match &function.body {
+                Stored::Block(block) => calls.visit_block(block),
+                Stored::Expr(expr) => calls.visit_expr(expr),
+            }
+            calls.found
+        })
+        .collect();
+    let mut reached: BTreeSet<usize> =
+        krate.functions.iter().enumerate().filter(|(_, function)| function.name == LIST_READER && function.owner.is_none()).map(|(at, _)| at).collect();
+    loop {
+        let more: Vec<usize> = calls
+            .iter()
+            .enumerate()
+            .filter(|(at, called)| !reached.contains(at) && called.iter().any(|call| reached.contains(call)))
+            .map(|(at, _)| at)
+            .collect();
+        if more.is_empty() {
+            return reached;
+        }
+        reached.extend(more);
+    }
+}
+
+/// The functions one body calls: by path, and as methods on `self`.
+struct Calls<'a> {
+    krate: &'a Crate,
+    module: &'a [String],
+    owner: Option<&'a str>,
+    found: BTreeSet<usize>,
+}
+
+impl<'ast> Visit<'ast> for Calls<'_> {
+    fn visit_expr(&mut self, node: &'ast Expr) {
+        if gate_of(expr_attrs(node)).0 != Gate::Off {
+            syn::visit::visit_expr(self, node);
+        }
+    }
+
+    fn visit_expr_call(&mut self, node: &'ast syn::ExprCall) {
+        if let Expr::Path(path) = node.func.as_ref() {
+            self.found.extend(self.krate.call_targets(self.module, self.owner, &path.path));
+        }
+        syn::visit::visit_expr_call(self, node);
+    }
+
+    fn visit_expr_method_call(&mut self, node: &'ast syn::ExprMethodCall) {
+        if let (Expr::Path(path), Some(owner)) = (node.receiver.as_ref(), self.owner)
+            && path.path.is_ident("self")
+        {
+            self.found.extend(self.krate.methods_of(owner, &node.method.to_string()));
+        }
+        syn::visit::visit_expr_method_call(self, node);
+    }
+
+    fn visit_macro(&mut self, node: &'ast syn::Macro) {
+        if let Ok(parts) = node.parse_body_with(Punctuated::<Expr, Token![,]>::parse_terminated) {
+            parts.iter().for_each(|part| self.visit_expr(part));
+        }
+    }
+}

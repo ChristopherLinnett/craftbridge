@@ -54,22 +54,6 @@ pub(crate) fn build_marked(pin: &str) -> Result<Surface, String> {
     Ok(surface)
 }
 
-/// The commit the workspace pins EffectCraft at, read from the manifest line that names it — the one
-/// place the pin is written — so a regeneration can be asked for the pin the checkout actually holds.
-#[cfg(test)]
-pub(crate) fn workspace_pin() -> Result<String, String> {
-    let manifest = concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.toml");
-    let text = std::fs::read_to_string(manifest).map_err(|error| format!("cannot read {manifest}: {error}"))?;
-    let rev = text
-        .lines()
-        .filter(|line| line.trim_start().starts_with("effectcraft-engine"))
-        .find_map(|line| line.split("rev = \"").nth(1).and_then(|tail| tail.split('"').next()))
-        .map(str::to_string)
-        .ok_or(format!("{manifest}: no `{}` line names a `rev`", "effectcraft-engine"))?;
-    check_pin(&rev)?;
-    Ok(rev)
-}
-
 /// Every command of the pinned engine, by id: the one reading of the registry that the surface file and
 /// every facade built on it share, so none of them reads the registry a second way. A registry that
 /// named one command twice is refused where each path takes its reading: [`Surface::ensure_unique`]
@@ -94,7 +78,14 @@ fn surface_of(pin: &str, engine_version: &str, specs: &[CommandSpec], catalogue:
     let mut prober = crate::refused::Tools::open()?;
     let mut tools = catalogue.iter().map(|tool| tool_of(tool, &mut prober)).collect::<Result<Vec<_>, _>>()?;
     tools.sort_by(|left, right| left.name.cmp(&right.name));
-    let surface = Surface { app: "effectcraft".to_string(), engine_version: engine_version.to_string(), pin: pin.to_string(), commands, tools };
+    let surface = Surface {
+        app: "effectcraft".to_string(),
+        engine_version: engine_version.to_string(),
+        pin: pin.to_string(),
+        commands,
+        tools,
+        replaces_project_derived: false,
+    };
     surface.ensure_unique()?;
     Ok(surface)
 }
@@ -184,15 +175,23 @@ mod tests {
     /// sessions they made themselves, the template they save into — is one.
     #[test]
     fn the_surface_marks_exactly_the_commands_that_replace_the_project() {
-        let pin = workspace_pin().unwrap();
-        let surface = build_marked(&pin).unwrap();
+        let surface = build_marked(&crate::replacing::linked_commit().unwrap()).unwrap();
         let marked: Vec<&str> = surface.commands.iter().filter(|c| c.replaces_project).map(|c| c.id.as_str()).collect();
         assert_eq!(
             marked,
             ["file.closeProject", "file.newProject", "file.open", "file.openDemoProject", "file.openRecent", "file.revert", "learn.step", "templates.create"],
             "every marked command reaches the replacement and no unmarked one does"
         );
-        for not in ["edit.purgeUndo", "engine.batch", "file.runScript", "file.watchFolder", "file.watchFolder.poll", "templates.thumbnail", "templates.saveAs", "file.runShutdownScripts"] {
+        for not in [
+            "edit.purgeUndo",
+            "engine.batch",
+            "file.runScript",
+            "file.watchFolder",
+            "file.watchFolder.poll",
+            "templates.thumbnail",
+            "templates.saveAs",
+            "file.runShutdownScripts",
+        ] {
             assert!(!command(&surface, not).replaces_project, "`{not}` does not replace the caller's project");
         }
     }

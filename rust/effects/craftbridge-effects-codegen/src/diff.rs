@@ -95,7 +95,8 @@ pub(crate) fn compare(old: &Surface, new: &Surface) -> Vec<Change> {
     // Each struct of the surface is taken apart whole here and in the functions below, never with `..`:
     // a field the surface gains then stops the build until the diff judges it. The header (the app, the
     // engine's version, the pin) names the two surfaces, not their API, so it is no change an app sees.
-    let Surface { app: _, engine_version: _, pin: _, commands: _, tools: _ } = old;
+    // Whether the marks were derived says how a surface was written, not what an app can call.
+    let Surface { app: _, engine_version: _, pin: _, commands: _, tools: _, replaces_project_derived: _ } = old;
     let commands = Entries::<Command> { kind: Kind::Command, name: |command| &command.id, callable: Command::callable, compare: compare_command };
     let tools = Entries::<Tool> { kind: Kind::Tool, name: |tool| &tool.name, callable: Tool::callable, compare: compare_tool };
     let mut changes = commands.changes(&old.commands, &new.commands);

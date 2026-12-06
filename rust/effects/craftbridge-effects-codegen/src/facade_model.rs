@@ -47,6 +47,11 @@ pub(crate) const SCHEMA_VERSION: u32 = 2;
 /// answers and what the emitters' file builders take, so a test hands one plan to this and to them and
 /// weighs the two against each other.
 pub(crate) fn render(surface: &Surface, namespaces: &[Namespace]) -> Result<String, String> {
+    // Every method's `replacesProject` is an answer the model publishes; a surface whose marks were
+    // never derived holds `false` for want of one, which the model would publish as the answer.
+    if !surface.replaces_project_derived {
+        return Err("the surface's `replacesProject` marks were never derived from the engine: write it again with `surface` first".to_string());
+    }
     let value = serde_json::to_value(FacadeModel::of(surface, namespaces)).map_err(|error| format!("cannot write the facade model as JSON: {error}"))?;
     let mut text = serde_json::to_string_pretty(&value).map_err(|error| format!("cannot write the facade model as JSON: {error}"))?;
     text.push('\n');
@@ -590,9 +595,14 @@ mod tests {
         (agreed, methods)
     }
 
+    /// The surface the linked engine writes, its marks derived.
+    fn pinned() -> Surface {
+        crate::surface::build_marked(&crate::replacing::linked_commit().unwrap()).unwrap()
+    }
+
     #[test]
     fn every_method_in_the_model_says_what_the_surface_says_about_journalling() {
-        let surface = crate::surface::build(crate::surface::TEST_PIN).unwrap();
+        let surface = pinned();
         let model = read(&render(&surface, &crate::facade::plan(&surface.commands).unwrap()).unwrap());
         let (journalled, methods) = counted_in_agreement(&surface, &model, "journalled", |method, command| (method.journal, command.journal));
         assert!(
@@ -603,8 +613,7 @@ mod tests {
 
     #[test]
     fn every_method_in_the_model_says_what_the_surface_says_about_replacing_the_project() {
-        let pin = crate::surface::workspace_pin().unwrap();
-        let surface = crate::surface::build_marked(&pin).unwrap();
+        let surface = pinned();
         let model = read(&render(&surface, &crate::facade::plan(&surface.commands).unwrap()).unwrap());
         let (replacing, methods) =
             counted_in_agreement(&surface, &model, "marked `replacesProject`", |method, command| (method.replaces_project, command.replaces_project));
@@ -615,8 +624,18 @@ mod tests {
     }
 
     #[test]
+    fn a_surface_whose_marks_were_never_derived_writes_no_model() {
+        let mut surface = fixture();
+        surface.replaces_project_derived = false;
+        let error = render(&surface, &crate::facade::plan(&surface.commands).unwrap()).unwrap_err();
+        assert!(error.contains("replacesProject"), "{error}");
+        let older = Surface::parse(r#"{"app":"effectcraft","engineVersion":"1","pin":"0123abcd","commands":[],"tools":[]}"#).unwrap();
+        assert!(!older.replaces_project_derived, "a surface written before the marks reads, as underived");
+    }
+
+    #[test]
     fn the_same_surface_writes_the_same_bytes_twice() {
-        let surface = crate::surface::build(crate::surface::TEST_PIN).unwrap();
+        let surface = pinned();
         let once = render(&surface, &crate::facade::plan(&surface.commands).unwrap()).unwrap();
         let twice = render(&surface, &crate::facade::plan(&surface.commands).unwrap()).unwrap();
         assert_eq!(once, twice);

@@ -27,14 +27,12 @@ fn exit_unread(args: &[&OsStr]) -> std::io::Result<Option<i32>> {
     exit_with(args, Stdio::from(writer.try_clone()?), Stdio::from(writer))
 }
 
-/// The commit the workspace pins EffectCraft at: writing a surface walks the engine's source at
-/// that pin for the commands that replace the project, so no other commit's id writes one.
-fn workspace_pin() -> String {
-    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.toml");
-    let text = std::fs::read_to_string(&manifest).expect("the workspace manifest is where the crate says");
-    let (_, rest) = text.split_once("rev = \"").expect("the workspace pins EffectCraft by rev");
-    let (pin, _) = rest.split_once('"').expect("the rev is a quoted id");
-    pin.to_string()
+/// The pin the committed surface was written at: the commit the workspace's lock builds the engine
+/// from, which `cargo xtask generate` passes, and the only commit a surface is written for.
+fn generated_pin(surface: &Path) -> std::io::Result<String> {
+    let text = std::fs::read_to_string(surface)?;
+    let value: serde_json::Value = serde_json::from_str(&text).map_err(std::io::Error::other)?;
+    value.get("pin").and_then(serde_json::Value::as_str).map(str::to_string).ok_or_else(|| std::io::Error::other("the committed surface names no pin"))
 }
 
 #[test]
@@ -48,7 +46,7 @@ fn output_no_one_reads_ends_in_an_exit_code_not_a_panic() -> std::io::Result<()>
     std::fs::create_dir_all(&out)?;
     std::fs::write(&was, ONE_COMMAND)?;
     std::fs::write(&gone, ONE_COMMAND_LESS)?;
-    let pin = workspace_pin();
+    let pin = generated_pin(&surface)?;
     let (surface, missing, folder) = (surface.as_os_str(), missing.as_os_str(), out.as_os_str());
     let pin = pin.as_str();
     let (was, gone) = (was.as_os_str(), gone.as_os_str());
@@ -60,9 +58,10 @@ fn output_no_one_reads_ends_in_an_exit_code_not_a_panic() -> std::io::Result<()>
     assert_eq!(exit_unread(&[arg("diff"), surface, missing])?, Some(1), "a file that cannot be read");
     assert_eq!(exit_unread(&[arg("no-such-command")])?, Some(1), "a command line that is no command");
     assert_eq!(exit_unread(&[arg("surface"), arg("--pin"), arg(pin), folder])?, Some(0), "the surface is written; only the word saying so is lost");
-    assert!(out.join("api-surface.json").is_file());
+    let written = out.join("api-surface.json");
+    assert!(written.is_file());
     assert_eq!(
-        exit_unread(&[arg("facade-model"), surface, folder])?,
+        exit_unread(&[arg("facade-model"), written.as_os_str(), folder])?,
         Some(0),
         "the model is written from the surface the run left there; only the word saying so is lost"
     );

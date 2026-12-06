@@ -19,6 +19,11 @@ pub(crate) struct Surface {
     pub(crate) pin: String,
     pub(crate) commands: Vec<Command>,
     pub(crate) tools: Vec<Tool>,
+    /// Whether the commands' `replacesProject` marks were derived from the linked engine's sources
+    /// ([`crate::replacing`]). A surface written before the marks existed reads as underived, so its
+    /// `false` on every command is no answer, and the facade model refuses to republish it as one.
+    #[serde(default)]
+    pub(crate) replaces_project_derived: bool,
 }
 
 /// One command of the registry.
@@ -197,7 +202,14 @@ impl Surface {
     /// here, and the test writes only the commands and tools. Every test module builds its surfaces here,
     /// so a field the surface gains is given its test value once, as [`Command::of`] does for commands.
     pub(crate) fn of(commands: Vec<Command>, tools: Vec<Tool>) -> Self {
-        Surface { app: "effectcraft".to_string(), engine_version: "1.2.3".to_string(), pin: "0123abcd".to_string(), commands, tools }
+        Surface {
+            app: "effectcraft".to_string(),
+            engine_version: "1.2.3".to_string(),
+            pin: "0123abcd".to_string(),
+            commands,
+            tools,
+            replaces_project_derived: true,
+        }
     }
 }
 

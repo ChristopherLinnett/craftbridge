@@ -22,6 +22,10 @@ syn = { workspace = true, features = ["clone-impls"] }
 # The engine registers some commands through macros of its own that define their handlers; those
 # invocations are expanded to source this reads, which means holding and comparing raw token trees.
 proc-macro2.workspace = true
+# A refusal names the code it could not settle, which means printing a syntax tree back as source.
+quote.workspace = true
+# The sources read are those of the commit `rust/Cargo.lock` builds the engine from, read out of that file.
+toml.workspace = true
 
 [lints]
 workspace = true

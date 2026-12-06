@@ -22753,6 +22753,7 @@
   ],
   "engineVersion": "0.24.1",
   "pin": "665bfac0b33904b1dcda6de889f43f43a94ad3f8",
+  "replacesProjectDerived": true,
   "tools": [
     {
       "bridgeOnly": false,
