@@ -838,7 +838,9 @@ fn a_check_of_an_earlier_project_in_the_same_call_says_nothing_about_the_project
 /// message or number of the finished record comes with the counts. An opening that ran its own
 /// check answers its own command and keeps that answer for itself: the check's ending is not the
 /// call's. A check that fails answers an error where these counts stand, which no test can ask of
-/// a waited check from outside the call that waits: it runs on that very call.
+/// a waited check from outside the call that waits: it runs on that very call. The one thing the
+/// door adds beside these counts is the identity of the project they describe, held by
+/// [`a_waited_footage_check_answers_which_project_it_checked`].
 #[test]
 fn a_waited_footage_check_answers_the_counts_it_found() -> Result<(), String> {
     let moved = a_moved_project()?;
@@ -847,15 +849,164 @@ fn a_waited_footage_check_answers_the_counts_it_found() -> Result<(), String> {
     // waited check is the first look at this project's media: the found medium is there to be
     // found again, and its count must stand in the answer.
     a_replay_expecting_the_opening_to_fail(&mut app, &moved, json!("cannot read"))?;
-    let answer = query(&mut app, "footage.check", &json!({"wait": true}))?;
-    assert_eq!(answer, json!({"checked": 2, "missing": 1, "probed": 0, "relinked": 1}), "the waited check answers the counts it found, and nothing else");
+    let (identity, counts) = counts_only(query(&mut app, "footage.check", &json!({"wait": true}))?)?;
+    assert!(identity.is_number(), "the door answers a waited check with the identity of the project it describes: {identity}");
+    assert_eq!(counts, json!({"checked": 2, "missing": 1, "probed": 0, "relinked": 1}), "the waited check answers the counts it found, and nothing else");
     // The second look finds the media where the first left them named: nothing is found again,
     // and the answer says so by naming no `relinked`.
-    let again = query(&mut app, "footage.check", &json!({"wait": true}))?;
+    let (identity, again) = counts_only(query(&mut app, "footage.check", &json!({"wait": true}))?)?;
+    assert!(identity.is_number(), "the door answers a waited check with the identity of the project it describes: {identity}");
     assert_eq!(
         again,
         json!({"checked": 2, "missing": 1, "probed": 0}),
         "a check that found nothing again names no `relinked`, and nothing of the job record rides with the counts"
     );
+    Ok(())
+}
+
+/// The counts a waited `footage.check` answered, with the identity of the project it describes
+/// taken out beside them: the counts are the check's own, the identity the door's (AD24), and
+/// [`a_waited_footage_check_answers_which_project_it_checked`] holds what the identity holds.
+fn counts_only(answer: Value) -> Result<(Value, Value), String> {
+    let mut fields = answer.as_object().ok_or_else(|| format!("the waited check answers an object: {answer}"))?.clone();
+    let identity = fields.remove("projectEpoch").ok_or_else(|| format!("the waited check answers which project it describes: {answer}"))?;
+    Ok((identity, Value::Object(fields)))
+}
+
+/// A waited `footage.check` counts the media of whatever project the session stands at when it
+/// ends, and EffectCraft's own answer names no project: `footage_check::command` and `start` hand
+/// back the counts and nothing else (`crates/engine/src/footage/footage_check.rs`:153-157 at the
+/// pin), and the job record left in the log names none either (CR5). An app may wait for its check
+/// at any later call, while a shared session may have been stood at another project since the
+/// opening it was asked for — so the door answers every waited check with `projectEpoch`, the one
+/// identity the plugin already answers its reads with (AD24): the counts belong to the project
+/// standing under that value, and an app compares it against its own last read of the state to
+/// tell which project a check waited for late counted.
+#[test]
+fn a_waited_footage_check_answers_which_project_it_checked() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let neighbour = a_neighbour(&moved)?;
+    let mut app = moved.app()?;
+    call(&mut app, "open", &json!({"path": neighbour.project}))?;
+    let first = epoch(&mut app)?;
+    let check = query(&mut app, "footage.check", &json!({"wait": true}))?;
+    assert_eq!(held(&check, "projectEpoch"), &json!(first), "the waited check names the project standing when it ends, beside the counts it found: {check}");
+    // A check waited for after the session stands at another project counts that one, and says so
+    // under another value: a caller comparing epochs can tell the two answers apart.
+    call(&mut app, "open", &json!({"path": moved.project()}))?;
+    let second = epoch(&mut app)?;
+    assert_ne!(first, second, "the second opening replaced the project and moved the identity between the two waited checks");
+    let check = query(&mut app, "footage.check", &json!({"wait": true}))?;
+    assert_eq!(
+        held(&check, "projectEpoch"),
+        &json!(second),
+        "the check waited for after the second opening counts the project open then, and names it: {check}"
+    );
+    Ok(())
+}
+
+/// The identity the door answers a read of the session's state with, taken from `info`.
+fn epoch(app: &mut EffectCraftApp) -> Result<u64, String> {
+    let reply = app.request("info", json!({})).map_err(|error| format!("`info` answers: {error}"))?;
+    reply.get("projectEpoch").and_then(Value::as_u64).ok_or_else(|| format!("`info` answers no `projectEpoch`: {reply}"))
+}
+
+/// The model's file name, as the project and its media folder both spell it.
+const MODEL: &str = "scene.gltf";
+
+/// A glTF as a project's media can hold it: naming one buffer kept in a file beside itself, by a
+/// path that steps out of the model's folders to `side`, which stands wherever the test names it.
+/// The mesh it describes is the one a check would write back into the project if it read that file.
+fn model_naming(side: &str) -> String {
+    format!(
+        "{{\"asset\":{{\"version\":\"2.0\"}},\"buffers\":[{{\"uri\":\"{side}\",\"byteLength\":36}}],\
+         \"bufferViews\":[{{\"buffer\":0,\"byteOffset\":0,\"byteLength\":36}}],\
+         \"accessors\":[{{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0.0,0.0,0.0],\"max\":[1.0,1.0,0.0]}}],\
+         \"meshes\":[{{\"primitives\":[{{\"attributes\":{{\"POSITION\":0}}}}]}}],\
+         \"nodes\":[{{\"mesh\":0}}],\"scenes\":[{{\"nodes\":[0]}}],\"scene\":0}}"
+    )
+}
+
+/// The side file's bytes: three positions, which the model above describes as its one mesh.
+fn the_named_bytes() -> Vec<u8> {
+    [0.0f32, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0].iter().flat_map(|value| value.to_le_bytes()).collect()
+}
+
+/// A project holding one 3D model, and the two files the model story turns on. The model's own
+/// file lies under the project's folder, inside every root an app on this container reads, and the
+/// file it names lies beside the container, which no root of the app reaches. The saved project
+/// holds the model as it was while it named nothing: metadata with no size either side of it, as
+/// every 3D model is saved, and the empty mesh count a probe of that plain file reads.
+struct Model {
+    scratch: scratch::Scratch,
+    project: PathBuf,
+    named: PathBuf,
+}
+
+impl Model {
+    /// An app on the container, as an app is on the container it was given.
+    fn app(&self) -> Result<EffectCraftApp, String> {
+        self.scratch.app().map_err(|error| format!("an app on the container: {error}"))
+    }
+}
+
+/// Stand the project, then rewrite the model on disk so its file names a side file outside every
+/// root, and stand that side file where it names it. The opened project's metadata for the model
+/// still says nothing of the mesh the named bytes describe: only a probe that reads the named
+/// file can write that mesh into the project.
+fn a_model_naming_a_file_outside_the_roots() -> Result<Model, String> {
+    let scratch = scratch::Scratch::new().map_err(|error| format!("a scratch container: {error}"))?;
+    let container = scratch.path().to_path_buf();
+    let model = scratch.path().join(MEDIA).join(MODEL);
+    std::fs::create_dir_all(model.parent().ok_or_else(|| "the model's folder".to_string())?).map_err(|error| format!("the model's folder: {error}"))?;
+    std::fs::write(&model, r#"{"asset":{"version":"2.0"}}"#).map_err(|error| format!("{}: {error}", model.display()))?;
+    let mut app = scratch.app().map_err(|error| format!("an app on the container: {error}"))?;
+    call(&mut app, "exec", &json!({"command": "file.import", "params": {"paths": [model.to_string_lossy()]}}))?;
+    call(&mut app, "exec", &json!({"command": "file.saveAs", "params": {"path": container.join(PROJECT).to_string_lossy()}}))?;
+    // The file on disk now names a buffer that lies beside the container, in the scratch's root,
+    // which no folder of the app reads: three levels up from `card/media` is the scratch itself.
+    std::fs::write(&model, model_naming("../../../outside/secret.bin")).map_err(|error| format!("{} rewritten: {error}", model.display()))?;
+    let named = scratch.root().join("outside/secret.bin");
+    std::fs::create_dir_all(named.parent().ok_or_else(|| "the named file's folder".to_string())?)
+        .map_err(|error| format!("the named file's folder: {error}"))?;
+    std::fs::write(&named, the_named_bytes()).map_err(|error| format!("{}: {error}", named.display()))?;
+    Ok(Model { scratch, project: container.join(PROJECT), named })
+}
+
+/// Every present model is re-probed at a check: a model saves no size, and a check probes what was
+/// saved without one. At the pin EffectCraft's own probe of a model reads the files the model
+/// names beside its own file straight off the disk, past the session's services and their
+/// confinement (`crates/media/src/probe.rs`:40,:47), so an opening that handed such a model to
+/// that probe would read a file outside every root the session reads, which is what the check's
+/// every other read cannot do. The opening therefore asks each model only its own file, read as
+/// the session reads every file it may read at all, and probes from those bytes — which is how
+/// EffectCraft's own in-memory probe reads a model, given no side files at all
+/// (`crates/media/src/probe.rs`:113-114 at the pin). What names a file beside itself finds none,
+/// stays as saved, and waits for the app's own waited check, which EffectCraft runs itself: that
+/// one reads what the model names, and its answer counts the model as probed.
+#[test]
+fn an_opening_probes_a_model_from_its_own_file_only() -> Result<(), String> {
+    let stood = a_model_naming_a_file_outside_the_roots()?;
+    assert!(stood.named.exists(), "the side file the model names stands exactly where it names it");
+    let mut app = stood.app()?;
+    call(&mut app, "open", &json!({"path": stood.project}))?;
+    let checks = finished_checks(&mut app)?;
+    assert_eq!(checks, vec!["done".to_string()], "the opening checked its media once, finished: {checks:?}");
+    // The model answers as the project saved it. An opening that read the named file would have
+    // written back the mesh those bytes describe.
+    let summary = query(&mut app, "project.summary", &json!({}))?;
+    let model = medium_of(&mut app, &summary, MODEL)?.ok_or("the opened project names its model")?;
+    assert_eq!(
+        held(&model, "codec"),
+        &json!("glTF (0 meshes, 0 triangles)"),
+        "the opening read the model from its own file alone and left it as its import wrote it"
+    );
+    assert_eq!(held(&model, "missing"), &json!(false), "the model stands where the project names it: {model}");
+    // The check the app waits for itself reads what the model names beside its own file: the
+    // media the opening left unprobed is what that answer counts as probed, and the mesh arrives.
+    let answer = query(&mut app, "footage.check", &json!({"wait": true}))?;
+    assert_eq!(held(&answer, "probed"), &json!(1), "the waited check probes what the opening left unprobed: {answer}");
+    let model = medium_of(&mut app, &summary, MODEL)?.ok_or("the opened project names its model")?;
+    assert_eq!(held(&model, "codec"), &json!("glTF (1 meshes, 1 triangles)"), "the waited check read the mesh out of the named file: {answer}");
     Ok(())
 }

@@ -19,7 +19,11 @@
 //! background job here: the plugin waits for it, and `wait` runs it to its end and applies it
 //! before it returns (`crates/engine/src/background/jobs.rs`:116-156), so that it is finished when
 //! the call that opened the project is answered. The reading is the session's own, confinement
-//! included: a file outside the roots the session reads is a file it cannot find.
+//! included: a file outside the roots the session reads is a file it cannot find — and an opening
+//! probes each medium from that medium's own file alone, through the same services
+//! ([`OwnFileProbes`]), because the engine's own probe of some kinds reads further than the medium;
+//! a medium whose probe would read beyond its own file is left unprobed at an opening, for the
+//! app's own waited `footage.check`, run by EffectCraft itself, to probe whole.
 //!
 //! The check searches the folder of the file the session stands at, so it may run only for a
 //! project that was opened from that file within the call, and nowhere else: searching another
@@ -40,7 +44,10 @@
 //! by exactly the openings the account holds, so no other command replaced it.
 
 use effectcraft_automation::Backend;
+use effectcraft_engine::project::Footage;
+use effectcraft_engine::{Importer, Services};
 use serde_json::Value;
+use std::sync::Arc;
 
 /// The command that runs other commands as its steps, whose answer says which of them stood.
 const BATCH: &str = "engine.batch";
@@ -203,8 +210,69 @@ impl Openings {
             Opened::Nothing => false,
         };
         if stands {
-            let _ = effectcraft_engine::footage_check::start(session, None, true);
+            // The check probes every present medium saved without a size — which is every 3D
+            // model, always saved without one — and the engine's own probe of a model reads the
+            // files the model names beside its own straight off the disk, past the confinement the
+            // session's services carry (`crates/media/src/probe.rs`:40,:47 at the pin). So the
+            // check runs with the session's probe lent out to [`OwnFileProbes`], which reads each
+            // medium only from its own file and asks nothing a medium names beside it, and the
+            // session's own probe is back before this returns: the waited check runs to its end on
+            // this thread (`crates/engine/src/background/jobs.rs`:116-156), so the swap stands for
+            // nothing else. A medium whose side file the opening could not ask for is then left as
+            // the project saved it, exactly as the check leaves every medium its probe cannot
+            // read; the app's own waited `footage.check`, EffectCraft's own command, is what
+            // probes such media whole, and the guides say so.
+            let own = session.importer.clone();
+            let lent = own.clone().map(|inner| Arc::new(OwnFileProbes { inner, services: session.services.clone() }) as Arc<dyn Importer>);
+            session.importer = lent;
+            let answer = effectcraft_engine::footage_check::start(session, None, true);
+            session.importer = own;
+            let _ = answer;
         }
+    }
+}
+
+/// The session's probe, held to one file: the medium's own. Everything the engine's probe of a
+/// medium reads besides that medium's own file is read by its probe of a 3D model, which takes a
+/// reader for the files the model names — buffers, materials, textures — and at the pin that
+/// reader opens them straight off the disk, past the session's services and their confinement
+/// (`crates/media/src/probe.rs`:39-41,:47-54): the confinement gates the engine's `Services`, and
+/// a media crate that never calls one never meets it. So this asks the session's own services for
+/// the one file the medium is — refused exactly where the confinement refuses, as every other
+/// read of the session's is — and probes it from the bytes it gets back, which is how EffectCraft
+/// probes a model it holds in memory: with no side files at all
+/// (`crates/media/src/probe.rs`:112-114 at the pin, whose model probe is handed `&|_| None`). A
+/// model that names a file beside its own then finds none, fails to probe, and the check leaves it
+/// as saved, as it leaves every medium it cannot read: an opening keeps its reading inside the
+/// roots the session is given, and the app's own waited check, run by EffectCraft itself, is what
+/// reaches a model's side files, whether they lie inside those roots or outside them. The kinds
+/// turned aside are the ones EffectCraft's own probe routes to its model probe, read at the pin:
+/// the media crate's public `MODEL_EXTENSIONS` (`crates/media/src/lib.rs`:74), matched as its own
+/// probe matches an extension — the last dotted part of the name, lower-cased
+/// (`crates/media/src/lib.rs`:125-128) — with no list of this crate's keeping.
+struct OwnFileProbes {
+    /// The probe the session came with, asked for every medium that is one file and reads as one.
+    inner: Arc<dyn Importer>,
+    /// The session's own services: the one way this opening may read a file at all.
+    services: Arc<dyn Services>,
+}
+
+impl OwnFileProbes {
+    /// Whether EffectCraft's probe of this file reads files beside it: the media crate routes
+    /// exactly these extensions to the model probe that takes a side-file reader.
+    fn names_side_files(path: &str) -> bool {
+        let named = std::path::Path::new(path).extension().and_then(std::ffi::OsStr::to_str).unwrap_or("").to_ascii_lowercase();
+        effectcraft_media::MODEL_EXTENSIONS.contains(&named.as_str())
+    }
+}
+
+impl Importer for OwnFileProbes {
+    fn probe(&self, path: &str) -> std::result::Result<Footage, String> {
+        if !Self::names_side_files(path) {
+            return self.inner.probe(path);
+        }
+        let bytes = self.services.read_file(path).map_err(|error| format!("{path}: {error}"))?;
+        effectcraft_media::probe_bytes(path, bytes.into()).map_err(|error| error.to_string())
     }
 }
 

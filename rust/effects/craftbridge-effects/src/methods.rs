@@ -137,7 +137,29 @@ fn answered(
         Place::Whole => openings.one(command, &params, crate::after_open::Outcome::of(&engine)),
         Place::Step => openings.ran(command, &params, crate::after_open::Outcome::of(&engine)),
     }
-    mapped(engine, command, &params, step).map(|value| crate::fonts::filtered(command, &params, value))
+    mapped(engine, command, &params, step).map(|value| {
+        let value = crate::fonts::filtered(command, &params, value);
+        if waited_check(command, &params) {
+            // A waited check's counts describe the project the session stands at when the check
+            // ends, and EffectCraft's own answer names no project of its own
+            // (`crates/engine/src/footage/footage_check.rs`:153-157 at the pin; the job record
+            // left in the log names none either). On a session an app shares with others, a check
+            // waited for at a later call than the opening it follows may stand at another project
+            // when it ends — so the door answers it with the same identity every other read of the
+            // document's state is answered with (AD24), which names the project the counts belong
+            // to and lets a caller compare it against its own last read.
+            crate::session::with_project_identity(backend, value)
+        } else {
+            value
+        }
+    })
+}
+
+/// Whether the command the door ran is a footage check asked to wait: its answer is the check's
+/// own counts, which describe the project standing when the check ends. The engine reads `wait`
+/// the same way its command does (`crates/engine/src/footage/footage_check.rs`:155 at the pin).
+fn waited_check(command: &str, params: &Value) -> bool {
+    command == "footage.check" && params.get("wait").and_then(Value::as_bool) == Some(true)
 }
 
 /// What the command the door ran is to the call that made it: the whole call, or one of its steps.
