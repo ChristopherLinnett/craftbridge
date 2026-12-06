@@ -14,8 +14,13 @@
 //! for that check (§10). Kind is the compiler's word, so only an enclosing type or extension owns the tests
 //! written inside it, and a helper a test keeps to itself is trivia inside that one test, never a suite. An
 //! extension of `Outer.Inner` owns the same suite as `Inner` written inside `Outer`, so its owner is named
-//! by the same path the nested declaration gives and not by the dots Swift writes it with: one test, one
-//! identifier, whichever way it is written. Attributes are what hangs on the declaration and nothing else:
+//! by the same path the nested declaration gives and not by the dots Swift writes it with — built from the
+//! extended type's own names, one per level, so a comment written among them is trivia that changes no
+//! identifier — and one test, one identifier, whichever way it is written. An extended type the names do
+//! not spell plainly — a generic argument, an optional, a composition — nests no suite a run could name,
+//! and an extension wearing the target's own name first could name a type of it as well as the module,
+//! which no reading of the sources alone tells apart: both are refused by name, never guessed at. Attributes
+//! are what hangs on the declaration and nothing else:
 //! a `)` inside a comment or a display name is text, never the end of the argument list, and the trait
 //! counts only as an expression inside it — its name spelt in prose or in a comment marks nothing, while
 //! an escaped identifier names the very trait its unescaped name names. A file or a declaration this
@@ -23,7 +28,11 @@
 //! reads this list as the whole truth about which tests limit the process, so the reading answers for
 //! every file it is asked about or says where it stopped. A marked declaration standing inside a
 //! conditional compilation block is refused that way: this list is read once and asked of every
-//! destination, and what an `#if` compiles is a question of the build, not of the source.
+//! destination, and what an `#if` compiles is a question of the build, not of the source. And the reading
+//! accounts for every mention of the trait's name — every token the parser reads as that identifier — and
+//! each must stand in a test the reading enrols or at the trait's own declaration, with the file and line
+//! refused at any mention it cannot answer for: a shape the reading does not model, an attribute an `#if`
+//! wraps among the attributes among them, then fails closed as a refusal instead of passing as unmarked.
 
 use crate::direction::{self, SwiftTarget};
 use std::path::{Path, PathBuf};
@@ -47,29 +56,32 @@ fn whole_process(root: &Path) -> Result<Vec<String>, String> {
         direction::describe_package(&sdk, direction::FILE)?.ok_or_else(|| format!("{}: no Swift package to read whole-process tests from", direction::FILE))?;
     let script = root.join("tools").join("whole-process-tests.swift");
     let mut ids = Vec::new();
-    for (target, files) in test_targets(&sdk, &targets)? {
+    for (target, files) in test_targets(&sdk, &targets) {
         ids.extend(whole_process_ids(&script, &target, &files)?);
     }
     Ok(ids)
 }
 
 /// The package's test targets as `-only-testing` prefixes with the files each compiles: what a test target
-/// is, what it is named, and what it compiles is SwiftPM's answer, never a walk's guess. A name this reader
-/// could not write into a run is refused here rather than passed on to fail as a mystery later.
-fn test_targets(package: &Path, targets: &[SwiftTarget]) -> Result<Vec<(String, Vec<PathBuf>)>, String> {
+/// is, what it is named, and what it compiles is SwiftPM's answer, never a walk's guess. Every name is read
+/// past here, refusing none: the naming restriction falls on a target only where an identifier is written
+/// for its tests (`whole_process_ids`), because a target with no whole-process test contributes no run to
+/// name, and refusing such a name at the listing would hold the suite on every destination over a target
+/// that runs nothing of it alone.
+fn test_targets(package: &Path, targets: &[SwiftTarget]) -> Vec<(String, Vec<PathBuf>)> {
     let mut named: Vec<(String, Vec<PathBuf>)> = targets
         .iter()
         .filter(|target| target.kind == "test")
         .map(|target| {
             let files = target.sources.iter().filter(|source| source.ends_with(".swift")).map(|source| package.join(source)).collect::<Vec<_>>();
-            Ok((target_filter(&target.name)?.to_string(), files))
+            (target.name.clone(), files)
         })
-        .collect::<Result<_, String>>()?;
+        .collect();
     named.sort_by(|left, right| left.0.cmp(&right.0));
     for (_, files) in named.iter_mut() {
         files.sort();
     }
-    Ok(named)
+    named
 }
 
 /// A test target's name as a filter prefix. A name written with characters outside a C identifier — a dash
@@ -93,14 +105,20 @@ fn target_filter(name: &str) -> Result<&str, String> {
 
 /// Ask the toolchain helper — the compiler's own parser, in one run for the target's files — for the tests
 /// of each, and name them as `-only-testing` identifiers under `target`. The helper is told the target's
-/// name as the module it is: an extension that spells the module in front of the type it extends writes the
-/// name this reader is about to prefix every identifier with, and the helper drops the duplicate.
+/// name as the module it is: an extension wearing that name first could name a type of it as easily as the
+/// module, and the helper refuses such an extension rather than dropping the component and guessing at a
+/// type. A target the reading gives tests to is then held to a name a run can be written with — the name
+/// prefixes every identifier written for its tests — while a target with no marked test writes no name and
+/// so answers none.
 fn whole_process_ids(script: &Path, target: &str, files: &[PathBuf]) -> Result<Vec<String>, String> {
     if files.is_empty() {
         return Ok(Vec::new());
     }
     let answer = crate::swift_syntax::answer(script, &[("--trait", TRAIT), ("--module", target)], files)?;
     let (answered, ids) = whole_process_answer(&answer, target)?;
+    if !ids.is_empty() {
+        target_filter(target)?;
+    }
     for file in files {
         if !answered.contains(file) {
             return Err(format!("{}: the Swift helper answered nothing for it", file.display()));
@@ -147,6 +165,15 @@ mod tests {
         crate::repo_root().join("tools").join("whole-process-tests.swift")
     }
 
+    /// That a read refused its file: an error naming the file and what it saw there, where the reading answered
+    /// nothing for the file at all. A refusal is the whole answer, so no identifier stands beside it.
+    fn assert_refused(read: &Result<Vec<String>, String>, file: &Path, saw: &str) {
+        assert!(
+            read.as_ref().is_err_and(|error| error.contains(&format!("{}:", file.display())) && error.contains(saw)),
+            "the refusal names the file and what it saw there: {read:?}"
+        );
+    }
+
     #[test]
     fn a_test_target_named_like_a_run_can_be_written() {
         assert_eq!(target_filter("CraftBridgeEffectsTests"), Ok("CraftBridgeEffectsTests"));
@@ -171,8 +198,10 @@ mod tests {
     #[test]
     fn only_a_trait_written_as_an_expression_inside_the_test_attribute_counts() {
         // The trait written over lines is still the trait; `@Test` written with no arguments, the trait's
-        // name in a comment after the attribute, and the name held by a different attribute's arguments are
-        // nothing: only the test attribute's own arguments, read as code, mark a test.
+        // name in a comment after the attribute, and a different trait's name held by a different
+        // attribute's arguments are nothing: only the test attribute's own arguments, read as code, mark a
+        // test. The trait's own name held by a different attribute is something else — a mention of it this
+        // reading cannot enrol — and the account test below shows it refuses the file.
         let scratch = Scratch::new("whole-process");
         scratch.write(
             "AttributeRules.swift",
@@ -180,7 +209,7 @@ mod tests {
 @Suite struct One {
     @Test(.other()) // says limitsTheWholeProcess
     func saidInComment() {}
-    @Test(.other()) @wrapped(limitsTheWholeProcess)
+    @Test(.other()) @wrapped(anotherTrait)
     func heldByAnotherAttribute() {}
     @Test
     func withoutArguments() {}
@@ -253,8 +282,9 @@ mod tests {
         // An extension of `Outer.Inner` owns the same suite `Inner` written inside `Outer` owns, so both
         // spellings must answer one identifier: `-only-testing` counts every level of nesting as its own
         // component and a dotted `Outer.Inner` owner matches no test, so a test written in the extension
-        // would be asked for a run that selects nothing. A module spelt in front of the extended type is
-        // the name this reader already prefixes every identifier with, and so drops out of the owner.
+        // would be asked for a run that selects nothing. The owner is the type's own names, one per level,
+        // and not the text written among them: a comment standing inside the extended type is trivia, and
+        // trivia is no part of a name, so an extension written around is the same extension read.
         let scratch = Scratch::new("whole-process");
         scratch.write(
             "BothOwnerForms.swift",
@@ -269,17 +299,17 @@ extension Outer.Inner {
     @Test(.limitsTheWholeProcess)
     func extended() {}
 }
-extension ProbeTarget.Outer.Inner {
+extension Outer/*owner*/.Inner {
     @Test(.limitsTheWholeProcess)
-    func moduleQualified() {}
+    func commented() {}
 }
 ",
         );
         let ids = whole_process_ids(&script(), "ProbeTarget", std::slice::from_ref(&scratch.0.join("BothOwnerForms.swift"))).unwrap();
         assert_eq!(
             ids,
-            ["ProbeTarget/Outer/Inner/nested()", "ProbeTarget/Outer/Inner/extended()", "ProbeTarget/Outer/Inner/moduleQualified()"],
-            "the extension writes the path the nested declaration writes, with no module repeated"
+            ["ProbeTarget/Outer/Inner/nested()", "ProbeTarget/Outer/Inner/extended()", "ProbeTarget/Outer/Inner/commented()"],
+            "the extension writes the path the nested declaration writes, however a comment is written inside the type it extends"
         );
     }
 
@@ -415,6 +445,150 @@ extension ProbeTarget.Outer.Inner {
         );
         let read = whole_process_ids(&script(), "ProbeTarget", std::slice::from_ref(&scratch.0.join("Broken.swift")));
         assert!(read.as_ref().is_err_and(|error| error.contains("Broken.swift")), "the refusal names the file nothing could be read from: {read:?}");
+    }
+
+    #[cfg_attr(not(target_os = "macos"), ignore = "reads the fixtures with the compiler's parser through xcrun, which only macOS has")]
+    #[test]
+    fn an_extension_of_a_shape_that_owns_no_plain_suite_is_refused_by_name() {
+        // An extension of `Outer<Int>`, of an optional, or of a composition extends no plain type nesting a
+        // plain type, so no `-only-testing` identifier this reading can write names a suite of it. Such a
+        // shape is refused by name, the way every shape the reading cannot answer for is, and never folded
+        // into an identifier that selects no test.
+        let scratch = Scratch::new("whole-process");
+        for (written, name) in [("Outer<Int>", "GenericOwner.swift"), ("Outer?", "OptionalOwner.swift"), ("A & B", "ComposedOwner.swift")] {
+            let file = scratch.0.join(name);
+            scratch.write(name, format!("extension {written} {{\n    @Test(.limitsTheWholeProcess)\n    func marked() {{}}\n}}\n"));
+            let read = whole_process_ids(&script(), "ProbeTarget", std::slice::from_ref(&file));
+            assert!(
+                read.as_ref().is_err_and(|error| error.contains(written) && error.contains(name)),
+                "the refusal names the extended type no owner can be built from, in its file: {read:?}"
+            );
+        }
+    }
+
+    #[cfg_attr(not(target_os = "macos"), ignore = "reads the fixtures with the compiler's parser through xcrun, which only macOS has")]
+    #[test]
+    fn an_extension_wearing_the_module_name_first_is_refused_by_name() {
+        // A first component spelt like the module could be the module qualifying a nested type or a type
+        // that shares the module's name, which Swift reads first — only the module's whole type table tells
+        // the two apart, and no reading of the sources holds one. The tree spells neither spelling today in
+        // a test target, so the extension is refused by name rather than the reader guessing at which it
+        // extends, and a marked test there waits for a reading that can tell.
+        let scratch = Scratch::new("whole-process");
+        let file = scratch.0.join("ModuleFirst.swift");
+        scratch.write(
+            "ModuleFirst.swift",
+            "\
+@Suite struct Outer {
+    @Suite struct Inner {
+        @Test(.limitsTheWholeProcess)
+        func nested() {}
+    }
+}
+struct ProbeTarget {
+    struct Inner {}
+}
+extension ProbeTarget.Inner {
+    @Test(.limitsTheWholeProcess)
+    func moduleFirst() {}
+}
+",
+        );
+        let read = whole_process_ids(&script(), "ProbeTarget", std::slice::from_ref(&file));
+        assert!(
+            read.as_ref().is_err_and(|error| error.contains("ProbeTarget.Inner") && !error.contains("ProbeTarget/Outer")),
+            "the refusal stands where the reading cannot tell the module from a type of that name, and answers no identifier for the file: {read:?}"
+        );
+    }
+
+    #[cfg_attr(not(target_os = "macos"), ignore = "asks the compiler's parser through xcrun, which only macOS has")]
+    #[test]
+    fn a_test_target_holding_no_marked_test_cannot_block_the_suite_with_its_name() {
+        // The naming restriction is about writing a run's identifier, so it falls on a target only when the
+        // target has a marked test whose identifier the stage would have to write: a whole-process test of a
+        // target no run names blocks no run, and refusing its name at the listing blocked the suite on every
+        // destination over a target that contributes nothing. Here is a whole package SwiftPM reads — its
+        // one test target carries a dash SwiftPM itself allows — holding no marked test: the whole command
+        // reads it and answers an empty list, refusing nothing.
+        let scratch = Scratch::new("whole-process");
+        let sdk = scratch.0.join("ios").join("sdk");
+        std::fs::create_dir_all(sdk.join("Tests").join("craft-bridge-tests")).expect("the scratch package's test folder is created");
+        std::fs::write(
+            sdk.join("Package.swift"),
+            "// swift-tools-version: 6.0\nimport PackageDescription\n\nlet package = Package(name: \"Scratch\", targets: [.testTarget(name: \"craft-bridge-tests\")])\n",
+        )
+        .expect("the scratch package's manifest is written");
+        std::fs::write(sdk.join("Tests").join("craft-bridge-tests").join("Plain.swift"), "@Suite struct Plain {\n    @Test\n    func unmarked() {}\n}\n")
+            .expect("the scratch target's file is written");
+        // The whole command reads its helper from the package's own tree, so the scratch tree carries the
+        // same script the repository ships: the run below is the command's own, helper included.
+        std::fs::create_dir_all(scratch.0.join("tools")).expect("the scratch tree gets the helper's folder");
+        std::fs::copy(script(), scratch.0.join("tools").join("whole-process-tests.swift"))
+            .expect("the scratch tree carries the reader script the command runs");
+        let ids = whole_process(&scratch.0).unwrap_or_else(|error| panic!("a test target with no marked test is read whatever it is named: {error}"));
+        assert!(ids.is_empty(), "no test carries the trait, so no identifier names a run");
+    }
+
+    #[cfg_attr(not(target_os = "macos"), ignore = "asks the compiler's parser and SwiftPM through xcrun, which only macOS has")]
+    #[test]
+    fn a_target_that_contributes_a_marked_test_must_still_be_a_name_a_run_can_write() {
+        // What moves is when the name is asked, not whether it holds: the moment a marked test of such a
+        // target joins the list, the stage has to write a run for it and the name fails — refused by name,
+        // with no run for it.
+        let scratch = Scratch::new("whole-process");
+        let file = scratch.0.join("Marked.swift");
+        scratch.write("Marked.swift", "@Suite struct One {\n    @Test(.limitsTheWholeProcess)\n    func limited() {}\n}\n");
+        let read = whole_process_ids(&script(), "craft-bridge-tests", std::slice::from_ref(&file));
+        assert!(read.is_err(), "a target whose marked test would be listed is held to a name the run can be written with: {read:?}");
+    }
+
+    #[cfg_attr(not(target_os = "macos"), ignore = "reads the fixtures with the compiler's parser through xcrun, which only macOS has")]
+    #[test]
+    fn a_marked_attribute_a_conditional_block_holds_among_the_attributes_is_refused_by_name() {
+        // An `#if` may wrap a whole marked declaration — the rule above refuses that one — or stand inside
+        // the attribute list and wrap the `Test` attribute alone: the compiler parses it, and the reader of
+        // the direct attributes sees no `Test`, so the marked test neither enrols nor falls under the rule
+        // over a declaration in a block. It is refused by name too, the line the attribute stands on named:
+        // a list this reading did not answer is no answer at all.
+        let scratch = Scratch::new("whole-process");
+        let file = scratch.0.join("WrappedAttribute.swift");
+        scratch.write(
+            "WrappedAttribute.swift",
+            "\
+@Suite struct One {
+    #if DEBUG
+    @Test(.limitsTheWholeProcess)
+    #endif
+    func hidden() {}
+}
+",
+        );
+        let read = whole_process_ids(&script(), "ProbeTarget", std::slice::from_ref(&file));
+        assert_refused(&read, &file, "line 3");
+    }
+
+    #[cfg_attr(not(target_os = "macos"), ignore = "reads the fixtures with the compiler's parser through xcrun, which only macOS has")]
+    #[test]
+    fn a_trait_mention_the_reading_cannot_answer_for_refuses_the_file_by_name() {
+        // The account is the reading's promise about its own blind spots: every token the parser reads as
+        // the trait's name stands in a test this reading enrols or at the trait's own declaration, and one
+        // standing anywhere else — an expression handed to a different attribute, text this reading reads
+        // as no trait — is a mention the reading cannot answer for, and it refuses the file naming the
+        // line. Comments and string literals hold text, not identifiers: nothing written in them is a
+        // mention this rule speaks of.
+        let scratch = Scratch::new("whole-process");
+        let file = scratch.0.join("UnansweredMention.swift");
+        scratch.write(
+            "UnansweredMention.swift",
+            "\
+@Suite struct One {
+    @Test(.other()) @wrapped(limitsTheWholeProcess)
+    func heldByAnotherAttribute() {}
+}
+",
+        );
+        let read = whole_process_ids(&script(), "ProbeTarget", std::slice::from_ref(&file));
+        assert_refused(&read, &file, "line 2");
     }
 
     #[cfg_attr(not(target_os = "macos"), ignore = "asks the compiler's parser and SwiftPM through xcrun, which only macOS has")]

@@ -6,8 +6,12 @@
 // itself is one test, not a suite. An extension of `Outer.Inner` owns the same suite as `Inner` written
 // inside `Outer`, so its owner is written the same `/` path the nested declaration writes and not with
 // dots: `-only-testing` names each nesting level its own component and a dotted owner matches no test,
-// and one test keeps one identifier however it is written. A module spelt in front of the extended type
-// drops out, the caller's `--module` naming what the run's own prefix already says. The arguments of a
+// and one test keeps one identifier however it is written. The owner is built from the extended type's
+// own names, never from the text written among them, so a comment inside the type is trivia and changes
+// no identifier; a shape those names do not spell — a generic argument, an optional, a composition —
+// nests no suite a run could name, and a first name spelt like the caller's `--module` could name a type
+// of that name as easily as the module, which only a type table tells apart: both are refused by name,
+// never guessed at. The arguments of a
 // `Test` attribute are read as the expressions they are — a `)` inside a comment or a display name is
 // punctuation of text, never the end of the attribute, and the trait counts only where it stands as an
 // expression, so its name spelt in prose or in a comment marks nothing — and an escaped identifier names
@@ -15,7 +19,13 @@
 // reading cannot turn into an identifier is refused by name, never passed over as unmarked: a test left
 // off the list in silence would run in no check at all. That refusal covers a marked declaration standing
 // inside a conditional compilation block: this list is read once and asked of every destination, and what
-// an `#if` compiles is a question of the build, not of the source.
+// an `#if` compiles is a question of the build, not of the source. And the reading accounts for every
+// mention of the trait's name — every token the parser reads as that identifier, comments and string
+// literals holding text and no identifier: each stands in a test this reading enrols, through that test's
+// own attribute, or at the trait's own declaration, and one standing where nothing answers for it refuses
+// the file naming the line. That is the answer for any shape this reading does not model — a `Test`
+// attribute an `#if` wraps among the attributes, an expression of the name handed to a different
+// attribute — which fail closed as refusals instead of passing as unmarked.
 //
 // The answers are tab-separated lines, the file first, as `tools/guide-swift-lines.swift` answers:
 //   S <file>                    the file was read and all of it answered
@@ -38,6 +48,7 @@ final class WholeProcessReader: SyntaxAnyVisitor {
     private var suites: [String] = []
     private var bodyDepth = 0
     private var conditionalDepth = 0
+    private var accounted: Set<AbsolutePosition> = []
     private(set) var tests: [String] = []
     private(set) var refusal: String?
 
@@ -50,6 +61,9 @@ final class WholeProcessReader: SyntaxAnyVisitor {
     override func visitAny(_ node: Syntax) -> SyntaxVisitorContinueKind {
         if node.is(IfConfigDeclSyntax.self) {
             conditionalDepth += 1
+        }
+        if let declared = traitDeclaration(node) {
+            accounted.insert(declared.position)
         }
         if let suite = suiteName(node) {
             if testAttribute(in: attributes(of: node)) != nil {
@@ -104,12 +118,45 @@ final class WholeProcessReader: SyntaxAnyVisitor {
 
     /// Whether the arguments of one `Test` attribute carry the trait: the name reached as a member
     /// expression — the bare `.name` a trait is written as, alone or called — wherever the arguments reach,
-    /// and nowhere else; text that only spells the name is no expression at all.
+    /// and nowhere else; text that only spells the name is no expression at all. Every member expression
+    /// that carries it is a mention the reading has now answered for, and its place is kept for the account.
     private func carriesTrait(_ attribute: AttributeSyntax) -> Bool {
         guard let arguments = attribute.arguments else { return false }
         let finder = TraitFinder(viewMode: .sourceAccurate, trait: trait)
         finder.walk(arguments)
+        accounted.formUnion(finder.mentions)
         return finder.found
+    }
+
+    /// The name token of a declaration that declares the trait — a binding or a function of that very name,
+    /// which is how a trait is defined — where the name is the trait's own spelling and no mention of it:
+    /// the one place a mention the reading needs not enrol stands accounted for.
+    private func traitDeclaration(_ node: Syntax) -> TokenSyntax? {
+        if let function = node.as(FunctionDeclSyntax.self), function.name.identifier?.name == trait {
+            return function.name
+        }
+        if let variable = node.as(VariableDeclSyntax.self) {
+            for binding in variable.bindings {
+                guard let name = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier else { continue }
+                if name.identifier?.name == trait { return name }
+            }
+        }
+        return nil
+    }
+
+    /// The line of the first token this file holds whose identifier is the trait's name and which the
+    /// reading has not answered for: no listed test wore it in its own attribute, and it is no declaration
+    /// of the trait. The parser reads every mention — comments and string literals hold text, not
+    /// identifiers, so nothing written there is a mention to answer for — and a mention left standing here
+    /// is the reading blind to a shape it did not model, which refuses the file naming the line rather
+    /// than passing as unmarked.
+    func firstUnaccountedMentionLine(in tree: SourceFileSyntax, spelledIn source: String) -> Int? {
+        let utf8 = Array(source.utf8)
+        for token in tree.tokens(viewMode: .sourceAccurate) {
+            guard token.identifier?.name == trait, !accounted.contains(token.position) else { continue }
+            return 1 + utf8.prefix(token.position.utf8Offset).filter { $0 == UInt8(ascii: "\n") }.count
+        }
+        return nil
     }
 
     /// The name a declaration owns the tests written inside it under, when it owns them at all: an enclosing
@@ -120,21 +167,53 @@ final class WholeProcessReader: SyntaxAnyVisitor {
         if let decl = node.as(ClassDeclSyntax.self) { return decl.name.text }
         if let decl = node.as(ActorDeclSyntax.self) { return decl.name.text }
         if let decl = node.as(EnumDeclSyntax.self) { return decl.name.text }
-        if let decl = node.as(ExtensionDeclSyntax.self) { return extensionOwner(decl.extendedType.trimmedDescription) }
+        if let decl = node.as(ExtensionDeclSyntax.self) { return extensionOwner(decl.extendedType) }
         return nil
     }
 
     /// The suite one extension owns. Swift writes an extended type with dots where it nests a type inside
-    /// one — `Outer.Inner` names the same suite as `Inner` written inside `Outer` — and may spell a module
-    /// in front of it; `xcodebuild` counts every level as its own component of the identifier, and the
-    /// run's own prefix already names the module, so the parts go one per level and a leading module name
-    /// drops out. One test, one identifier: the extension and the nested declaration name the same run.
-    private func extensionOwner(_ written: String) -> String {
-        var parts = written.split(separator: ".").map(String.init)
-        if parts.count > 1, parts.first == module {
-            parts.removeFirst()
+    /// one — `Outer.Inner` names the same suite as `Inner` written inside `Outer` — so the owner is built
+    /// from the extended type's own names, one per level, and never from the text written among them: a
+    /// comment there is trivia, and trivia is no part of a name. A shape those names do not spell — a
+    /// generic argument, an optional, a composition — nests no suite a run could be told to make, and an
+    /// extension whose first name is spelt like the module could name a type of that name, which Swift
+    /// reads before the module; only a type table tells the two apart and this reading holds none, so both
+    /// shapes are refused by name. One test, one identifier: the extension and the nested declaration name
+    /// the same run, whichever way either is written.
+    private func extensionOwner(_ extendedType: TypeSyntax) -> String? {
+        var names: [String] = []
+        var readWholeType = false
+        var level: TypeSyntax? = extendedType
+        while let current = level {
+            if let member = current.as(MemberTypeSyntax.self) {
+                guard let name = member.name.identifier?.name else { break }
+                names.append(name)
+                level = member.baseType
+            } else if let simple = current.as(IdentifierTypeSyntax.self), simple.genericArgumentClause == nil {
+                guard let name = simple.name.identifier?.name else { break }
+                names.append(name)
+                level = nil
+                readWholeType = true
+            } else {
+                break
+            }
         }
-        return parts.joined(separator: "/")
+        let written = names.reversed()
+        guard readWholeType else {
+            return refuseOwner(extendedType, "is extended in a shape this reading names no owner from")
+        }
+        guard written.first != module else {
+            let why = "spells the module's own name first, where a type of that name reads ahead of the module"
+            return refuseOwner(extendedType, why)
+        }
+        return written.joined(separator: "/")
+    }
+
+    /// An extension this reading reads no owner from, refused by the extended type as written — the text
+    /// names the shape here, where it is the refusal's subject and not a name the run must match.
+    private func refuseOwner(_ extendedType: TypeSyntax, _ why: String) -> String? {
+        refuse("`\(extendedType.trimmedDescription)`", why)
+        return nil
     }
 
     /// The attributes written on a declaration this reader classifies, or nothing it can read them from.
@@ -180,6 +259,7 @@ final class WholeProcessReader: SyntaxAnyVisitor {
 final class TraitFinder: SyntaxVisitor {
     private let trait: String
     private(set) var found = false
+    private(set) var mentions: [AbsolutePosition] = []
 
     init(viewMode: SyntaxTreeViewMode, trait: String) {
         self.trait = trait
@@ -189,6 +269,7 @@ final class TraitFinder: SyntaxVisitor {
     override func visit(_ node: MemberAccessExprSyntax) -> SyntaxVisitorContinueKind {
         if node.declName.baseName.identifier?.name == trait {
             found = true
+            mentions.append(node.declName.baseName.position)
         }
         return .visitChildren
     }
@@ -236,6 +317,11 @@ for file in files {
     reader.walk(tree)
     if let refusal = reader.refusal {
         print("E\t\(file)\t\(refusal)")
+        continue
+    }
+    if let line = reader.firstUnaccountedMentionLine(in: tree, spelledIn: source) {
+        let why = "no test it enrols wears it, and it is no declaration of the trait"
+        print("E\t\(file)\tnames `\(trait)` at line \(line), which this reading accounts for nothing: \(why)")
         continue
     }
     print("S\t\(file)")
