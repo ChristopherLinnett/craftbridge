@@ -41,12 +41,15 @@ extension EffectsEngine.TemplatesCommands {
     /// as the instance is made, `progress` hears what the render reports, and `extra` carries the
     /// request's other fields the way `export` takes them; the engine checks every key. Unlike
     /// ``open(_:values:)`` a render names no composition of the session: its instance is fresh.
+    /// `systemHeld` starts the job as one a task of the system holds the app for, until
+    /// ``BackgroundController/systemHeldNoLonger(_:)`` is told otherwise.
     public func render(
         _ template: URL,
         values: [String: JSONValue] = [:],
         to output: URL,
         format: EffectsEngine.RenderQueueCommands.AddFormat? = nil,
         progress: @escaping ProgressHandler = { _, _, _ in },
+        systemHeld: Bool = false,
         extra: [String: JSONValue] = [:]
     ) async throws -> ExportJob {
         // A render names no composition: the engine refuses one, since the template renders an instance
@@ -59,7 +62,8 @@ extension EffectsEngine.TemplatesCommands {
                 "values": valuesKey(values),
                 "output": request,
             ]),
-            progress: progress
+            progress: progress,
+            systemHeld: systemHeld
         )
     }
 }
@@ -72,7 +76,8 @@ public final class TemplateInstance: Sendable {
     /// The layer of the wrapper that holds the template, as `template.open` answered it.
     private let instance: JSONValue
 
-    /// The wrapper composition the instance plays in: what a preview or ``EffectsEngine/export(_:to:format:progress:extra:)``
+    /// The wrapper composition the instance plays in: what a preview or
+    /// ``EffectsEngine/export(_:to:format:progress:systemHeld:extra:)``
     /// takes as the composition to show or export.
     public let comp: ItemReference
 

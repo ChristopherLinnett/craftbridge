@@ -78,9 +78,14 @@ enum ExportRecipe {
             throw error
         }
         running = job
+        // The system's task holds the app for this export, the engine's own task is a bystander: the
+        // word says which task is holding, and it stands until the system's task wants its time back.
+        if task != nil { engine.background.systemHeld(job) }
         defer { running = nil }
         if stopAsked { job.cancel() }
-        task?.onExpiry { job.cancel() }
+        // The system's task is what holds the app while this export runs: when it wants its time back the
+        // word is said no longer, and the engine keeps the export from there as it keeps any other.
+        task?.onExpiry { Task { @MainActor in engine.background.systemHeldNoLonger(job) } }
         do {
             _ = try await job.result
             task?.end(success: true)

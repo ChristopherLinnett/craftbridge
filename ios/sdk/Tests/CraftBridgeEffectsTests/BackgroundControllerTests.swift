@@ -65,25 +65,42 @@ private func controlled(
     }
 }
 
-@Suite @MainActor struct BackgroundExportTests {
-    /// An engine whose export never answers by itself: the test settles it.
-    private func running(_ policy: BackgroundPolicy = .cpuWhenBackgrounded, granting granted: Bool = true) async throws
-        -> (
-            engine: EffectsEngine, host: FakeHost, job: ExportJob, finish: @Sendable () -> Void
-        )
-    {
-        let fake = FakeEngine()
-        let (stream, finish) = AsyncStream<Void>.makeStream()
-        fake.answer = { _, _ in
-            for await _ in stream { break }
-            return "null"
-        }
-        let (engine, host, _) = controlled(policy, over: fake)
-        host.grant(granted)
-        let job = try await engine.export(to: URL(filePath: "/tmp/card.mp4"))
-        return (engine, host, job, { finish.yield() })
+/// An engine whose job never answers by itself: the test settles it. The job is started through `start`,
+/// and the system grants the tasks the engine begins from then on as `granted` says.
+@MainActor
+private func busy(
+    _ policy: BackgroundPolicy = .cpuWhenBackgrounded,
+    granting granted: Bool = true,
+    via start: @MainActor (EffectsEngine) async throws -> ExportJob
+) async throws -> (
+    engine: EffectsEngine, host: FakeHost, fake: FakeEngine, job: ExportJob, finish: @Sendable () -> Void
+) {
+    let fake = FakeEngine()
+    let (stream, finish) = AsyncStream<Void>.makeStream()
+    fake.answer = { _, _ in
+        for await _ in stream { break }
+        return "null"
     }
+    let (engine, host, _) = controlled(policy, over: fake)
+    host.grant(granted)
+    let job = try await start(engine)
+    return (engine, host, fake, job, { finish.yield() })
+}
 
+/// A busy engine's export through `engine.export`, said held by a task of the system when `systemHeld`.
+@MainActor
+private func running(
+    _ policy: BackgroundPolicy = .cpuWhenBackgrounded,
+    granting granted: Bool = true,
+    systemHeld: Bool = false
+) async throws -> (engine: EffectsEngine, host: FakeHost, job: ExportJob, finish: @Sendable () -> Void) {
+    let (engine, host, _, job, finish) = try await busy(policy, granting: granted) {
+        try await $0.export(to: URL(filePath: "/tmp/card.mp4"), systemHeld: systemHeld)
+    }
+    return (engine, host, job, finish)
+}
+
+@Suite @MainActor struct BackgroundExportTests {
     @Test func anExportRunsUnderABackgroundTaskThatEndsWithIt() async throws {
         let (_, host, job, finish) = try await running()
         #expect(host.begun == [1], "the task began as the export did, in the foreground")
@@ -245,5 +262,121 @@ private let engineExportFolders = "engineexport"
         #expect(await eventually { host.ended == [1] })
         await engine.background.settled()
         try await rig.finish()
+    }
+}
+
+/// An export the app says a task of the system holds: the engine's own task runs beside the system's and
+/// ends at its own time without touching the export, until the app says the hold is gone.
+@Suite @MainActor struct HeldExportTests {
+    /// What a job held from its first moment shows wherever it was started: the engine took its own task
+    /// beside the system's, and that task's expiry ends it, once, and leaves the job running.
+    private func heldFromItsFirstMoment(
+        _ host: FakeHost, _ job: ExportJob, _ finish: @Sendable () -> Void
+    ) async throws {
+        #expect(host.begun == [1], "the door took the engine's own task beside the system's")
+        host.expire(1)
+        #expect(!job.isCancelled, "the engine's time running out does not end an export the system holds")
+        #expect(await eventually { host.ended == [1] }, "the task whose time ran out is ended, once")
+        finish()
+        _ = try await job.result
+        #expect(!job.isCancelled, "and the export answers its own end")
+    }
+
+    @Test func theExpiryOfTheEnginesOwnTaskEndsItAndCancelsNothingWhileTheHoldStands() async throws {
+        let (_, host, job, finish) = try await running(systemHeld: true)
+        try await heldFromItsFirstMoment(host, job, finish)
+    }
+
+    @Test func enteringTheBackgroundWithNothingGrantedLeavesAHeldExportRunning() async throws {
+        let (engine, host, fake, job, finish) = try await busy {
+            try await $0.export(to: URL(filePath: "/tmp/card.mp4"), systemHeld: true)
+        }
+        host.grant(false)
+        host.post(entering)
+        finish()
+        _ = try await job.result
+        // The GPU hand-over waits its turn behind a running export, so the settled controller is the word
+        // that the background entry has been answered in full — and what it left the held export doing is
+        // settled with it: a cancel or a second task from the entry would stand here as plainly as at it.
+        await engine.background.settled()
+        #expect(!job.isCancelled, "the system will not stop an app it holds: entering the background cancels nothing")
+        #expect(host.begun == [1], "and no time of the engine's is asked for a held export either")
+        #expect(await eventually { await fake.asked.all.map(\.method).contains("suspendGpu") })
+    }
+
+    @Test func aHeldExportSaidHeldNoLongerIsGivenATaskAndRunsToItsExpiry() async throws {
+        let (engine, host, job, finish) = try await running(systemHeld: true)
+        host.expire(1)
+        #expect(await eventually { host.ended == [1] })
+        engine.background.systemHeldNoLonger(job)
+        #expect(host.begun == [1, 2], "the word going back asks a task of the engine's at once")
+        #expect(!job.isCancelled)
+        host.expire(2)
+        #expect(job.isCancelled, "and that task's expiry ends the export now, as a never-held export's")
+        finish()
+        _ = try? await job.result
+        #expect(await eventually { host.ended == [1, 2] }, "the task it died under ends with it")
+    }
+
+    @Test func aHeldExportSaidHeldNoLongerWhenTheSystemGrantsNoneIsCancelled() async throws {
+        let (engine, host, job, finish) = try await running(systemHeld: true)
+        host.expire(1)
+        #expect(await eventually { host.ended == [1] })
+        host.grant(false)
+        engine.background.systemHeldNoLonger(job)
+        #expect(host.begun == [1], "no task can be had: none was begun")
+        #expect(job.isCancelled, "and the export ends as one the system grants no time for")
+        finish()
+        _ = try? await job.result
+    }
+
+    @Test func aHeldExportSaidHeldNoLongerKeepsTheTaskItStillHoldsAsItsOwn() async throws {
+        let (engine, host, job, finish) = try await running(systemHeld: true)
+        engine.background.systemHeldNoLonger(job)
+        #expect(host.begun == [1], "the live task becomes its own: no second one is asked")
+        host.expire(1)
+        #expect(job.isCancelled, "and that task's expiry ends the export, as it does a never-held export's")
+        finish()
+        _ = try? await job.result
+        #expect(await eventually { host.ended == [1] })
+    }
+
+    @Test func aJobSaidHeldAfterTheDoorThatStartedItIsHeldFromItsSaying() async throws {
+        let (engine, host, job, finish) = try await running()
+        engine.background.systemHeld(job)
+        host.expire(1)
+        #expect(!job.isCancelled, "the word said a line after the door holds just as the word said at it")
+        #expect(await eventually { host.ended == [1] })
+        finish()
+        _ = try await job.result
+    }
+
+    @Test func theExportDoorStartsAJobHeldFromItsFirstMoment() async throws {
+        let (_, host, _, job, finish) = try await busy {
+            try await $0.export(to: URL(filePath: "/tmp/card.mp4"), systemHeld: true)
+        }
+        try await heldFromItsFirstMoment(host, job, finish)
+    }
+
+    @Test func theTemplateRenderDoorStartsAJobHeldFromItsFirstMoment() async throws {
+        let (_, host, _, job, finish) = try await busy {
+            try await $0.templates.render(
+                URL(filePath: "/tmp/card.ectemplate"), to: URL(filePath: "/tmp/card.mp4"), systemHeld: true)
+        }
+        try await heldFromItsFirstMoment(host, job, finish)
+    }
+
+    @Test func theJobDoorStartsAJobHeldFromItsFirstMoment() async throws {
+        let (_, host, _, job, finish) = try await busy {
+            try await $0.job("export", .object(["output": .string("/tmp/card.mp4")]), systemHeld: true)
+        }
+        try await heldFromItsFirstMoment(host, job, finish)
+    }
+
+    @Test func theJobJSONDoorStartsAJobHeldFromItsFirstMoment() async throws {
+        let (_, host, _, job, finish) = try await busy {
+            try await $0.jobJSON("export", params: #"{"output": "/tmp/card.mp4"}"#, systemHeld: true)
+        }
+        try await heldFromItsFirstMoment(host, job, finish)
     }
 }
