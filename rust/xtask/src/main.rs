@@ -76,6 +76,7 @@ mod swift_api;
 mod swift_bindings;
 mod swift_format;
 mod swift_lint;
+mod swift_syntax;
 mod unsafe_check;
 mod update;
 mod upstream;

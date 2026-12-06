@@ -125,8 +125,9 @@ impl Drop for Pipes {
 /// Wait for the answer to request `id`, until `wait` has passed since it was asked. A request the server sends
 /// meanwhile (a progress token, a capability it registers) is answered at once through `reply`, so the server
 /// never waits on the check while the check waits on it, and a notification is passed over. The deadline is
-/// the request's, not the last message's: a server that keeps reporting progress on a request it never
-/// answers must not keep the check waiting forever.
+/// the request's, not the last message's, and it is checked before every message and not only when a receive
+/// would block: a receive hands back what the server had already queued even past the deadline, so a burst of
+/// progress reports about a request it never answers could otherwise keep the check working past its own wait.
 fn await_answer(
     messages: &Receiver<Value>,
     id: u64,
@@ -135,12 +136,18 @@ fn await_answer(
     reply: &mut dyn FnMut(&Value) -> Result<(), String>,
 ) -> Result<Value, String> {
     let deadline = Instant::now() + wait;
+    let silent = || {
+        format!(
+            "the language server gave no answer to the `{method}` request within {} seconds: a check cannot read a verdict from a silent analyser",
+            wait.as_secs()
+        )
+    };
     loop {
+        if Instant::now() >= deadline {
+            return Err(silent());
+        }
         let message = messages.recv_timeout(deadline.saturating_duration_since(Instant::now())).map_err(|error| match error {
-            mpsc::RecvTimeoutError::Timeout => format!(
-                "the language server gave no answer to the `{method}` request within {} seconds: a check cannot read a verdict from a silent analyser",
-                wait.as_secs()
-            ),
+            mpsc::RecvTimeoutError::Timeout => silent(),
             mpsc::RecvTimeoutError::Disconnected => {
                 format!("the language server closed its output before it answered the `{method}` request: a check cannot read a verdict from an analyser that is gone")
             }
@@ -256,6 +263,26 @@ mod tests {
         let _ = talker.join();
         assert!(answer.is_err_and(|error| error.contains("gave no answer to the `textDocument/semanticTokens/full` request")));
         assert!(waited < Duration::from_secs(2), "the question waited {waited:?}, past its own deadline, while the server talked on");
+    }
+
+    #[test]
+    fn a_wait_that_ended_picks_nothing_up_from_the_queue() {
+        // A zero wait has ended before it starts, and a receive that cannot wait can still hand back what
+        // the server had already queued. Answering those queued messages is work the deadline ended: the
+        // wait returns its timeout at once and answers nothing, however full the queue is.
+        let (sender, messages) = mpsc::channel();
+        sender.send(json!({"jsonrpc": "2.0", "id": 41, "method": "window/logMessage", "params": {"type": 3, "message": "Indexing"}})).unwrap();
+        sender.send(json!({"jsonrpc": "2.0", "id": 7, "result": {"data": [1]}})).unwrap();
+        let mut answered = 0;
+        let answer = await_answer(&messages, 7, "textDocument/semanticTokens/full", Duration::ZERO, &mut |_| {
+            answered += 1;
+            Ok(())
+        });
+        assert!(
+            answer.as_ref().is_err_and(|error| error.contains("gave no answer to the `textDocument/semanticTokens/full` request")),
+            "the wait past its deadline still took an answer: {answer:?}"
+        );
+        assert_eq!(answered, 0, "a wait that ended answers nothing the server still had queued");
     }
 
     #[test]

@@ -8,19 +8,19 @@
 //! second list to keep.
 //!
 //! The tests live where SwiftPM says they do — `swift package describe`, the same answer every Swift check
-//! reads — and the question of which declarations a file holds, and where each one starts, goes to the
-//! compiler's language server ([`crate::lsp`]), asked with no workspace so every answer comes from the
-//! file's own text: which declarations exist, how they nest, and what each is named are the compiler's to
-//! say, not a text scanner's (§10). What makes one of those tests a whole-process one is then read off the
-//! one place the trait can be written: the argument list of the `@Test` attribute above the test, inside
-//! the region the language server bounds for the declaration, the same way the Swift rules read the
-//! attributes the server bounds. A test whose `@Test` this reader cannot read runs with its suite and
-//! nothing more: an attribute with no closed argument list is no attribute this command can trust, and a
-//! whole-process run is only ever asked for what this command names.
+//! reads — and the question of what a file holds, of what kind each declaration is and what its attributes
+//! carry, goes to the compiler's own parser: `tools/whole-process-tests.swift`, run against the swift-syntax
+//! the pinned toolchain carries, answers a target's files in one pass, as the guide check's helper reads
+//! for that check (§10). Kind is the compiler's word, so only an enclosing type or extension owns the tests
+//! written inside it, and a helper a test keeps to itself is trivia inside that one test, never a suite. An
+//! attribute is what hangs on the declaration and nothing else: a `)` inside a comment or a display name is
+//! text, never the end of the argument list, and the trait counts only as an expression inside it — its
+//! name spelt in prose or in a comment marks nothing. A file or a declaration this reading cannot turn into
+//! an identifier is refused by name, never passed over as unmarked: the stage reads this list as the whole
+//! truth about which tests limit the process, so the reading answers for every file it is asked about or
+//! says where it stopped.
 
 use crate::direction::{self, SwiftTarget};
-use crate::lsp::{self, ANSWER_WAIT, object, uri_of};
-use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -40,9 +40,10 @@ fn whole_process(root: &Path) -> Result<Vec<String>, String> {
     let sdk = root.join("ios").join("sdk");
     let targets =
         direction::describe_package(&sdk, direction::FILE)?.ok_or_else(|| format!("{}: no Swift package to read whole-process tests from", direction::FILE))?;
+    let script = root.join("tools").join("whole-process-tests.swift");
     let mut ids = Vec::new();
     for (target, files) in test_targets(&sdk, &targets)? {
-        ids.extend(whole_process_ids(&target, &files)?);
+        ids.extend(whole_process_ids(&script, &target, &files)?);
     }
     Ok(ids)
 }
@@ -67,14 +68,16 @@ fn test_targets(package: &Path, targets: &[SwiftTarget]) -> Result<Vec<(String, 
 }
 
 /// A test target's name as a filter prefix. A name written with characters outside a C identifier — a dash
-/// or a dot, which SwiftPM allows — is refused rather than guessed at: an identifier this reader wrote that
-/// `xcodebuild` then matched to no bundle is a failure to read, not a fact about the package, and the run
-/// would say something false about the tests it ran.
+/// or a dot, which SwiftPM allows — is refused rather than guessed at, and so is one that starts with a
+/// digit: every other character of `1ProbeTests` passes the character check, and only the first character
+/// says whether `xcodebuild` could ever match a name beginning with it, since no C identifier starts with a
+/// digit. An identifier this reader wrote that `xcodebuild` then matched to no bundle is a failure to read,
+/// not a fact about the package, and the run would say something false about the tests it ran.
 fn target_filter(name: &str) -> Result<&str, String> {
     if name.is_empty() {
         return Err(format!("{}: a test target has no name to name its tests by", direction::FILE));
     }
-    if !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+    if name.starts_with(|c: char| c.is_ascii_digit()) || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
         return Err(format!(
             "{}: the test target `{name}` is not named with a C identifier, so this reader cannot write an identifier `xcodebuild` would match",
             direction::FILE
@@ -83,134 +86,59 @@ fn target_filter(name: &str) -> Result<&str, String> {
     Ok(name)
 }
 
-/// Ask the language server, in a session of no workspace, for each file's symbols, and read the
-/// whole-process tests out of them, as `-only-testing` identifiers under `target`.
-fn whole_process_ids(target: &str, files: &[PathBuf]) -> Result<Vec<String>, String> {
-    let (mut server, _initialized) = lsp::Pipes::spawn(None, object([]), capabilities())?;
-    let mut ids = Vec::new();
+/// Ask the toolchain helper — the compiler's own parser, in one run for the target's files — for the tests
+/// of each, and name them as `-only-testing` identifiers under `target`.
+fn whole_process_ids(script: &Path, target: &str, files: &[PathBuf]) -> Result<Vec<String>, String> {
+    if files.is_empty() {
+        return Ok(Vec::new());
+    }
+    let answer = crate::swift_syntax::answer(script, &[("--trait", TRAIT)], files)?;
+    let (answered, ids) = whole_process_answer(&answer, target)?;
     for file in files {
-        let text = std::fs::read_to_string(file).map_err(|error| format!("{}: cannot read: {error}", file.display()))?;
-        let uri = uri_of(file);
-        server.notify(
-            "textDocument/didOpen",
-            object([(
-                "textDocument",
-                object([
-                    ("uri", Value::from(uri.as_str())),
-                    ("languageId", Value::from("swift")),
-                    ("version", Value::from(1)),
-                    ("text", Value::from(text.as_str())),
-                ]),
-            )]),
-        )?;
-        let symbols = server.request("textDocument/documentSymbol", object([("textDocument", object([("uri", Value::from(uri.as_str()))]))]), ANSWER_WAIT)?;
-        let items = symbols
-            .as_array()
-            .ok_or_else(|| format!("{}: the language server answered the file's symbols in a shape this reader does not know", file.display()))?;
-        read_symbols(items, &text, target, &mut Vec::new(), &mut ids)?;
+        if !answered.contains(file) {
+            return Err(format!("{}: the Swift helper answered nothing for it", file.display()));
+        }
     }
     Ok(ids)
 }
 
-/// The one capability this reading needs: a file's symbols as a tree, nested the way the source nests them.
-fn capabilities() -> Value {
-    object([("textDocument", object([("documentSymbol", object([("hierarchicalDocumentSymbolSupport", Value::from(true))]))]))])
-}
-
-/// Walk one answer of file symbols. A symbol with children is a type (or an extension of one) that tests
-/// inside it are named under; a symbol without them is a declaration that could be a test, whose attribute
-/// region says whether it is one of these. Names are taken as the server spells them, which is what
-/// `xcodebuild` matches.
-fn read_symbols(symbols: &[Value], text: &str, target: &str, suites: &mut Vec<String>, ids: &mut Vec<String>) -> Result<(), String> {
-    for symbol in symbols {
-        let name = symbol.get("name").and_then(Value::as_str).filter(|name| !name.is_empty()).ok_or("the language server answered a symbol with no name")?;
-        match symbol.get("children").and_then(Value::as_array) {
-            Some(children) if !children.is_empty() => {
-                suites.push(name.to_string());
-                read_symbols(children, text, target, suites, ids)?;
-                suites.pop();
-            }
-            _ => {
-                if test_arguments(symbol, text)?.is_some_and(|arguments| arguments.contains(TRAIT)) {
-                    let mut id = String::from(target);
-                    for suite in suites.iter() {
-                        id.push('/');
-                        id.push_str(suite);
-                    }
-                    id.push('/');
-                    id.push_str(name);
-                    ids.push(id);
+/// Read one answer: the files the reading was through, and the tests it named, each under the suites it
+/// sits in. An answer is tab-separated lines, each with its fields — `S` and a file the parser read whole,
+/// `T` with a file and one of its tests named under its suites, or `E`, a file and why the reading refused
+/// it — and nothing else: an answer of any other shape is no noise to pass over but an answer this cannot
+/// read, and is refused, since a whole-process test quietly missing from the list and one the reading
+/// invented are the same failure. A `T` whose file no `S` before it answered is the reader not saying what
+/// it says, and refused the same way.
+fn whole_process_answer(answer: &str, target: &str) -> Result<(Vec<PathBuf>, Vec<String>), String> {
+    let mut answered: Vec<PathBuf> = Vec::new();
+    let mut ids = Vec::new();
+    for line in answer.lines() {
+        let fields: Vec<&str> = line.split('\t').collect();
+        match fields.as_slice() {
+            ["S", file] => answered.push(PathBuf::from(file)),
+            ["T", file, test] => {
+                if !answered.contains(&PathBuf::from(file)) {
+                    return Err(format!("{line:?}: a test answer names a file no answer before it said was read"));
                 }
+                ids.push(format!("{target}/{test}"));
             }
+            ["E", file, reason] => return Err(format!("{file}: {reason}")),
+            _ => return Err(format!("{line:?}: no answer the reading protocol knows: `S`, `T` or `E`, each with its own fields between tabs")),
         }
     }
-    Ok(())
-}
-
-/// The argument text of a declaration's `@Test` attribute, if it wears one: read out of the region between
-/// where the language server says the declaration starts and where its name starts, which is the
-/// declaration's own attributes and modifiers and nothing else — so prose above the declaration, which
-/// could spell the attribute to anyone reading text, is no attribute. `@Test` written with no arguments, or
-/// an argument list whose parentheses do not close, is no test of these: it runs with its suite, as a test
-/// without the trait does.
-fn test_arguments(symbol: &Value, text: &str) -> Result<Option<String>, String> {
-    let from = byte_of(text, position(symbol, "/range")?).ok_or("the language server gave a range starting past the file's end")?;
-    let to = byte_of(text, position(symbol, "/selectionRange")?).ok_or("the language server named a declaration past the file's end")?;
-    let region = text.get(from..to).ok_or("the language server's declaration region is not a piece of the file")?;
-    let Some(at) = region.rfind("@Test") else { return Ok(None) };
-    let Some(after) = region.get(at + "@Test".len()..) else { return Ok(None) };
-    let Some(open) = after.find('(') else { return Ok(None) };
-    let Some(arguments) = after.get(open + 1..) else { return Ok(None) };
-    let mut depth = 1usize;
-    for (index, character) in arguments.char_indices() {
-        match character {
-            '(' => depth += 1,
-            ')' => {
-                depth -= 1;
-                if depth == 0 {
-                    return Ok(arguments.get(..index).map(str::to_string));
-                }
-            }
-            _ => {}
-        }
-    }
-    Ok(None)
-}
-
-/// Where a symbol's `selectionRange` — or its `range` — starts, as line and character of the file.
-fn position(symbol: &Value, path: &str) -> Result<(usize, usize), String> {
-    let start = symbol.pointer(&format!("{path}/start")).ok_or_else(|| format!("the language server answered a symbol without a {path}"))?;
-    let line = start.pointer("/line").and_then(Value::as_u64).ok_or_else(|| format!("the language server's {path} has no line"))?;
-    let character = start.pointer("/character").and_then(Value::as_u64).ok_or_else(|| format!("the language server's {path} has no character"))?;
-    Ok((line as usize, character as usize))
-}
-
-/// The byte a file line and character start at. Positions arrive in UTF-16 code units, which is what the
-/// language server counts; characters outside the basic plane count twice there and once each here, so the
-/// line is walked character by character, counting its UTF-16 width.
-fn byte_of(text: &str, position: (usize, usize)) -> Option<usize> {
-    let (line, character) = position;
-    let mut offset = 0;
-    for _ in 0..line {
-        let rest = text.get(offset..)?;
-        offset += rest.find('\n').map_or(rest.len(), |newline| newline + 1);
-    }
-    let rest = text.get(offset..)?;
-    let mut units = 0;
-    for (index, c) in rest.char_indices() {
-        if units >= character {
-            return Some(offset + index);
-        }
-        units += c.len_utf16();
-    }
-    // Past the line's last character: the line's own end is the furthest the position can honestly mean.
-    Some(offset + rest.find('\n').unwrap_or(rest.len()))
+    Ok((answered, ids))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::scratch::Scratch;
+    use serde_json::Value;
+
+    /// The reader script's own path, so a fixture test runs the same helper the command runs.
+    fn script() -> PathBuf {
+        crate::repo_root().join("tools").join("whole-process-tests.swift")
+    }
 
     #[test]
     fn a_test_target_named_like_a_run_can_be_written() {
@@ -225,55 +153,50 @@ mod tests {
     }
 
     #[test]
-    fn only_a_trait_written_inside_the_test_attribute_counts() {
-        let carries = "@Test(.limitsTheWholeProcess)\n    func ";
-        assert!(test_arguments_of(carries).is_some_and(|arguments| arguments.contains(TRAIT)), "{carries:?}");
-        let over_lines = "@Test(\n        .timeLimit(.minutes(1)),\n        .limitsTheWholeProcess,\n    )\n    private func ";
-        assert!(test_arguments_of(over_lines).is_some_and(|arguments| arguments.contains(TRAIT)), "{over_lines:?}");
-        // The plain test, the test with other traits, a test whose comment spells the trait after the
-        // attribute, and the declaration wearing no attribute at all.
-        for no_trait in ["@Test\n    func ", "@Test(.enabled(if: true))\n    func ", "    static func ", "@available(iOS 17, *)\n    func "] {
-            assert!(!test_arguments_of(no_trait).is_some_and(|arguments| arguments.contains(TRAIT)), "{no_trait:?} was read as a whole-process test");
-        }
-        // The same name outside the attribute's own parentheses — after them, in a later attribute or a
-        // comment — names nothing this command runs: only the test attribute's arguments count. A comment
-        // between an attribute and the name is inside the region, after the attribute's closing parenthesis.
-        assert!(!test_arguments_of("@Test(.other()) // says limitsTheWholeProcess\n    func ").is_some_and(|arguments| arguments.contains(TRAIT)));
-        assert!(!test_arguments_of("@Test(.other()) @wrapped(limitsTheWholeProcess)\n    func ").is_some_and(|arguments| arguments.contains(TRAIT)));
+    fn a_target_name_whose_first_character_is_a_digit_is_refused_too() {
+        // The other check reads every character, and every one of `1ProbeTests` passes it; what the name
+        // fails on is the first character alone, which no C identifier may start with.
+        let leading_digit = target_filter("1ProbeTests");
+        assert!(leading_digit.as_ref().is_err_and(|error| error.contains("1ProbeTests")), "the refusal names the target: {leading_digit:?}");
     }
 
-    /// The attribute arguments of one imagined declaration, as `read_symbols` sees them: the region between
-    /// a declaration's start and its name is the text given, with the name starting at the region's end.
-    fn test_arguments_of(region: &str) -> Option<String> {
-        let line = region.split_inclusive('\n').count().saturating_sub(1);
-        let last_line = region.split_inclusive('\n').next_back().unwrap_or("");
-        let character: u64 = last_line.chars().map(char::len_utf16).sum::<usize>() as u64;
-        let symbol = object([
-            ("range", object([("start", object([("line", Value::from(0u64)), ("character", Value::from(0u64))]))])),
-            ("selectionRange", object([("start", object([("line", Value::from(line as u64)), ("character", Value::from(character))]))])),
-        ]);
-        test_arguments(&symbol, region).unwrap()
-    }
-
+    #[cfg_attr(not(target_os = "macos"), ignore = "reads the fixtures with the compiler's parser through xcrun, which only macOS has")]
     #[test]
-    fn positions_count_utf16_units_not_bytes_or_characters() {
-        let text = "let é 🔑 = 1\nfunc f() {}\n";
-        assert_eq!(byte_of(text, (0, 0)), Some(0));
-        assert_eq!(byte_of(text, (0, 4)), text.find('é'), "the accent counts one unit but two bytes");
-        assert_eq!(byte_of(text, (0, 6)), text.find('🔑'), "the character after the two-unit one starts six units in");
-        assert_eq!(byte_of(text, (1, 0)), text.find("func"), "the second line starts where the file says");
-        assert_eq!(byte_of(text, (1, 5)), text.find("f()"), "five units into the second line is the name itself");
-        assert_eq!(byte_of("abcd\n", (0, 9)), Some(4), "a position past the line ends at the line");
+    fn only_a_trait_written_as_an_expression_inside_the_test_attribute_counts() {
+        // The trait written over lines is still the trait; `@Test` written with no arguments, the trait's
+        // name in a comment after the attribute, and the name held by a different attribute's arguments are
+        // nothing: only the test attribute's own arguments, read as code, mark a test.
+        let scratch = Scratch::new("whole-process");
+        scratch.write(
+            "AttributeRules.swift",
+            "\
+@Suite struct One {
+    @Test(.other()) // says limitsTheWholeProcess
+    func saidInComment() {}
+    @Test(.other()) @wrapped(limitsTheWholeProcess)
+    func heldByAnotherAttribute() {}
+    @Test
+    func withoutArguments() {}
+    @Test(
+        .timeLimit(.minutes(1)),
+        .limitsTheWholeProcess,
+    )
+    func writtenOverLines() {}
+}
+",
+        );
+        let ids = whole_process_ids(&script(), "ProbeTarget", std::slice::from_ref(&scratch.0.join("AttributeRules.swift"))).unwrap();
+        assert_eq!(ids, ["ProbeTarget/One/writtenOverLines()"], "the trait counts only as an expression inside the test attribute");
     }
 
-    #[cfg_attr(not(target_os = "macos"), ignore = "asks the language server through xcrun, which only macOS has")]
+    #[cfg_attr(not(target_os = "macos"), ignore = "reads the fixtures with the compiler's parser through xcrun, which only macOS has")]
     #[test]
     fn a_test_given_the_trait_joins_and_only_it_does() {
         let scratch = Scratch::new("whole-process");
         let source = "\
 @Suite struct One {
     /// Prose that spells `@Test(.limitsTheWholeProcess)` the way the real thing is written, which is
-    /// nothing: prose sits above the declaration, outside what the server bounds for it.
+    /// nothing: the parser reads a doc comment as comment, and only an attribute hung on the declaration marks a test.
     @Test
     func plain() {}
     @Test(.limitsTheWholeProcess)
@@ -289,18 +212,129 @@ mod tests {
 }
 ";
         scratch.write("WholeProcessFixture.swift", source);
-        let ids = whole_process_ids("ProbeTarget", std::slice::from_ref(&scratch.0.join("WholeProcessFixture.swift"))).unwrap();
+        let ids = whole_process_ids(&script(), "ProbeTarget", std::slice::from_ref(&scratch.0.join("WholeProcessFixture.swift"))).unwrap();
         assert_eq!(ids, ["ProbeTarget/One/limited()", "ProbeTarget/Two/late()"], "a second test given the trait joins, and nothing that lacks it does");
     }
 
-    #[cfg_attr(not(target_os = "macos"), ignore = "asks the language server and SwiftPM through xcrun, which only macOS has")]
+    #[cfg_attr(not(target_os = "macos"), ignore = "reads the fixtures with the compiler's parser through xcrun, which only macOS has")]
+    #[test]
+    fn a_marked_test_that_declares_a_local_function_is_still_only_a_test() {
+        // A test that keeps a helper to itself is one test, not a suite: what makes it a test is its kind,
+        // and a helper written inside its body names nothing.
+        let scratch = Scratch::new("whole-process");
+        scratch.write(
+            "LocalHelper.swift",
+            "\
+@Suite struct One {
+    @Test(.limitsTheWholeProcess)
+    func withLocalHelper() {
+        func helper() {}
+        helper()
+    }
+    @Test(.limitsTheWholeProcess)
+    func plain() {}
+}
+",
+        );
+        let ids = whole_process_ids(&script(), "ProbeTarget", std::slice::from_ref(&scratch.0.join("LocalHelper.swift"))).unwrap();
+        assert_eq!(ids, ["ProbeTarget/One/withLocalHelper()", "ProbeTarget/One/plain()"], "the marked test joins with its local helper, which is no suite");
+    }
+
+    #[cfg_attr(not(target_os = "macos"), ignore = "reads the fixtures with the compiler's parser through xcrun, which only macOS has")]
+    #[test]
+    fn a_parenthesis_in_a_comment_or_a_display_name_does_not_end_the_attribute() {
+        // A `)` is one of the argument list's characters only where the compiler reads code: a comment and
+        // a string hold text, and the attribute runs to the parenthesis that actually closes it.
+        let scratch = Scratch::new("whole-process");
+        scratch.write(
+            "Parenthesis.swift",
+            "\
+@Suite struct One {
+    @Test(/* ) */ .limitsTheWholeProcess)
+    func hiddenInComment() {}
+    @Test(\"A display name with ) inside\", .limitsTheWholeProcess)
+    func heldInName() {}
+    @Test(\"only a name\", .enabled(if: false))
+    func unmarked() {}
+}
+",
+        );
+        let ids = whole_process_ids(&script(), "ProbeTarget", std::slice::from_ref(&scratch.0.join("Parenthesis.swift"))).unwrap();
+        assert_eq!(
+            ids,
+            ["ProbeTarget/One/hiddenInComment()", "ProbeTarget/One/heldInName()"],
+            "the marked tests join, though a `)` stands in a comment and a name"
+        );
+    }
+
+    #[cfg_attr(not(target_os = "macos"), ignore = "reads the fixtures with the compiler's parser through xcrun, which only macOS has")]
+    #[test]
+    fn a_trait_spelt_inside_a_comment_marks_nothing() {
+        // The trait is an expression in the attribute's arguments; the same letters in a comment are text
+        // about it, which marks nothing — a test selected for the whole-process run on a comment would run
+        // twice, once alone and once with its suite.
+        let scratch = Scratch::new("whole-process");
+        scratch.write(
+            "SpelledTrait.swift",
+            "\
+@Suite struct One {
+    @Test(/* limitsTheWholeProcess */ .enabled(if: true))
+    func spelledInComment() {}
+    @Test(.limitsTheWholeProcess)
+    func writtenAsExpression() {}
+}
+",
+        );
+        let ids = whole_process_ids(&script(), "ProbeTarget", std::slice::from_ref(&scratch.0.join("SpelledTrait.swift"))).unwrap();
+        assert_eq!(ids, ["ProbeTarget/One/writtenAsExpression()"], "the trait written in a comment is no trait");
+    }
+
+    #[cfg_attr(not(target_os = "macos"), ignore = "reads the fixtures with the compiler's parser through xcrun, which only macOS has")]
+    #[test]
+    fn a_marked_test_that_takes_parameters_is_refused_by_name() {
+        // A test that takes parameters has one case per argument, and no `-only-testing` identifier this
+        // reader could write names that run honestly: it is refused, naming itself, not taken for unmarked.
+        let scratch = Scratch::new("whole-process");
+        scratch.write(
+            "Parameterised.swift",
+            "\
+@Suite struct One {
+    @Test(.limitsTheWholeProcess, arguments: [1, 2])
+    func takes(_ number: Int) {}
+}
+",
+        );
+        let read = whole_process_ids(&script(), "ProbeTarget", std::slice::from_ref(&scratch.0.join("Parameterised.swift")));
+        assert!(read.as_ref().is_err_and(|error| error.contains("takes")), "the refusal names the declaration it cannot write: {read:?}");
+    }
+
+    #[cfg_attr(not(target_os = "macos"), ignore = "reads the fixtures with the compiler's parser through xcrun, which only macOS has")]
+    #[test]
+    fn a_file_the_parser_cannot_read_is_refused_not_ignored() {
+        // SwiftPM says the target compiles this file; if even the compiler's own parser cannot read it, no
+        // reading can say which tests it holds, and silence would speak for a partial list.
+        let scratch = Scratch::new("whole-process");
+        scratch.write(
+            "Broken.swift",
+            "\
+@Suite struct One {
+    @Test(.limitsTheWholeProcess
+    func broken() {}
+}
+",
+        );
+        let read = whole_process_ids(&script(), "ProbeTarget", std::slice::from_ref(&scratch.0.join("Broken.swift")));
+        assert!(read.as_ref().is_err_and(|error| error.contains("Broken.swift")), "the refusal names the file nothing could be read from: {read:?}");
+    }
+
+    #[cfg_attr(not(target_os = "macos"), ignore = "asks the compiler's parser and SwiftPM through xcrun, which only macOS has")]
     #[test]
     fn the_package_ships_its_whole_process_test_under_the_name_the_command_gives() {
         let root = crate::repo_root();
         let sdk = root.join("ios").join("sdk");
         let file = sdk.join("Tests/CraftBridgeEffectsTests/FailedExportTests.swift");
         let target = test_target_of(&sdk, &file);
-        let ids = whole_process_ids(&target, std::slice::from_ref(&file)).unwrap();
+        let ids = whole_process_ids(&script(), &target, std::slice::from_ref(&file)).unwrap();
         assert_eq!(target, "CraftBridgeEffectsTests", "the manifest's test target that owns the file, which is what a run names its bundle by");
         assert_eq!(ids, [format!("{target}/FailedExportTests/aMovieTheDiskStopsPartWayLeavesNoFile()")]);
     }
