@@ -40,7 +40,11 @@ pub(crate) fn exec(backend: &mut Backend, folder: &Path, params: &Value) -> Resu
 
 /// `run`: run the steps in order through the door, as `exec` runs one, and answer
 /// `[{command, result}]`, failing at the first step that fails with its index, as the command line
-/// numbers them from zero.
+/// numbers them from zero. The steps are one call, as the steps of an `engine.batch`, the rows of a
+/// `command_batch` and the lines of a whole replay are one call: the call cannot answer between
+/// them, so they feed the call's one account of its openings, and that account is checked once,
+/// after the last step — or after the step that failed, which ends the call the same way — at the
+/// project the call leaves open.
 pub(crate) fn run(backend: &mut Backend, folder: &Path, params: &Value) -> Result<Value> {
     let obj = object_params(params, "run")?;
     reject_unknown(&obj, "run", &["steps"])?;
@@ -58,11 +62,20 @@ pub(crate) fn run(backend: &mut Backend, folder: &Path, params: &Value) -> Resul
         let command = string_param(&obj, "command", &what)?.ok_or_else(|| CraftError::invalid_params(format!("`{what}`: needs a `command`")))?;
         parsed.push((command.to_string(), step_params(&obj)));
     }
+    let mut openings = crate::after_open::Openings::new(backend);
     let mut results = Vec::with_capacity(parsed.len());
     for (index, (command, step_params)) in parsed.into_iter().enumerate() {
-        let result = execute(backend, Some(folder), &command, step_params, u32::try_from(index).ok())?;
-        results.push(object([("command", Value::String(command)), ("result", result)]));
+        match run_step(backend, Some(folder), &command, step_params, u32::try_from(index).ok(), &mut openings) {
+            Ok(result) => results.push(object([("command", Value::String(command)), ("result", result)])),
+            Err(error) => {
+                // The failing step ends the call as before; what the call ran up to it, that step
+                // included, is told by the one rule the same as if the call had answered well.
+                openings.check(backend);
+                return Err(error);
+            }
+        }
     }
+    openings.check(backend);
     Ok(Value::Array(results))
 }
 
@@ -79,39 +92,88 @@ struct Call<'a> {
 }
 
 /// The door every command of `exec` and every step of `run` passes on its way to the session, the
-/// render runner's own included: refuse here, before the engine sees the call, what [`refuse_process`]
-/// withholds, hand a command that writes beside its source a copy of it to read ([`crate::imports`]),
-/// then run the command, map its failure and pass a font listing through the platform's face list.
-/// That filter sits on the value returned here, so `exec`, every `run` step and the file methods
-/// answer through it, and nothing built over them can answer untrimmed. A call that replaced the
-/// project passes [`crate::after_open`] before it answers, with how the engine answered it: when
-/// the project open came from the call's own opening, EffectCraft's own check of its media has run
-/// and finished by the time the call is answered. A render or a fill is
-/// started only by its runner, through [`execute_listed`], once it has listed. A render's failed
-/// items are not read here: a render started without waiting answers while its other items still
-/// render, so the runner reads every item once the render has ended.
+/// render runner's own included, and the answer it leaves to the call: refuse here, before the
+/// engine sees the command, what [`refuse_process`] withholds, and hand a command that writes beside
+/// its source a copy of it to read ([`crate::imports`]). A copy that cannot be made is a refusal of
+/// the disk, and a call the door cannot hand a copy is a refusal of this build: either is worded as
+/// every other row's is in a step of a `run`. A refused command never ran, so it says nothing of its
+/// call's account of its openings; an answer of the engine, failure included, is told to that
+/// account before the failure is mapped ([`crate::after_open`]), as the command's place in the call
+/// says: the whole call, or one of its steps. Then the answer is mapped, and a font listing is
+/// passed through the platform's face list. That filter sits on the value returned here, so `exec`,
+/// every `run` step and the file methods answer through it, and nothing built over them can answer
+/// untrimmed. A call that replaced the project has already passed its account to
+/// [`crate::after_open::Openings::check`] before its answer stands: when the project open came from
+/// the call's own opening, EffectCraft's own check of its media has run and finished by the time the
+/// call is answered. A render or a fill is started only by its runner, through [`execute_listed`],
+/// once it has listed. A render's failed items are not read here: a render started without waiting
+/// answers while its other items still render, so the runner reads every item once the render has
+/// ended.
 ///
 /// `folder` is the staged folder of the app whose command this is, where the door puts the copy a
 /// command that writes beside its source reads. A command the app names carries it; the commands the
 /// plugin's own methods and runners run carry `None`: the one of them the door copies for, a template's
 /// import, reads the copy the template runner made before the call ([`crate::templates::staged`]), and
 /// none of the others is a command the door copies for.
-pub(crate) fn execute(backend: &mut Backend, folder: Option<&Path>, command: &str, params: Value, step: Option<u32>) -> Result<Value> {
+fn answered(
+    backend: &mut Backend,
+    folder: Option<&Path>,
+    command: &str,
+    params: Value,
+    step: Option<u32>,
+    openings: &mut crate::after_open::Openings,
+    place: Place,
+) -> Result<Value> {
     let mut params = if params.is_null() { empty_params() } else { params };
     refuse_process(command, &params, step)?;
-    // A copy that cannot be made is a refusal of the disk, and a call the door cannot hand a copy is a
-    // refusal of this build: either is worded as every other row's is in a step of a `run`.
     let staged = crate::imports::staged(backend, folder, &mut [(command, &mut params)]).map_err(|error| match error {
         CraftError::Io { message } => CraftError::io(said(command, message, step)),
         CraftError::Unsupported { message } => CraftError::unsupported(said(command, message, step)),
         other => other,
     })?;
-    let mut openings = crate::after_open::Openings::new(backend);
-    let answered = backend.exec(command, params.clone());
+    let engine = backend.exec(command, params.clone());
     staged.finish(backend);
-    openings.one(command, &params, crate::after_open::Outcome::of(&answered));
+    match place {
+        Place::Whole => openings.one(command, &params, crate::after_open::Outcome::of(&engine)),
+        Place::Step => openings.ran(command, &params, crate::after_open::Outcome::of(&engine)),
+    }
+    mapped(engine, command, &params, step).map(|value| crate::fonts::filtered(command, &params, value))
+}
+
+/// What the command the door ran is to the call that made it: the whole call, or one of its steps.
+#[derive(Clone, Copy)]
+enum Place {
+    /// The call was this one command, as `exec` runs one; an `engine.batch` among its own steps is
+    /// read by them, which is what [`crate::after_open::Openings::one`] does.
+    Whole,
+    /// The call runs its commands as steps, as `run` does: this command is read as one step of the
+    /// call's one account ([`crate::after_open::Openings::ran`]), and the account is checked after
+    /// the call, not after the step.
+    Step,
+}
+
+/// The door's answer for a call of one command: the call keeps its own account of its openings,
+/// tells it this command as the whole call, and answers only after that account's check — as every
+/// call that runs several commands answers after its last one, not between its commands.
+pub(crate) fn execute(backend: &mut Backend, folder: Option<&Path>, command: &str, params: Value, step: Option<u32>) -> Result<Value> {
+    let mut openings = crate::after_open::Openings::new(backend);
+    let value = answered(backend, folder, command, params, step, &mut openings, Place::Whole);
     openings.check(backend);
-    mapped(answered, command, &params, step).map(|value| crate::fonts::filtered(command, &params, value))
+    value
+}
+
+/// The door's answer for one step of a `run`, told to the account the call has kept across its
+/// steps; the call runs [`crate::after_open::Openings::check`] when it ends, after this step or a
+/// later one.
+fn run_step(
+    backend: &mut Backend,
+    folder: Option<&Path>,
+    command: &str,
+    params: Value,
+    step: Option<u32>,
+    openings: &mut crate::after_open::Openings,
+) -> Result<Value> {
+    answered(backend, folder, command, params, step, openings, Place::Step)
 }
 
 /// The runners' one way to start a command the door withholds ([`RENDER`] for the render runner,

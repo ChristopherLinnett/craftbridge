@@ -423,6 +423,33 @@ fn a_call_that_moved_the_project_out_of_the_folder_it_opened_it_from_answers_unc
     answered_unchecked(&mut app, &moved, "the project saved out of the folder it was opened from")
 }
 
+/// The step, of an `engine.batch` or of a `run`, that saves the project open to `name` in `folder`.
+fn a_save_to(folder: &Path, name: &str) -> Value {
+    json!({"command": "file.saveAs", "params": {"path": folder.join(name).to_string_lossy()}})
+}
+
+/// A call that runs its commands one after another checks once, after them all, whoever runs them:
+/// a `run` is such a call, as `engine.batch` is one. An opening followed by a save elsewhere
+/// therefore leaves a `run` as unchecked as the same two commands answer as one batch — the
+/// project the call leaves open no longer stands where its opening opened it. A call that checked
+/// after each step searched after the opening ran, before the save did; the batch never did, and
+/// now the run does not either.
+#[test]
+fn a_run_that_saved_elsewhere_after_its_opening_answers_unchecked_as_the_same_batch_does() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let elsewhere = moved.new.join("elsewhere");
+    std::fs::create_dir_all(&elsewhere).map_err(|error| format!("the elsewhere folder: {error}"))?;
+    let mut app = moved.app()?;
+    // The batch first: it answers unchecked, as the rule says, on this head and after the fix.
+    a_batch_of(&mut app, vec![opening(&moved.project()), a_save_to(&elsewhere, "copy.ecproj")])?;
+    answered_unchecked(&mut app, &moved, "the batch that saved elsewhere after its opening")?;
+    // The very same two commands as steps of a `run`: one call too, its steps one account, checked
+    // once after the last of them — at the project the call leaves open, which is none that came
+    // from an opening standing at the file the session stands at.
+    call(&mut app, "run", &json!({"steps": [opening(&moved.project()), a_save_to(&elsewhere, "again.ecproj")]}))?;
+    answered_unchecked(&mut app, &moved, "the `run` that saved elsewhere after its opening")
+}
+
 /// The batch tool answers its opening checked after its steps: the route that runs a whole batch
 /// in one call searches once, after the call, when the answer still stands in the folder its
 /// opening opened from.
