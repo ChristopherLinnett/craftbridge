@@ -118,8 +118,16 @@ private suspend fun Engine.drawsRedOn(reader: ImageReader) {
     require(pixel == OPAQUE_RED) { "the frame drawn on the surface has $pixel in the middle, not opaque red" }
 }
 
-/** What a call that must answer [GpuException] answered, which is its failure or the word that it succeeded. */
-internal suspend fun answeredGpu(call: suspend () -> Unit): GpuException? = runCatching { call() }.exceptionOrNull() as? GpuException
+/** What a call that must answer [GpuException] answered, which is its failure or the word that it succeeded.
+ * A failure of any other kind ends the check as itself: a helper that read it as no answer would hide it
+ * from every check that asked through it. */
+internal suspend fun answeredGpu(call: suspend () -> Unit): GpuException? =
+    try {
+        call()
+        null
+    } catch (gpu: GpuException) {
+        gpu
+    }
 
 /** The engine on the device's GPU with the red comp made, which every preview check starts from. */
 private suspend fun previewing(
@@ -194,8 +202,9 @@ internal val previewChecks: List<Case> =
                 // sees that the queue had none of its buffers free for them: the call that asks nothing of
                 // its frame has no answer to give, and no failure either, which is what it always answered.
                 require(engine.presentShown() == Presented.SKIPPED) { "the queue took no frame, so no present here was one that skipped" }
-                val nothingAnswered = answeredGpu { engine.present() } == null
-                require(nothingAnswered) { "a present of a skipped frame answered a failure this call never answered" }
+                // The old call runs bare: its ordinary return is the nothing it has always answered, and a
+                // failure of any kind — `Gpu` or not — ends the check as itself rather than passing for it.
+                engine.present()
                 held.forEach { it.close() }
             }
         },

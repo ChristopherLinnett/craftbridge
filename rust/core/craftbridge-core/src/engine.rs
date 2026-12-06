@@ -482,12 +482,12 @@ impl Engine {
     }
 
     /// Draw one preview frame as [`Engine::present`] does, and answer what the surface did with it:
-    /// [`Presented::Shown`] when the frame was drawn and shown, [`Presented::Skipped`] when it reached
-    /// no screen — a surface with no size, one covered, an acquire that timed out — or when the app
-    /// drew no frame at all, which shows nothing either (plan §16, §17). The call is [`Engine::present`]
-    /// in every other way: the same place in the queue, the same answers of `Gpu` and `Internal`, the
-    /// same session kept, and a caller that does not ask what became of its frame reads
-    /// [`Engine::present`] and hears the answer it has always heard.
+    /// [`Presented::Shown`] when the surface took the frame and queued it for display,
+    /// [`Presented::Skipped`] when it took none (plan §16, §17) — [`Presented`] says what each answer
+    /// means and how far it reaches. The call is [`Engine::present`] in every other way: the same
+    /// place in the queue, the same answers of `Gpu` and `Internal`, the same session kept, and a
+    /// caller that does not ask what became of its frame reads [`Engine::present`] and hears the
+    /// answer it has always heard.
     pub fn present_shown(&self, params: Value) -> Result<Presented> {
         self.send_present_shown(params)?.wait()
     }
@@ -1238,7 +1238,7 @@ mod tests {
             "with nothing attached the new call answers as every present does",
         );
         attach_acquisitions(&engine, (16, 16), [wgpu::CurrentSurfaceTexture::Timeout, wgpu::CurrentSurfaceTexture::Timeout]);
-        assert_eq!(engine.present_shown(json!({ "how": "draw" })).unwrap(), Presented::Skipped, "a frame whose acquire timed out reached no screen");
+        assert_eq!(engine.present_shown(json!({ "how": "draw" })).unwrap(), Presented::Skipped, "a frame whose acquire timed out was taken by no surface");
         assert_eq!(engine.present(json!({ "how": "draw" })), Ok(()), "the call that asks nothing answers as it did");
         // The frame before is no answer to this one: an app that draws nothing has shown nothing.
         assert_eq!(engine.present_shown(Value::Null).unwrap(), Presented::Skipped, "an app that drew nothing showed nothing");

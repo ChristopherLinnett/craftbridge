@@ -47,9 +47,7 @@ impl Surface {
     /// Draw a frame that is already on the device, aspect-fit, and show it.
     pub fn present(&mut self, frame: &wgpu::Texture) -> Result<Presented> {
         let answer = self.surface.present(&self.device, &self.queue, frame);
-        if let Ok(outcome) = answer {
-            self.answer = Some(outcome);
-        }
+        self.answer = answer.as_ref().ok().copied();
         answer
     }
 
@@ -290,12 +288,12 @@ mod tests {
         let mut slow = surface(&rig.device, &rig.queue, Scripted::new((16, 16), [wgpu::CurrentSurfaceTexture::Timeout]));
         assert_eq!(slow.present_frame(&cpu_frame(2, 2, [255, 0, 0, 255])), Ok(Presented::Skipped));
         assert_eq!(slow.take_answer(), Some(Presented::Skipped), "the frame of an acquire that timed out was not shown");
-        // A present that failed leaves no answer: what the frame before it came to is no answer for it.
+        // A present that failed leaves no answer: what the frame before it came to is no answer for it,
+        // and an answer nobody had read yet is no answer for it either.
         let mut lost = surface(&rig.device, &rig.queue, Scripted::new((16, 16), [wgpu::CurrentSurfaceTexture::Timeout, wgpu::CurrentSurfaceTexture::Lost]));
         assert_eq!(lost.present_frame(&cpu_frame(2, 2, [255, 0, 0, 255])), Ok(Presented::Skipped));
-        assert_eq!(lost.take_answer(), Some(Presented::Skipped), "the frame that skipped answered while it was asked");
         assert!(lost.present_frame(&cpu_frame(2, 2, [255, 0, 0, 255])).is_err(), "a lost surface answers its present as a fault");
-        assert_eq!(lost.take_answer(), None, "a present that failed leaves no answer to read");
+        assert_eq!(lost.take_answer(), None, "a present that failed leaves no answer, not the one the present before it left");
     }
 
     /// What a platform's maker asks of the composition's alpha reaches the surface it makes: made with

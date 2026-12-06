@@ -822,11 +822,12 @@ public protocol EngineProtocol: AnyObject, Sendable {
 
     /**
      * Draw one frame as [`Engine::present`] does, and answer what the surface did with it: `Shown` when the
-     * frame was drawn and shown, `Skipped` when it reached no screen — a surface with no size, one covered,
-     * an acquire that timed out — or when the app drew no frame at all, which shows nothing either. A caller
-     * that counts the frames that reached the screen counts what this answers. Everything [`Engine::present`]
-     * answers, it answers here too, and a caller that does not ask what became of its frame keeps the empty
-     * answer it has always had.
+     * surface took the frame and queued it for display, `Skipped` when it took none — a surface with no size,
+     * one covered, an acquire that gave up after the engine's second — or when the app drew no frame at all.
+     * The answer is what the surface did: no word from the display itself stands behind `Shown`, and none is
+     * waited for. A caller that counts the frames the surface took counts what this answers. Everything
+     * [`Engine::present`] answers, it answers here too, and a caller that does not ask what became of its frame
+     * keeps the empty answer it has always had.
      */
     func presentShown(params: String) async throws -> Presented
 
@@ -1086,11 +1087,12 @@ open class Engine: EngineProtocol, @unchecked Sendable {
 
     /**
      * Draw one frame as [`Engine::present`] does, and answer what the surface did with it: `Shown` when the
-     * frame was drawn and shown, `Skipped` when it reached no screen — a surface with no size, one covered,
-     * an acquire that timed out — or when the app drew no frame at all, which shows nothing either. A caller
-     * that counts the frames that reached the screen counts what this answers. Everything [`Engine::present`]
-     * answers, it answers here too, and a caller that does not ask what became of its frame keeps the empty
-     * answer it has always had.
+     * surface took the frame and queued it for display, `Skipped` when it took none — a surface with no size,
+     * one covered, an acquire that gave up after the engine's second — or when the app drew no frame at all.
+     * The answer is what the surface did: no word from the display itself stands behind `Shown`, and none is
+     * waited for. A caller that counts the frames the surface took counts what this answers. Everything
+     * [`Engine::present`] answers, it answers here too, and a caller that does not ask what became of its frame
+     * keeps the empty answer it has always had.
      */
     open func presentShown(params: String) async throws -> Presented {
         return
@@ -2817,7 +2819,7 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_method_engine_present() != 5225 {
         return InitializationResult.apiChecksumMismatch
     }
-    if uniffi_craftbridge_core_ffi_checksum_method_engine_present_shown() != 64926 {
+    if uniffi_craftbridge_core_ffi_checksum_method_engine_present_shown() != 58229 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_recovery() != 41161 {

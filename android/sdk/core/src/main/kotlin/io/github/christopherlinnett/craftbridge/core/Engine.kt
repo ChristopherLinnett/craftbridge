@@ -289,12 +289,13 @@ public class Engine internal constructor(
     }
 
     /**
-     * The surface's own answer for one frame: [Presented.SHOWN] when it showed the frame, [Presented.SKIPPED]
-     * when the frame reached no screen — a surface with no size, one covered, an acquire that timed out — or
-     * when the engine drew no frame at all, which shows nothing. The frame is [present]'s frame, drawn and
-     * shown the same way and answered with everything [present] answers, so a caller that asks nothing of its
-     * frame calls [present] and hears what it has always heard. Fails exactly as [present] fails, on the same
-     * surface and session.
+     * The surface's own answer for one frame: [Presented.SHOWN] when the surface took the frame and queued it
+     * for display, [Presented.SKIPPED] when it took none — a surface with no size, one covered, an acquire
+     * that gave up after the engine's second — or when the engine drew no frame at all. The answer is what
+     * the surface did with the frame: no word from the display itself stands behind [Presented.SHOWN], and
+     * none is waited for. The frame is [present]'s frame, drawn the same way and answered with everything
+     * [present] answers, so a caller that asks nothing of its frame calls [present] and hears what it has
+     * always heard. Fails exactly as [present] fails, on the same surface and session.
      */
     public suspend fun presentShown(params: String = "{}"): Presented = mapped { boundary.presentShown(params) }
 

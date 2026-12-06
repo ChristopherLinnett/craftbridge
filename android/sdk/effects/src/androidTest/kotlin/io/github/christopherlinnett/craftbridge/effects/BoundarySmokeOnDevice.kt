@@ -167,6 +167,10 @@ internal val boundarySmokeChecks: List<Case> =
                 require(
                     noSurface is CraftException.Gpu && noSurface.detail == "no surface",
                 ) { "a present with nothing attached answered $noSurface, not the core's Gpu \"no surface\"" }
+                val noSurfaceShown = runCatching { called.made("Engine.present_shown") { boundary.presentShown("{}") } }.exceptionOrNull()
+                require(
+                    noSurfaceShown is CraftException.Gpu && noSurfaceShown.detail == "no surface",
+                ) { "the present that asks what became of its frame answered $noSurfaceShown, not the core's Gpu \"no surface\"" }
                 val noWindow = runCatching { called.made("Engine.attach_window") { boundary.attachWindow(NO_SUCH_ID) } }.exceptionOrNull()
                 require(
                     noWindow is CraftException.NotFound && noWindow.detail == NO_WINDOW_WORDS,

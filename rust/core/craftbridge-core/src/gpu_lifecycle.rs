@@ -67,12 +67,11 @@ impl GpuLifecycle {
     }
 
     /// The same call as [`GpuLifecycle::present_preview`], answered with what the surface did with
-    /// the frame (plan §16, §17): [`Presented::Shown`] when a frame reached the screen, and
-    /// [`Presented::Skipped`] when one did not — a surface with no size, one covered, an acquire that
-    /// timed out, or an app that drew no frame at all, which showed nothing either. The answer is the
-    /// surface's own, taken back before the app runs and read after it, so a present is never answered
-    /// with the answer of a present before it. Every answer of [`GpuLifecycle::present_preview`] is
-    /// here too, and means the same: the app, the surface and the session are touched in no other way.
+    /// the frame (plan §16, §17): [`Presented`] says what the two answers mean and how far they
+    /// reach. The answer is the surface's own, taken back before the app runs and read after it, so
+    /// a present is never answered with the answer of a present before it, and one that failed
+    /// leaves none to read. Every answer of [`GpuLifecycle::present_preview`] is here too, and means
+    /// the same: the app, the surface and the session are touched in no other way.
     pub(crate) fn present_shown(&mut self, app: &mut dyn CraftApp, params: Value) -> Result<Presented> {
         let surface = self.preview.as_mut().ok_or_else(|| CraftError::gpu("no surface"))?;
         let _ = surface.take_answer();

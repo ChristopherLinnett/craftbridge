@@ -1001,7 +1001,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_present() and 0xFFFF) != 5225) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_present_shown() and 0xFFFF) != 64926) {
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_present_shown() and 0xFFFF) != 58229) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_recovery() and 0xFFFF) != 41161) {
@@ -1888,11 +1888,12 @@ public interface EngineInterface {
     
     /**
      * Draw one frame as [`Engine::present`] does, and answer what the surface did with it: `Shown` when the
-     * frame was drawn and shown, `Skipped` when it reached no screen — a surface with no size, one covered,
-     * an acquire that timed out — or when the app drew no frame at all, which shows nothing either. A caller
-     * that counts the frames that reached the screen counts what this answers. Everything [`Engine::present`]
-     * answers, it answers here too, and a caller that does not ask what became of its frame keeps the empty
-     * answer it has always had.
+     * surface took the frame and queued it for display, `Skipped` when it took none — a surface with no size,
+     * one covered, an acquire that gave up after the engine's second — or when the app drew no frame at all.
+     * The answer is what the surface did: no word from the display itself stands behind `Shown`, and none is
+     * waited for. A caller that counts the frames the surface took counts what this answers. Everything
+     * [`Engine::present`] answers, it answers here too, and a caller that does not ask what became of its frame
+     * keeps the empty answer it has always had.
      */
     suspend fun `presentShown`(`params`: kotlin.String): Presented
     
@@ -2237,11 +2238,12 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
     
     /**
      * Draw one frame as [`Engine::present`] does, and answer what the surface did with it: `Shown` when the
-     * frame was drawn and shown, `Skipped` when it reached no screen — a surface with no size, one covered,
-     * an acquire that timed out — or when the app drew no frame at all, which shows nothing either. A caller
-     * that counts the frames that reached the screen counts what this answers. Everything [`Engine::present`]
-     * answers, it answers here too, and a caller that does not ask what became of its frame keeps the empty
-     * answer it has always had.
+     * surface took the frame and queued it for display, `Skipped` when it took none — a surface with no size,
+     * one covered, an acquire that gave up after the engine's second — or when the app drew no frame at all.
+     * The answer is what the surface did: no word from the display itself stands behind `Shown`, and none is
+     * waited for. A caller that counts the frames the surface took counts what this answers. Everything
+     * [`Engine::present`] answers, it answers here too, and a caller that does not ask what became of its frame
+     * keeps the empty answer it has always had.
      */
     @Throws(CraftException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
