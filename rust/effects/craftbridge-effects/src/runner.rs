@@ -16,6 +16,8 @@ use craftbridge_core::export::{Outlived, work_outlives_the_call};
 use craftbridge_core::{CraftError, PROGRESS_INTERVAL, Result};
 use effectcraft_automation::Backend;
 use effectcraft_engine::Session;
+use effectcraft_engine::history::History;
+use effectcraft_engine::project::Project;
 use effectcraft_engine::project::render_queue::{OutputFormat, RenderSettings, RenderStatus};
 use effectcraft_engine::render_queue::{ExportJob, ExportResult, Exporter, LocalFuture};
 use serde_json::Value;
@@ -137,19 +139,19 @@ pub(crate) fn export_request(params: &Value) -> Option<&Value> {
 /// request renders one item, and a queue's items each count their own frames.
 pub(crate) fn export(backend: &mut Backend, params: &Value, on_progress: Progress<'_>, list_outputs: ListOutputs<'_>) -> Result<Value> {
     let request = RenderRequest::from_params(params)?;
-    // The undo history and the project as they stand before anything is added: queueing the item and
-    // taking it back on a refused listing each record a step and replace the project, and a refused
-    // export puts the queue back as it found it — so it puts that record and that project back too,
-    // leaving a `no` the app was told nothing for `edit.undo` to find and nothing to crowd the
-    // user's own edits out of history, however short `general.undoLevels` keeps it. The two go back
-    // together because the history finds every state, and every branch's parent, by the identity of
-    // the project it holds (`history::key`): a history put back under a project the queueing and
-    // removing installed detaches the branch that grew from the state before the export, so it can
-    // be listed no more nor reached. EffectCraft's own rollback of a failed command batch restores
-    // the project and the history from one snapshot, which is the behaviour this follows
-    // (cmd/batch.rs). The two queue commands reach nothing else of what that rollback
-    // restores — no editor state, no selection, no epoch — so an export puts back what it changed,
-    // and nothing more.
+    // The undo history and the project as they stand before anything is added: every queue step a
+    // refused export takes back — adding its item, unqueuing the project's own, removing the item
+    // again — recorded a step and replaced the project, so a refusal puts this record and this
+    // project back with the queue, leaving a `no` the app was told nothing for `edit.undo` to find
+    // and nothing to crowd the user's own edits out of history, however short `general.undoLevels`
+    // keeps it. The two go back together because the history finds every state, and every branch's
+    // parent, by the identity of the project it holds (`history::key`): a history put back under a
+    // project the queueing and removing installed detaches the branch that grew from the state
+    // before the export, so it can be listed no more nor reached. EffectCraft's own rollback of a
+    // failed command batch restores the project and the history from one snapshot, which is the
+    // behaviour this follows (cmd/batch.rs). The queue commands reach nothing else of what that
+    // rollback restores — no editor state, no selection, no epoch — so an export puts back what it
+    // changed, and nothing more.
     let (recorded, project) = {
         let session = session(backend)?;
         (session.history.clone(), session.project.clone())
@@ -178,39 +180,38 @@ pub(crate) fn export(backend: &mut Backend, params: &Value, on_progress: Progres
     });
     if let Err(refused) = listed {
         // A refused export leaves the project's queue as it found it: the item it added is taken back,
-        // and nothing else of the queue has been touched yet. Should the engine refuse to take the item
-        // back, the caller still hears the refusal, which is what it needs.
-        if let Some(item) = added
-            && execute(backend, None, "renderQueue.remove", object([("item", Value::from(item))]), None).is_ok()
-            && let Some(session) = backend.session()
-        {
-            // The queue is back as it was and the record and the project the two steps replaced go
-            // back with it, so the steps this export never made are not left in the undo history and
-            // no branch of it is left growing from a state nothing holds. Where the engine would not
-            // take the item back the queue still holds it, and the record must stay the truth.
-            session.history = recorded;
-            session.project = project;
-        }
+        // and nothing else of the queue has been touched yet.
+        undo_the_add(backend, added, recorded, project);
         return Err(refused);
     }
     if let Some(item) = added {
         // The request is the only item the render may write, so every other item the project has is
         // taken off, as the command line's `render` takes them off: only now that the export is listed,
-        // since a tick taken off cannot be put back as it was, its status lost with it.
+        // since a tick taken off cannot be put back as it was, its status lost with it. Should one of
+        // these refusals come, the queue goes back by the same rollback as every other refusal here,
+        // which takes back the added item along with the unqueues it already made.
         let others: Vec<u64> = session(backend)?.project.render_queue.iter().map(|other| other.id).filter(|other| *other != item).collect();
         for other in others {
-            execute(backend, None, "renderQueue.setRender", object([("item", Value::from(other)), ("render", Value::Bool(false))]), None)?;
+            let unticked = execute(backend, None, "renderQueue.setRender", object([("item", Value::from(other)), ("render", Value::Bool(false))]), None);
+            if let Err(refused) = unticked {
+                undo_the_add(backend, added, recorded, project);
+                return Err(refused);
+            }
         }
     }
     let end = WriterEnd::default();
     let writing = |own: &Option<Arc<dyn Exporter>>| own.clone().map(|exporter| Arc::new(Rendering { exporter, _end: end.clone() }) as Arc<dyn Exporter>);
     if let Err(refused) = started_with(backend, |session| &mut session.exporter, writing, RENDER, object([("wait", Value::Bool(false))])) {
         // The engine refuses a render whose every item is refused with a sentence about an empty
-        // queue; the reason each item got is the one that says why.
-        return Err(match report(session(backend)?, &attempted) {
+        // queue; the reason each item got is the one that says why. It is read out before the queue is
+        // put back, since putting it back replaces the project whose item carried that reason; the
+        // refusal, not the silence of a restored queue, is what the caller must hear.
+        let reason = match report(session(backend)?, &attempted) {
             Err(reason @ CraftError::Unsupported { .. }) => reason,
             _ => refused,
-        });
+        };
+        undo_the_add(backend, added, recorded, project);
+        return Err(reason);
     }
     let ended = watching(session(backend)?, stop_and_wait, end, |session| watch(session, on_progress));
     let session = session(backend)?;
@@ -226,6 +227,24 @@ pub(crate) fn export(backend: &mut Backend, params: &Value, on_progress: Progres
         let _ = outputs::list_finished(session, &attempted, list_outputs);
     }
     answer
+}
+
+/// The one step back of every export refused after it queued its item and before its render ran:
+/// the item this export added goes back with the engine's own removal, and where the engine took
+/// it, the record and the project the queue steps replaced go back with it, in the pair and for
+/// the reason at their capture in [`export`]. A queue refused at its listing has only to give
+/// back its own item; a queue refused at an unqueue or at the render's start had the project's
+/// other ticks taken off too, and those live in the project, which goes back whole. Where the
+/// engine will not take the item back the queue still holds it and the record must stay the
+/// truth; the caller hears the refusal either way, which is what it needs.
+fn undo_the_add(backend: &mut Backend, added: Option<u64>, recorded: History, project: Arc<Project>) {
+    if let Some(item) = added
+        && execute(backend, None, "renderQueue.remove", object([("item", Value::from(item))]), None).is_ok()
+        && let Some(session) = backend.session()
+    {
+        session.history = recorded;
+        session.project = project;
+    }
 }
 
 /// The id of the item `renderQueue.add` answered it added.
@@ -1066,6 +1085,16 @@ pub(crate) mod tests {
         assert_eq!(queue(&mut rig), before, "the refused export left the project's queue changed");
     }
 
+    /// The user's own edit against a history kept two levels short: it queues an item with the undo
+    /// history at its shortest useful length. The shortening is the point — a refused export that
+    /// left two steps of its own queueing and removing behind would crowd this edit out of the
+    /// history altogether.
+    fn user_edits_behind_a_short_history(rig: &mut Rig) {
+        rig.backend.exec("prefs.set", serde_json::json!({"key": "general.undoLevels", "value": 2})).expect("the undo history is kept two steps short");
+        let own = out(rig, "own.mp4");
+        rig.backend.exec("renderQueue.add", serde_json::json!({"output": own, "format": "h264"})).expect("the user queues an item");
+    }
+
     /// A refused export puts the queue it touched back, but `renderQueue.add` and the
     /// `renderQueue.remove` that takes it back each leave a step in the undo history: the next
     /// `edit.undo` put the refused item back instead of reaching the user's own edit before it,
@@ -1076,9 +1105,7 @@ pub(crate) mod tests {
     #[test]
     fn a_refused_export_leaves_the_undo_history_as_it_was() {
         let mut rig = rig(1);
-        rig.backend.exec("prefs.set", serde_json::json!({"key": "general.undoLevels", "value": 2})).expect("the undo history is kept two steps short");
-        let own = out(&rig, "own.mp4");
-        rig.backend.exec("renderQueue.add", serde_json::json!({"output": own, "format": "h264"})).expect("the user queues an item");
+        user_edits_behind_a_short_history(&mut rig);
         refused_export(&mut rig, "refused.mp4");
         rig.backend.exec("edit.undo", serde_json::json!({})).expect("the undo reaches a step");
         assert_eq!(
@@ -1123,6 +1150,34 @@ pub(crate) mod tests {
             "reaching the branch did not make it the current state"
         );
         assert_eq!(queue(&mut rig).len(), 1, "the branch's state did not bring back its own queued item");
+    }
+
+    /// A refused listing is not the only refusal that finds the export's item already queued: a
+    /// render the engine refuses before its first frame — a format the build's exporters do not
+    /// write — comes after the queueing too, and by then the export has unqueued the project's own
+    /// items as well. A refusal at the render's start steps back the very same way the refused
+    /// listing does: the item it added is out of the queue, the project's own ticks and the undo
+    /// record are back as they were, so a refusal the app was told nothing about leaves nothing for
+    /// `edit.undo` to find, however short `general.undoLevels` keeps the history.
+    #[test]
+    fn an_export_refused_at_its_render_start_leaves_the_queue_and_the_history_as_they_were() {
+        let mut rig = rig(1);
+        user_edits_behind_a_short_history(&mut rig);
+        let before = queue(&mut rig);
+        let states = rig.backend.exec("edit.history.list", serde_json::json!({})).expect("the history is listed");
+        let refused_out = out(&rig, "x.gif");
+        let error = export(&mut rig.backend, &serde_json::json!({"output": refused_out, "format": "gif"}), &mut |_, _, _| true, &mut unlisted)
+            .expect_err("the exporter cannot write a gif");
+        assert!(matches!(error, CraftError::Unsupported { .. }), "a format the exporters lack is `Unsupported`, got {error:?}");
+        assert_eq!(queue(&mut rig), before, "an export refused at its render start left the queue changed");
+        let after = rig.backend.exec("edit.history.list", serde_json::json!({})).expect("the history is listed after the refusal");
+        assert_eq!(after, states, "an export refused at its render start left the undo history changed: {after}");
+        rig.backend.exec("edit.undo", serde_json::json!({})).expect("the undo reaches a step");
+        assert_eq!(
+            queue(&mut rig),
+            Vec::<(u64, bool, String)>::new(),
+            "one edit.undo after an export refused at its render start found the export's own queueing instead of the user's"
+        );
     }
 
     #[test]
