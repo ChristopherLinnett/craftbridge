@@ -758,12 +758,15 @@ mod tests {
     /// left it running would end before its own record was finished. Given an exit status to stand in
     /// for, nothing stands to be ended: the stand-in records its own start, which is what a script's run
     /// was, and takes that status, which is how a build that fails, and a script that is never stopped,
-    /// are pinned. With `CRAFTBRIDGE_STANDIN_RUNTHROUGH` set nothing stands either, for the full-script
-    /// tests below: the build answers at once and leaves what the real build leaves where it leaves it —
-    /// the `xtask` binary under the `--target-dir` it is given, copied from `CRAFTBRIDGE_STANDIN_XTASK`,
-    /// and under the `-o` folder an ndk build names, one file of the name
-    /// `CRAFTBRIDGE_STANDIN_ANDROID_FILE` gives for every `-t` target it is given — so a builder run
-    /// walks its whole step list on stand-ins alone.
+    /// are pinned. With `CRAFTBRIDGE_STANDIN_RUNTHROUGH` set the build answers at once and leaves what
+    /// the real build leaves where it leaves it — the `xtask` binary under the `--target-dir` it is
+    /// given, copied from `CRAFTBRIDGE_STANDIN_XTASK`, and under the `-o` folder an ndk build names,
+    /// one file of the name `CRAFTBRIDGE_STANDIN_ANDROID_FILE` gives for every `-t` target it is given
+    /// — so a builder run walks its whole step list on stand-ins alone. One word it is given may still
+    /// stand, as the `xtask` stand-in stands its named step: when the first word is the
+    /// `CRAFTBRIDGE_STANDIN_CARGO_STEP` named, this stand-in stands that cargo the way the guard sees
+    /// it — the same arming, sleep and neighbour, the step's own name on its lines — so a stop test
+    /// reaches a cargo subcommand step, the `cargo ndk` build among them, as it reaches an xtask step.
     const STANDING_CARGO: &str = r#"#!/usr/bin/env bash
 rec="$CRAFTBRIDGE_STANDIN_RECORD"
 if [ -n "${CRAFTBRIDGE_STANDIN_EXIT:-}" ]; then
@@ -771,6 +774,10 @@ if [ -n "${CRAFTBRIDGE_STANDIN_EXIT:-}" ]; then
   exit "$CRAFTBRIDGE_STANDIN_EXIT"
 fi
 if [ -n "${CRAFTBRIDGE_STANDIN_RUNTHROUGH:-}" ]; then
+  if [ "${1:-}" = "${CRAFTBRIDGE_STANDIN_CARGO_STEP:-}" ]; then
+__STANDING_STEP_STAND__
+    exit 0
+  fi
   echo "started $*" >> "$rec"
   want="" dir="" out="" targets=""
   for word in "$@"; do
@@ -873,11 +880,14 @@ if [ "$step" != "${CRAFTBRIDGE_STANDIN_XTASK_STEP:-}" ]; then
 fi
 "#;
 
-    /// The xtask stand-in's own ending, the words that follow the shared standing: it answers for
-    /// its sleep and neighbour before it records its ending, and records it last — the writing of
-    /// that line is therefore also the proof that its own children ended under it, which the test
-    /// that stops a builder step reads as the script's own wait.
-    const STANDING_XTASK_STAND: &str = r#"trap 'kill "$sleep_pid" 2>/dev/null || :; wait "$sleep_pid" 2>/dev/null || :; if [ -n "$neighbour_pid" ]; then wait "$neighbour_pid" 2>/dev/null || :; fi; echo "terminated $*" >> "$rec"; exit 143' TERM INT HUP
+    /// The ending a stand-in stands a named step with, the words that follow the shared standing and
+    /// carry the step's own name on both of their record lines: the standing is armed before the
+    /// record of the start, and the record of the ending is written last, once the sleep and the
+    /// neighbour this stand-in started under its own handles have ended — the writing of that line is
+    /// therefore also the proof that those children ended under it, which the test that stops a
+    /// builder step reads as the script's own wait. The xtask stand-in stands a step named by its
+    /// argument with these words, and so does the cargo stand-in with a subcommand it is told to stand.
+    const STANDING_STEP_TAIL: &str = r#"trap 'kill "$sleep_pid" 2>/dev/null || :; wait "$sleep_pid" 2>/dev/null || :; if [ -n "$neighbour_pid" ]; then wait "$neighbour_pid" 2>/dev/null || :; fi; echo "terminated $*" >> "$rec"; exit 143' TERM INT HUP
 echo "started $*" >> "$rec"
 wait "$sleep_pid"
 echo "ended-on-own-bound $*" >> "$rec"
@@ -937,6 +947,10 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
         /// a run reads the gate's, so such a run writes its answers, its jniLibs and its mktemp
         /// folders only inside the scratch, and the work tree the copy came from keeps every byte.
         tree: std::path::PathBuf,
+        /// The `TMPDIR` a run is handed, where a test asks for one other than the scratch itself —
+        /// a name of its own that no path-splitting reader can mistake for two, the colon case among
+        /// them. None stands for the scratch folder.
+        tmpdir: Option<std::path::PathBuf>,
     }
 
     /// The ndk major `tools/env.sh` pins, read the way every pin is read: by running the shell that
@@ -961,9 +975,11 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
         fn new(tag: &str) -> Self {
             use std::os::unix::fs::PermissionsExt;
             let scratch = crate::scratch::Scratch::new(tag);
-            scratch.write("bin/cargo", &format!("{STANDING_CARGO}{STANDING_CHILDREN}{STANDING_CARGO_STAND}"));
+            let step_standing = format!("{STANDING_CHILDREN}{STANDING_STEP_TAIL}");
+            scratch
+                .write("bin/cargo", &format!("{STANDING_CARGO}{STANDING_CHILDREN}{STANDING_CARGO_STAND}").replace("__STANDING_STEP_STAND__", &step_standing));
             scratch.write("neighbour.sh", STANDING_NEIGHBOUR);
-            scratch.write("xtask-standin", &format!("{STANDING_XTASK}{STANDING_CHILDREN}{STANDING_XTASK_STAND}"));
+            scratch.write("xtask-standin", &format!("{STANDING_XTASK}{STANDING_CHILDREN}{STANDING_STEP_TAIL}"));
             scratch.write("bin/cargo-ndk", "#!/usr/bin/env bash\nexit 0\n");
             for name in ["bin/cargo", "neighbour.sh", "xtask-standin", "bin/cargo-ndk"] {
                 std::fs::set_permissions(scratch.0.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -978,7 +994,7 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
             let record = scratch.0.join("cargo-saw");
             let marker = scratch.0.join("neighbour-was");
             let tree = scratch.0.join("tree");
-            Self { scratch, record, marker, tree }
+            Self { scratch, record, marker, tree, tmpdir: None }
         }
 
         /// The cleared environment every stand-in run starts on: nothing below what a bare build run
@@ -991,7 +1007,7 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
                 .env_clear()
                 .env("PATH", format!("{}:/usr/bin:/bin", self.scratch.0.join("bin").display()))
                 .env("HOME", std::env::var_os("HOME").unwrap())
-                .env("TMPDIR", &self.scratch.0)
+                .env("TMPDIR", self.tmpdir.as_deref().unwrap_or(&self.scratch.0))
                 .env("CRAFTBRIDGE_STANDIN_RECORD", &self.record)
                 .env("CRAFTBRIDGE_STANDIN_NEIGHBOUR", self.scratch.0.join("neighbour.sh"))
                 .env("CRAFTBRIDGE_STANDIN_MARKER", &self.marker);
@@ -1052,10 +1068,26 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
             child.wait().unwrap()
         }
 
-        /// Put one builder script's bytes into the copied tree: the work tree's own, or the bytes at
-        /// `HEAD` a test reads out to run today's scripts beside the guarded ones.
+        /// Put one builder script's bytes into the copied tree: the work tree's own, or bytes the test
+        /// plants beside it to ask what the script it plants does.
         fn put_script(&self, script: &str, text: impl AsRef<[u8]>) {
             self.scratch.write(&format!("tree/tools/{script}"), text);
+        }
+
+        /// A stand-in `xtask` planted on the search path the run is cleared to: it writes its own name
+        /// on the record before answering through the run-local stand-in's words, so a walk that ever
+        /// reached it completes — the planted line is the proof of who actually ran, and its absence
+        /// the proof that no search-path lookup was ever made.
+        fn put_path_xtask(&self) {
+            use std::os::unix::fs::PermissionsExt;
+            self.scratch.write(
+                "bin/xtask",
+                &format!(
+                    "#!/usr/bin/env bash\necho \"path-xtask $*\" >> \"$CRAFTBRIDGE_STANDIN_RECORD\"\nexec \"{}\" \"$@\"\n",
+                    self.scratch.0.join("xtask-standin").display()
+                ),
+            );
+            std::fs::set_permissions(self.scratch.0.join("bin/xtask"), std::fs::Permissions::from_mode(0o755)).unwrap();
         }
 
         /// A builder run on the copied tree, its stand-ins set to walk the whole step list: the
@@ -1066,6 +1098,15 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
         /// polls before it signals.
         fn start_on_tree(&self, bash: &std::path::Path, script: &str, args: &[&str], stand: Option<&str>) -> std::process::Child {
             use std::os::unix::process::CommandExt;
+            let mut command = self.command_on_tree(bash, script, args, stand);
+            command.process_group(0);
+            command.spawn().unwrap()
+        }
+
+        /// The same run before it is started: a test that asks the script to stand on more than the
+        /// plain stand-ins — another command of the same name in the environment, the hijack of a
+        /// step's name — adds its own environment here before the process group and the start.
+        fn command_on_tree(&self, bash: &std::path::Path, script: &str, args: &[&str], stand: Option<&str>) -> std::process::Command {
             let mut command = self.cleared(bash, &self.tree.join("tools").join(script));
             command
                 .env("CRAFTBRIDGE_STANDIN_RUNTHROUGH", "1")
@@ -1074,10 +1115,9 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
                 .env("ANDROID_HOME", self.scratch.0.join("ndk"))
                 .args(args);
             if let Some(step) = stand {
-                command.env("CRAFTBRIDGE_STANDIN_XTASK_STEP", step);
+                command.env("CRAFTBRIDGE_STANDIN_XTASK_STEP", step).env("CRAFTBRIDGE_STANDIN_CARGO_STEP", step);
             }
-            command.process_group(0);
-            command.spawn().unwrap()
+            command
         }
 
         /// The steps the record shows started, in the order their stand-ins wrote them: the first word
@@ -1091,7 +1131,7 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
                 .collect()
         }
 
-        /// Run `tools/<script>` on the copied tree to the middle of the xtask step `step` and end it
+        /// Run `tools/<script>` on the copied tree to the middle of the guarded step `step` and end it
         /// there: the standing step's own record of its start is where the ending signal goes out —
         /// so the signal falls on a standing step, never before the script got there and never after
         /// it answered — sent through the test's own handle alone, and answered with the script's own
@@ -1100,7 +1140,7 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
             let mut child = self.start_on_tree(bash, script, &[], Some(step));
             assert!(
                 craftbridge_process::poll_until(std::time::Duration::from_secs(30), || self.step_words().iter().any(|word| word == step)),
-                "{script}: the stand-in xtask never started the {step} step"
+                "{script}: no stand-in started the {step} step"
             );
             Self::ended_by_termination(&mut child, script)
         }
@@ -1345,19 +1385,20 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
         }
     }
 
-    /// Every step of a builder that runs `xtask` stands behind the same guard its cargo builds stand
-    /// behind now: a script ended during one of them ends the xtask that step started and waits for
-    /// it, and the step names itself on the record it ends on, so a run can tell which xtask it ended.
-    /// That line is written only once the step's own sleep and neighbour have ended, so it is at once
-    /// the proof that the script waited: no script that stopped without waiting had read it by the
-    /// time it ended itself, and the record then still stands on the step's start. The neighbour
-    /// standing beside the step, in the script's own process group though it is, is the witness that
-    /// nothing wider was signalled. Put one of these steps back as a direct run and this fails by
-    /// that step's own name: the script then dies of the stop alone, its xtask left standing silent.
+    /// Every step of a builder that starts a process stands behind the guard — its xtask runs and its
+    /// `cargo ndk` build alike: a script ended during one of them ends the process that step started
+    /// and waits for it, and the step names itself on the record it ends on, so a run can tell which
+    /// process it ended. That line is written only once the step's own sleep and neighbour have ended,
+    /// so it is at once the proof that the script waited: no script that stopped without waiting had
+    /// read it by the time it ended itself, and the record then still stands on the step's start. The
+    /// neighbour standing beside the step, in the script's own process group though it is, is the
+    /// witness that nothing wider was signalled. Put one of these steps back as a direct run and this
+    /// fails by that step's own name: the script then dies of the stop alone, its step's process left
+    /// standing silent.
     #[test]
-    fn a_script_ended_during_an_xtask_step_ends_the_xtask_of_the_step_and_waits() {
+    fn a_script_ended_during_a_guarded_step_ends_the_steps_own_process_and_waits() {
         let guarded: Vec<(&str, &[&str])> =
-            vec![("build-android.sh", &["pins", "sdk-library", "elf-alignment", "generate"]), ("build-xcframework.sh", &["generate", "xcframework"])];
+            vec![("build-android.sh", &["ndk", "pins", "sdk-library", "elf-alignment", "generate"]), ("build-xcframework.sh", &["generate", "xcframework"])];
         for (script, steps) in guarded {
             for step in steps {
                 for bash in the_bashes_the_gate_runs_under() {
@@ -1367,41 +1408,27 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
                     assert_eq!(
                         status.code(),
                         Some(143),
-                        "{script} under {}: the script was ended while its {step} step was standing and must end once that step's xtask has ended, with the status it ended by",
+                        "{script} under {}: the script was ended while its {step} step was standing and must end once that step's own process has ended, with the status it ended by",
                         bash.display()
                     );
                     let lines = standin.record_lines();
                     let ended = format!("terminated {step}");
                     assert!(
                         lines.last().is_some_and(|line| line == &ended || line.starts_with(&format!("{ended} "))),
-                        "{script} under {}: the xtask of the {step} step records that it was ended, and writes nothing after — the step outlived the script instead: {:?}",
+                        "{script} under {}: the process of the {step} step records that it was ended, and writes nothing after — the step outlived the script instead: {:?}",
                         bash.display(),
                         lines
                     );
                     assert_eq!(
                         standin.neighbour_note().as_deref(),
                         Some("alive"),
-                        "{script} under {}: nothing but the xtask of the {step} step was signalled, and the neighbour standing beside it was {:?}",
+                        "{script} under {}: nothing but the process of the {step} step was signalled, and the neighbour standing beside it was {:?}",
                         bash.display(),
                         standin.neighbour_note()
                     );
                 }
             }
         }
-    }
-
-    /// A builder script's bytes at the commit the branch starts at: today's scripts, to stand one
-    /// beside the guarded one without the work tree being touched for it.
-    fn the_script_bytes_at_head(script: &str) -> Vec<u8> {
-        let shown =
-            craftbridge_process::output_of(std::process::Command::new("git").args(["show", &format!("HEAD:tools/{script}")]).current_dir(crate::repo_root()))
-                .unwrap();
-        assert!(
-            shown.status.success(),
-            "cannot read tools/{script} at HEAD to stand today's script beside the guarded one: {}",
-            String::from_utf8_lossy(&shown.stderr).trim()
-        );
-        shown.stdout
     }
 
     /// Run a script's bytes once, never stopped, on stand-ins of its own, and answer what the run
@@ -1414,13 +1441,12 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
         (standin.step_words().join(" "), status.code())
     }
 
-    /// A run that is never stopped walks the steps today's scripts walk: the test runs each script
-    /// twice, once from the commit the branch starts at and once as the work tree has it, never
-    /// stopped, and the two runs answer the same steps in the same order ending with the same status
-    /// — a guard a run never stops is invisible to the run it guards — with the bindings option and
-    /// without it, and every step stood once for the record to stand on.
+    /// A builder run that is never stopped walks its whole step list: every guarded step runs as the
+    /// step the script names, in the script's own order, and the run ends passed — a run that is
+    /// never stopped must still do everything the steps it guards were there for. Each stand-in
+    /// answers through its own record as soon as it is called, so nothing here waits on real time.
     #[test]
-    fn a_full_run_of_a_builder_walks_the_same_steps_as_the_scripts_did_before() {
+    fn a_full_run_of_a_builder_walks_every_step_in_order_and_ends_passed() {
         let cases: Vec<(&str, &[&str], &str)> = vec![
             ("build-android.sh", &[], "build pins sdk-library ndk elf-alignment generate"),
             ("build-android.sh", &["--keep-bindings"], "build pins sdk-library ndk elf-alignment"),
@@ -1429,17 +1455,124 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
         ];
         for (script, args, steps) in cases {
             for bash in the_bashes_the_gate_runs_under() {
-                let before = walked_untouched(script, the_script_bytes_at_head(script), &bash, args);
-                let after = walked_untouched(script, std::fs::read(crate::repo_root().join("tools").join(script)).unwrap(), &bash, args);
+                let run = walked_untouched(script, std::fs::read(crate::repo_root().join("tools").join(script)).unwrap(), &bash, args);
+                assert_eq!(run.0, steps, "{script} {} under {}: these are the steps the run walks, in order", args.join(" "), bash.display());
+                assert_eq!(run.1, Some(0), "{script} {} under {}: a run that is not stopped ends passed", args.join(" "), bash.display());
+            }
+        }
+    }
+
+    /// A run whose `TMPDIR` names a folder holding a colon walks its whole step list too: the folder
+    /// the run makes there is one folder with a name that anything splitting paths on colons reads as
+    /// two — so a step that reached its binary through a search-path entry built from such a name
+    /// would look in a folder that is not the run's and find nothing, or something else. A guarded
+    /// step names the run's own binary by its whole path, which no split can take apart, and the run
+    /// walks every step and ends passed as the plain full-run test requires.
+    #[test]
+    fn a_full_run_from_a_tmpdir_whose_name_holds_a_colon_walks_every_step() {
+        for (script, steps) in
+            [("build-android.sh", "build pins sdk-library ndk elf-alignment generate"), ("build-xcframework.sh", "build generate xcframework")]
+        {
+            for bash in the_bashes_the_gate_runs_under() {
+                let mut standin = StoppedBuildStandin::new("colon-tmpdir");
+                standin.scratch.mkdir("col:ony");
+                standin.tmpdir = Some(standin.scratch.0.join("col:ony"));
+                standin.put_script(script, std::fs::read(crate::repo_root().join("tools").join(script)).unwrap());
+                let mut child = standin.start_on_tree(&bash, script, &[], None);
+                let status = child.wait().unwrap();
                 assert_eq!(
-                    before,
-                    after,
-                    "{script} {} under {}: a run that is not stopped walks the same steps in the same order and ends with the same status as the script did before the guard reached these steps",
-                    args.join(" "),
+                    standin.step_words().join(" "),
+                    steps,
+                    "{script} under {}: a run from a TMPDIR whose name holds a colon walks the same steps in the same order as any other run: {:?}",
+                    bash.display(),
+                    standin.record_lines()
+                );
+                assert_eq!(status.code(), Some(0), "{script} under {}: and it ends passed, like any other run", bash.display());
+            }
+        }
+    }
+
+    /// Neither of the two ways a name can be answered before this run's own binary is ever asked: a
+    /// stand-in `xtask` sitting on the cleared search path, and a shell function exported under that
+    /// name, which a bash answers ahead of any path lookup. Each writes its own name before answering
+    /// through the run's own stand-in's words, so a walk that ever reached either would still
+    /// complete — what fails this test is a planted line standing in the record at all. A guarded
+    /// step hands the run's own binary to the guard whole, by path, so neither the function nor the
+    /// search path is consulted, and the record holds only the steps the run's own binary wrote.
+    #[test]
+    fn a_builder_never_runs_an_xtask_from_the_search_path_or_a_function_named_xtask() {
+        for (script, steps) in
+            [("build-android.sh", "build pins sdk-library ndk elf-alignment generate"), ("build-xcframework.sh", "build generate xcframework")]
+        {
+            for bash in the_bashes_the_gate_runs_under() {
+                use std::os::unix::process::CommandExt;
+                let standin = StoppedBuildStandin::new("xtask-hijack");
+                standin.put_path_xtask();
+                standin.put_script(script, std::fs::read(crate::repo_root().join("tools").join(script)).unwrap());
+                let mut command = standin.command_on_tree(&bash, script, &[], None);
+                command.env(
+                    "BASH_FUNC_xtask%%",
+                    "() { echo \"function-xtask $*\" >> \"$CRAFTBRIDGE_STANDIN_RECORD\"; exec \"$CRAFTBRIDGE_STANDIN_XTASK\" \"$@\"; }",
+                );
+                command.process_group(0);
+                let mut child = command.spawn().unwrap();
+                let status = child.wait().unwrap();
+                let lines = standin.record_lines();
+                assert!(
+                    lines.iter().all(|line| !line.starts_with("path-xtask") && !line.starts_with("function-xtask")),
+                    "{script} under {}: neither the stand-in on the search path nor the exported function named xtask may run — every step of the record is the run's own binary's: {lines:?}",
                     bash.display()
                 );
-                assert_eq!(after.0, steps, "{script} {} under {}: these are the steps the run walks, in order", args.join(" "), bash.display());
-                assert_eq!(after.1, Some(0), "{script} {} under {}: a run that is not stopped ends passed", args.join(" "), bash.display());
+                assert_eq!(
+                    standin.step_words().join(" "),
+                    steps,
+                    "{script} under {}: the walk stands on the run's own binary through every step",
+                    bash.display()
+                );
+                assert_eq!(status.code(), Some(0), "{script} under {}: a run that is not stopped ends passed", bash.display());
+            }
+        }
+    }
+
+    /// And when the build left no `xtask` in the run's folder — the drop missing, the folder emptied —
+    /// the step that names that binary fails there and then, on that fact: it does not fall back on a
+    /// same-named command the search path happens to hold, whose answer and status belong to no build
+    /// of this run. The planted stand-in writes its own name and answers fully, so a run that fell
+    /// back on it would walk the whole list and end passed; the record stopping at the build, with the
+    /// run ending failed on an exec that found no file — what it reports being bash's own status for
+    /// the failed exec, which no bash is ever obliged to spell one way — is the proof that no other
+    /// copy stood in.
+    #[test]
+    fn a_run_whose_build_left_no_xtask_fails_at_the_step_and_runs_no_other() {
+        for script in ["build-android.sh", "build-xcframework.sh"] {
+            for bash in the_bashes_the_gate_runs_under() {
+                use std::os::unix::process::CommandExt;
+                let standin = StoppedBuildStandin::new("no-xtask");
+                standin.put_path_xtask();
+                standin.put_script(script, std::fs::read(crate::repo_root().join("tools").join(script)).unwrap());
+                let mut command = standin.command_on_tree(&bash, script, &[], None);
+                command.env_remove("CRAFTBRIDGE_STANDIN_XTASK");
+                command.process_group(0);
+                let mut child = command.spawn().unwrap();
+                let status = child.wait().unwrap();
+                let lines = standin.record_lines();
+                assert!(
+                    lines.iter().all(|line| !line.starts_with("path-xtask")),
+                    "{script} under {}: with no xtask in its own run folder the run may not answer its steps from one the search path holds: {lines:?}",
+                    bash.display()
+                );
+                assert_eq!(
+                    standin.step_words().join(" "),
+                    "build",
+                    "{script} under {}: the run reaches its first xtask step and stops there: {lines:?}",
+                    bash.display()
+                );
+                assert_ne!(
+                    status.code(),
+                    Some(0),
+                    "{script} under {}: the step's own binary was not there to exec, and the run may not end passed on a step that never ran",
+                    bash.display()
+                );
             }
         }
     }

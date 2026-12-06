@@ -486,6 +486,22 @@ craftbridge_xtask_build_exec() {
   craftbridge_cargo_exec_in "${2:-$CRAFTBRIDGE_ROOT/rust}" build --package xtask --locked --quiet --target-dir "$1"
 }
 
+# The xtask the build above wrote, run at the step a script names: `craftbridge_xtask_exec <run folder>
+# <step…>` starts the binary the build left under `debug/` of the `--target-dir` it was given, in the
+# script's own working folder, as every step always did. A guarded call must write out at its head the
+# command its recorded process becomes, and a bare `xtask` at a head is not that: a name is answered
+# by whatever the shell reaches before this run's own binary — a function exported under that name
+# goes before any lookup, a search-path entry built from the run's folder can split in two where the
+# folder's name holds a colon — and whatever answers then answers with a status of its own, which the
+# script has no way to disbelieve. So every step names this one function and no PATH entry: the `exec`
+# hands the pid the guard recorded to the binary itself, so ending a step ends xtask and not a shell
+# standing before it, and no command but this run's own freshly built one can answer a step of it.
+craftbridge_xtask_exec() {
+  local craftbridge_xtask_dir="$1"
+  shift
+  exec "$craftbridge_xtask_dir/debug/xtask" "$@"
+}
+
 # A build the script can end with itself: `craftbridge_guarded_run <command…>` arms the script against
 # cancellation first — traps TERM, INT and HUP — and only then starts the command as a background job of
 # the script's own, records its `$!`, and waits for the build. The backgrounding is what makes the ending

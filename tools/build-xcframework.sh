@@ -33,18 +33,15 @@ work="$(mktemp -d "${TMPDIR:-/tmp}/craftbridge-xcframework.XXXXXX")"
 craftbridge_remove_on_exit "$work"
 # Every step of this script that starts a process is guarded, its build and its xtask runs alike:
 # a run of it that is ended ends that step's own process with it, as tools/env.sh says where the
-# guard stands.
+# guard stands. Each xtask step below runs this run's own freshly built binary by its path, through
+# the one exec'ing helper tools/env.sh stands beside the build: the pid the guard records is that
+# binary, and no command of the name `xtask` found elsewhere can answer a step of this run.
 craftbridge_guarded_run craftbridge_xtask_build_exec "$work"
-# The two steps below stand their xtask behind the same guard. The word a guarded call puts at its
-# head is the process the guard records and ends, written out: `xtask` names it from here, and the
-# path hands that word this run's own freshly built binary, and that folder holds no other command
-# for the shell to find.
-PATH="$work/debug:$PATH"
 
-if [ "$regenerate" = yes ]; then craftbridge_guarded_run xtask generate; fi
+if [ "$regenerate" = yes ]; then craftbridge_guarded_run craftbridge_xtask_exec "$work" generate; fi
 # The device slice is built for the CPU target tools/env.sh sets once for every build for the iOS device,
 # and says why, so the library that ships is the code the gate's iOS clippy and the device runner compile;
 # xtask hands the variable on to the cargo it starts.
 craftbridge_ios_target_env aarch64-apple-ios
-craftbridge_guarded_run xtask xcframework
+craftbridge_guarded_run craftbridge_xtask_exec "$work" xcframework
 craftbridge_passed=1
