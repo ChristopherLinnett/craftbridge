@@ -18,7 +18,9 @@ import Foundation
 protocol ExportTask {
     /// Tells the system how far the export has come.
     func report(done: UInt64, total: UInt64)
-    /// Runs `handler` when the system is about to take the export's time away.
+    /// Runs `handler` when the system is about to take the export's time away — because its time ran out,
+    /// or because the user stopped the task in its Live Activity: a continued processing task brings both
+    /// through this one callback, which cannot tell them apart, so the handler stops the export each time.
     func onExpiry(_ handler: @escaping @Sendable () -> Void)
     /// Tells the system the work has ended, well or not.
     func end(success: Bool)
@@ -31,17 +33,39 @@ enum ExportRecipe {
         /// Whether the last export ran inside the system's continued processing task, which the spine reports.
         private(set) static var lastRanUnderSystemTask = false
     #endif
-    private static var running: ExportJob?
-    /// Whether the export starting now was asked to stop before its job began: the tap can come while the
-    /// export waits for the system's task, or for the engine to take the job.
-    private static var stopAsked = false
-    /// Whether the system took its task back before there was a job to stop it on: the handler can come at
-    /// any moment, and one installed after the taking-back is never called for the task, so the handler
-    /// only remembers a taking-back that finds no job, and the lines after the export answers then do,
-    /// for the job that is here, what the handler would have done for a live one.
-    private static var revoked = false
+    /// The attempt of the export that is starting or running, and nil between exports.
+    private static var current: Attempt?
+    /// The stop word of the export starting or running now, held on that attempt alone: the stop
+    /// `cancel()` asks reaches the export that is current, and never one that ended before.
+    private static var stopAsked: Bool {
+        get { current?.stopAsked ?? false }
+        set { current?.stopAsked = newValue }
+    }
+    /// The job of that same attempt, once the engine has taken it.
+    private static var running: ExportJob? { current?.job }
     /// The system's task for the export that is running, which its progress is reported to.
     private static var systemTask: (any ExportTask)?
+
+    /// One run of the export, made before the system is asked for its task: it holds that run's stop
+    /// words and its job once the engine has taken it, so a stop — the system's expiry or the UI's —
+    /// reaches the run it belongs to and no other.
+    @MainActor
+    private final class Attempt {
+        /// Whether this run was asked to stop before its job began: the tap can come while the export
+        /// waits for the system's task, or for the engine to take the job.
+        var stopAsked = false
+        /// Whether the system took its task back from this run before there was a job to stop it on:
+        /// the handler can come at any moment, and one installed after a taking-back is never called
+        /// for the task, so the handler only remembers a taking-back that finds no job, and the lines
+        /// after the export answers then do, for the job that is here, what the handler would have
+        /// done for a live one.
+        var revoked = false
+        /// This run's job, once the engine has taken it, and nil until then.
+        var job: ExportJob?
+        /// Whether this run has answered, well or not: a handler that arrives after its own run ended
+        /// does nothing, and finds no later run to stop in its place.
+        var ended = false
+    }
 
     /// Registers the launch handler of the iOS 26 task, which must happen before the app finishes launching.
     static func registerBackgroundTask() {
@@ -59,8 +83,12 @@ enum ExportRecipe {
         to movie: URL,
         progress: @escaping @MainActor (Double) -> Void
     ) async throws {
-        stopAsked = false
-        revoked = false
+        let attempt = Attempt()
+        current = attempt
+        defer {
+            attempt.ended = true
+            if current === attempt { current = nil }
+        }
         let task = await beginTask(title: "Exporting the card")
         systemTask = task
         #if DEBUG
@@ -69,13 +97,15 @@ enum ExportRecipe {
         defer { systemTask = nil }
         // The system can take its task back at any moment, the export's own start included, and a handler
         // installed after a taking-back is never called for that task: so the handler goes on before the
-        // export is started. It hops to the main actor, where the job of the moment stands recorded; until
-        // there is a job it only remembers, and the lines after the export answers do what the handler
-        // would have done for a live one.
+        // export is started. It hops to the main actor and acts on the attempt it holds and on no other:
+        // while that attempt's run is live it stops its job, or remembers the taking-back while no job is
+        // here to stop it on; a callback that comes after its own run has answered does nothing, whatever
+        // exports have come since.
         task?.onExpiry {
             Task { @MainActor in
-                guard let job = running else {
-                    revoked = true
+                guard !attempt.ended else { return }
+                guard let job = attempt.job else {
+                    attempt.revoked = true
                     return
                 }
                 job.cancel()
@@ -84,7 +114,7 @@ enum ExportRecipe {
         }
         let job: ExportJob
         do {
-            if stopAsked { throw CraftError.Cancelled }
+            if attempt.stopAsked { throw CraftError.Cancelled }
             job = try await engine.export(
                 comp, to: movie, format: .h264,
                 progress: { done, total, _ in
@@ -98,9 +128,8 @@ enum ExportRecipe {
             task?.end(success: false)
             throw error
         }
-        running = job
-        defer { running = nil }
-        if stopAsked || revoked {
+        attempt.job = job
+        if attempt.stopAsked || attempt.revoked {
             // Asked to stop while it was starting, or the system took its task back before there was a
             // job to stop it on: stop it now, and say the hold is gone — what the handler does for a live
             // job — so the engine's own task, where the system grants one, keeps the app running while

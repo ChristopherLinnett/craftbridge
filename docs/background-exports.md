@@ -29,13 +29,14 @@ While the word stands the engine's own task is a bystander, and `engine.backgrou
 
 For renders to keep the GPU in the background, the app carries the `com.apple.developer.background-tasks.continued-processing.gpu` entitlement, asks for the GPU in its task request (`requiredResources = .gpu`, on a phone whose `BGTaskScheduler.supportedResources` holds it), and starts its engine with `background: .keepGpu` (`EffectsEngine.start(folders:gpu:background:)`). Without both — and Postcard Studio, which carries no such entitlement, keeps the default — the engine gives its GPU up once the app enters the background: every render started after that answers on the CPU, while the export already running keeps the device it took until it ends. What keeps the system's task is the progress moving: a task whose reported numbers do not move is taken back after about half a minute — seen at 32 s with no report made at all, and at 31 s from the first report when the same numbers (1 of 3000) came at every one of the engine's, ten times a second, while one frame was made. So the app reports the engine's progress to the task as it comes. While one frame takes longer than that wait, the engine's numbers, which count whole frames, do not move, and the same numbers reported again kept the task no longer than no report did: such an export loses the task, whatever the app reports.
 
-When the system takes its task back — the progress stalled, or the user stopped the export from the task's Live Activity, which reaches the app through the same handler — the work is to stop there (`BGTask.expirationHandler`: cancel any ongoing work). The handler goes on the task before the export is started, not after: the system may take the task back at any moment, the export's own start included, and a handler installed after a taking-back is never called for it. Until there is a job to stop, the taking-back is remembered, and the export's own first step — the lines just after the door answers — does what the handler would have: cancel, and say the hold is gone, so that the engine's own task, where the system grants one, keeps the app running while the cancelled export winds down and deletes what it wrote:
+When the system takes its task back — the progress stalled, or the user stopped the export from the task's Live Activity, which reaches the app through the same handler — the work is to stop there (`BGTask.expirationHandler`: cancel any ongoing work). The handler goes on the task before the export is started, not after: the system may take the task back at any moment, the export's own start included, and a handler installed after a taking-back is never called for it. The handler acts on the run of the export it went on for, and on no other: each run keeps its own attempt — its stop word, and its job once the engine has taken it — and a callback that lands after its own run has answered does nothing, stopping nothing of a retry that has begun since. Until there is a job to stop, the taking-back is remembered, and the export's own first step — the lines just after the door answers — does what the handler would have: cancel, and say the hold is gone, so that the engine's own task, where the system grants one, keeps the app running while the cancelled export winds down and deletes what it wrote:
 
 ```swift
 task?.onExpiry {
     Task { @MainActor in
-        guard let job = running else {
-            revoked = true
+        guard !attempt.ended else { return }
+        guard let job = attempt.job else {
+            attempt.revoked = true
             return
         }
         job.cancel()
@@ -44,7 +45,7 @@ task?.onExpiry {
 }
 ```
 
-An app that would rather the export went on under the engine's own task says only `systemHeldNoLonger` there. That costs the user's stop on the Live Activity, which then stops nothing, and buys only the time the system grants the engine's own task: when that runs out, the engine cancels the export all the same.
+The handler must cancel; it cannot ask why the system took the task back. The user's stop in the task's Live Activity reaches the app through this same handler — Apple says that when a person cancels a task through the interface, the framework invokes the task's expiration handler, and the app handles the failure — and the handler is called without a word of which it is answering. Saying only `systemHeldNoLonger(job)` there would stop nothing the user stopped: the engine's own task, or the replacement asked for at once, would hold the app for the export again, and `BackgroundController` ends a held job only when a replacement is refused or the remaining task runs out, never because a person pressed stop.
 
 The task ends with the export, well or not:
 
