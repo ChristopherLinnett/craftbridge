@@ -69,18 +69,13 @@
 //! every target compiles only files the checks read and is built by the package scheme
 //! (`crate::direction::resolved_errors`).
 
-use serde_json::{Map, Value};
+use crate::lsp::{self, ANSWER_WAIT, object, uri_of};
+use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, ExitCode, Stdio};
+use std::process::{Command, ExitCode};
 use std::rc::Rc;
-use std::sync::mpsc::{self, Receiver};
-use std::thread;
-use std::time::{Duration, Instant};
-
-/// How long one language-server question may take before the check calls the server broken.
-const ANSWER_WAIT: Duration = Duration::from_secs(120);
+use std::time::Duration;
 
 /// How long the server may take to load the package and build what its analysis needs, once, before any
 /// question: a cold machine compiles the SDK's modules for the build's destination first, and that is
@@ -944,14 +939,10 @@ fn build_output(output: &std::process::Output) -> String {
     text
 }
 
-/// A language server over its JSON-RPC pipe. One server answers every question of one build's reading, with
-/// each file opened once; messages are read on a side thread so a silent server fails the stage loudly, not
-/// silently and not forever.
+/// One build's reading over the language server's pipe ([`crate::lsp`], which owns that pipe): a server per
+/// build, each file of it opened once, with this build's settings handed to `initialize` whole.
 struct LanguageServer {
-    child: Child,
-    stdin: ChildStdin,
-    messages: Receiver<Value>,
-    next_id: u64,
+    pipes: lsp::Pipes,
     legend: Vec<String>,
     build: Build,
     opened: BTreeSet<String>,
@@ -965,43 +956,6 @@ struct LanguageServer {
 
 impl LanguageServer {
     fn start(package: &Path, build: Build) -> Result<Self, String> {
-        let located =
-            Command::new("xcrun").args(["--find", "sourcekit-lsp"]).output().map_err(|error| format!("cannot ask xcrun for sourcekit-lsp: {error}"))?;
-        if !located.status.success() {
-            return Err("xcrun cannot find sourcekit-lsp: the language server this stage reads Swift through comes with Xcode".to_string());
-        }
-        let binary = String::from_utf8_lossy(&located.stdout).trim().to_string();
-        refuse_global_configuration()?;
-        let mut child = Command::new(&binary)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|error| format!("cannot start {binary}: {error}"))?;
-        let stdin = child.stdin.take().ok_or("sourcekit-lsp's stdin is not a pipe this check can write")?;
-        let stdout = child.stdout.take().ok_or("sourcekit-lsp's stdout is not a pipe this check can read")?;
-        let (sender, messages) = mpsc::channel();
-        thread::spawn(move || {
-            let mut reader = BufReader::new(stdout);
-            while let Some(message) = read_message(&mut reader) {
-                if sender.send(message).is_err() {
-                    return;
-                }
-            }
-        });
-        let mut server = Self {
-            child,
-            stdin,
-            messages,
-            next_id: 0,
-            legend: Vec::new(),
-            build,
-            opened: BTreeSet::new(),
-            documents: BTreeMap::new(),
-            pointers: BTreeMap::new(),
-            ours: BTreeSet::new(),
-            modules: BTreeSet::new(),
-        };
         let capabilities = object([
             (
                 "textDocument",
@@ -1026,24 +980,22 @@ impl LanguageServer {
             // settings, so an alias chain walks through them as through our own files.
             ("experimental", object([("workspace/getReferenceDocument", Value::from(true))])),
         ]);
-        let initialized = server.request(
-            "initialize",
-            object([
-                ("processId", Value::from(std::process::id())),
-                ("clientInfo", object([("name", Value::from("craftbridge-gate"))])),
-                ("rootUri", Value::from(uri_of(package))),
-                ("initializationOptions", server.build.options()),
-                ("capabilities", capabilities),
-            ]),
-            ANSWER_WAIT,
-        )?;
-        server.legend = initialized
+        let (pipes, initialized) = lsp::Pipes::spawn(Some(&uri_of(package)), build.options(), capabilities)?;
+        let legend = initialized
             .pointer("/capabilities/semanticTokensProvider/legend/tokenTypes")
             .and_then(Value::as_array)
             .map(|kinds| kinds.iter().filter_map(Value::as_str).map(str::to_string).collect())
             .ok_or("sourcekit-lsp offers no semantic tokens, which this check reads Swift through")?;
-        server.notify("initialized", object([]))?;
-        Ok(server)
+        Ok(Self {
+            pipes,
+            legend,
+            build,
+            opened: BTreeSet::new(),
+            documents: BTreeMap::new(),
+            pointers: BTreeMap::new(),
+            ours: BTreeSet::new(),
+            modules: BTreeSet::new(),
+        })
     }
 
     /// Open a document once, and wait for the server's answer to a question about it before anything else is
@@ -1297,54 +1249,21 @@ impl LanguageServer {
         let _ = self.request("shutdown", Value::Null, ANSWER_WAIT);
         let _ = self.notify("exit", object([]));
     }
+}
 
-    /// Ask, and wait for this request's answer. A request the server sends meanwhile (a progress token, a
-    /// refresh) is answered at once, so the server never waits on the check while the check waits on it.
-    fn request(&mut self, method: &str, params: Value, wait: Duration) -> Result<Value, String> {
-        self.next_id += 1;
-        let id = self.next_id;
-        self.send(&object([("jsonrpc", Value::from("2.0")), ("id", Value::from(id)), ("method", Value::from(method)), ("params", params)]))?;
-        let stdin = &mut self.stdin;
-        await_answer(&self.messages, id, method, wait, &mut |reply| send_message(stdin, reply))
-    }
+/// The pipe's questions answer through it directly: `open`, `settle` and the checks below ask
+/// `self.request` and `self.notify` as if they were its own.
+impl std::ops::Deref for LanguageServer {
+    type Target = lsp::Pipes;
 
-    fn notify(&mut self, method: &str, params: Value) -> Result<(), String> {
-        self.send(&object([("jsonrpc", Value::from("2.0")), ("method", Value::from(method)), ("params", params)]))
-    }
-
-    fn send(&mut self, message: &Value) -> Result<(), String> {
-        send_message(&mut self.stdin, message)
+    fn deref(&self) -> &Self::Target {
+        &self.pipes
     }
 }
 
-/// A run that stops on an error still ends its server: a language server left behind keeps the package's
-/// index build locked, and the next run would wait on it.
-impl Drop for LanguageServer {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-
-/// SourceKit-LSP merges a configuration file of the machine's over the options the check starts it with, so
-/// one could hand the analysis another platform or other compiler flags. The check runs only where there is
-/// none; a workspace's own `.sourcekit-lsp` folder is the tree's, which `rules: machinery` refuses.
-fn refuse_global_configuration() -> Result<(), String> {
-    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
-    let mut candidates = vec![
-        home.join(".sourcekit-lsp/config.json"),
-        home.join("Library/Application Support/org.swift.sourcekit-lsp/config.json"),
-        PathBuf::from("/Library/Application Support/org.swift.sourcekit-lsp/config.json"),
-    ];
-    if let Some(xdg) = std::env::var_os("XDG_CONFIG_HOME") {
-        candidates.push(PathBuf::from(xdg).join("sourcekit-lsp/config.json"));
-    }
-    match candidates.iter().find(|path| path.is_file()) {
-        Some(found) => Err(format!(
-            "{}: SourceKit-LSP merges this configuration over the gate's own options, so the Swift checks would not read the build the gate makes; move it away",
-            found.display()
-        )),
-        None => Ok(()),
+impl std::ops::DerefMut for LanguageServer {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.pipes
     }
 }
 
@@ -1385,82 +1304,6 @@ fn unread_read(report: &Value) -> Option<String> {
         .map(|diagnostic| diagnostic.get("message").and_then(Value::as_str).unwrap_or("an error it gave no message for").to_string())
 }
 
-/// Wait for the answer to request `id`, until `wait` has passed since it was asked. A request the server sends
-/// meanwhile (a progress token, a capability it registers) is answered at once through `reply`, so the server
-/// never waits on the check while the check waits on it, and a notification is passed over. The deadline is
-/// the request's, not the last message's: a server that keeps reporting progress on a request it never
-/// answers must not keep the check waiting forever.
-fn await_answer(
-    messages: &Receiver<Value>,
-    id: u64,
-    method: &str,
-    wait: Duration,
-    reply: &mut dyn FnMut(&Value) -> Result<(), String>,
-) -> Result<Value, String> {
-    let deadline = Instant::now() + wait;
-    loop {
-        let message = messages.recv_timeout(deadline.saturating_duration_since(Instant::now())).map_err(|error| match error {
-            mpsc::RecvTimeoutError::Timeout => format!(
-                "the language server gave no answer to the `{method}` request within {} seconds: a check cannot read a verdict from a silent analyser",
-                wait.as_secs()
-            ),
-            mpsc::RecvTimeoutError::Disconnected => {
-                format!("the language server closed its output before it answered the `{method}` request: a check cannot read a verdict from an analyser that is gone")
-            }
-        })?;
-        if message.get("method").is_some() {
-            if let Some(asked) = message.get("id") {
-                reply(&object([("jsonrpc", Value::from("2.0")), ("id", asked.clone()), ("result", Value::Null)]))?;
-            }
-            continue;
-        }
-        if message.get("id").and_then(Value::as_u64) != Some(id) {
-            continue;
-        }
-        if let Some(error) = message.get("error") {
-            return Err(format!(
-                "the language server refused the `{method}` request: {}",
-                error.get("message").and_then(Value::as_str).unwrap_or("no message")
-            ));
-        }
-        return Ok(message.get("result").cloned().unwrap_or(Value::Null));
-    }
-}
-
-/// One JSON-RPC message onto the server's stdin, framed as the protocol frames it.
-fn send_message(stdin: &mut impl Write, message: &Value) -> Result<(), String> {
-    let body = message.to_string();
-    stdin
-        .write_all(format!("Content-Length: {}\r\n\r\n{body}", body.len()).as_bytes())
-        .map_err(|error| format!("cannot write to the language server: {error}"))?;
-    stdin.flush().map_err(|error| format!("cannot flush the language server's stdin: {error}"))
-}
-
-/// One JSON-RPC message from the server's stdout, or `None` once the pipe closes or stops making sense.
-fn read_message(reader: &mut impl BufRead) -> Option<Value> {
-    loop {
-        let mut length = None;
-        loop {
-            let mut header = String::new();
-            if reader.read_line(&mut header).ok()? == 0 {
-                return None;
-            }
-            let header = header.trim_end();
-            if header.is_empty() {
-                break;
-            }
-            if let Some(value) = header.strip_prefix("Content-Length:") {
-                length = value.trim().parse::<usize>().ok();
-            }
-        }
-        let mut body = vec![0u8; length?];
-        reader.read_exact(&mut body).ok()?;
-        if let Ok(message) = serde_json::from_slice::<Value>(&body) {
-            return Some(message);
-        }
-    }
-}
-
 /// The locations a definition answer names, whichever of the shapes the protocol allows it sent.
 fn locations(answer: &Value) -> Vec<(String, (usize, usize))> {
     let items = match answer {
@@ -1485,18 +1328,6 @@ fn position_params(uri: &str, (line, character): (usize, usize)) -> Value {
     ])
 }
 
-fn uri_of(path: &Path) -> String {
-    let absolute = std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf());
-    let mut uri = String::from("file://");
-    for byte in absolute.to_string_lossy().as_bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'.' | b'-' | b'_' => uri.push(*byte as char),
-            _ => uri.push_str(&format!("%{byte:02X}")),
-        }
-    }
-    uri
-}
-
 /// The path a URI names, percent-decoded, whatever its scheme: a caller asks the scheme itself when it matters.
 /// The language server and the compiler's symbol graphs both name a file this way ([`crate::swift_api`]).
 pub(crate) fn path_of(uri: &str) -> Option<String> {
@@ -1515,16 +1346,6 @@ pub(crate) fn path_of(uri: &str) -> Option<String> {
         }
     }
     String::from_utf8(bytes).ok()
-}
-
-/// A JSON object from ordered key-value pairs; `json!` is not usable here because its macro expands
-/// through `unwrap`, which the workspace forbids outside tests.
-fn object<const N: usize>(items: [(&str, Value); N]) -> Value {
-    let mut fields = Map::new();
-    for (key, value) in items {
-        fields.insert(key.to_string(), value);
-    }
-    Value::Object(fields)
 }
 
 #[cfg(test)]
@@ -1882,16 +1703,6 @@ mod tests {
         assert!(locations(&Value::Null).is_empty());
     }
 
-    #[test]
-    fn messages_are_read_off_the_pipe_one_at_a_time() {
-        let body = r#"{"id":1,"result":null}"#;
-        let pipe = format!("Content-Length: {}\r\n\r\n{body}Content-Length: 2\r\n\r\n{{}}", body.len());
-        let mut reader = std::io::Cursor::new(pipe.into_bytes());
-        assert_eq!(read_message(&mut reader), Some(json!({"id": 1, "result": null})));
-        assert_eq!(read_message(&mut reader), Some(json!({})));
-        assert_eq!(read_message(&mut reader), None);
-    }
-
     fn preparation_build() -> Build {
         Build { label: "debug iOS device".into(), configuration: "debug", sdk: "/sdk/iphoneos".into(), triple: "arm64-apple-ios17.0".into() }
     }
@@ -1951,52 +1762,6 @@ mod tests {
         );
         assert!(unread_read(&Value::Null).is_some(), "no report is no reading of the file");
         assert!(unread_read(&json!({"kind": "unchanged", "resultId": "1"})).is_some(), "a report with no diagnostics read nothing the check asked for");
-    }
-
-    #[test]
-    fn a_question_has_its_own_deadline_however_much_the_server_says_meanwhile() {
-        // A server that reports progress every few milliseconds and never answers: the question must still
-        // fail once its own wait is up, not wait on for as long as the server keeps talking.
-        let (sender, messages) = mpsc::channel();
-        let talker = thread::spawn(move || {
-            for _ in 0..300 {
-                if sender.send(json!({"jsonrpc": "2.0", "method": "window/logMessage", "params": {"type": 3, "message": "Indexing"}})).is_err() {
-                    return;
-                }
-                thread::sleep(Duration::from_millis(10));
-            }
-        });
-        let asked = Instant::now();
-        let answer = await_answer(&messages, 7, "textDocument/semanticTokens/full", Duration::from_millis(300), &mut |_| Ok(()));
-        let waited = asked.elapsed();
-        drop(messages);
-        let _ = talker.join();
-        assert!(answer.is_err_and(|error| error.contains("gave no answer to the `textDocument/semanticTokens/full` request")));
-        assert!(waited < Duration::from_secs(2), "the question waited {waited:?}, past its own deadline, while the server talked on");
-    }
-
-    #[test]
-    fn a_question_answers_what_the_server_asks_and_reads_its_own_answer() {
-        let (sender, messages) = mpsc::channel();
-        for message in [
-            json!({"jsonrpc": "2.0", "id": 1, "method": "client/registerCapability", "params": {}}),
-            json!({"jsonrpc": "2.0", "id": 6, "result": "another question's"}),
-            json!({"jsonrpc": "2.0", "id": 7, "result": {"data": [1]}}),
-        ] {
-            sender.send(message).unwrap();
-        }
-        let mut replies = Vec::new();
-        let answer = await_answer(&messages, 7, "textDocument/semanticTokens/full", Duration::from_secs(5), &mut |reply| {
-            replies.push(reply.clone());
-            Ok(())
-        });
-        assert_eq!(answer, Ok(json!({"data": [1]})));
-        assert_eq!(replies, [json!({"jsonrpc": "2.0", "id": 1, "result": null})], "the server's own request is answered at once");
-        sender.send(json!({"jsonrpc": "2.0", "id": 8, "error": {"message": "no such document"}})).unwrap();
-        assert_eq!(
-            await_answer(&messages, 8, "textDocument/diagnostic", Duration::from_secs(5), &mut |_| Ok(())),
-            Err("the language server refused the `textDocument/diagnostic` request: no such document".to_string())
-        );
     }
 
     #[test]
