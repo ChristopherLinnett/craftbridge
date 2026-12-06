@@ -803,3 +803,32 @@ fn a_check_of_an_earlier_project_in_the_same_call_says_nothing_about_the_project
     );
     Ok(())
 }
+
+/// What a waited `footage.check` answers is the check's own counts, nothing of the job's record:
+/// how many media it looked at, how many it marks missing, and how many it probed metadata for —
+/// and, only where media came to lie under the project's folder again, how many it found there.
+/// The one that found nothing to find again says so by naming no `relinked`, and no status,
+/// message or number of the finished record comes with the counts. An opening that ran its own
+/// check answers its own command and keeps that answer for itself: the check's ending is not the
+/// call's. A check that fails answers an error where these counts stand, which no test can ask of
+/// a waited check from outside the call that waits: it runs on that very call.
+#[test]
+fn a_waited_footage_check_answers_the_counts_it_found() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let mut app = moved.app()?;
+    // Stand at the moved project through a call the route leaves unchecked, so the app's own
+    // waited check is the first look at this project's media: the found medium is there to be
+    // found again, and its count must stand in the answer.
+    a_replay_expecting_the_opening_to_fail(&mut app, &moved, json!("cannot read"))?;
+    let answer = query(&mut app, "footage.check", &json!({"wait": true}))?;
+    assert_eq!(answer, json!({"checked": 2, "missing": 1, "probed": 0, "relinked": 1}), "the waited check answers the counts it found, and nothing else");
+    // The second look finds the media where the first left them named: nothing is found again,
+    // and the answer says so by naming no `relinked`.
+    let again = query(&mut app, "footage.check", &json!({"wait": true}))?;
+    assert_eq!(
+        again,
+        json!({"checked": 2, "missing": 1, "probed": 0}),
+        "a check that found nothing again names no `relinked`, and nothing of the job record rides with the counts"
+    );
+    Ok(())
+}
