@@ -457,7 +457,7 @@ fn a_rollback_that_restored_edits(app: &mut EffectCraftApp, moved: &Moved, neigh
 
 /// The recovery the guides told until this round: open the previous project again. It finds the
 /// project — and loses the rollback's restored edits, because it reloads the saved copy. This is
-/// why the guides now say to save the project back to its own file instead; the test keeps the
+/// why the guides now say to keep those edits with one save-as instead; the test keeps the
 /// wrong road demonstrated, since the corrected claim rests on it.
 #[test]
 fn opening_the_previous_project_after_a_rollback_loads_the_saved_copy_and_loses_the_restored_edits() -> Result<(), String> {
@@ -473,7 +473,8 @@ fn opening_the_previous_project_after_a_rollback_loads_the_saved_copy_and_loses_
     Ok(())
 }
 
-/// The recovery the guides now give for either case, clean or dirty: a save-as over the project's
+/// The recovery the guides give for either case, clean or dirty, in its own-file shape — the one
+/// an app takes when it can tell nobody wrote the file since opening: a save-as over the project's
 /// own file. The open document — the rollback's restored one, edit and all — is written where it
 /// came from, the session stands at that file again so a waited check searches its folder and
 /// names it, the identity the rollback left is kept, and a project with nothing unsaved loses
@@ -508,10 +509,10 @@ fn saving_the_restored_project_over_its_own_file_after_a_rollback_keeps_the_edit
 // A project with no own file to save back over — one never saved, and one whose file sits in a
 // folder that cannot be written — meets the same rollback: the session stands at the rolled-back
 // opening's file, the document holds its unsaved work, the identity moved once. The one recovery
-// the guides now give covers these by its second decision: where the project's own file cannot
-// take the save, the app saves to a new file in a folder it can write, which stands the session
-// there and moves the folder the next check searches; what the project's media name is not moved
-// along with it, so a waited check from the new file still finds them where they lie.
+// the guides now give covers these by its default: the app saves to a new file in a folder it
+// can write, which stands the session there and moves the folder the next check searches; what
+// the project's media name is not moved along with it, so a waited check from the new file still
+// finds them where they lie.
 
 /// A never-saved project meets the rollback: after it the session does not stand at nothing but at
 /// the opened neighbour's file, exactly as a saved project would — so even the project that has no
@@ -615,13 +616,13 @@ fn a_restored_project_whose_file_cannot_be_written_is_recovered_by_a_save_to_a_n
     );
     call(&mut app, "exec", &json!({"command": "layer.newText", "params": {"text": EDIT}}))?;
     a_batch_rolled_back_at_the_neighbour(&mut app, &neighbour, opened, Some(EDIT))?;
-    // The first decision of the guides' one recovery cannot be taken here: the project's own file
-    // is not a file the app can write.
+    // The guides' own-file shape cannot be taken here: the project's own file is not a file the
+    // app can write.
     if let Ok(answer) = app.request("exec", json!({"command": "file.saveAs", "params": {"path": owned.to_string_lossy()}})) {
         chmod_tree(&bundle, 0o755).ok();
         return Err(format!("a project from a read-only bundle cannot be saved back over its own file, yet the save answered: {answer}"));
     }
-    // So the second decision: save to a new file in a folder the app can write, and from then on
+    // So the guides' default: save to a new file in a folder the app can write, and from then on
     // the project stands at that file.
     let recovered = moved.new.join("recovered");
     std::fs::create_dir_all(&recovered).map_err(|error| format!("the folder the app can write: {error}"))?;
