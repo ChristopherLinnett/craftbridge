@@ -329,7 +329,7 @@ final class FakeHost: BackgroundHost, Sendable {
         var next = 1
         var begun: [Int] = []
         var ended: [Int] = []
-        var expiries: [Int: @Sendable () -> Void] = [:]
+        var expiries: [Int: @MainActor @Sendable () -> Void] = [:]
     }
 
     /// The tokens of the tasks begun, in order.
@@ -342,9 +342,10 @@ final class FakeHost: BackgroundHost, Sendable {
         state.withLock { $0.grants = granted }
     }
 
-    /// The system's warning that the app is about to be stopped, for the task `token`.
-    func expire(_ token: Int) {
-        let handler = state.withLock { $0.expiries[token] }
+    /// The system's warning that the app is about to be stopped, for the task `token`, given as UIKit gives
+    /// it: on the main thread, once, and never for a task that has ended.
+    @MainActor func expire(_ token: Int) {
+        let handler = state.withLock { $0.expiries.removeValue(forKey: token) }
         handler?()
     }
 
@@ -352,7 +353,7 @@ final class FakeHost: BackgroundHost, Sendable {
         notifications.post(name: name, object: nil)
     }
 
-    @MainActor func beginTask(named name: String, onExpiry: @escaping @Sendable () -> Void) -> Int? {
+    @MainActor func beginTask(named name: String, onExpiry: @escaping @MainActor @Sendable () -> Void) -> Int? {
         state.withLock { state in
             guard state.grants else { return nil }
             let token = state.next
@@ -364,7 +365,10 @@ final class FakeHost: BackgroundHost, Sendable {
     }
 
     @MainActor func endTask(_ token: Int) {
-        state.withLock { $0.ended.append(token) }
+        state.withLock { state in
+            state.ended.append(token)
+            state.expiries[token] = nil
+        }
     }
 }
 
