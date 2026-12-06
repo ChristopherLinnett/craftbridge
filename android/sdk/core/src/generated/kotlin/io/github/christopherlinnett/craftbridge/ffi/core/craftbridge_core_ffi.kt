@@ -728,6 +728,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_present(
     ): Int
+    external fun uniffi_craftbridge_core_ffi_checksum_method_engine_present_shown(
+    ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_recovery(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_request(
@@ -800,6 +802,8 @@ internal object UniffiLib {
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_mcp(`ptr`: Long,`line`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_present(`ptr`: Long,`params`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_craftbridge_core_ffi_fn_method_engine_present_shown(`ptr`: Long,`params`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_recovery(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -995,6 +999,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_present() and 0xFFFF) != 5225) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_present_shown() and 0xFFFF) != 64926) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_recovery() and 0xFFFF) != 41161) {
@@ -1880,6 +1887,16 @@ public interface EngineInterface {
     suspend fun `present`(`params`: kotlin.String)
     
     /**
+     * Draw one frame as [`Engine::present`] does, and answer what the surface did with it: `Shown` when the
+     * frame was drawn and shown, `Skipped` when it reached no screen — a surface with no size, one covered,
+     * an acquire that timed out — or when the app drew no frame at all, which shows nothing either. A caller
+     * that counts the frames that reached the screen counts what this answers. Everything [`Engine::present`]
+     * answers, it answers here too, and a caller that does not ask what became of its frame keeps the empty
+     * answer it has always had.
+     */
+    suspend fun `presentShown`(`params`: kotlin.String): Presented
+    
+    /**
      * What the start did about the files an export killed mid-way left behind: the files it deleted,
      * left and refused to touch, and what it found in the journal. It never changes, and answers the
      * same after the engine is closed. It throws `Io` only for a path that is not valid Unicode, which
@@ -2212,6 +2229,36 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
         // lift function
         { },
         
+        // Error FFI converter
+        CraftException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * Draw one frame as [`Engine::present`] does, and answer what the surface did with it: `Shown` when the
+     * frame was drawn and shown, `Skipped` when it reached no screen — a surface with no size, one covered,
+     * an acquire that timed out — or when the app drew no frame at all, which shows nothing either. A caller
+     * that counts the frames that reached the screen counts what this answers. Everything [`Engine::present`]
+     * answers, it answers here too, and a caller that does not ask what became of its frame keeps the empty
+     * answer it has always had.
+     */
+    @Throws(CraftException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `presentShown`(`params`: kotlin.String) : Presented {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_craftbridge_core_ffi_fn_method_engine_present_shown(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`params`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypePresented.lift(it) },
         // Error FFI converter
         CraftException.ErrorHandler,
     )
@@ -3755,6 +3802,40 @@ public object FfiConverterTypePixelFormat: FfiConverterRustBuffer<PixelFormat> {
     override fun allocationSize(value: PixelFormat) = 4UL
 
     override fun write(value: PixelFormat, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class Presented {
+    
+    SHOWN,
+    SKIPPED;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePresented: FfiConverterRustBuffer<Presented> {
+    override fun read(buf: ByteBuffer) = try {
+        Presented.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: Presented) = 4UL
+
+    override fun write(value: Presented, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }

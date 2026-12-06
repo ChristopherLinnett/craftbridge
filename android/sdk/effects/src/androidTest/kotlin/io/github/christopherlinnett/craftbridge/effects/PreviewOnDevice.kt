@@ -6,6 +6,7 @@ package io.github.christopherlinnett.craftbridge.effects
 import android.content.Context
 import android.graphics.PixelFormat
 import android.graphics.SurfaceTexture
+import android.media.Image
 import android.media.ImageReader
 import android.os.SystemClock
 import android.view.Surface
@@ -14,6 +15,7 @@ import io.github.christopherlinnett.craftbridge.core.GpuException
 import io.github.christopherlinnett.craftbridge.core.InvalidParamsException
 import io.github.christopherlinnett.craftbridge.ffi.core.CraftException
 import io.github.christopherlinnett.craftbridge.ffi.core.GpuChoice
+import io.github.christopherlinnett.craftbridge.ffi.core.Presented
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewAlpha
 import io.github.christopherlinnett.craftbridge.ffi.core.windowAddress
 
@@ -25,6 +27,9 @@ private const val PRESENTS_TO_FIND_A_LOSS = 10
 
 /** How long a check waits for a frame it presented to arrive at the surface's reader. */
 internal const val WAIT_FOR_FRAME_MILLIS = 30_000L
+
+/** How many frames a check presents into a queue it has filled before it calls the skip unreported. */
+private const val PRESENTS_TO_FILL_A_QUEUE = 8
 
 /** How many of the first window ids a check asks the address of: far more than the checks of one run hand out. */
 private const val WINDOW_IDS_ASKED = 4096L
@@ -125,6 +130,26 @@ private suspend fun previewing(
     check(engine)
 }
 
+/**
+ * Present [PRESENTS_TO_FILL_A_QUEUE] frames with [present], taking back every buffer a shown frame leaves
+ * at [reader] as it goes: the check holding the queue's own buffers is a real engine finding no buffer free
+ * to show a frame on, which skips the frames after it without a swapchain of the check's scripted under
+ * it. What each present answered, in order, and the buffers the check still holds — closing them is how the
+ * surface shows a frame again.
+ */
+private suspend fun <A> holdTheQueueOf(
+    reader: ImageReader,
+    present: suspend () -> A,
+): Pair<List<A>, List<Image>> {
+    val answers = mutableListOf<A>()
+    val held = mutableListOf<Image>()
+    repeat(PRESENTS_TO_FILL_A_QUEUE) {
+        answers += present()
+        runCatching { reader.acquireNextImage() }.getOrNull()?.let { held += it }
+    }
+    return answers to held
+}
+
 internal val previewChecks: List<Case> =
     listOf(
         Case("a preview is drawn into the app's Surface, and detaching it ends the preview with the session kept") { context ->
@@ -135,6 +160,43 @@ internal val previewChecks: List<Case> =
                 engine.detachPreview()
                 require(answeredGpu { engine.present() } != null) { "a present after the detach was not refused as `Gpu`" }
                 surface.close()
+            }
+        },
+        Case("a present answers a frame the surface showed shown, and a frame its queue could not take skipped") { context ->
+            previewing(context) { engine ->
+                val drawn = reader()
+                engine.attachPreview(drawn.surface)
+                // The reader is the screen here: the frame it caught is a frame that was shown, and the
+                // answer beside it is the surface's answer for that frame, not one the call made up for it.
+                require(engine.presentShown() == Presented.SHOWN) { "the present of a frame that reached the surface did not answer shown" }
+                require(middlePixel(drawn) == OPAQUE_RED) { "the frame that answered shown brought no red to the surface" }
+                // Every buffer of the queue in the check's hand: a present then has no screen to show its
+                // frame on, and the acquire of it waits out the engine's own bound — a frame skipped on the
+                // engine's own word, with no swapchain of the check's scripted under it.
+                val (answers, held) = holdTheQueueOf(drawn) { engine.presentShown() }
+                val aFrameSkipped = Presented.SKIPPED in answers
+                require(aFrameSkipped) { "no present of a frame the queue could not take answered skipped; they answered $answers" }
+                held.forEach { it.close() }
+                // The answer follows the surface and not the last frame it was given: with a buffer free
+                // again the next frame is shown, and is answered so.
+                require(engine.presentShown() == Presented.SHOWN) { "the surface showed no frame again after its buffers went back" }
+                drawn.close()
+            }
+        },
+        Case("the present that answers nothing answers as it did, for a frame shown and for one skipped") { context ->
+            previewing(context) { engine ->
+                val drawn = reader()
+                engine.attachPreview(drawn.surface)
+                engine.present()
+                require(middlePixel(drawn) == OPAQUE_RED) { "the present that answers nothing drew no frame" }
+                val (_, held) = holdTheQueueOf(drawn) { engine.present() }
+                // Every one of those frames answered nothing, as it always did. The new call is how a check
+                // sees that the queue had none of its buffers free for them: the call that asks nothing of
+                // its frame has no answer to give, and no failure either, which is what it always answered.
+                require(engine.presentShown() == Presented.SKIPPED) { "the queue took no frame, so no present here was one that skipped" }
+                val nothingAnswered = answeredGpu { engine.present() } == null
+                require(nothingAnswered) { "a present of a skipped frame answered a failure this call never answered" }
+                held.forEach { it.close() }
             }
         },
         Case("a Surface the app has already released is refused as no window to preview on") { context ->

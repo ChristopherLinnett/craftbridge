@@ -12,6 +12,15 @@ use craftbridge_core::SurfaceMaker;
 use serde_json::Value;
 use std::sync::Arc;
 
+pub use craftbridge_core::Presented;
+
+// Exported as the core defines it, as the error is (see `error.rs`).
+#[uniffi::remote(Enum)]
+pub enum Presented {
+    Shown,
+    Skipped,
+}
+
 /// A handle to one engine. Every call but `recovery` is `async`, and every call throws [`CraftError`].
 /// A call reaches the engine as it is first polled, which the foreign caller does as it makes the call,
 /// and awaits the answer the engine thread sends it, so the engine runs calls in the order they were
@@ -126,6 +135,16 @@ impl Engine {
     /// again or a new one is attached.
     pub async fn present(&self, params: String) -> Result<(), CraftError> {
         self.core.send_present(parse(&params)?)?.answered().await
+    }
+
+    /// Draw one frame as [`Engine::present`] does, and answer what the surface did with it: `Shown` when the
+    /// frame was drawn and shown, `Skipped` when it reached no screen — a surface with no size, one covered,
+    /// an acquire that timed out — or when the app drew no frame at all, which shows nothing either. A caller
+    /// that counts the frames that reached the screen counts what this answers. Everything [`Engine::present`]
+    /// answers, it answers here too, and a caller that does not ask what became of its frame keeps the empty
+    /// answer it has always had.
+    pub async fn present_shown(&self, params: String) -> Result<Presented, CraftError> {
+        self.core.send_present_shown(parse(&params)?)?.answered().await
     }
 
     /// Give up the preview surface the app attached, if one is: after this the `present` is the same empty

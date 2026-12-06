@@ -8,6 +8,7 @@ import android.view.Surface
 import io.github.christopherlinnett.craftbridge.ffi.core.FrameBytes
 import io.github.christopherlinnett.craftbridge.ffi.core.NativeReply
 import io.github.christopherlinnett.craftbridge.ffi.core.PixelFormat
+import io.github.christopherlinnett.craftbridge.ffi.core.Presented
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewAlpha
 import io.github.christopherlinnett.craftbridge.ffi.core.Recovery
 import io.github.christopherlinnett.craftbridge.ffi.core.setDeviceCodecs
@@ -286,6 +287,16 @@ public class Engine internal constructor(
     public suspend fun present(params: String = "{}") {
         mapped { boundary.present(params) }
     }
+
+    /**
+     * The surface's own answer for one frame: [Presented.SHOWN] when it showed the frame, [Presented.SKIPPED]
+     * when the frame reached no screen — a surface with no size, one covered, an acquire that timed out — or
+     * when the engine drew no frame at all, which shows nothing. The frame is [present]'s frame, drawn and
+     * shown the same way and answered with everything [present] answers, so a caller that asks nothing of its
+     * frame calls [present] and hears what it has always heard. Fails exactly as [present] fails, on the same
+     * surface and session.
+     */
+    public suspend fun presentShown(params: String = "{}"): Presented = mapped { boundary.presentShown(params) }
 
     /**
      * Render one frame and answer it as a [Bitmap]: `ARGB_8888`, premultiplied, the pixels the core's

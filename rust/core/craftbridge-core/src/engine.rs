@@ -13,6 +13,7 @@ use crate::gpu_lifecycle::GpuLifecycle;
 use crate::journal::{Journal, Recovery};
 use crate::platform::cpu;
 use crate::preview::SurfaceMaker;
+use crate::surface::Presented;
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::panic::{self, AssertUnwindSafe};
@@ -47,6 +48,7 @@ pub(crate) enum Message {
     ResumeGpu { answer: Answering<Option<String>> },
     PreviewAttach { make: SurfaceMaker, answer: Answering<()> },
     PreviewPresent { params: Value, answer: Answering<()> },
+    PreviewPresentShown { params: Value, answer: Answering<Presented> },
     PreviewDetach { answer: Answering<()> },
     PreviewHolds { answer: Answering<bool> },
     Export { call: ExportCall },
@@ -126,6 +128,13 @@ impl Message {
     /// One `present` call, built once the engine gives it the channel its answer goes back on.
     pub(crate) fn preview_present(params: Value) -> impl FnOnce(Answering<()>) -> Message {
         move |answer| Message::PreviewPresent { params, answer }
+    }
+
+    /// The same call as [`Message::PreviewPresent`] answered with what the surface did with the frame,
+    /// instead of answering nothing at all (§16, §17), built once the engine gives it the channel its
+    /// answer goes back on.
+    pub(crate) fn preview_present_shown(params: Value) -> impl FnOnce(Answering<Presented>) -> Message {
+        move |answer| Message::PreviewPresentShown { params, answer }
     }
 
     /// Emptying the preview slot, built once the engine gives it the channel its answer goes back on.
@@ -472,6 +481,27 @@ impl Engine {
         self.send(Message::preview_present(params))
     }
 
+    /// Draw one preview frame as [`Engine::present`] does, and answer what the surface did with it:
+    /// [`Presented::Shown`] when the frame was drawn and shown, [`Presented::Skipped`] when it reached
+    /// no screen — a surface with no size, one covered, an acquire that timed out — or when the app
+    /// drew no frame at all, which shows nothing either (plan §16, §17). The call is [`Engine::present`]
+    /// in every other way: the same place in the queue, the same answers of `Gpu` and `Internal`, the
+    /// same session kept, and a caller that does not ask what became of its frame reads
+    /// [`Engine::present`] and hears the answer it has always heard.
+    pub fn present_shown(&self, params: Value) -> Result<Presented> {
+        self.send_present_shown(params)?.wait()
+    }
+
+    /// Hand [`Engine::present_shown`]'s call to the engine and answer with its [`Answer`], without
+    /// waiting for it, as [`Engine::send_request`] does for a plain call.
+    ///
+    /// # Errors
+    ///
+    /// What [`Engine::send_request`] refuses.
+    pub fn send_present_shown(&self, params: Value) -> Result<Answer<Presented>> {
+        self.send(Message::preview_present_shown(params))
+    }
+
     /// Empty the preview surface and wait for the engine's answer: the surface, the platform
     /// handle it holds and its frame upload are dropped on the engine thread, behind the same
     /// guard as a call (§16). Every present then answers `{ "no surface" }` until a new surface
@@ -662,6 +692,7 @@ fn run(mut app: Box<dyn CraftApp>, incoming: Receiver<Message>, closing: CancelT
             Message::Mcp { line, answer } => answer_call(answer, || Ok(app.mcp(&line))),
             Message::PreviewAttach { make, answer } => answer_call(answer, || gpu.attach_preview(make)),
             Message::PreviewPresent { params, answer } => answer_call(answer, || gpu.present_preview(&mut *app, params)),
+            Message::PreviewPresentShown { params, answer } => answer_call(answer, || gpu.present_shown(&mut *app, params)),
             Message::PreviewDetach { answer } => answer_call(answer, || {
                 gpu.detach_preview();
                 Ok(())
@@ -868,6 +899,9 @@ mod tests {
             match params.get("how").and_then(Value::as_str) {
                 Some("panic") => panic!("boom in present"),
                 Some("reenter") => self.own_engine()?.present(params),
+                // Draw through the surface the way the app that previews does: what the surface does
+                // with the frame is then the frame's answer, and a test asks the engine for it.
+                Some("draw") => surface.present_frame(&FrameBytes::new(1, 1, PixelFormat::Rgba8Straight, vec![0, 0, 0, 255])?).map(drop),
                 // Draw what the surface says it is: the size the platform's handle last reported,
                 // so a test sees the app got a surface the engine had configured at its size.
                 Some("size") => {
@@ -1144,7 +1178,13 @@ mod tests {
 
     /// A test surface attached the way a platform attaches one: a script reporting `size`.
     fn attach_script(engine: &Engine, size: (u32, u32)) {
-        let scripted = Scripted::new(size, []);
+        attach_acquisitions(engine, size, []);
+    }
+
+    /// The same surface, scripted to answer its first acquires with `acquisitions` — the script a
+    /// present that timed out, or found the surface covered, is shown by.
+    fn attach_acquisitions(engine: &Engine, size: (u32, u32), acquisitions: impl IntoIterator<Item = wgpu::CurrentSurfaceTexture>) {
+        let scripted = Scripted::new(size, acquisitions);
         engine.attach_preview(Box::new(move |gpu| Surface::new(Box::new(scripted), gpu))).expect("a scripted surface attaches to the host's device");
     }
 
@@ -1180,6 +1220,35 @@ mod tests {
         engine.detach_preview().unwrap();
         assert_eq!(call(&engine, "echo"), Ok(Value::Null), "the detach kept the session");
         engine.close().unwrap();
+    }
+
+    /// `present_shown` answers what the surface did with the frame the app drew, and `present` answers
+    /// the frame away: a surface with no size skips the frame it is given, an acquire that timed out
+    /// skips it, and an app that draws nothing shows nothing — each answers `Skipped` to the call that
+    /// asks, and `Ok` to the call that does not, which is the answer it has always given (§16, §17).
+    /// With nothing attached the new call answers `Gpu` the way every present does, and after a close
+    /// it is refused as every call is.
+    #[test]
+    fn a_present_answers_whether_the_frame_was_shown() {
+        let (app, _shared) = FakeApp::new();
+        let engine = Engine::start(app, GpuChoice::Preferred).unwrap();
+        assert_eq!(
+            engine.present_shown(json!({ "how": "draw" })),
+            Err(CraftError::gpu("no surface")),
+            "with nothing attached the new call answers as every present does",
+        );
+        attach_acquisitions(&engine, (16, 16), [wgpu::CurrentSurfaceTexture::Timeout, wgpu::CurrentSurfaceTexture::Timeout]);
+        assert_eq!(engine.present_shown(json!({ "how": "draw" })).unwrap(), Presented::Skipped, "a frame whose acquire timed out reached no screen");
+        assert_eq!(engine.present(json!({ "how": "draw" })), Ok(()), "the call that asks nothing answers as it did");
+        // The frame before is no answer to this one: an app that draws nothing has shown nothing.
+        assert_eq!(engine.present_shown(Value::Null).unwrap(), Presented::Skipped, "an app that drew nothing showed nothing");
+        engine.detach_preview().unwrap();
+        // A surface with no size, as a view not yet laid out reports it: nothing there can show a frame.
+        attach_script(&engine, (0, 0));
+        assert_eq!(engine.present_shown(json!({ "how": "draw" })).unwrap(), Presented::Skipped, "a surface with no size shows no frame");
+        assert_eq!(engine.present(json!({ "how": "draw" })), Ok(()), "the skipped frame leaves the old answer as it was");
+        engine.close().unwrap();
+        assert_eq!(engine.present_shown(Value::Null), Err(closed()), "a closed engine refuses the new call as it refuses every call");
     }
 
     /// The report a preview call reads: no surface until one is attached, a surface from the
