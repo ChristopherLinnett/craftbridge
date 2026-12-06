@@ -3,14 +3,18 @@
 // the runner makes this one: it is compiled with `swiftc` there, with no Xcode project, and the runner signs and
 // installs it like the Rust test apps. It has two roles, by its bundle id:
 //
-//   host   (any id) loads the test bundles in its PlugIns folder and runs them through Swift Testing's entry point
-//          for tools, `swt_abiv0_getEntryPoint`, whose JSON records it turns into the lines the runner reads
-//          from a Rust test binary (`running N tests`, `test <name> ... ok`, `test result: ...`).
+//   host   (any id) loads the one test bundle the runner names for this launch in its PlugIns folder, through
+//          `CRAFTBRIDGE_RUNNER_BUNDLE`, and runs it through Swift Testing's entry point for tools,
+//          `swt_abiv0_getEntryPoint`, whose JSON records it turns into the lines the runner reads from a Rust
+//          test binary (`running N tests`, `test <name> ... ok`, `test result: ...`). The runner launches once
+//          for each bundle, so one process holds one bundle's copies of the SDK and the Rust library, never
+//          two of each.
 //   cover  (an id ending `.cover`) is a second app with nothing in it, which the runner brings to the front to
 //          send the host to the background, and then brings the host back.
 //
 // The host reads its arguments as Swift Testing's own command line does (`--filter`, `--skip`), since it hands
-// the entry point no configuration of its own.
+// the entry point no configuration of its own. The runner names the bundle to load through the environment for
+// the same reason: the arguments belong to Swift Testing, which reads them itself.
 
 import Darwin
 import Foundation
@@ -174,19 +178,25 @@ private func say(_ line: String) {
     fflush(stdout)
 }
 
-/// Loads every test bundle in the app's PlugIns folder, and returns the entry point Swift Testing documents.
+/// Loads the one test bundle this launch runs — its file in the app's PlugIns folder, named by the runner in
+/// `CRAFTBRIDGE_RUNNER_BUNDLE` — and returns the entry point Swift Testing documents. Each bundle links its own
+/// copy of the SDK's modules and of the Rust library, so loading only the bundle the runner names keeps a
+/// process from ever holding two of each.
 private func entryPoint() -> EntryPoint? {
-    let plugIns = Bundle.main.builtInPlugInsURL
-    let bundles =
-        (try? FileManager.default.contentsOfDirectory(
-            at: plugIns ?? Bundle.main.bundleURL, includingPropertiesForKeys: nil)) ?? []
-    for bundle in bundles where bundle.pathExtension == "xctest" {
-        do {
-            try Bundle(url: bundle)?.loadAndReturnError()
-        } catch {
-            say("ios-test-host: cannot load \(bundle.lastPathComponent): \(error)")
-            return nil
-        }
+    let name = ProcessInfo.processInfo.environment["CRAFTBRIDGE_RUNNER_BUNDLE"] ?? ""
+    guard !name.isEmpty else {
+        say("ios-test-host: CRAFTBRIDGE_RUNNER_BUNDLE is not set: the runner names the one bundle this launch loads")
+        return nil
+    }
+    guard let bundle = Bundle.main.builtInPlugInsURL.flatMap({ Bundle(url: $0.appendingPathComponent(name)) }) else {
+        say("ios-test-host: \(name) is no bundle in the app's PlugIns folder")
+        return nil
+    }
+    do {
+        try bundle.loadAndReturnError()
+    } catch {
+        say("ios-test-host: cannot load \(name): \(error)")
+        return nil
     }
     guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "swt_abiv0_getEntryPoint") else {
         say("ios-test-host: no swt_abiv0_getEntryPoint in the loaded images: \(String(cString: dlerror()))")
