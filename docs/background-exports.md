@@ -82,16 +82,57 @@ private fun foregroundServiceType(): Int =
     }
 ```
 
-`mediaProcessing` is the type built for media work and exists from Android 15 (`SDK_INT >= 35`); on Android 10–14 it does not — Android 14 rejects it, and a type-less start, so `dataSync` stands in until 15. Both types need their declaration in the Play Console, and from Android 15 the clock runs: when the type's time limit is spent Android calls `onTimeout`, and the service must stop within seconds — the sample treats the timeout exactly as the user's stop, whose end stops the service:
+`mediaProcessing` is the type built for media work and exists from Android 15 (`SDK_INT >= 35`); on Android 10–14 it does not — Android 14 rejects it, and a type-less start, so `dataSync` stands in until 15. Both types need their declaration in the Play Console.
+
+Android can still refuse the start, and `startForeground` then throws: `ForegroundServiceStartNotAllowedException` for a start from the background (Android 12 and later) or for a type whose time is spent (Android 15), `InvalidForegroundServiceTypeException` or `MissingForegroundServiceTypeException` for a type it does not take, and `SecurityException` for a type whose permission the app lacks (Android 14 and later). Thrown out of `onStartCommand`, it ends the app. The first three are kinds of `IllegalStateException`, so the sample catches the two classes, shows the refusal as the export's failure, in Android's words, and stops the service:
+
+```kotlin
+private fun startedInForeground(): Boolean {
+    val refused =
+        try {
+            host.startInForeground()
+            return true
+        } catch (refusal: IllegalStateException) {
+            refusal
+        } catch (refusal: SecurityException) {
+            refusal
+        }
+    host.exportIs(ExportState.Failed(refused.message.orEmpty()))
+    host.stop()
+    return false
+}
+```
+
+`startForeground` also throws `IllegalArgumentException`, for a type the manifest does not declare. That is the app's own mistake, and catching it saves nothing: Android has not taken the start when it throws, and ends the app as the service stops (`Context.startForegroundService() did not then call Service.startForeground()`), so the sample leaves it to fail where it is made.
+
+That code is `ForegroundExport`'s, which holds what the service does when it is started, stopped and timed out, and reaches Android only through the service's `ExportHost`, so its unit tests hold each rule of this recipe.
+
+From Android 15 the clock runs: when the type's time limit is spent Android calls `onTimeout`, and the service must stop within a few seconds or Android ends the app. Cancelling the job stops the export, but the engine sees the stop only at its next progress report and then winds the export down, which can outlast Android's wait, so the sample cancels the job and stops the service once the export has ended or `STOP_GRACE` has passed, whichever comes first:
 
 ```kotlin
 override fun onTimeout(
     startId: Int,
     fgsType: Int,
 ) {
-    exporting?.cancel()
+    export.timedOut()
 }
 ```
+
+```kotlin
+fun timedOut() {
+    val export = exporting ?: return
+    export.cancel()
+    scope.launch {
+        delay(STOP_GRACE)
+        // An export that has ended has stopped the service itself.
+        if (!export.isCompleted) host.stop()
+    }
+}
+```
+
+Android can deliver the timeout before the export's own block has run, and can destroy the timed-out service and hand the start to a fresh instance while that export still winds down. So the job starts in a way that its body always runs, and whatever reaches it first still ends the export and stops the service within the grace; and a fresh export waits for the stopped one's wind-down before it begins — one export at a time touches the card, its engine and its movie.
+
+A process that goes before its export has wound down leaves the partial movie to the engine's journal ([If the system kills anyway](#if-the-system-kills-anyway)).
 
 The service shows the export's progress in its notification (the sample re-notifies each report) and ends itself — `stopForeground` and `stopSelf` — however the export ends.
 
@@ -110,24 +151,22 @@ suspend fun <T> ExportLock.heldDuring(export: suspend () -> T): T {
 }
 ```
 
-and a `PartialWakeLock` taken with a backstop timeout far above any export's length, so even a wedged process frees the CPU. Every path through `heldDuring` lets go — returned, failed, or cancelled:
+and a `PartialWakeLock` taken with a backstop timeout, so even a wedged process frees the CPU. Android lets a lock taken with a timeout go once that time has passed, whatever the app is doing, and the service may run for hours, so no timeout is far above every export's length. A lock that is not reference counted starts its timeout anew each time it is taken again, so the export takes it again at each progress report, which the engine makes every tenth of a second while an export runs (`PROGRESS_INTERVAL` in `craftbridge-core`): that is what lets the backstop be short, far above the time between two reports, and a minute is. Every path through `heldDuring` lets go — returned, failed, or cancelled:
 
 ```kotlin
 lock.heldDuring {
-    movie.delete()
-    studio.exportMovie(movie) { done, total, _ ->
-        studio.exportIs(ExportState.Running(done, total))
-        getSystemService(android.app.NotificationManager::class.java)
-            .notify(NOTIFICATION_ID, notification.showing(done, total))
+    host.exportCard { done, total, _ ->
+        lock.acquire()
+        host.exportIs(ExportState.Running(done, total))
     }
 }
 ```
 
-Because the lock ends with the coroutine, the timeout path above needs nothing special: the cancellation that ends the export ends the lock with it.
+Because the lock ends with the coroutine, a stop needs nothing special: the cancellation that ends the export ends the lock with it. When the timeout stops the service before the export has ended, the lock stays held until the export has wound down, or until its backstop passes.
 
 ### If the system kills anyway
 
-A service is still killable — low memory ends even foreground services on small phones. The engine's journal is the same on Android: the next start of the engine removes the partial movie and reports it through `engine.core.recovery()`. Postcard Studio for Android does not read that report; it deletes the movie it is about to write before every export (`movie.delete()` above), and the user taps Export again.
+A service is still killable — low memory ends even foreground services on small phones, and its timeout makes the service a foreground service no more. The engine's journal is the same on Android: the next start of the engine removes the partial movie and reports it through `engine.core.recovery()`. Postcard Studio for Android does not read that report; it deletes the movie it is about to write before every export (`movie.delete()`, in the service's `exportCard`), and the user taps Export again.
 
 ## Cross-checks
 

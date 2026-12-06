@@ -15,4 +15,6 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
+    // The coroutine test dispatcher the timeout tests advance their own clock on.
+    testImplementation(libs.kotlinx.coroutines.test)
 }
