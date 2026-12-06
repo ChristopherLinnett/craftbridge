@@ -31,8 +31,9 @@ use crate::{fonts, plugins};
 /// engine's own rule for a stored path (`doc_path::resolve`, the `craft_docpath` resolution the media
 /// crate's reader makes) and handed to the same public model probe (:70). Every one of those reads
 /// is bounded: the length a service reports for a file must fit the cap before any byte of it is
-/// opened, and a model's side files share one budget spent as they are read, so a small model that
-/// names a huge file stops before it opens it ([`MediaImporter::read_bounded`],
+/// opened, a file no stamp can size is refused unread, and a model's side files share one budget
+/// charged by the bytes each read actually brought back, so a small model that names a huge file
+/// stops before it opens it ([`MediaImporter::read_bounded`],
 /// [`MODEL_FILE_MAX_BYTES`], [`MODEL_SIDES_MAX_BYTES`]). A file the confinement
 /// refuses answers nothing, as a file that is not there does: the model is then probed without it,
 /// or, when it cannot be, fails to probe and is left as it was saved. Every probe of the session
@@ -52,16 +53,18 @@ struct MediaImporter {
 /// bytes: the largest texture the pin budgets, held one byte per channel. No phone's own model or
 /// texture file comes near it, while a file that large is more than a phone means to hold open at
 /// once, so a probe weighs a file at the length its service reports for it and refuses it whole
-/// before a byte of it opens, rather than after some allocation has tried to hold it. One number
+/// before a byte of it opens, rather than after some allocation has tried to hold it — and a file
+/// its service cannot weigh at all is refused unread the same way, a bound being no thing to hold
+/// a file that has no length to weigh against it. One number
 /// stands here once; [`MODEL_SIDES_MAX_BYTES`] and every refusal quote this one.
 pub(crate) const MODEL_FILE_MAX_BYTES: u64 = 1 << 28;
 
-/// The budget across the one model's side files, charged the length each file reported for
-/// itself as it is read: as much as four files of [`MODEL_FILE_MAX_BYTES`] could charge. The
+/// The budget across the one model's side files, charged by the bytes each read actually brought
+/// back: as much as four files of [`MODEL_FILE_MAX_BYTES`] could charge. The
 /// loader holds what every side file it reads brought, so a per-file cap alone lets a model that
 /// names file after file pass whatever any single file stays under; a side file past what is
 /// left of this budget is a refused file, answered by nothing — the model is probed without it,
-/// exactly as it is for a file the confinement refuses or one that is not there.
+/// exactly as it is for a file the confinement refuses, one no stamp sizes, or one that is not there.
 const MODEL_SIDES_MAX_BYTES: u64 = 4 * MODEL_FILE_MAX_BYTES;
 
 impl MediaImporter {
@@ -89,12 +92,24 @@ impl MediaImporter {
     /// there, only report one that stood (`crates/engine/src/services.rs`:10-15 and
     /// `crates/automation/src/confine.rs`:571-597 at the pin; `FsServices::read_file_bounded`
     /// checks the length before reserving, `crates/engine/src/services.rs`:79-97, and gets the
-    /// same read). A file the service cannot size falls through to the bounded read itself.
+    /// same read). Two rules stand on top of that weighing because a read cannot be trusted further
+    /// than its bound: a file the service cannot size is refused unread — the bound has nothing to
+    /// weigh it against, so none of its bytes opens — and what a bounded read answers over the
+    /// bound it was asked with is refused whole, in the bounded read's own words, nothing of it
+    /// kept. What grew between its weighing and its read is read once whole by the read below
+    /// before this layer can refuse it: no layer of this SDK can stop a reader it does not write.
     fn read_bounded(&self, path: &str, max: u64) -> std::io::Result<Vec<u8>> {
-        if self.services.stamp(path).is_some_and(|(size, _)| size > max) {
+        let Some((size, _)) = self.services.stamp(path) else {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, format!("{path} reports no length to weigh it at, and is not read")));
+        };
+        if size > max {
             return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, format!("{path} is larger than the {max}-byte limit")));
         }
-        self.services.read_file_bounded(path, max)
+        let bytes = self.services.read_file_bounded(path, max)?;
+        if bytes.len() as u64 > max {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, format!("{path} is larger than the {max}-byte limit")));
+        }
+        Ok(bytes)
     }
 }
 
@@ -108,16 +123,15 @@ impl Importer for MediaImporter {
         let beside = |name: &str| {
             let file = doc_path::resolve(name, Some(path)).ok()?;
             let file = file.to_string_lossy();
-            // A side file is charged to the model's side budget the length the service reports for
-            // it, before it is read; one that no longer fits, as one too large for a single file,
-            // is answered by nothing — the refused-file rule, probed without it, never opened.
-            let left = MODEL_SIDES_MAX_BYTES.saturating_sub(spent.get());
-            let length = self.services.stamp(&file).map(|(size, _)| size);
-            if length.is_some_and(|size| size > left) {
-                return None;
-            }
-            let bytes = self.read_bounded(&file, MODEL_FILE_MAX_BYTES).ok()?;
-            spent.set(spent.get().saturating_add(length.unwrap_or(bytes.len() as u64)));
+            // The side budget is spent by the bytes a read actually brought back, and every read
+            // is asked for at the smaller of the one-file cap and what the budget has left: what
+            // this layer keeps is what spends, and a read it refuses for answering over its bound
+            // spends nothing. A side file that no longer fits what is left — like one too large
+            // for a single file, or one no stamp will weigh — is answered by nothing: the
+            // refused-file rule, probed without it, never opened.
+            let bound = MODEL_FILE_MAX_BYTES.min(MODEL_SIDES_MAX_BYTES.saturating_sub(spent.get()));
+            let bytes = self.read_bounded(&file, bound).ok()?;
+            spent.set(spent.get().saturating_add(bytes.len() as u64));
             Some(bytes)
         };
         effectcraft_media::probe_model(path, &bytes, &beside).map_err(|error| error.to_string())
@@ -401,13 +415,19 @@ pub(crate) mod tests {
     }
 
     /// The session's file services as a test sees what comes through them: every read noted with
-    /// the bound it was asked with, if any bound it; and per file a length the test claims, so a
-    /// file can stand too large for a probe without a large file being written anywhere — the
-    /// point is the refusing, not the disk. Reads go on to the real disk beneath, small files only.
+    /// the bound it was asked with, if any bound it; per file a length the test claims, so a
+    /// file can stand too large for a probe without a large file being written anywhere; and per
+    /// file a length a read answers, so a service's read of a large file stands in without one
+    /// either — the point is the refusing, not the disk. A file's length can also be hidden, so
+    /// no stamp reports it, and the bounded reads can be let deaf to the bound they are asked
+    /// with. Reads go on to the real disk beneath, small files only.
     #[derive(Default)]
     struct ReadRecorder {
         reads: std::sync::Mutex<Vec<(String, Option<u64>)>>,
         claimed: std::sync::Mutex<Vec<(String, u64)>>,
+        answered: std::sync::Mutex<Vec<(String, u64)>>,
+        hidden: std::sync::Mutex<Vec<String>>,
+        deaf: std::sync::atomic::AtomicBool,
     }
 
     impl ReadRecorder {
@@ -415,6 +435,35 @@ pub(crate) mod tests {
         /// small file.
         fn claim(&self, path: &std::path::Path, size: u64) {
             self.claimed.lock().expect("the claims").push((path.display().to_string(), size));
+        }
+
+        /// Tell the recorder a read of `path` answers `size` bytes, as a service's read of a file
+        /// that large would, while the file on the disk stays the small one it was written as.
+        fn answer_as(&self, path: &std::path::Path, size: u64) {
+            self.answered.lock().expect("the answers").push((path.display().to_string(), size));
+        }
+
+        /// Tell the recorder no stamp reports a length for `path`, the disk's own metadata included.
+        fn hide_length(&self, path: &std::path::Path) {
+            self.hidden.lock().expect("the hidden").push(path.display().to_string());
+        }
+
+        /// Let the recorder's bounded reads hand back what they read however large it stands,
+        /// over the bound they were asked with, as a bounded read cannot everywhere be held to.
+        fn ignore_bounds(&self) {
+            self.deaf.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+
+        /// The bytes a read of `path` answers: the file the disk holds, grown to the length the
+        /// test stood it at by trailing spaces — which a JSON model file reads past without a
+        /// second thought, so the stand-in probes as the large file it stands for.
+        fn bytes_of(&self, path: &str) -> std::io::Result<Vec<u8>> {
+            if let Some((_, size)) = self.answered.lock().expect("the answers").iter().find(|(named, _)| *named == path) {
+                let mut bytes = std::fs::read(path)?;
+                bytes.resize(usize::try_from(*size).expect("a stand-in length that fits this machine"), b' ');
+                return Ok(bytes);
+            }
+            std::fs::read(path)
         }
 
         /// The reads asked of the recorder, each with its bound.
@@ -438,12 +487,19 @@ pub(crate) mod tests {
     impl Services for ReadRecorder {
         fn read_file(&self, path: &str) -> std::io::Result<Vec<u8>> {
             self.reads.lock().expect("the log").push((path.to_string(), None));
-            std::fs::read(path)
+            self.bytes_of(path)
         }
 
         fn read_file_bounded(&self, path: &str, max: u64) -> std::io::Result<Vec<u8>> {
             self.reads.lock().expect("the log").push((path.to_string(), Some(max)));
-            std::fs::read(path)
+            let bytes = self.bytes_of(path)?;
+            // As the trait's own default reads for a service that overrides no bounded read of
+            // its own — the whole of it first, its length weighed only after it came back —
+            // unless the recorder was told that not even that much holds here.
+            if !self.deaf.load(std::sync::atomic::Ordering::SeqCst) && bytes.len() as u64 > max {
+                return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, format!("{path} is larger than the {max}-byte limit")));
+            }
+            Ok(bytes)
         }
 
         fn write_file(&self, _: &str, _: &[u8]) -> std::io::Result<()> {
@@ -451,6 +507,9 @@ pub(crate) mod tests {
         }
 
         fn stamp(&self, path: &str) -> Option<(u64, u128)> {
+            if self.hidden.lock().expect("the hidden").iter().any(|named| *named == path) {
+                return None;
+            }
             if let Some((_, size)) = self.claimed.lock().expect("the claims").iter().find(|(named, _)| *named == path) {
                 return Some((*size, 0));
             }
@@ -520,14 +579,18 @@ pub(crate) mod tests {
 
     #[test]
     fn a_model_stops_reading_side_files_when_the_side_budget_is_spent() {
-        // Five side files, each claiming nine-tenths of a single file's cap: four fit the model's
-        // budget, the fifth is past what the four left of it, and none of its bytes is opened.
+        // Four side files whose reads answer nine-tenths of a single file's cap each, as a
+        // service's reads of files that large would: what they answer is what spends the model's
+        // side budget, and the fifth file — half a cap by its stamp, past the four-tenths of a
+        // cap the four left — is refused whole, its bytes never opened. The files on the disk
+        // stay the small ones they were written as: the point is the refusing, not the disk.
         let five = ["one.bin", "two.bin", "three.bin", "four.bin", "five.bin"];
         let (scratch, model, named) = a_model_naming(&five);
         let recorder = Arc::new(ReadRecorder::default());
-        for file in &named {
-            recorder.claim(file, MODEL_FILE_MAX_BYTES * 9 / 10);
+        for file in named.iter().take(4) {
+            recorder.answer_as(file, MODEL_FILE_MAX_BYTES * 9 / 10);
         }
+        recorder.claim(&named[4], MODEL_FILE_MAX_BYTES / 2);
         let importer = confined_over(recorder.clone(), &scratch.path().canonicalize().expect("the scratch folder as the disk names it"));
         let error = importer
             .probe(&model.to_string_lossy())
@@ -537,7 +600,84 @@ pub(crate) mod tests {
         let read_sides = named.iter().filter(|file| reads.iter().any(|(read, _)| *read == file.display().to_string())).count();
         assert_eq!(
             read_sides, 4,
-            "four of the five side files fit the model's budget and were read; the fifth was refused whole, and no side file beyond the budget was opened: {reads:?}"
+            "four side files of what their reads answered fit the model's budget and were read; the fifth is past what they left of it, and was not opened: {reads:?}"
+        );
+    }
+
+    #[test]
+    fn a_side_file_whose_length_no_stamp_reports_is_refused_unread() {
+        // A permitted file whose length no stamp reports cannot be weighed against any bound at
+        // all, so it never reaches the read: it stands refused the way a refused file is,
+        // answered by nothing, its bytes never opened.
+        let (scratch, model, sides) = a_model_naming(&["buffer.bin"]);
+        let recorder = Arc::new(ReadRecorder::default());
+        recorder.hide_length(&sides[0]);
+        let importer = confined_over(recorder.clone(), &scratch.path().canonicalize().expect("the scratch folder as the disk names it"));
+        let error = importer.probe(&model.to_string_lossy()).expect_err("a model whose buffer cannot be weighed reads no buffer");
+        assert!(error.contains("buffer.bin"), "the unweighable buffer answers nothing, as an absent one does: {error}");
+        assert!(!recorder.read(&sides[0]), "the unsized side file was refused unread: no read of its bytes was ever asked: {:?}", recorder.reads());
+    }
+
+    #[test]
+    fn a_model_file_whose_length_no_stamp_reports_fails_the_probe_unread() {
+        // The same rule on the model's own file: what cannot be weighed cannot be read, and the
+        // probe fails naming the file while none of its bytes is opened.
+        let (scratch, model, _) = a_model_naming(&["buffer.bin"]);
+        let recorder = Arc::new(ReadRecorder::default());
+        recorder.hide_length(&model);
+        let importer = confined_over(recorder.clone(), &scratch.path().canonicalize().expect("the scratch folder as the disk names it"));
+        let error = importer.probe(&model.to_string_lossy()).expect_err("a model that cannot be weighed does not probe");
+        assert!(error.contains("scene.gltf") && error.contains("not read"), "the refusal names the file and says it was not read: {error}");
+        assert!(!recorder.read(&model), "the unsized model's bytes were never read: {:?}", recorder.reads());
+    }
+
+    #[test]
+    fn a_side_file_is_asked_at_what_is_left_of_the_budget_and_a_read_over_it_is_refused() {
+        // Four side files whose reads answer four-fifths of a single file's cap each leave a
+        // fifth of it of the budget. The fifth file weighs, by its stamp, half of what is left —
+        // so it fits, and is asked for; what its read answers is more than what was left. The
+        // read is asked at what is left, not at the per-file cap, and an answer over what was
+        // asked stands refused: the model is probed without that file, as without any refused
+        // one. The importer stands straight over the recorder here: the bound is this layer's to
+        // ask with, and the recorder keeps the bounded reads honest the way the trait's own
+        // default keeps them — weighing what the whole read brought, after it.
+        let (_scratch, model, named) = a_model_naming(&["one.bin", "two.bin", "three.bin", "four.bin", "five.bin"]);
+        let recorder = Arc::new(ReadRecorder::default());
+        let answered = MODEL_FILE_MAX_BYTES * 8 / 10;
+        for file in named.iter().take(4) {
+            recorder.answer_as(file, answered);
+        }
+        let left = MODEL_SIDES_MAX_BYTES - 4 * answered;
+        recorder.claim(&named[4], left / 2);
+        recorder.answer_as(&named[4], left + MODEL_FILE_MAX_BYTES / 16);
+        let importer = MediaImporter { services: recorder.clone() };
+        let error = importer.probe(&model.to_string_lossy()).expect_err("a read over what was left of the budget answers nothing, as every refused read does");
+        assert!(error.contains("five.bin"), "the model is probed without the refused side file: {error}");
+        assert_eq!(
+            recorder.bound_of(&named[4]),
+            Some(Some(left)),
+            "the fifth side file was asked for at the smaller of the cap and what the budget left, not at the cap: {:?}",
+            recorder.reads()
+        );
+    }
+
+    #[test]
+    fn a_read_that_answers_more_than_the_bound_it_was_asked_is_refused_and_keeps_nothing() {
+        // A bounded read that hands back more than the bound it was asked with cannot be kept:
+        // what came back over the bound is refused whole, in the bounded read's own words, and
+        // the probe never takes it for the file's bytes. A confined session's own chain cannot
+        // answer like this — its default bounded read weighs what the whole read brought — but
+        // an importer installed straight over a session's services takes those services as they
+        // are, so here the recorder plays the unruly one, weighing nothing of its own.
+        let (_scratch, model, _) = a_model_naming(&["buffer.bin"]);
+        let recorder = Arc::new(ReadRecorder::default());
+        recorder.ignore_bounds();
+        recorder.answer_as(&model, MODEL_FILE_MAX_BYTES + 1);
+        let importer = MediaImporter { services: recorder.clone() };
+        let error = importer.probe(&model.to_string_lossy()).expect_err("bytes over the cap cannot pass for the model's own");
+        assert!(
+            error.contains("scene.gltf") && error.contains(&MODEL_FILE_MAX_BYTES.to_string()),
+            "the refusal names the file and the bound its read crossed: {error}"
         );
     }
 }

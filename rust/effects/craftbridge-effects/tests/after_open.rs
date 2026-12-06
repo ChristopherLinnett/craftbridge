@@ -414,16 +414,14 @@ fn a_batch_that_opened_a_project_and_fails_leaves_the_restored_project_as_its_ow
 /// it. The layer names itself by its text, which `props` reads it by.
 const EDIT: &str = "Restored by the rollback";
 
-/// Stand the rollback the guides speak of: open the moved project, edit it with nothing saved,
-/// then fail an atomic batch whose first step opened the neighbour and whose second rolled the
-/// whole call back. The restored document stands open with its unsaved edit, the session stands at
-/// the neighbour's file, the identity moved by one and the batch searched nothing — the state both
-/// recoveries are told to start from. The identity after the rollback comes back for the tests.
-fn a_rollback_that_restored_edits(app: &mut EffectCraftApp, moved: &Moved, neighbour: &Neighbour) -> Result<u64, String> {
-    call(app, "open", &json!({"path": moved.project()}))?;
-    let before = epoch(app)?;
-    call(app, "exec", &json!({"command": "layer.newText", "params": {"text": EDIT}}))?;
-    let failure = match app.request("exec", json!({"command": "engine.batch", "params": {"steps": [opening(&neighbour.project), a_batch_inside_a_batch()]} })) {
+/// Stand the rollback itself: fail an atomic batch whose first step opened the neighbour and
+/// whose second rolled the whole call back, and read what the rollback always leaves — the
+/// session at the opened file, and the identity moved by one. A call that stood an edit names it,
+/// and the read confirms the open document still holds it; a call that came with unsaved work of
+/// another kind — an import's — names nothing and takes that reading on trust. The identity before
+/// the call goes in; the one the rollback leaves comes back.
+fn a_batch_rolled_back_at_the_neighbour(app: &mut EffectCraftApp, neighbour: &Neighbour, before: u64, edit: Option<&str>) -> Result<u64, String> {
+    let failure = match app.request("exec", json!({"command": "engine.batch", "params": {"steps": [opening(&neighbour.project), a_batch_inside_a_batch()]}})) {
         Ok(answer) => return Err(format!("the batch's second step is one a batch cannot run inside itself: {answer}")),
         Err(error) => error.to_string(),
     };
@@ -433,11 +431,28 @@ fn a_rollback_that_restored_edits(app: &mut EffectCraftApp, moved: &Moved, neigh
     );
     let summary = query(app, "project.summary", &json!({}))?;
     assert!(stands_at(&summary, &neighbour.project)?, "the rollback left the session at the file of the opening it rolled back: {summary}");
+    let after = epoch(app)?;
+    assert_eq!(after, before + 1, "the rolled-back opening moved the identity once, which the rollback does not count back");
+    if let Some(edit) = edit {
+        assert!(app.request("props", json!({"layer": edit})).is_ok(), "the open document holds the edit the rollback restored");
+    }
+    Ok(after)
+}
+
+/// Stand the rollback the guides speak of: open the moved project, edit it with nothing saved,
+/// then fail an atomic batch whose first step opened the neighbour and whose second rolled the
+/// whole call back. The restored document stands open with its unsaved edit, the session stands at
+/// the neighbour's file, the identity moved by one and the batch searched nothing — the state both
+/// recoveries are told to start from. The identity after the rollback comes back for the tests.
+fn a_rollback_that_restored_edits(app: &mut EffectCraftApp, moved: &Moved, neighbour: &Neighbour) -> Result<u64, String> {
+    call(app, "open", &json!({"path": moved.project()}))?;
+    let before = epoch(app)?;
+    call(app, "exec", &json!({"command": "layer.newText", "params": {"text": EDIT}}))?;
+    let after = a_batch_rolled_back_at_the_neighbour(app, neighbour, before, Some(EDIT))?;
+    let summary = query(app, "project.summary", &json!({}))?;
     assert_eq!(held(&summary, "dirty"), &json!(true), "the restored project holds its edit unsaved: {summary}");
-    assert!(app.request("props", json!({"layer": EDIT})).is_ok(), "the open document holds the edit the rollback restored");
-    assert_eq!(epoch(app)?, before + 1, "the rolled-back opening moved the identity once, which the rollback does not count back");
     assert_eq!(finished_checks(app)?, vec!["done".to_string()], "only the first project's own opening searched; the rolled-back batch ran none");
-    Ok(before + 1)
+    Ok(after)
 }
 
 /// The recovery the guides told until this round: open the previous project again. It finds the
@@ -486,6 +501,153 @@ fn saving_the_restored_project_over_its_own_file_after_a_rollback_keeps_the_edit
         "the waited check now searches the project's own folder, the one the guard would not search from the neighbour's file"
     );
     assert_eq!(checked.get("projectEpoch").and_then(Value::as_u64), Some(restored), "and it is answered as the same project the rollback restored: {checked}");
+    Ok(())
+}
+
+// The other two openings a recovery must serve, pinned as the engine really stands at the pin.
+// A project with no own file to save back over — one never saved, and one whose file sits in a
+// folder that cannot be written — meets the same rollback: the session stands at the rolled-back
+// opening's file, the document holds its unsaved work, the identity moved once. The one recovery
+// the guides now give covers these by its second decision: where the project's own file cannot
+// take the save, the app saves to a new file in a folder it can write, which stands the session
+// there and moves the folder the next check searches; what the project's media name is not moved
+// along with it, so a waited check from the new file still finds them where they lie.
+
+/// A never-saved project meets the rollback: after it the session does not stand at nothing but at
+/// the opened neighbour's file, exactly as a saved project would — so even the project that has no
+/// own file at all has one folder the next check would search from, and one save-as both gives it
+/// its first file and lands the recovery.
+#[test]
+fn a_never_saved_project_rolled_back_at_an_opening_is_recovered_by_its_first_save_to_a_new_file() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let neighbour = a_neighbour(&moved)?;
+    let mut app = moved.app()?;
+    // Stand a project that has never been saved: a new one, given a medium so a check has
+    // something to count, and nothing opened since the app's own start.
+    call(&mut app, "exec", &json!({"command": "file.newProject", "params": {}}))?;
+    call(&mut app, "exec", &json!({"command": "file.import", "params": {"paths": [moved.clip().to_string_lossy()]}}))?;
+    let before = epoch(&mut app)?;
+    a_batch_rolled_back_at_the_neighbour(&mut app, &neighbour, before, None)?;
+    // The fact the guides' recovery now stands on: the rollback leaves a never-saved project at
+    // the rolled-back opening's file too — the session names a folder, so a check waited now
+    // would search the neighbour's, not none at all.
+    let summary = query(&mut app, "project.summary", &json!({}))?;
+    assert_eq!(held(&summary, "dirty"), &json!(true), "the restored project holds its imported medium unsaved: {summary}");
+    medium_of(&mut app, &summary, FOUND)?.ok_or("the restored project still shows the medium its import brought in")?;
+    assert!(finished_checks(&mut app)?.is_empty(), "the rolled-back batch ran no search, and nothing before it replaced a project to check: no search ran");
+    // The recovery: one save-as to a new file in a folder the app can write — which is this
+    // project's first file, and the session stands at it from then on.
+    let recovered = moved.new.join("recovered");
+    std::fs::create_dir_all(&recovered).map_err(|error| format!("the folder the app can write: {error}"))?;
+    let first_file = recovered.join("kept.ecproj");
+    call(&mut app, "exec", &json!({"command": "file.saveAs", "params": {"path": first_file.to_string_lossy()}}))?;
+    let summary = query(&mut app, "project.summary", &json!({}))?;
+    assert!(stands_at(&summary, &first_file)?, "the save-as stood the never-saved project at its first file: {summary}");
+    assert_eq!(held(&summary, "dirty"), &json!(false), "the open document is now the saved copy: {summary}");
+    let check = query(&mut app, "footage.check", &json!({"wait": true}))?;
+    assert_eq!(
+        resolved(held(&check, "projectPath").as_str().ok_or("the waited check names the new file it searched")?)?,
+        resolved(&first_file.to_string_lossy())?,
+        "the next check searches the new file's folder: {check}"
+    );
+    assert_eq!(held(&check, "projectEpoch"), &json!(before + 1), "and the identity the rollback left stands beside it: {check}");
+    // The medium the import brought in stays named where it lies: a save to a new folder asks
+    // nothing of the media, and the check from the new folder finds it there — present, nothing
+    // to relink, nothing lost to the move of the project's own file.
+    assert_eq!(
+        counts_only(check)?.1,
+        json!({"checked": 1, "missing": 0, "probed": 0}),
+        "the medium is still found at the place the project names it, from the new file's folder"
+    );
+    Ok(())
+}
+
+/// Stand a whole folder read-only, as an installed bundle is — every folder inside it and every
+/// file, so no write, and no replacing a file by rename, reaches anything below — or, when a test
+/// ends, put it back where the scratch's own cleanup can reach it.
+fn chmod_tree(folder: &Path, mode: u32) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    let standing = std::fs::Permissions::from_mode(mode);
+    std::fs::set_permissions(folder, standing.clone()).map_err(|error| format!("{}: {error}", folder.display()))?;
+    for entry in std::fs::read_dir(folder).map_err(|error| format!("{}: {error}", folder.display()))? {
+        let named = entry.map_err(|error| format!("{}: {error}", folder.display()))?.path();
+        if named.is_dir() {
+            chmod_tree(&named, mode)?;
+        } else {
+            std::fs::set_permissions(&named, standing.clone()).map_err(|error| format!("{}: {error}", named.display()))?;
+        }
+    }
+    Ok(())
+}
+
+/// A project whose own file cannot be written — one that came from a bundle the app may read but
+/// not write — meets the same rollback. Saving back over its own file is not an option the session
+/// can take; the save-as to a new writable file is, and what the project's media had found beside
+/// the unwritable file keeps lying there and keeps being found, while the folder the next check
+/// searches is the one of the new file.
+#[test]
+fn a_restored_project_whose_file_cannot_be_written_is_recovered_by_a_save_to_a_new_file() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let neighbour = a_neighbour(&moved)?;
+    // The bundle: the saved project with a copy of each medium beside it, in a folder nothing
+    // may write — the shape an installed app's read-only bundle leaves its shipped projects in.
+    let bundle = moved.new.join("bundle");
+    let owned = bundle.join(PROJECT);
+    std::fs::create_dir_all(bundle.join(MEDIA)).map_err(|error| format!("the bundle's media folder: {error}"))?;
+    std::fs::copy(moved.project(), &owned).map_err(|error| format!("the bundle holds the project: {error}"))?;
+    // Both media lie beside the bundle's file — the deleted one among them, as a bundle that
+    // shipped the project also shipped what it named.
+    for medium in [FOUND, GONE] {
+        std::fs::write(bundle.join(MEDIA).join(medium), PIXEL).map_err(|error| format!("the bundle holds the {medium} medium: {error}"))?;
+    }
+    chmod_tree(&bundle, 0o555).map_err(|error| format!("the bundle stands read-only: {error}"))?;
+    let mut app = moved.app()?;
+    call(&mut app, "open", &json!({"path": owned.clone()}))?;
+    // The opening's own search found both media beside the read-only file and named them there.
+    let opened = epoch(&mut app)?;
+    let summary = query(&mut app, "project.summary", &json!({}))?;
+    assert!(stands_at(&summary, &owned)?, "the session stands at the bundle's file: {summary}");
+    let clip = medium_of(&mut app, &summary, FOUND)?.ok_or("the opened bundle project shows its found medium")?;
+    assert_eq!(
+        resolved(held(&clip, "path").as_str().unwrap_or_default())?,
+        resolved(&bundle.join(MEDIA).join(FOUND).to_string_lossy())?,
+        "the check found the medium beside the bundle's file"
+    );
+    call(&mut app, "exec", &json!({"command": "layer.newText", "params": {"text": EDIT}}))?;
+    a_batch_rolled_back_at_the_neighbour(&mut app, &neighbour, opened, Some(EDIT))?;
+    // The first decision of the guides' one recovery cannot be taken here: the project's own file
+    // is not a file the app can write.
+    if let Ok(answer) = app.request("exec", json!({"command": "file.saveAs", "params": {"path": owned.to_string_lossy()}})) {
+        chmod_tree(&bundle, 0o755).ok();
+        return Err(format!("a project from a read-only bundle cannot be saved back over its own file, yet the save answered: {answer}"));
+    }
+    // So the second decision: save to a new file in a folder the app can write, and from then on
+    // the project stands at that file.
+    let recovered = moved.new.join("recovered");
+    std::fs::create_dir_all(&recovered).map_err(|error| format!("the folder the app can write: {error}"))?;
+    let writable = recovered.join("kept.ecproj");
+    call(&mut app, "exec", &json!({"command": "file.saveAs", "params": {"path": writable.to_string_lossy()}}))?;
+    let summary = query(&mut app, "project.summary", &json!({}))?;
+    assert!(stands_at(&summary, &writable)?, "the save to the new file stood the session there: {summary}");
+    assert_eq!(held(&summary, "dirty"), &json!(false), "the restored edit is saved: {summary}");
+    assert!(app.request("props", json!({"layer": EDIT})).is_ok(), "the save kept what the rollback restored");
+    let check = query(&mut app, "footage.check", &json!({"wait": true}))?;
+    assert_eq!(
+        resolved(held(&check, "projectPath").as_str().ok_or("the waited check names the file whose folder it searched")?)?,
+        resolved(&writable.to_string_lossy())?,
+        "the next check searches the new file's folder: {check}"
+    );
+    assert_eq!(held(&check, "projectEpoch"), &json!(opened + 1), "beside the identity the rollback left: {check}");
+    // The media still name the bundle, which the move of the project's file does not ask to move;
+    // they are found where they lie, and the only folder no longer holding them holds nothing that
+    // could stand for them: nothing to relink, nothing missing.
+    assert_eq!(
+        counts_only(check)?.1,
+        json!({"checked": 2, "missing": 0, "probed": 0}),
+        "the media are still found beside the read-only bundle, from the new file's folder"
+    );
+    // Put the bundle folder back where the scratch's own cleanup can reach it.
+    chmod_tree(&bundle, 0o755).ok();
     Ok(())
 }
 
