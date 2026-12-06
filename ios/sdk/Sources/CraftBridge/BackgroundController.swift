@@ -26,16 +26,24 @@ import os
 /// device is the app's own whatever its folders are.
 ///
 /// **A held export**, for an app that the system itself keeps running: an iOS 26 continued processing
-/// task, or any other way the system holds the app. The app says so when it starts the job — a job begun
-/// with ``protect(_:systemHeld:)`` is held from its first moment, and ``systemHeld(_:)`` says the same
-/// for a job the controller already runs — and says so no longer with
+/// task, or any other way the system holds the app. The app says so with ``systemHeld(_:)``, on the main
+/// actor on the line after the call that started the job answers, and says so no longer with
 /// ``systemHeldNoLonger(_:)`` the moment the system's hold is gone. While the word stands the engine's
 /// task runs beside the system's and its time is not the export's: its expiry ends that task and cancels
 /// nothing, and entering the background with no task to grant leaves the export running under the
-/// system's task. From the word that the hold is gone the job is protected as one never said held: a task
-/// of the engine's is asked for it at once, and the export is cancelled where the system grants none, or
-/// when that task runs out. A job never said held is protected as before, on every version. The app keeps
-/// its own system task fed with the export's progress: only that task sees what the system does with it.
+/// system's task. From the word that the hold is gone the engine's task is the export's again: the job
+/// keeps the task it holds, or one is asked for it at once, since the app may have left the foreground
+/// already, and the export is cancelled where the system grants none, or when that task runs out. A job
+/// never said held is protected as before, on every version. The app keeps its own system task fed with
+/// the export's progress: only that task sees what the system does with it.
+///
+/// Said on that line, the word holds the job from its first moment. Of its own accord the controller acts
+/// on a job only on the main actor, when the job's task runs out or as the app enters the background,
+/// which passes over a job that holds a task; and a job started in the foreground holds a task the system
+/// sets no deadline for until the app has left the foreground, so neither comes before that line. Every
+/// decision about a job's task is made on the main actor, where UIKit calls a task's expiry, so each task
+/// is ended once, by whichever comes first of the two that end it: a held export's expiry, or the job's
+/// end.
 ///
 /// ``Engine/suspendGpu()`` waits its turn behind a running export, so the GPU is given up once the
 /// export has ended, and the export keeps the device it renders on until then.
@@ -55,13 +63,12 @@ public final class BackgroundController {
     private var running: [ObjectIdentifier: Running] = [:]
     private let transitions = Turns()
 
-    /// A running export, and the system's grant that keeps the app running for it, when there is one.
+    /// A running export, the system's grant that keeps the app running for it when there is one, and
+    /// whether the app says a task of the system holds the app for it.
     private struct Running {
         let job: ExportJob
         var task: Int?
-        /// Whether a task of the system is said to hold the app for this job. The expiry handler reads it
-        /// off the main thread, so it sits in a lock that ``systemHeldNoLonger(_:)`` flips too.
-        let systemHeld: OSAllocatedUnfairLock<Bool>
+        var systemHeld = false
     }
 
     /// Applies `policy` to `engine` from now on: it listens for the app entering the background and
@@ -84,16 +91,13 @@ public final class BackgroundController {
     /// Keeps the app out of suspension while `job` runs, and cancels it before the system stops the app.
     /// Every export started through `EffectsEngine.export` is handed here. A job the system grants no
     /// time for is cancelled when the app enters the background, since nothing would keep it out of
-    /// suspension then. A job handed here again keeps the task it holds. `systemHeld` says that a task of
-    /// the system holds the app for the job, from its first moment and until ``systemHeldNoLonger(_:)``
-    /// takes the word back: a held job is protected as this type's own comment spells out.
-    public func protect(_ job: ExportJob, systemHeld: Bool = false) {
+    /// suspension then. A job handed here again keeps the task it holds.
+    public func protect(_ job: ExportJob) {
         let key = ObjectIdentifier(job)
         // A second task for a job already held would replace the first here, which then never ends, and
         // the system stops an app whose task outlives its time.
         guard running[key] == nil else { return }
-        let held = OSAllocatedUnfairLock(initialState: systemHeld)
-        running[key] = Running(job: job, task: begin(for: job, held: held), systemHeld: held)
+        running[key] = Running(job: job, task: begin(for: key))
         Task {
             // The text and not `result`: only the job's end matters here, and reading the value would build a
             // tree of the whole reply for every job, a binding's too, which reads the text to be spared it.
@@ -102,28 +106,23 @@ public final class BackgroundController {
         }
     }
 
-    /// Says that a task of the system holds the app for `job` — the word a door's `systemHeld` says at
-    /// the start, said here instead for a job the controller already runs: while it stands the engine's
-    /// own task expires without touching the export, as ``protect(_:systemHeld:)`` spells out. A job the
-    /// controller does not run is left as it is.
+    /// Says that a task of the system holds the app for `job`, until ``systemHeldNoLonger(_:)``: from here
+    /// the expiry of the job's own task ends that task and leaves the export running, as this type's
+    /// paragraph on a held export spells out, with why the line after the call that started the job is its
+    /// first moment. A job the controller does not run is left as it is.
     public func systemHeld(_ job: ExportJob) {
-        running[ObjectIdentifier(job)]?.systemHeld.withLock { $0 = true }
+        running[ObjectIdentifier(job)]?.systemHeld = true
     }
 
-    /// Takes back the word given to ``protect(_:systemHeld:)`` that a task of the system holds the app for
-    /// `job`: from here the job is protected as one never said held, and the controller asks its own task
-    /// of the system for it — the task it holds, if it has one whose time has not run out, or a new one
-    /// now, with the job cancelled where the system grants none. A job the controller no longer runs is
-    /// left as it is.
+    /// Takes back the word ``systemHeld(_:)`` gave for `job`: from here the engine's task is the job's
+    /// again. It keeps the task of the engine's it holds, or one is asked for it now, and the job is
+    /// cancelled where the system grants none. A job the controller no longer runs is left as it is.
     public func systemHeldNoLonger(_ job: ExportJob) {
         let key = ObjectIdentifier(job)
         guard let export = running[key] else { return }
-        export.systemHeld.withLock { $0 = false }
-        guard export.task == nil else { return }
-        if let task = begin(for: export.job, held: export.systemHeld) {
-            running[key]?.task = task
-        } else {
-            export.job.cancel()
+        running[key]?.systemHeld = false
+        if export.task == nil {
+            askTime(for: key)
         }
     }
 
@@ -154,34 +153,24 @@ public final class BackgroundController {
         }
     }
 
-    private func begin(for job: ExportJob, held: OSAllocatedUnfairLock<Bool>) -> Int? {
-        // The task's own token, which its expiry handler ends for a held job: the handler is made before
-        // the system names the task, and one task's expiry may end only that task, once.
-        let token = OSAllocatedUnfairLock<Int?>(initialState: nil)
-        let task = host.beginTask(named: "CraftBridge export") { [weak self] in
-            if held.withLock({ $0 }) {
-                // A task of the system holds the app for this job: this task's time running out says
-                // nothing of the export, which runs on under the system's task. The system stops an app
-                // whose task outlives its time all the same, so this one ends here and now.
-                if let controller = self, let task = token.withLock({ $0 }) {
-                    Task { @MainActor in controller.expired(task) }
-                }
-            } else {
-                job.cancel()
-            }
-        }
-        token.withLock { $0 = task }
-        return task
+    private func begin(for key: ObjectIdentifier) -> Int? {
+        host.beginTask(named: "CraftBridge export") { [weak self] in self?.expired(key) }
     }
 
-    /// What the expiry of a held export's own task leaves: that task, and no other, ends — once, since
-    /// only its own expiry calls this — and the export's record forgets it, so the export's end does not
-    /// end it a second time.
-    private func expired(_ task: Int) {
-        for (key, export) in running where export.task == task {
+    /// The system's word, on the main actor, that the time of the task of the export `key` names runs out.
+    /// That task is the one the export's record holds: an export holds one task of the engine's at a time,
+    /// a new one is asked only while it holds none, and UIKit calls a task's handler once and none for a
+    /// task that has ended. A held export's task ends here and now, since the system stops an app whose
+    /// task outlives its time, and the export runs on under the system's task; any other export is
+    /// cancelled, and its task ends with it.
+    private func expired(_ key: ObjectIdentifier) {
+        guard let export = running[key] else { return }
+        if !export.systemHeld {
+            export.job.cancel()
+        } else if let task = export.task {
             running[key]?.task = nil
+            host.endTask(task)
         }
-        host.endTask(task)
     }
 
     private func finished(_ key: ObjectIdentifier) {
@@ -190,17 +179,22 @@ public final class BackgroundController {
         }
     }
 
-    /// Asks again for the time of every export the system granted none, and cancels the ones it still
-    /// grants none: they would run on, unprotected, into suspension. An export the app says a task of the
-    /// system holds is passed over: the system is not about to stop the app it holds, so the export keeps
-    /// running under that task and needs no time of the engine's here.
+    /// Asks the system for time for the export `key` names, which holds no task of the engine's, and
+    /// cancels the export where it grants none: it would run on, unprotected, into suspension.
+    private func askTime(for key: ObjectIdentifier) {
+        if let task = begin(for: key) {
+            running[key]?.task = task
+        } else {
+            running[key]?.job.cancel()
+        }
+    }
+
+    /// Asks again for the time of every export the system granted none. An export the app says a task of
+    /// the system holds is passed over: the system is not about to stop the app it holds, so the export
+    /// keeps running under that task and needs no time of the engine's here.
     private func holdExports() {
-        for (key, export) in running where export.task == nil && !export.systemHeld.withLock({ $0 }) {
-            if let task = begin(for: export.job, held: export.systemHeld) {
-                running[key]?.task = task
-            } else {
-                export.job.cancel()
-            }
+        for (key, export) in running where export.task == nil && !export.systemHeld {
+            askTime(for: key)
         }
     }
 

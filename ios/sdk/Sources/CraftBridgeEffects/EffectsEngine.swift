@@ -39,7 +39,7 @@ public final class EffectsEngine: Sendable {
     /// name what each request takes. A binding to another language, which carries every call as a method's
     /// name and its parameters as JSON so that a method the engine gains needs no new Swift, asks
     /// ``requestJSON(_:params:)`` instead, the same door in JSON text. The engine answers each method at one
-    /// door alone: a method that reports progress is started through ``job(_:_:progress:systemHeld:)`` and a frame is
+    /// door alone: a method that reports progress is started through ``job(_:_:progress:)`` and a frame is
     /// asked through ``frame(params:format:)``, and this call refuses both. The package's conformance tests
     /// make the corpus's requests here too, which name the method table's methods, not the typed calls.
     ///
@@ -64,7 +64,7 @@ public final class EffectsEngine: Sendable {
     /// written a second time, which a phone with little memory feels.
     ///
     /// As with ``request(_:_:)``, the method is one the table answers at this door: a method that reports
-    /// progress is started through ``jobJSON(_:params:progress:systemHeld:)``.
+    /// progress is started through ``jobJSON(_:params:progress:)``.
     ///
     /// - Throws: the ``CraftError`` the engine answers the request with, which for a method this door does
     ///   not answer is ``CraftError/Unsupported(detail:)``; ``CraftError/InvalidParams(detail:)`` for

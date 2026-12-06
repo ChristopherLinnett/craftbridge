@@ -139,10 +139,7 @@ private let notJSONRefusal = CraftError.InvalidParams(detail: "expected ident at
             let picturedFromText: FrameBytes = try await frameJSON(askFrame, .png)
             #expect(picture.data == picturedFromText.data, "both forms of `frame` asked for the same picture")
 
-            let jobs = [
-                try await job("info", [:], { _, _, _ in }, false),
-                try await jobJSON("info", "{}", { _, _, _ in }, false),
-            ]
+            let jobs = [try await job("info", [:]) { _, _, _ in }, try await jobJSON("info", "{}") { _, _, _ in }]
             for started in jobs {
                 expectUnsupported(await #expect(throws: CraftError.self) { try await started.result }, method: "info")
             }

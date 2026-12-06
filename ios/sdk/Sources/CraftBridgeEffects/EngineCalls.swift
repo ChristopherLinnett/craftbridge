@@ -196,30 +196,27 @@ extension EffectsEngine {
     /// `extra` carries the request's other fields the way `export` takes them — `start`, `end`, `fps`,
     /// `bitrate`, `hardware`, and the rest — and the engine checks every key. The export runs under the
     /// engine's ``background`` controller, which keeps it out of suspension and cancels it before the
-    /// system stops the app. `systemHeld` starts the job as one a task of the system holds the app for,
-    /// which that controller says what it buys and when to say it no longer.
+    /// system stops the app.
     public func export(
         _ comp: ItemReference? = nil,
         to output: URL,
         format: RenderQueueCommands.AddFormat? = nil,
         progress: @escaping ProgressHandler = { _, _, _ in },
-        systemHeld: Bool = false,
         extra: [String: JSONValue] = [:]
     ) async throws -> ExportJob {
         try await job(
-            "export", exportRequest(comp: comp, to: output, format: format, extra: extra),
-            progress: progress, systemHeld: systemHeld)
+            "export", exportRequest(comp: comp, to: output, format: format, extra: extra), progress: progress)
     }
 
     /// Starts `method` of the method table as a job that reports its progress to `progress`, as an export is
     /// started: every call of the table that reports progress is made through here, so each is started alike
     /// and handed to the engine's ``background`` controller, which keeps it out of suspension and cancels it
     /// before the system stops the app. It is the generic door for such a method, as ``request(_:_:)`` is for
-    /// one that answers at once: an app prefers ``export(_:to:format:progress:systemHeld:extra:)`` and
+    /// one that answers at once: an app prefers ``export(_:to:format:progress:extra:)`` and
     /// `templates.render`, whose arguments name what the request takes, and a binding to another language,
     /// which carries the method's name and its parameters as JSON, starts the method at
-    /// ``jobJSON(_:params:progress:systemHeld:)``, the same door in JSON text. The conformance tests start
-    /// the corpus's jobs here too. `systemHeld` passes through as there takes it.
+    /// ``jobJSON(_:params:progress:)``, the same door in JSON text. The conformance tests start the corpus's
+    /// jobs here too.
     ///
     /// - Throws: ``CraftError/InvalidParams(detail:)`` for parameters that hold NaN or an infinity, which JSON
     ///   has no number for, and then nothing is started. What the engine refuses the method with is thrown
@@ -228,15 +225,14 @@ extension EffectsEngine {
     public func job(
         _ method: String,
         _ params: JSONValue,
-        progress: @escaping ProgressHandler = { _, _, _ in },
-        systemHeld: Bool = false
+        progress: @escaping ProgressHandler = { _, _, _ in }
     ) async throws -> ExportJob {
-        try await jobJSON(method, params: params.jsonText(), progress: progress, systemHeld: systemHeld)
+        try await jobJSON(method, params: params.jsonText(), progress: progress)
     }
 
     /// Starts `method` of the method table as a job with its parameters as JSON text, and answers the
-    /// ``ExportJob`` that carries it: the one door to a job, which ``job(_:_:progress:systemHeld:)`` and
-    /// every typed call that starts a job are built on, so each is started alike and handed to the engine's
+    /// ``ExportJob`` that carries it: the one door to a job, which ``job(_:_:progress:)`` and every typed
+    /// call that starts a job are built on, so each is started alike and handed to the engine's
     /// ``background`` controller. The parameters reach the engine exactly as given, unparsed on the Swift
     /// side, and the job's answer is read as the engine's own text through ``ExportJob/resultJSON``, which
     /// is why a binding to another language starts its jobs here (see ``requestJSON(_:params:)`` for what
@@ -249,11 +245,10 @@ extension EffectsEngine {
     public func jobJSON(
         _ method: String,
         params: String,
-        progress: @escaping ProgressHandler = { _, _, _ in },
-        systemHeld: Bool = false
+        progress: @escaping ProgressHandler = { _, _, _ in }
     ) async throws -> ExportJob {
         let job = ExportJob(engine: handle, method: method, paramsJSON: params, progress: progress)
-        await background.protect(job, systemHeld: systemHeld)
+        await background.protect(job)
         return job
     }
 

@@ -16,21 +16,28 @@ static func registerBackgroundTask() {
 }
 ```
 
-The engine's own background task is taken for the export beside that task, on every version — so the app says which task is the one holding the app for the export. The doors take the word at the start — `systemHeld` on `engine.export` — and the same word can be said for a job already answered, which is what the sample does beside the job its export answered:
+The engine's own background task is taken for the export beside that task, on every version, and its time runs out whatever else holds the app — so the app says which task holds the app for the export. `engine.background.systemHeld(job)`, said on the main actor on the line after the export answers, holds the job from its first moment (`BackgroundController` says why), which is what the sample does:
 
 ```swift
 if task != nil { engine.background.systemHeld(job) }
 ```
 
-While the word stands the engine's own task is a bystander: its expiry ends that task and touches nothing else — the export runs on under the system's, and an app that enters the background with no time of its own granted keeps it running too. `systemHeldNoLonger` says the hold is gone, and from there the engine protects the export as it protects every other.
+While the word stands the engine's own task is a bystander, and `engine.background.systemHeldNoLonger(job)` says the hold is gone, which makes the engine's own task the export's again; `BackgroundController`'s paragraph on a held export says what each does, in the order they come.
 
-For renders to keep the GPU in the background, the app carries the `com.apple.developer.background-tasks.continued-processing.gpu` entitlement, asks for the GPU in its task request (`requiredResources = .gpu`, on a phone whose `BGTaskScheduler.supportedResources` holds it), and starts its engine with `background: .keepGpu` (`EffectsEngine.start(folders:gpu:background:)`). Without both — and Postcard Studio, which carries no such entitlement, keeps the default — the engine gives its GPU up once the app enters the background: every render started after that answers on the CPU, while the export already running keeps the device it took until it ends. What keeps the system's task is the progress moving: a task whose reported numbers do not move is taken back after about half a minute — seen at 32 s with no report made at all, and at 31 s from the first report when the same numbers (1 of 3000) came at every one of the engine's, ten times a second, while one frame was made. So report every report the engine makes, as it arrives, unmoved numbers and all: the number moving is what the system reads, and a frame that outlasts that wait cannot be held by repeating its numbers. When the system wants its time back the app says so no longer, and the engine stops the export from there exactly as it stops any export whose own time runs out — which is what the sample does:
+For renders to keep the GPU in the background, the app carries the `com.apple.developer.background-tasks.continued-processing.gpu` entitlement, asks for the GPU in its task request (`requiredResources = .gpu`, on a phone whose `BGTaskScheduler.supportedResources` holds it), and starts its engine with `background: .keepGpu` (`EffectsEngine.start(folders:gpu:background:)`). Without both — and Postcard Studio, which carries no such entitlement, keeps the default — the engine gives its GPU up once the app enters the background: every render started after that answers on the CPU, while the export already running keeps the device it took until it ends. What keeps the system's task is the progress moving: a task whose reported numbers do not move is taken back after about half a minute — seen at 32 s with no report made at all, and at 31 s from the first report when the same numbers (1 of 3000) came at every one of the engine's, ten times a second, while one frame was made. So the app reports the engine's progress to the task as it comes. While one frame takes longer than that wait, the engine's numbers, which count whole frames, do not move, and the same numbers reported again kept the task no longer than no report did: such an export loses the task, whatever the app reports.
+
+When the system takes its task back — the progress stalled, or the user stopped the export from the task's Live Activity, which reaches the app through the same handler — the work is to stop there (`BGTask.expirationHandler`: cancel any ongoing work). The sample cancels the job, and says the hold is gone so that the engine's own task, where the system grants one, keeps the app running while the cancelled export winds down and deletes what it wrote:
 
 ```swift
-task?.onExpiry { Task { @MainActor in engine.background.systemHeldNoLonger(job) } }
+task?.onExpiry {
+    job.cancel()
+    Task { @MainActor in engine.background.systemHeldNoLonger(job) }
+}
 ```
 
-and the task ends with the export, well or not:
+An app that would rather the export went on under the engine's own task says only `systemHeldNoLonger` there. That costs the user's stop on the Live Activity, which then stops nothing, and buys only the time the system grants the engine's own task: when that runs out, the engine cancels the export all the same.
+
+The task ends with the export, well or not:
 
 ```swift
 do {
@@ -42,7 +49,7 @@ do {
 }
 ```
 
-**iOS 17 to 25.** There is no continued processing task; the export continues for the short time iOS grants a backgrounded app, which `EffectsEngine` covers with a background task of its own for every export, on every version. Nothing is reported to the system; when the system is about to stop the app before the export ends, the engine cancels the export. A simulator has no continued processing task at all — it refuses every request for one — so a run on a simulator is an iOS 17-to-25 run whatever the simulator's version: what the continued processing recipe does is proved on devices only, and no simulator log stands for a phone.
+**iOS 17 to 25.** There is no continued processing task; the export continues for the short time iOS grants a backgrounded app, which `EffectsEngine` covers with a background task of its own for every export, on every version. Nothing is reported to the system; when the system is about to stop the app before the export ends, the engine cancels the export. A simulator has no continued processing task — `BGTaskScheduler.submit` refuses the sample's request for one as unavailable — so a run on a simulator is an iOS 17-to-25 run whatever the simulator's version: what the continued processing recipe does is proved on devices only, and no simulator log stands for a phone.
 
 **The journal (every version, both platforms).** While an export runs, the engine keeps a journal of every file it is about to write. An export that is cancelled or fails deletes those files itself before it answers, so a file at an output path always means a finished render; the one exception is a queue that fails at one item or is cancelled, which keeps the files of the items it finished, as `renderQueue.list` reports them; a panic keeps none. A file the disk will not let go of stays in the journal, and the next `start` deletes it. When the *system* ends the process mid-export — its time ran out, or it was killed — the next `start` removes the half-written movie and reports what it removed:
 
