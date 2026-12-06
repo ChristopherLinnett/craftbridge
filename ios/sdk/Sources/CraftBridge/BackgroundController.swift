@@ -37,13 +37,16 @@ import os
 /// never said held is protected as before, on every version. The app keeps its own system task fed with
 /// the export's progress: only that task sees what the system does with it.
 ///
-/// Said on that line, the word holds the job from its first moment. Of its own accord the controller acts
-/// on a job only on the main actor, when the job's task runs out or as the app enters the background,
-/// which passes over a job that holds a task; and a job started in the foreground holds a task the system
-/// sets no deadline for until the app has left the foreground, so neither comes before that line. Every
-/// decision about a job's task is made on the main actor, where UIKit calls a task's expiry, so each task
-/// is ended once, by whichever comes first of the two that end it: a held export's expiry, or the job's
-/// end.
+/// The word takes effect from where it is said. The controller acts on a job of its own accord only on
+/// the main actor, when the job's task runs out or as the app enters the background — and either can
+/// come between the door handing the job to ``protect(_:)`` and the line an app says
+/// ``systemHeld(_:)`` on: where the system granted the engine no task of its own, an entry into the
+/// background in between sees to a job the word has not yet covered, and the word cannot undo it. A door
+/// that starts a job already held closes that gap: ``protectHeld(_:)`` records the job and the word in
+/// the one main-actor step, and every door that starts a job has a held variant built on it, so each
+/// can start a job held from its first moment. Every decision about a job's task is made on the main
+/// actor, where UIKit calls a task's expiry, so each task is ended once, by whichever comes first of
+/// the two that end it: a held export's expiry, or the job's end.
 ///
 /// ``Engine/suspendGpu()`` waits its turn behind a running export, so the GPU is given up once the
 /// export has ended, and the export keeps the device it renders on until then.
@@ -89,15 +92,32 @@ public final class BackgroundController {
     }
 
     /// Keeps the app out of suspension while `job` runs, and cancels it before the system stops the app.
-    /// Every export started through `EffectsEngine.export` is handed here. A job the system grants no
-    /// time for is cancelled when the app enters the background, since nothing would keep it out of
-    /// suspension then. A job handed here again keeps the task it holds.
+    /// Every export started through `EffectsEngine` is handed here, or to ``protectHeld(_:)``. A job the
+    /// system grants no time for is cancelled when the app enters the background, since nothing would keep
+    /// it out of suspension then. A job handed here again keeps the task it holds.
     public func protect(_ job: ExportJob) {
+        start(job, systemHeld: false)
+    }
+
+    /// Like ``protect(_:)``, and says at once that a task of the system holds the app for `job`: the word
+    /// is recorded in the same main-actor step that records the job, so the job is held from its first
+    /// moment — no task's expiry and no entry into the background can find it before the word covers it,
+    /// which is what ``systemHeld(_:)`` said later cannot promise. The held doors of `EffectsEngine`
+    /// hand jobs here; an app hands a job of its own here when it starts it already held. A job handed
+    /// here again keeps the task it holds and its word.
+    public func protectHeld(_ job: ExportJob) {
+        start(job, systemHeld: true)
+    }
+
+    /// The one step that takes a job in: its record, the engine's own task asked beside whatever else
+    /// holds the app, the word if the start itself is held, and the wait for the job's end — all on the
+    /// main actor, as one step, so no other step can come between the record and the word.
+    private func start(_ job: ExportJob, systemHeld held: Bool) {
         let key = ObjectIdentifier(job)
         // A second task for a job already held would replace the first here, which then never ends, and
         // the system stops an app whose task outlives its time.
         guard running[key] == nil else { return }
-        running[key] = Running(job: job, task: begin(for: key))
+        running[key] = Running(job: job, task: begin(for: key), systemHeld: held)
         Task {
             // The text and not `result`: only the job's end matters here, and reading the value would build a
             // tree of the whole reply for every job, a binding's too, which reads the text to be spared it.
@@ -106,10 +126,11 @@ public final class BackgroundController {
         }
     }
 
-    /// Says that a task of the system holds the app for `job`, until ``systemHeldNoLonger(_:)``: from here
-    /// the expiry of the job's own task ends that task and leaves the export running, as this type's
-    /// paragraph on a held export spells out, with why the line after the call that started the job is its
-    /// first moment. A job the controller does not run is left as it is.
+    /// Says that a task of the system holds the app for `job`, until ``systemHeldNoLonger(_:)``: from this
+    /// line the expiry of the job's own task ends that task and leaves the export running, as this type's
+    /// paragraph on a held export spells out — including why a word said on the line after a door answers
+    /// holds the job only from that line, and which doors start a job held before anything can see it
+    /// unprotected. A job the controller does not run is left as it is.
     public func systemHeld(_ job: ExportJob) {
         running[ObjectIdentifier(job)]?.systemHeld = true
     }

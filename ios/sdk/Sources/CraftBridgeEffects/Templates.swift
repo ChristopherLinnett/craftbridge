@@ -49,18 +49,43 @@ extension EffectsEngine.TemplatesCommands {
         progress: @escaping ProgressHandler = { _, _, _ in },
         extra: [String: JSONValue] = [:]
     ) async throws -> ExportJob {
-        // A render names no composition: the engine refuses one, since the template renders an instance
-        // of its own.
+        try await engine.job(
+            "template.render", renderParams(template, values: values, to: output, format: format, extra: extra),
+            progress: progress)
+    }
+
+    /// Renders as ``render(_:values:to:format:progress:extra:)`` does, and holds the job from its first
+    /// moment, as ``EffectsEngine/exportHeld(_:to:format:progress:extra:)`` starts an export: the word
+    /// reaches the engine's background controller in the very step that takes the job in, so the app
+    /// standing under a task of the system's starts the render already held.
+    public func renderHeld(
+        _ template: URL,
+        values: [String: JSONValue] = [:],
+        to output: URL,
+        format: EffectsEngine.RenderQueueCommands.AddFormat? = nil,
+        progress: @escaping ProgressHandler = { _, _, _ in },
+        extra: [String: JSONValue] = [:]
+    ) async throws -> ExportJob {
+        return try await engine.jobHeld(
+            "template.render", renderParams(template, values: values, to: output, format: format, extra: extra),
+            progress: progress)
+    }
+
+    /// The `template.render` parameters both render doors start their job with. A render names no
+    /// composition: the engine refuses one, since the template renders an instance of its own.
+    private func renderParams(
+        _ template: URL,
+        values: [String: JSONValue],
+        to output: URL,
+        format: EffectsEngine.RenderQueueCommands.AddFormat?,
+        extra: [String: JSONValue]
+    ) -> JSONValue {
         let request = engine.exportRequest(comp: nil, to: output, format: format, extra: extra)
-        return try await engine.job(
-            "template.render",
-            given([
-                "template": .string(template.path(percentEncoded: false)),
-                "values": valuesKey(values),
-                "output": request,
-            ]),
-            progress: progress
-        )
+        return given([
+            "template": .string(template.path(percentEncoded: false)),
+            "values": valuesKey(values),
+            "output": request,
+        ])
     }
 }
 

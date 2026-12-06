@@ -35,6 +35,11 @@ enum ExportRecipe {
     /// Whether the export starting now was asked to stop before its job began: the tap can come while the
     /// export waits for the system's task, or for the engine to take the job.
     private static var stopAsked = false
+    /// Whether the system took its task back before there was a job to stop it on: the handler can come at
+    /// any moment, and one installed after the taking-back is never called for the task, so the handler
+    /// only remembers a taking-back that finds no job, and the lines after the export answers then do,
+    /// for the job that is here, what the handler would have done for a live one.
+    private static var revoked = false
     /// The system's task for the export that is running, which its progress is reported to.
     private static var systemTask: (any ExportTask)?
 
@@ -55,12 +60,28 @@ enum ExportRecipe {
         progress: @escaping @MainActor (Double) -> Void
     ) async throws {
         stopAsked = false
+        revoked = false
         let task = await beginTask(title: "Exporting the card")
         systemTask = task
         #if DEBUG
             lastRanUnderSystemTask = task != nil
         #endif
         defer { systemTask = nil }
+        // The system can take its task back at any moment, the export's own start included, and a handler
+        // installed after a taking-back is never called for that task: so the handler goes on before the
+        // export is started. It hops to the main actor, where the job of the moment stands recorded; until
+        // there is a job it only remembers, and the lines after the export answers do what the handler
+        // would have done for a live one.
+        task?.onExpiry {
+            Task { @MainActor in
+                guard let job = running else {
+                    revoked = true
+                    return
+                }
+                job.cancel()
+                engine.background.systemHeldNoLonger(job)
+            }
+        }
         let job: ExportJob
         do {
             if stopAsked { throw CraftError.Cancelled }
@@ -78,17 +99,17 @@ enum ExportRecipe {
             throw error
         }
         running = job
-        // The system's task holds the app for this export, and the engine's own task is a bystander: said on
-        // the line after the export answered, the word holds the export from its first moment.
-        if task != nil { engine.background.systemHeld(job) }
         defer { running = nil }
-        if stopAsked { job.cancel() }
-        // The system takes its task back when the progress stalls or the user stops the export from the
-        // task's Live Activity, and asks the work to stop then. The hold is gone too, so the engine's own
-        // task, where the system grants one, keeps the app running while the cancelled export winds down.
-        task?.onExpiry {
+        if stopAsked || revoked {
+            // Asked to stop while it was starting, or the system took its task back before there was a
+            // job to stop it on: stop it now, and say the hold is gone — what the handler does for a live
+            // job — so the engine's own task, where the system grants one, keeps the app running while
+            // the cancelled export winds down.
             job.cancel()
-            Task { @MainActor in engine.background.systemHeldNoLonger(job) }
+            engine.background.systemHeldNoLonger(job)
+        } else if task != nil {
+            // The system's task holds the app for this export, and the engine's own task is a bystander.
+            engine.background.systemHeld(job)
         }
         do {
             _ = try await job.result
