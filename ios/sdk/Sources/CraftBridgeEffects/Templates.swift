@@ -13,8 +13,12 @@ extension EffectsEngine.TemplatesCommands {
     /// values `template.open` takes; ``TemplateInstance/set(_:_:)`` and
     /// ``TemplateInstance/set(_:media:)`` set them after the open. The answer carries the wrapper
     /// composition the instance plays in, the wrapper's layer that holds the template, which the settings
-    /// after the open name, and the warnings of the fonts the phone lacks.
+    /// after the open name, and the warnings of the fonts the phone lacks. The instance keeps the project's
+    /// identity, read before the open is sent, and a failed read fails the open before it is sent:
+    /// ``TemplateInstance`` says what becomes of an instance when that project is replaced.
     public func open(_ template: URL, values: [String: JSONValue] = [:]) async throws -> TemplateInstance {
+        // Read before the open, so the identity is never a later project's than the ids the open answers.
+        let openedUnder = try await projectEpoch(engine)
         let reply = try await engine.request(
             "template.open",
             given(["template": .string(template.path(percentEncoded: false)), "values": valuesKey(values)])
@@ -31,7 +35,6 @@ extension EffectsEngine.TemplatesCommands {
         if case .array(let items)? = answer["warnings"] {
             warnings = items
         }
-        let openedUnder = try await projectEpoch(engine)
         return TemplateInstance(
             engine: engine, comp: comp, instance: instance, warnings: warnings, openedUnder: openedUnder)
     }
@@ -92,20 +95,27 @@ extension EffectsEngine.TemplatesCommands {
 }
 
 /// An opened template instance: the composition it plays in and the controls to set on it. The engine
-/// keeps the instance in its session only for the life of that project: the instance records the
-/// `projectEpoch` of the project it was opened in, and every use — ``set(_:_:)`` and
-/// ``set(_:media:)`` alike — reads the epoch again first and throws ``CraftError/ProjectReplaced``
-/// when the project has been replaced in the meantime, sending nothing of the instance's ids. That
-/// refusal is how an app learns the instance is gone: after a replacement its ids can name another
-/// project's items, or nothing, and a use that sent them would write somewhere else rather than here.
+/// keeps the instance in its session only for the life of that project. The open reads the project's
+/// `projectEpoch` through `info` before it sends `template.open`, and the instance keeps it; every use —
+/// ``set(_:_:)`` and ``set(_:media:)`` alike — reads the epoch again through `info` before it sends the
+/// instance's ids, and once it differs throws ``CraftError/ProjectReplaced``, having sent none of them.
+/// That refusal is how an app learns the instance is gone: after a replacement its ids can name another
+/// project's items, or nothing.
+///
+/// The check is a request of its own, ahead of the use's, so it refuses a use that begins after a
+/// replacement has finished. An open that a replacement overtakes keeps the epoch of the project before
+/// it, so its instance refuses every use. A replacement that runs while a use is under way, between its
+/// check and its write, is not refused, and the write reaches the new project: until the engine compares
+/// the epoch in the write itself, an app that may replace the project while it uses an instance keeps the
+/// two from running at once.
 public final class TemplateInstance: Sendable {
     private let engine: EffectsEngine
 
     /// The layer of the wrapper that holds the template, as `template.open` answered it.
     private let instance: JSONValue
 
-    /// The epoch of the project the open finished in, as `info` answered it beside the answer: the one
-    /// value every use compares, per this type's doc.
+    /// The project's epoch as `info` answered it just before the open was sent: the one value every use
+    /// compares, per this type's doc.
     private let openedUnder: JSONValue
 
     /// The wrapper composition the instance plays in: what a preview or ``EffectsEngine/export(_:to:format:progress:extra:)``
@@ -139,9 +149,9 @@ public final class TemplateInstance: Sendable {
         }
     }
 
-    /// Sets the control `control` to `value`, the way the engine sets a control on the instance. Once
-    /// the instance's project has been replaced the use is refused as ``CraftError/ProjectReplaced``,
-    /// sending nothing; the type doc says when and why.
+    /// Sets the control `control` to `value`, the way the engine sets a control on the instance. Where the
+    /// type doc says a replaced project refuses a use, this throws ``CraftError/ProjectReplaced`` and sends
+    /// nothing.
     public func set(_ control: String, _ value: JSONValue) async throws {
         try await projectStands()
         _ = try await engine.essential.set(layer: instance, control: .name(control), value: value, extra: place)

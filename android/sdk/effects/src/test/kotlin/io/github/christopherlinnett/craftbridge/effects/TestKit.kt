@@ -51,7 +51,8 @@ internal class RecordingBoundary : BoundaryEngine(NoHandle) {
 internal fun boundaryEngine(boundary: RecordingBoundary): EffectsEngine = EffectsEngine(Engine.fromBoundary(boundary))
 
 /** What the engine was asked, kept for the test to read; each method answers what the test scripted
- * for it, or the same plain reply when nothing was scripted. */
+ * for it, or, unscripted, the same plain reply, bar `info`, which answers the one project identity
+ * [epochAnswer], as the engine answers every `info` with one. */
 internal class Asked(
     private val scripted: Map<String, JSONValue> = emptyMap(),
 ) {
@@ -62,7 +63,7 @@ internal class Asked(
         params: JSONValue,
     ): JSONValue {
         all.add(method to params)
-        return scripted[method] ?: JSONValue.Text("done")
+        return scripted[method] ?: if (method == "info") epochAnswer else JSONValue.Text("done")
     }
 }
 
@@ -80,11 +81,12 @@ internal fun exec(
     ),
 )
 
-/** The reply `info` gives a scripted transport: one project identity, so an opened instance stands as
- * it does until a test moves the epoch on purpose. */
+/** The reply `info` gives a transport of the tests': one project identity, so an opened instance stands
+ * as it does until a test moves the epoch on purpose. */
 internal val epochAnswer: JSONValue = JSONValue.Object(mapOf("projectEpoch" to JSONValue.Number(1.0)))
 
-/** The asks that are not the epoch reads the template calls make beside their opens and uses. */
+/** The asks that are not the epoch reads a template's open and its uses make through `info`: what the
+ * calls sent, in the order they sent it. */
 internal fun List<Pair<String, JSONValue>>.sends(): List<Pair<String, JSONValue>> = filter { it.first != "info" }
 
 /** The answer a `template.open` of a wrapper around one instance answers: the composition, the layer

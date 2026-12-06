@@ -1,7 +1,7 @@
 // Opening a template, filling its controls and what each call really sends: over a transport that
 // answers the way the engine's `template.open`, `template.setMedia` and `essential.set` do. The epoch
-// reads the instance makes beside its open and its uses are asked of `info` and answer [epochAnswer];
-// they stand outside every list of what a call sends, which is what these tests pin.
+// reads an open and each use make through `info` are no part of what a call sends, so every list here is
+// read through [sends].
 
 package io.github.christopherlinnett.craftbridge.effects
 
@@ -30,8 +30,9 @@ private fun assertOpenRefused(
 class TemplatesCallTest {
     @Test
     fun openSendsTheTemplateAndItsValuesAndAnswersTheInstance() {
-        val asked = Asked(scripted = mapOf("template.open" to openAnswer, "info" to epochAnswer))
+        val asked = Asked(scripted = mapOf("template.open" to openAnswer))
         val card = await { fakeEngine(asked).templates.open("/cards/birthday.ectemplate", mapOf("Name" to "Sam".jsonValue)) }.getOrThrow()
+        val sent = asked.all.sends()
         assertEquals(
             JSONValue.Object(
                 mapOf(
@@ -39,18 +40,9 @@ class TemplatesCallTest {
                     "values" to JSONValue.Object(mapOf("Name" to JSONValue.Text("Sam"))),
                 ),
             ),
-            asked.all
-                .sends()
-                .single()
-                .second,
+            sent.single().second,
         )
-        assertEquals(
-            "template.open",
-            asked.all
-                .sends()
-                .single()
-                .first,
-        )
+        assertEquals("template.open", sent.single().first)
         assertEquals(JSONValue.Number(3.0), card.comp)
         assertEquals(1, card.warnings.size)
     }
@@ -67,26 +59,20 @@ class TemplatesCallTest {
 
     @Test
     fun settingAControlNamesTheInstanceTheOpenAnswered() {
-        val asked = Asked(scripted = mapOf("template.open" to openAnswer, "info" to epochAnswer))
+        val asked = Asked(scripted = mapOf("template.open" to openAnswer))
         val card = await { fakeEngine(asked).templates.open("/cards/birthday.ectemplate") }.getOrThrow()
         await { card.set("Name", "Sam".jsonValue) }
         await { card.set("Name", "Wilma".jsonValue) }
-        // The open, then one essential.set for each control written, each after its epoch read: nothing
-        // is asked to find the layer.
+        // The open, then one essential.set for each control written: nothing is asked to find the layer.
         val written = listOf(essentialSet("Name", JSONValue.Text("Sam")), essentialSet("Name", JSONValue.Text("Wilma")))
-        assertEquals(
-            written,
-            asked.all
-                .sends()
-                .drop(1)
-                .map { it.second },
-        )
+        val sent = asked.all.sends()
+        assertEquals(written, sent.drop(1).map { it.second })
     }
 
     @Test
     fun settingAMediaControlIsOneRequestThatAnswersTheEnginesSet() {
         val set = JSONValue.Object(mapOf("control" to JSONValue.Number(2.0), "item" to JSONValue.Number(9.0)))
-        val asked = Asked(scripted = mapOf("template.open" to openAnswer, "template.setMedia" to set, "info" to epochAnswer))
+        val asked = Asked(scripted = mapOf("template.open" to openAnswer, "template.setMedia" to set))
         val card = await { fakeEngine(asked).templates.open("/cards/birthday.ectemplate") }.getOrThrow()
         val answer = await { card.set("Photo", File("/sdcard/Download/dog.mp4")) }.getOrThrow()
         val sent =
@@ -135,7 +121,7 @@ class TemplatesCallTest {
 
 /** An open whose media set is always refused with [refused], however the refusal is worded. */
 private fun refusedCard(refused: CommandFailedException): TemplateInstance {
-    val asked = Asked(scripted = mapOf("template.open" to openAnswer, "info" to epochAnswer))
+    val asked = Asked(scripted = mapOf("template.open" to openAnswer))
     val engine =
         EffectsEngine(fakeCore()) { method, params ->
             if (method == "template.setMedia") throw refused

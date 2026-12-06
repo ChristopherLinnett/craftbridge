@@ -1,6 +1,7 @@
 // Uses of an opened card after its project was replaced, on the simulator through a real engine: the
 // epoch every state read answers pins an instance to its project, the same use before a replacement is
-// taken as today, and a replaced project refuses each door by name and sends nothing.
+// taken as today, and a replaced project refuses each door by name and sends nothing, even where the new
+// project's own card has taken the old card's ids.
 
 import CraftBridge
 import CraftBridgeEffects
@@ -27,21 +28,31 @@ private let replacedWords =
         try await card.set("Name", "Sam")
         #expect(try await controls(of: card, in: engine)["Name"] == .string("Sam"))
         _ = try await engine.file.newProject()
-        let untouched = try await engine.exec("edit.history.list")
-        // The text door refuses by name, in the pinned sentence, and sends nothing: the new project's
-        // history stands as it stood before the refusal.
+        // The same card, made and opened again in the new project, takes the old card's ids, since ids start
+        // again from the first after a replacement: a use the guard let through would write on this card.
+        let again = dir.appending(path: "again", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: again, withIntermediateDirectories: true)
+        let twin = try await engine.templates.open(
+            try await makeCardTemplate(engine, in: again, width: 32, height: 18, seconds: 1)
+        )
+        #expect(twin.comp == card.comp, "the new project's card took ids of its own")
+        let history = try await engine.exec("edit.history.list")
+        let twinControls = try await controls(of: twin, in: engine)
+        // The text door refuses by name, in the pinned sentence.
         do {
             try await card.set("Name", "Wilma")
             Issue.record("a use after the replacement was taken")
         } catch let refusal as CraftError.ProjectReplaced {
             #expect(refusal.errorDescription == replacedWords, "refused as \(refusal.errorDescription ?? "")")
         }
-        #expect(try await engine.exec("edit.history.list") == untouched, "the refused use sent something")
-        // The media door refuses the same way, before its file is ever looked at.
+        // The media door refuses the same way, before its file, one the engine would take, is ever looked at.
         await #expect(throws: CraftError.ProjectReplaced.self) {
-            try await card.set("Photo", media: dir.appending(path: "none.png"))
+            try await card.set("Photo", media: again.appending(path: "photo.png"))
         }
-        #expect(try await engine.exec("edit.history.list") == untouched, "the refused media use sent something")
+        // Neither refused use reached the engine: the card holding the old ids, and the history, stand as
+        // they stood.
+        #expect(try await controls(of: twin, in: engine) == twinControls, "a refused use wrote on the new card")
+        #expect(try await engine.exec("edit.history.list") == history, "a refused use sent something")
         try await engine.shutDown()
     }
 }

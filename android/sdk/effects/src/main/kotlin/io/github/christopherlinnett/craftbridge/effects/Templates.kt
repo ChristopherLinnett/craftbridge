@@ -26,22 +26,25 @@ private fun templateFields(
  * Open the `.ectemplate` at [template], applying [values] to its controls as it opens, and answer the
  * [TemplateInstance] they made: its composition to preview and export, the composition's layer that holds
  * the template, which the settings after the open name, and the template's text layers whose fonts this
- * phone lacks, the warnings §5 shows beside the card. The instance records the answer's project identity
- * beside it: [TemplateInstance] says what becomes of an instance when that project is replaced.
+ * phone lacks, the warnings §5 shows beside the card. The instance keeps the project's identity, read
+ * before the open is sent: [TemplateInstance] says what becomes of an instance when that project is replaced.
  *
  * @throws CraftException with the engine's own answer, its refusal of a bad control value among them,
- * which it makes before it imports anything.
+ * which it makes before it imports anything; and when the read of the project's identity fails, before
+ * the open is sent.
  */
 public suspend fun TemplatesCommands.open(
     template: String,
     values: Map<String, JSONValue> = emptyMap(),
 ): TemplateInstance {
+    // Read before the open, so the identity is never a later project's than the ids the open answers.
+    val openedUnder = projectEpoch(engine)
     val answer = engine.request("template.open", JSONValue.Object(templateFields(template, values)))
     val entries = (answer as? JSONValue.Object)?.entries.orEmpty()
     val comp = entries["comp"] as? JSONValue.Number ?: throw engineAnsweredBadly("`template.open` answered no composition")
     val instance = entries["instance"] as? JSONValue.Number ?: throw engineAnsweredBadly("`template.open` answered no instance")
     val warnings = (entries["warnings"] as? JSONValue.Array)?.values.orEmpty()
-    return TemplateInstance(engine, comp, instance, warnings, projectEpoch(engine))
+    return TemplateInstance(engine, comp, instance, warnings, openedUnder)
 }
 
 /**
@@ -68,12 +71,18 @@ public suspend fun TemplatesCommands.render(
  * An opened template: its composition, and the controls to fill before previewing or exporting it. Each
  * setting is one call naming the instance layer the open answered.
  *
- * An instance lives only with the project it was opened in: it records the `projectEpoch` that `info`
- * answered when the open finished, and every use — both [set]s alike — reads that epoch again through
- * `info` before it sends anything and fails with [ProjectReplacedException] when the project has been
- * replaced since, sending nothing. That refusal is how an app learns the instance is gone: after a
- * replacement its ids can name another project's items, or nothing, and a use that sent them would
- * write somewhere else rather than here.
+ * An instance lives only with the project it was opened in. The open reads the project's `projectEpoch`
+ * through `info` before it sends `template.open`, and the instance keeps it; every use — both [set]s
+ * alike — reads the epoch again through `info` before it sends the instance's ids, and once it differs
+ * fails with [ProjectReplacedException], having sent none of them. That refusal is how an app learns the
+ * instance is gone: after a replacement its ids can name another project's items, or nothing.
+ *
+ * The check is a request of its own, ahead of the use's, so it refuses a use that begins after a
+ * replacement has finished. An open that a replacement overtakes keeps the epoch of the project before it,
+ * so its instance refuses every use. A replacement that runs while a use is under way, between its check
+ * and its write, is not refused, and the write reaches the new project: until the engine compares the
+ * epoch in the write itself, an app that may replace the project while it uses an instance keeps the two
+ * from running at once.
  */
 public class TemplateInstance internal constructor(
     private val engine: EffectsEngine,
@@ -83,8 +92,8 @@ public class TemplateInstance internal constructor(
     private val instance: JSONValue.Number,
     /** The text layers whose fonts this phone lacks, as the engine describes them: what §5 warns about. */
     public val warnings: List<JSONValue>,
-    /** The epoch of the project the open finished in, as `info` answered it beside the answer: the one
-     * value every use compares, per this class's doc. */
+    /** The project's epoch as `info` answered it just before the open was sent: the one value every use
+     * compares, per this class's doc. */
     private val openedUnder: JSONValue,
 ) {
     /** The instance's own place in the project: its composition and the layer that holds it, named as
@@ -104,8 +113,8 @@ public class TemplateInstance internal constructor(
      * Set the template's control named [name] to [value], as the engine takes it for that control's kind.
      *
      * @throws CraftException when no control bears that name, or the value does not suit it.
-     * @throws ProjectReplacedException when this instance's project no longer stands; the class doc
-     * says when and why.
+     * @throws ProjectReplacedException where the class doc says a replaced project refuses a use,
+     * having sent nothing.
      */
     public suspend fun set(
         name: String,
@@ -122,8 +131,7 @@ public class TemplateInstance internal constructor(
      * read as a file to import.
      *
      * @throws CraftException when the engine refuses the file or the control, in its own words.
-     * @throws ProjectReplacedException likewise, before the file is looked at; the class doc says when
-     * and why.
+     * @throws ProjectReplacedException as the other [set] does, before the file is looked at.
      */
     public suspend fun set(
         name: String,
