@@ -715,6 +715,69 @@ fn a_run_that_saved_elsewhere_after_its_opening_answers_unchecked_as_the_same_ba
     answered_unchecked(&mut app, &moved, "the `run` that saved elsewhere after its opening")
 }
 
+const SAVED_TO_COPY: &str = "Saved only to the copy";
+
+/// A call that opened its project at A, saved it as B, and then ran a failing atomic batch that
+/// opened A again before rolling back. The engine's rollback restores the document saved at B —
+/// the batch's snapshot holds the project, its history and its state alone, not the session's
+/// file (`crates/engine/src/cmd/batch.rs`:70, :102-108) — and leaves the session at the file the
+/// rolled-back opening named (`crates/engine/src/cmd/file.rs`:55), with the count of replacements
+/// moved by both openings: neither the save nor the rollback moves it back
+/// (`crates/engine/src/cmd/file.rs`:98, `crates/engine/src/session/edit.rs`:224). So the file the
+/// call tracked matches the file the session stands at, and the engine's count matches the call's
+/// account: neither of the two readings the guard takes can tell this call from one whose reopened
+/// file really did produce the project open, while the project open is B's document, which no
+/// standing opening of the call produced. A search under A would relink that document onto A's
+/// folder, where B's media do not lie; a search under B was never this call's to run. The call
+/// therefore answers unchecked, and the guard stands unsure of any call whose rolled-back batch
+/// opened or saved a project.
+#[test]
+fn a_run_whose_rolled_back_batch_reopened_the_projects_file_answers_the_restored_document_unchecked() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let twin = moved.new.join("twin");
+    std::fs::create_dir_all(&twin).map_err(|error| format!("the twin folder: {error}"))?;
+    let mut app = moved.app()?;
+    let before = epoch(&mut app)?;
+    let failure = match app.request(
+        "run",
+        json!({"steps": [
+            opening(&moved.project()),
+            {"command": "layer.newText", "params": {"text": SAVED_TO_COPY}},
+            a_save_to(&twin, "copy.ecproj"),
+            json!({"command": "engine.batch", "params": {"steps": [opening(&moved.project()), a_layer_for_no_composition()]}}),
+        ]}),
+    ) {
+        Ok(answer) => return Err(format!("the batch's last step names a composition that is not there: {answer}")),
+        Err(error) => error.to_string(),
+    };
+    assert!(
+        failure.contains("step 2 (layer.newText)") && failure.contains("the batch was rolled back"),
+        "the engine answers its atomic batch rolled back: {failure}"
+    );
+    // What the engine leaves after that call, which is what the guard has to answer for: the
+    // session at the file the rolled-back opening named, not the file the document was saved to;
+    // the count of replacements moved by both openings, neither save nor rollback counting back;
+    // and the document the batch found, saved at the copy — it holds the edit that only the copy
+    // was saved with, and the reopened file on disk does not.
+    let summary = query(&mut app, "project.summary", &json!({}))?;
+    assert!(
+        stands_at(&summary, &moved.project())?,
+        "the rollback left the session at the file its rolled-back opening named, not the one the document was saved to: {summary}"
+    );
+    assert_eq!(epoch(&mut app)?, before + 2, "both openings moved the count of replacements, and neither the save nor the rollback moved it back: {summary}");
+    assert!(
+        app.request("props", json!({"layer": SAVED_TO_COPY})).is_ok(),
+        "the document open is the one saved to the copy: it holds what only that copy was saved with: {summary}"
+    );
+    let reopened = std::fs::read_to_string(moved.project()).map_err(|error| format!("reading the reopened file: {error}"))?;
+    assert!(!reopened.contains(SAVED_TO_COPY), "the file the session stands at holds no edit that only the copy was saved with: it is not the document open");
+    // Which is why the call vouches for no folder: it searched none, and the reopened project's
+    // media still name the old container — nothing relinked onto the reopened file's folder, and
+    // the deleted one no search went looking for.
+    assert!(finished_checks(&mut app)?.is_empty(), "the rollback restored a document that no standing opening of the call produced, so no folder was searched");
+    media_answer_where_they_lie(&mut app, &moved, "the run whose rolled-back batch reopened the project's own file")
+}
+
 /// The batch tool answers its opening checked after its steps: the route that runs a whole batch
 /// in one call searches once, after the call, when the answer still stands in the folder its
 /// opening opened from.

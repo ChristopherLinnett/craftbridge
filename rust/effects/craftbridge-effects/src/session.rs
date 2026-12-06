@@ -43,6 +43,9 @@ use crate::{fonts, plugins};
 struct MediaImporter {
     /// The session's file services: the one way this importer reads a file a model names.
     services: Arc<dyn Services>,
+    /// The byte limits this importer weighs every read against: production builds take
+    /// [`MediaLimits::default`]; a unit test stands its own figures in over the same chain.
+    limits: MediaLimits,
 }
 
 /// The most bytes this importer reads of one model's own file, or of one of the files that model
@@ -67,10 +70,32 @@ pub(crate) const MODEL_FILE_MAX_BYTES: u64 = 1 << 28;
 /// exactly as it is for a file the confinement refuses, one no stamp sizes, or one that is not there.
 const MODEL_SIDES_MAX_BYTES: u64 = 4 * MODEL_FILE_MAX_BYTES;
 
+/// The importer's byte limits as one value: the per-file cap and the side budget, the two figures
+/// the constants above state for production. Every production build of the importer takes the
+/// value [`MediaLimits::default`] gives; the same value read at smaller figures lets one unit
+/// test the same accepted, refused and remaining-budget cases for a stand-in file that costs the
+/// run kilobytes instead of gigabytes, with no second path through the loader to keep in step.
+#[derive(Clone, Copy)]
+struct MediaLimits {
+    /// The most read of one model's own file, or of one file it names: [`MODEL_FILE_MAX_BYTES`]
+    /// in production, a stand-in for it where a test weighs a simulated file.
+    per_file: u64,
+    /// The budget across one model's side files: [`MODEL_SIDES_MAX_BYTES`] in production, a
+    /// stand-in for it where a test spends a budget.
+    sides: u64,
+}
+
+impl Default for MediaLimits {
+    /// The production figures, the ones every guide and refusal quotes.
+    fn default() -> Self {
+        MediaLimits { per_file: MODEL_FILE_MAX_BYTES, sides: MODEL_SIDES_MAX_BYTES }
+    }
+}
+
 impl MediaImporter {
-    /// The importer over the file services `session` holds now.
+    /// The importer over the file services `session` holds now, at the production limits.
     fn over(session: &Session) -> Arc<dyn Importer> {
-        Arc::new(MediaImporter { services: session.services.clone() })
+        Arc::new(MediaImporter { services: session.services.clone(), limits: MediaLimits::default() })
     }
 
     /// Whether EffectCraft's probe of `path` reads files beside it: the media crate routes exactly the
@@ -118,7 +143,7 @@ impl Importer for MediaImporter {
         if !Self::names_side_files(path) {
             return effectcraft_media::probe(path).map_err(|error| error.to_string());
         }
-        let bytes = self.read_bounded(path, MODEL_FILE_MAX_BYTES).map_err(|error| effectcraft_media::MediaError::Io(format!("{path}: {error}")).to_string())?;
+        let bytes = self.read_bounded(path, self.limits.per_file).map_err(|error| effectcraft_media::MediaError::Io(format!("{path}: {error}")).to_string())?;
         let spent = std::cell::Cell::new(0u64);
         let beside = |name: &str| {
             let file = doc_path::resolve(name, Some(path)).ok()?;
@@ -129,7 +154,7 @@ impl Importer for MediaImporter {
             // spends nothing. A side file that no longer fits what is left — like one too large
             // for a single file, or one no stamp will weigh — is answered by nothing: the
             // refused-file rule, probed without it, never opened.
-            let bound = MODEL_FILE_MAX_BYTES.min(MODEL_SIDES_MAX_BYTES.saturating_sub(spent.get()));
+            let bound = self.limits.per_file.min(self.limits.sides.saturating_sub(spent.get()));
             let bytes = self.read_bounded(&file, bound).ok()?;
             spent.set(spent.get().saturating_add(bytes.len() as u64));
             Some(bytes)
@@ -517,32 +542,43 @@ pub(crate) mod tests {
         }
     }
 
+    /// The limits every bound case below runs the loader at: production's one-file-to-side-budget
+    /// ratio of 1:4 at figures a unit run can afford, so a simulated file costs its test a few
+    /// KiB, and not production's 256 MiB per file and 1 GiB of side budget. The fractions the
+    /// tests weigh reads at — nine-tenths of a cap, four-fifths, the last of the budget — stand
+    /// for the same cases at either scale.
+    const TEST_LIMITS: MediaLimits = MediaLimits { per_file: 1 << 12, sides: 1 << 14 };
+
     /// The whole services chain a session's probe really reads through: the recorder as the
     /// session's own services, wrapped by `confined` the way the app confines a session, so the
     /// confined services over the recorder carry the model and its side files, and the importer
-    /// installed is the one the confinement leaves in place.
+    /// installed over them is the production build at the test's limits — the same one path
+    /// through the same chain, only the figures standing in for production's.
     fn confined_over(recorder: Arc<ReadRecorder>, root: &std::path::Path) -> Arc<dyn Importer> {
         let confinement = Confinement::new(&[root.to_path_buf()], &[]).expect("a confinement over the scratch folder");
         let mut session = build(Platform::current(), &folders(None), &HardwareChoice::default());
         session.services = recorder;
         let mut backend = confined(session, confinement);
-        backend.session().expect("the confined session").importer.clone().expect("the importer the confinement installs")
+        let session = backend.session().expect("the confined session");
+        let importer = Arc::new(MediaImporter { services: session.services.clone(), limits: TEST_LIMITS });
+        session.importer = Some(importer.clone());
+        importer
     }
 
     #[test]
     fn a_model_probe_asks_every_read_bounded_to_the_model_cap() {
         let (_scratch, model, sides) = a_model_naming(&["buffer.bin"]);
         let recorder = Arc::new(ReadRecorder::default());
-        MediaImporter { services: recorder.clone() }.probe(&model.to_string_lossy()).expect("the model probes");
+        MediaImporter { services: recorder.clone(), limits: TEST_LIMITS }.probe(&model.to_string_lossy()).expect("the model probes");
         assert_eq!(
             recorder.bound_of(&model),
-            Some(Some(MODEL_FILE_MAX_BYTES)),
+            Some(Some(TEST_LIMITS.per_file)),
             "the model's own file is asked for as a bounded read at the cap, never whole: {:?}",
             recorder.reads()
         );
         assert_eq!(
             recorder.bound_of(&sides[0]),
-            Some(Some(MODEL_FILE_MAX_BYTES)),
+            Some(Some(TEST_LIMITS.per_file)),
             "the file the model names is asked for as a bounded read at the cap, never whole: {:?}",
             recorder.reads()
         );
@@ -552,10 +588,10 @@ pub(crate) mod tests {
     fn an_oversized_model_file_is_refused_before_a_byte_of_it_is_read() {
         let (scratch, model, _) = a_model_naming(&["buffer.bin"]);
         let recorder = Arc::new(ReadRecorder::default());
-        recorder.claim(&model, MODEL_FILE_MAX_BYTES + 1);
+        recorder.claim(&model, TEST_LIMITS.per_file + 1);
         let importer = confined_over(recorder.clone(), &scratch.path().canonicalize().expect("the scratch folder as the disk names it"));
         let error = importer.probe(&model.to_string_lossy()).expect_err("a model whose length passes the cap does not probe");
-        assert!(error.contains("scene.gltf") && error.contains(&MODEL_FILE_MAX_BYTES.to_string()), "the refusal names the file and the cap it passed: {error}");
+        assert!(error.contains("scene.gltf") && error.contains(&TEST_LIMITS.per_file.to_string()), "the refusal names the file and the cap it passed: {error}");
         assert!(!recorder.read(&model), "the oversized model's bytes were never read: {:?}", recorder.reads());
     }
 
@@ -563,7 +599,7 @@ pub(crate) mod tests {
     fn an_oversized_side_file_is_left_out_of_its_models_probe_without_being_read() {
         let (scratch, model, sides) = a_model_naming(&["buffer.bin"]);
         let recorder = Arc::new(ReadRecorder::default());
-        recorder.claim(&sides[0], MODEL_FILE_MAX_BYTES + 1);
+        recorder.claim(&sides[0], TEST_LIMITS.per_file + 1);
         let importer = confined_over(recorder.clone(), &scratch.path().canonicalize().expect("the scratch folder as the disk names it"));
         // The refused side file is what a file that is not there is to this probe: the same
         // failure the loader makes of the model without it, its bytes never opened.
@@ -588,9 +624,9 @@ pub(crate) mod tests {
         let (scratch, model, named) = a_model_naming(&five);
         let recorder = Arc::new(ReadRecorder::default());
         for file in named.iter().take(4) {
-            recorder.answer_as(file, MODEL_FILE_MAX_BYTES * 9 / 10);
+            recorder.answer_as(file, TEST_LIMITS.per_file * 9 / 10);
         }
-        recorder.claim(&named[4], MODEL_FILE_MAX_BYTES / 2);
+        recorder.claim(&named[4], TEST_LIMITS.per_file / 2);
         let importer = confined_over(recorder.clone(), &scratch.path().canonicalize().expect("the scratch folder as the disk names it"));
         let error = importer
             .probe(&model.to_string_lossy())
@@ -643,14 +679,14 @@ pub(crate) mod tests {
         // default keeps them — weighing what the whole read brought, after it.
         let (_scratch, model, named) = a_model_naming(&["one.bin", "two.bin", "three.bin", "four.bin", "five.bin"]);
         let recorder = Arc::new(ReadRecorder::default());
-        let answered = MODEL_FILE_MAX_BYTES * 8 / 10;
+        let answered = TEST_LIMITS.per_file * 8 / 10;
         for file in named.iter().take(4) {
             recorder.answer_as(file, answered);
         }
-        let left = MODEL_SIDES_MAX_BYTES - 4 * answered;
+        let left = TEST_LIMITS.sides - 4 * answered;
         recorder.claim(&named[4], left / 2);
-        recorder.answer_as(&named[4], left + MODEL_FILE_MAX_BYTES / 16);
-        let importer = MediaImporter { services: recorder.clone() };
+        recorder.answer_as(&named[4], left + TEST_LIMITS.per_file / 16);
+        let importer = MediaImporter { services: recorder.clone(), limits: TEST_LIMITS };
         let error = importer.probe(&model.to_string_lossy()).expect_err("a read over what was left of the budget answers nothing, as every refused read does");
         assert!(error.contains("five.bin"), "the model is probed without the refused side file: {error}");
         assert_eq!(
@@ -672,11 +708,11 @@ pub(crate) mod tests {
         let (_scratch, model, _) = a_model_naming(&["buffer.bin"]);
         let recorder = Arc::new(ReadRecorder::default());
         recorder.ignore_bounds();
-        recorder.answer_as(&model, MODEL_FILE_MAX_BYTES + 1);
-        let importer = MediaImporter { services: recorder.clone() };
+        recorder.answer_as(&model, TEST_LIMITS.per_file + 1);
+        let importer = MediaImporter { services: recorder.clone(), limits: TEST_LIMITS };
         let error = importer.probe(&model.to_string_lossy()).expect_err("bytes over the cap cannot pass for the model's own");
         assert!(
-            error.contains("scene.gltf") && error.contains(&MODEL_FILE_MAX_BYTES.to_string()),
+            error.contains("scene.gltf") && error.contains(&TEST_LIMITS.per_file.to_string()),
             "the refusal names the file and the bound its read crossed: {error}"
         );
     }

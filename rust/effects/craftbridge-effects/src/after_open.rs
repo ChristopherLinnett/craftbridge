@@ -28,7 +28,11 @@
 //! project's folder would relink this project's media onto that project's files. The engine itself
 //! does not keep the two together: a failing atomic `engine.batch` restores the project it found but
 //! leaves the session's file, and the count of replacements, where an opening among its steps put
-//! them (`crates/engine/src/cmd/batch.rs`:102-108); a save gives the open project another file; and
+//! them (`crates/engine/src/cmd/batch.rs`:102-108), and a rolled-back opening or save keeps that
+//! state: where the step moved the session's file is where it stays, and what a rolled-back save
+//! wrote stands on the disk, neither part of what the rollback restores — so a call that rolled
+//! back one no longer knows which file its open project came from, and [`Openings::check`] runs on
+//! nothing for it; a save gives the open project another file; and
 //! commands other than an opening replace the project too, while the engine marks none of them as
 //! such. What does hold is that a replacement either reads the project from a file and gives the
 //! session that very file in the same step, as `file::open` does (`crates/engine/src/cmd/file.rs`:55),
@@ -50,6 +54,11 @@ const BATCH: &str = "engine.batch";
 /// as the session's file, byte for byte, and it fails only before it replaces the project, the
 /// check on opening being off in the plugin's session (`crates/engine/src/cmd/file.rs`:43-84).
 const OPEN: &str = "file.open";
+/// The commands that save the open project to a file: each writes that file and gives the session
+/// that file (`crates/engine/src/cmd/file.rs`:95-102), whichever it saves to — `file.save` names
+/// a path or takes the session's own, `file.saveAs` requires one, and `file.incrementAndSave`
+/// makes a new one from the session's (:105-118).
+const SAVED: [&str; 3] = ["file.save", "file.saveAs", "file.incrementAndSave"];
 
 /// What a call shows of the opening that produced the project it leaves open.
 enum Opened {
@@ -141,7 +150,9 @@ impl Openings {
     /// `engine.batch` is read by its own answer: every step ran and stood when it answered; when it
     /// failed, the steps before the one its failure names ran and the rest never did (:76-86), and
     /// those that ran stand unless the batch was atomic, which restores the project it found
-    /// (:102-108), so the opening before it still produced the project open. A batch never runs a
+    /// (:102-108), so the opening before it still produced the project open — unless a rolled-back
+    /// step was itself an opening or a save, which leaves the account holding nothing sure of the
+    /// project open ([`Openings::undone`]). A batch never runs a
     /// batch among its steps (:14, :82), so its steps are read as commands of their own.
     pub(crate) fn ran(&mut self, command: &str, params: &Value, outcome: Outcome) {
         if command != BATCH {
@@ -162,8 +173,11 @@ impl Openings {
             match (stood, command == OPEN) {
                 (true, true) => self.replaced(params.get("path").and_then(Value::as_str)),
                 (true, false) => self.followed(),
-                (false, true) => self.counted += 1,
-                (false, false) => {}
+                (false, true) => {
+                    self.counted += 1;
+                    self.undone(command);
+                }
+                (false, false) => self.undone(command),
             }
         }
         // A failed batch ran at least its failing step after those, and an atomic one then put
@@ -185,6 +199,23 @@ impl Openings {
     fn followed(&mut self) {
         if let Opened::File { last, .. } = &mut self.opened {
             *last = false;
+        }
+    }
+
+    /// A step that ran and that a failing batch then rolled back. What the step did to the
+    /// document the rollback put back, but what an opening or a save among them did to the file
+    /// the session stands at, and what a save wrote on the disk, stay: the snapshot restored holds
+    /// the project, its history and its state alone, not the session's file
+    /// (`crates/engine/src/cmd/batch.rs`:70, :102-108). A call that rolled back such a step is
+    /// left unable to say which file its open project came from: where it reopened the very file
+    /// the call was tracking, and the count of replacements matches as well, the document the
+    /// rollback restored is the one saved from before the batch, not one the reopened file
+    /// produced, and the guard's two readings cannot tell that call from an honest reopening. A
+    /// search under either candidate file could relink the project onto the wrong folder, so
+    /// rather than model which file is the right one the account holds none, and no check runs.
+    fn undone(&mut self, command: &str) {
+        if command == OPEN || SAVED.contains(&command) {
+            self.opened = Opened::Nothing;
         }
     }
 
