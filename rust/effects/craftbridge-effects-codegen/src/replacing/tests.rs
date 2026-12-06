@@ -74,8 +74,8 @@ fn runner(s: &mut Session, _: &Value) -> Result<Value> {
     ok()
 }
 fn current() -> Vec<(String, Value)> { find("t") }
-fn find(id: &str) -> Vec<(String, Value)> { tutorials() }
-fn tutorials() -> Vec<(String, Value)> { vec![] }
+fn find(id: &str) -> Vec<(String, Value)> { learn::tutorials() }
+mod learn { pub fn tutorials() -> Vec<(String, Value)> { vec![] } }
 "#;
 
 #[test]
@@ -95,8 +95,8 @@ fn a_runner_of_the_tutorial_lists_replaces_when_a_list_holds_a_replacement() {
 const COUNTED: &str = r#"
 pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.direct", "D", [], direct), cmd!("x.counted", "C", [], counted)] }
 fn direct(s: &mut Session, _: &Value) -> Result<Value> { s.replace_project(got(), None); ok() }
-fn counted(s: &mut Session, p: &Value) -> Result<Value> { let n = tutorials().len(); s.execute(text_of(p), p.clone())?; ok() }
-fn tutorials() -> Vec<(String, Value)> { vec![] }
+fn counted(s: &mut Session, p: &Value) -> Result<Value> { let n = learn::tutorials().len(); s.execute(text_of(p), p.clone())?; ok() }
+mod learn { pub fn tutorials() -> Vec<(String, Value)> { vec![] } }
 "#;
 
 #[test]
@@ -387,8 +387,8 @@ fn a_specs_own_handler_run_with_the_session_runs_its_command() {
     let lib = r#"
 pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.direct", "D", [], direct), cmd!("x.via", "V", [], via)] }
 fn direct(s: &mut Session, _: &Value) -> Result<Value> { s.replace_project(got(), None); ok() }
-fn via(s: &mut Session, p: &Value) -> Result<Value> { let spec = find("x.direct").ok_or_else(|| none())?; (spec.run)(s, p) }
-pub fn find(id: &str) -> Option<&'static CommandSpec> { None }
+fn via(s: &mut Session, p: &Value) -> Result<Value> { let spec = commands::find("x.direct").ok_or_else(|| none())?; (spec.run)(s, p) }
+mod commands { pub fn find(id: &str) -> Option<&'static CommandSpec> { None } }
 "#;
     assert_eq!(marks_of(lib).unwrap(), set(&["x.direct", "x.via"]));
 }
@@ -482,9 +482,28 @@ fn looped(s: &mut Session, _: &Value) -> Result<Value> { let mut t = Session::ne
 #[test]
 fn a_closure_runs_where_it_is_called_not_where_it_is_built() {
     let lib = r#"
-pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.built", "B", [], built), cmd!("x.called", "C", [], called)] }
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.built", "B", [], built), cmd!("x.blocked", "K", [], blocked), cmd!("x.called", "C", [], called)] }
 fn built(s: &mut Session, _: &Value) -> Result<Value> { let _unused = || s.replace_project(got(), None); ok() }
+fn blocked(s: &mut Session, _: &Value) -> Result<Value> { let _unused = { || s.replace_project(got(), None) }; ok() }
 fn called(s: &mut Session, _: &Value) -> Result<Value> { let swap = || s.replace_project(got(), None); swap(); ok() }
+"#;
+    assert_eq!(marks_of(lib).unwrap(), set(&["x.called"]));
+    let made = r#"
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.made", "M", [], made)] }
+fn make(s: &mut Session) -> impl FnOnce() + '_ { move || s.replace_project(got(), None) }
+fn made(s: &mut Session, _: &Value) -> Result<Value> { let _unused = make(s); ok() }
+"#;
+    let error = marks_of(made).unwrap_err();
+    assert!(error.contains("`x.made`: a closure that acts on the session, in a return"), "{error}");
+}
+
+/// A closure one arm of a `match` yields is the match's value, and runs only where that is called.
+#[test]
+fn a_closure_a_match_arm_yields_runs_only_where_it_is_called() {
+    let lib = r#"
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.armed", "A", [], armed), cmd!("x.called", "C", [], called)] }
+fn armed(s: &mut Session, p: &Value) -> Result<Value> { let _unused = match flag(p) { true => || s.replace_project(got(), None), false => return ok() }; ok() }
+fn called(s: &mut Session, p: &Value) -> Result<Value> { let swap = match flag(p) { true => || s.replace_project(got(), None), false => return ok() }; swap(); ok() }
 "#;
     assert_eq!(marks_of(lib).unwrap(), set(&["x.called"]));
 }
@@ -560,13 +579,22 @@ fn matched(s: &mut Session, p: &Value) -> Result<Value> { let id = match flag(p)
 }
 
 #[test]
-fn a_written_id_in_tokens_this_cannot_parse_counts() {
+fn an_id_a_macro_this_does_not_expand_makes_is_refused() {
     let lib = r#"
+macro_rules! pick { ($id:literal) => { "x.inspect" }; }
 pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.direct", "D", [], direct), cmd!("x.picked", "P", [], picked)] }
 fn direct(s: &mut Session, _: &Value) -> Result<Value> { s.replace_project(got(), None); ok() }
-fn picked(s: &mut Session, p: &Value) -> Result<Value> { s.execute(pick!(p => "x.direct"), json!({}))?; ok() }
+fn picked(s: &mut Session, p: &Value) -> Result<Value> { s.execute(ID, json!({}))?; ok() }
 "#;
-    assert_eq!(marks_of(lib).unwrap(), set(&["x.direct", "x.picked"]));
+    // `format!` makes no id where no registered id holds its format string's own text.
+    for (id, why) in [
+        ("pick!(\"x.direct\")", "made by `pick!`, which this does not expand"),
+        ("&format!(\"x.{}\", \"direct\")", "made by `format!`, which this does not expand"),
+        ("&format!(\"{}Suffix\", \"x.direct\")", "that comes neither from the caller nor from the tutorial lists"),
+    ] {
+        let error = marks_of(&lib.replace("ID", id)).unwrap_err();
+        assert!(error.contains(&format!("`x.picked`: a command run by an id {why}")), "{id}: {error}");
+    }
 }
 
 #[test]
@@ -577,17 +605,17 @@ fn ex(s: &mut Session, id: &str) { let _ = s.execute(id, json!({})); }
 fn hidden(s: &mut Session, p: &Value) -> Result<Value> { ex(s, fixed!(text_of(p) => "x.direct")); ok() }
 "#;
     let error = marks_of(lib).unwrap_err();
-    assert!(error.contains("`x.hidden`: a command run by an id read out of tokens this cannot read, in `hidden`"), "{error}");
+    assert!(error.contains("`x.hidden`: a command run by an id made by `fixed!`, which this does not expand"), "{error}");
 }
 
 #[test]
 fn a_helper_reads_the_lists_only_for_what_it_returns() {
     let helped = "s.execute(chosen_id(text_of(p)),";
-    let helper = "fn chosen_id(id: &str) -> &str { let _count = tutorials().len(); id }\n";
-    let lib = COUNTED.replace("let n = tutorials().len(); s.execute(text_of(p),", helped) + helper;
+    let helper = "fn chosen_id(id: &str) -> &str { let _count = learn::tutorials().len(); id }\n";
+    let lib = COUNTED.replace("let n = learn::tutorials().len(); s.execute(text_of(p),", helped) + helper;
     assert!(lib.contains(helped), "{lib}");
     assert_eq!(marks_in(&[("lib.rs", &lib)], &["x.direct"], &[]).unwrap(), set(&["x.direct"]));
-    let written = lib.replace("let _count = tutorials().len(); id }", "let _count = tutorials().len(); \"x.inspect\" }");
+    let written = lib.replace("let _count = learn::tutorials().len(); id }", "let _count = learn::tutorials().len(); \"x.inspect\" }");
     let error = marks_in(&[("lib.rs", &written)], &["x.direct"], &[]).unwrap_err();
     assert!(error.contains("`x.counted`: a command run by an id that comes neither from the caller nor from the tutorial lists"), "{error}");
 }
@@ -607,22 +635,94 @@ fn called(s: &mut Session, p: &Value) -> Result<Value> { let callback = make(p);
 pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.direct", "D", [], direct), cmd!("x.made", "M", [], made)] }
 fn direct(s: &mut Session, _: &Value) -> Result<Value> { s.replace_project(got(), None); ok() }
 fn made(s: &mut Session, p: &Value) -> Result<Value> { let spec = make_spec("x.inspect").ok_or_else(|| none())?; (spec.run)(s, p) }
-pub fn make_spec(kind: &str) -> Option<&'static CommandSpec> { find("x.direct") }
-pub fn find(id: &str) -> Option<&'static CommandSpec> { None }
+pub fn make_spec(kind: &str) -> Option<&'static CommandSpec> { commands::find("x.direct") }
+mod commands { pub fn find(id: &str) -> Option<&'static CommandSpec> { None } }
 "#;
     let error = marks_of(made).unwrap_err();
     assert!(error.contains("`x.made`: the session handed to `(spec . run)`, a function value this cannot name"), "{error}");
+    let other = made.replace("make_spec(\"x.inspect\")", "elsewhere::find(\"x.inspect\")").replace("pub fn make_spec(kind", "mod elsewhere { pub fn find(id");
+    let other = other.replace("{ commands::find(\"x.direct\") }", "{ crate::commands::find(\"x.direct\") } }");
+    let error = marks_of(&other).unwrap_err();
+    assert!(error.contains("`x.made`: the session handed to `(spec . run)`, a function value this cannot name"), "{other}: {error}");
+}
+
+/// An entry the lists hold, taken by a selection that picks one fixed entry, is no runner's any entry.
+#[test]
+fn an_entry_of_the_lists_taken_by_a_fixed_selection_is_refused() {
+    let lib = r#"
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.direct", "D", [], direct), cmd!("x.first", "F", [], first)] }
+fn direct(s: &mut Session, _: &Value) -> Result<Value> { s.replace_project(got(), None); ok() }
+fn first(s: &mut Session, _: &Value) -> Result<Value> { let list = learn::tutorials(); s.execute(&list[0].0, json!({}))?; ok() }
+mod learn { pub fn tutorials() -> Vec<(String, Value)> { vec![] } }
+"#;
+    for taken in ["list[0]", "list.first().unwrap()", "list.get(0).unwrap()"] {
+        let error = marks_in(&[("lib.rs", &lib.replace("list[0]", taken))], &["x.inspect", "x.direct"], &[]).unwrap_err();
+        assert!(error.contains("`x.first`: a command run by an id made by an entry of the tutorial lists taken by"), "{taken}: {error}");
+    }
+}
+
+/// The handler `a::Tool::run`, beside a second definition of the name `Tool` whose `run` replaces.
+fn tool_error(second: &str) -> String {
+    let lib = r#"
+mod a { pub struct Tool; impl Tool { pub fn run(s: &mut Session, _: &Value) -> Result<Value> { s.inspect(); ok() } } }
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.tool", "T", [], a::Tool::run)] }
+"#;
+    let run = "pub fn run(s: &mut Session, _: &Value) -> Result<Value> { s.replace_project(got(), None); ok() }";
+    marks_of(&format!("{lib}{}", second.replace("RUN", run))).unwrap_err()
 }
 
 #[test]
 fn a_handler_through_a_type_name_defined_twice_binds_no_definition() {
+    for second in ["mod b { pub struct Tool; impl Tool { RUN } }", "mod b { pub struct Other; pub type Tool = Other; impl Tool { RUN } }"] {
+        let error = tool_error(second);
+        assert!(error.contains("`x.tool` names the handler `a :: Tool :: run`, which is no one definition this crate holds"), "{second}: {error}");
+    }
+}
+
+#[test]
+fn a_handler_through_a_type_name_a_use_renames_binds_no_definition() {
+    let error = tool_error("mod c { pub struct Other; }\nmod b { pub use crate::c::Other as Tool; impl Tool { RUN } }");
+    assert!(error.contains("`x.tool` names the handler `a :: Tool :: run`, which is no one definition this crate holds"), "{error}");
+}
+
+#[test]
+fn an_id_a_crate_method_may_hand_back_is_refused_where_its_receiver_is_untyped() {
     let lib = r#"
-mod a { pub struct Tool; impl Tool { pub fn run(s: &mut Session, _: &Value) -> Result<Value> { s.inspect(); ok() } } }
-mod b { pub struct Tool; impl Tool { pub fn run(s: &mut Session, _: &Value) -> Result<Value> { s.replace_project(got(), None); ok() } } }
-pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.tool", "T", [], a::Tool::run)] }
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.direct", "D", [], direct), cmd!("x.chosen", "C", [], chosen)] }
+fn direct(s: &mut Session, _: &Value) -> Result<Value> { s.replace_project(got(), None); ok() }
+pub struct Chooser;
+impl Chooser { pub fn id(&self, p: &Value) -> &'static str { "x.direct" } }
+fn chosen(s: &mut Session, p: &Value) -> Result<Value> { s.execute(Chooser.id(p), json!({}))?; ok() }
 "#;
     let error = marks_of(lib).unwrap_err();
-    assert!(error.contains("`x.tool` names the handler `a :: Tool :: run`, which is no one definition this crate holds"), "{error}");
+    assert!(error.contains("`x.chosen`: a command run by an id made by `.id(..)` on a value whose type this cannot tell"), "{error}");
+}
+
+#[test]
+fn a_bare_name_the_module_cannot_place_binds_no_definition() {
+    let lib = r#"
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.far", "F", [], far::handler)] }
+mod near { pub fn refresh(t: &mut Session) { t.replace_project(got(), None); } }
+mod far { use outside::*; pub fn handler(s: &mut Session, _: &Value) -> Result<Value> { refresh(s); ok() } }
+"#;
+    let error = marks_of(lib).unwrap_err();
+    assert!(error.contains("`x.far`: the session handed to `refresh`, a name of the crate's functions this cannot place"), "{error}");
+}
+
+#[test]
+fn the_session_handed_to_a_method_of_an_untyped_value_counts_where_its_definitions_agree() {
+    let lib = r#"
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.applied", "A", [], applied)] }
+pub struct Scan;
+impl Scan { pub fn apply(&self, s: &mut Session) { s.replace_project(got(), None); } }
+pub struct Plan;
+impl Plan { pub fn apply(&self, s: &mut Session) {} }
+fn applied(s: &mut Session, p: &Value) -> Result<Value> { pick(p).apply(s); ok() }
+"#;
+    let error = marks_of(lib).unwrap_err();
+    assert!(error.contains("`x.applied`: the session handed to `apply`, whose definitions this cannot choose between answer differently"), "{error}");
+    let agreed = lib.replace("s: &mut Session) {} }", "s: &mut Session) { s.replace_project(got(), None); } }");
+    assert_eq!(marks_of(&agreed).unwrap(), set(&["x.applied"]));
 }
 
 #[test]

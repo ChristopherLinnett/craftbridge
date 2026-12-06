@@ -33,8 +33,6 @@ pub(super) struct Function {
     pub(super) body: Stored,
     pub(super) file: String,
     pub(super) gate: Option<String>,
-    /// Whether what it returns holds a command spec (`find`'s `Option<&CommandSpec>`): a lookup.
-    pub(super) returns_spec: bool,
 }
 
 /// A body as found: a `fn`'s block, or a closure's expression.
@@ -135,9 +133,12 @@ pub(super) struct Crate {
     /// an alias defined twice, with two types, stands for neither: it may be anything.
     aliases: BTreeMap<String, Option<syn::Type>>,
     traits: BTreeSet<String>,
-    /// How many structs, enums, unions and traits of each name the crate defines: a type is known here
-    /// by its last name alone, so methods of a name defined twice are no one type's.
+    /// How many types each name stands for: every struct, enum, union and trait of that name, and each
+    /// type an alias or a renaming `use` gives that name. A type is known here by its last name alone,
+    /// so methods of a name that stands for two types are no one type's.
     types: BTreeMap<String, usize>,
+    /// Each other name an alias or a renaming `use` gives a name, with the last name of what it names.
+    renames: BTreeSet<(String, String)>,
     fields: BTreeMap<String, Vec<syn::Type>>,
     errors: Vec<String>,
 }
@@ -313,15 +314,6 @@ fn child(module: &[String], name: &str) -> Vec<String> {
     module.iter().cloned().chain([name.to_string()]).collect()
 }
 
-/// Whether a token tree names `ident` anywhere in it.
-fn mentions(tree: &proc_macro2::TokenTree, ident: &str) -> bool {
-    match tree {
-        proc_macro2::TokenTree::Ident(found) => found == ident,
-        proc_macro2::TokenTree::Group(group) => group.stream().into_iter().any(|inner| mentions(&inner, ident)),
-        _ => false,
-    }
-}
-
 /// The source text of a node, for a message that names it.
 pub(super) fn text_of(node: &impl ToTokens) -> String {
     node.to_token_stream().to_string()
@@ -404,6 +396,16 @@ impl Crate {
             krate.scopes.entry(unit.module.clone()).or_default();
             Index::at(&mut krate, unit).visit_file(&unit.tree);
         }
+        let uses = krate.scopes.values().flat_map(|scope| &scope.uses).filter_map(|(name, target)| Some((name.clone(), target.last()?.clone())));
+        krate.renames.extend(uses);
+        // A name given to one of the crate's own types is one more type that name stands for; one given
+        // to a type outside the crate names none of the crate's.
+        let defined = krate.types.clone();
+        for (name, target) in &krate.renames {
+            if name != target && defined.contains_key(target) {
+                *krate.types.entry(name.clone()).or_default() += 1;
+            }
+        }
         krate.bind_all();
         if !krate.errors.is_empty() {
             return Err(krate.errors.join("\n"));
@@ -438,6 +440,11 @@ impl Crate {
     /// How many types of this name the crate defines.
     pub(super) fn types_named(&self, name: &str) -> usize {
         self.types.get(name).copied().unwrap_or_default()
+    }
+
+    /// Whether the crate defines a `macro_rules!` of this name.
+    pub(super) fn defines_macro(&self, name: &str) -> bool {
+        self.defs.contains_key(name)
     }
 
     /// Every name the crate's `use`s give the type `owner`, its own among them, a rename of a rename too.
@@ -592,15 +599,37 @@ impl Crate {
         }
     }
 
-    /// The functions a call's path names from `module`. A qualified path names only the definition it
-    /// leads to; a bare name the module does not define or import falls back to every free function of
-    /// that name in the crate, since a name in scope by other means still names one of them.
-    pub(super) fn call_targets(&self, module: &[String], owner: Option<&str>, path: &syn::Path) -> Vec<usize> {
-        let segments = segments(path);
-        let found = self.functions_at(&self.resolve(module, owner, &segments, 0), 0);
-        match segments.as_slice() {
-            [name] if found.is_empty() => self.functions_named(name),
-            _ => found,
+    /// The functions a call's path names from `module`: the definitions its resolution leads to, none
+    /// for a path outside the crate, or why it names no one definition of the crate's. A type name that
+    /// stands for two types, a type of the crate without that function, and a name of a crate function
+    /// the module's own names and imports do not reach are each no answer: some other definition of the
+    /// crate may be the one called.
+    pub(super) fn call_targets(&self, module: &[String], owner: Option<&str>, path: &syn::Path) -> Result<Vec<usize>, String> {
+        let resolved = self.resolve(module, owner, &segments(path), 0);
+        let found = self.functions_at(&resolved, 0);
+        let text = text_of(path);
+        match resolved {
+            _ if !found.is_empty() => Ok(found),
+            Resolved::Owned(ty, _) if self.types_named(&ty) > 1 => {
+                Err(format!("`{text}`, through the name `{ty}`, which stands for {} types", self.types_named(&ty)))
+            }
+            // A variant of the crate's enum, a name that starts with a capital, is no function.
+            Resolved::Owned(ty, name) if self.types_named(&ty) == 1 && !name.starts_with(char::is_uppercase) => {
+                Err(format!("`{text}`, which the crate's type `{ty}` does not define"))
+            }
+            Resolved::At(_, name) if !self.functions_named(&name).is_empty() => Err(format!("`{text}`, a name of the crate's functions this cannot place")),
+            _ => Ok(Vec::new()),
+        }
+    }
+
+    /// The one compiled function at `path` from the crate's root, if the crate defines one there.
+    pub(super) fn function_at(&self, path: &[&str]) -> Result<Option<usize>, String> {
+        let segments: Vec<String> = path.iter().map(ToString::to_string).collect();
+        let found = self.functions_at(&self.resolve(&[], None, &segments, 0), 0);
+        match found.iter().filter(|at| self.functions.get(**at).is_some_and(|function| function.gate.is_none())).collect::<Vec<_>>().as_slice() {
+            [] => Ok(None),
+            [one] => Ok(Some(**one)),
+            many => Err(format!("the engine defines `{}` {} times, so this cannot tell which it calls", path.join("::"), many.len())),
         }
     }
 
@@ -738,7 +767,7 @@ impl Crate {
     /// Bind every registration the walk met, now that every function and constant is known.
     fn bind_all(&mut self) {
         for call in std::mem::take(&mut self.helper_calls) {
-            for function in self.call_targets(&call.at.module, call.at.owner.as_deref(), &call.path) {
+            for function in self.call_targets(&call.at.module, call.at.owner.as_deref(), &call.path).unwrap_or_default() {
                 let (Some(template), Some(defined)) = (self.templates.get(&function), self.functions.get(function)) else { continue };
                 let run_at = Place {
                     module: defined.module.clone(),
@@ -787,7 +816,7 @@ impl Crate {
         }
         let at = &registration.run_at;
         let handlers = match run {
-            Expr::Path(path) => self.call_targets(&at.module, at.owner.as_deref(), &path.path),
+            Expr::Path(path) => self.call_targets(&at.module, at.owner.as_deref(), &path.path).unwrap_or_default(),
             Expr::Closure(closure) => {
                 self.functions.push(Function {
                     name: id.clone(),
@@ -799,7 +828,6 @@ impl Crate {
                     body: Stored::Expr((*closure.body).clone()),
                     file: at.file.clone(),
                     gate: None,
-                    returns_spec: false,
                 });
                 vec![self.functions.len().saturating_sub(1)]
             }
@@ -853,7 +881,6 @@ impl<'a> Index<'a> {
         }
         let at = self.krate.functions.len();
         let place = self.at.clone();
-        let returns_spec = sig.output.to_token_stream().into_iter().any(|tree| mentions(&tree, super::SPEC_TYPE));
         let mut generics = place.generics;
         generics.extend(generic_names(&sig.generics));
         self.krate.functions.push(Function {
@@ -866,7 +893,6 @@ impl<'a> Index<'a> {
             body,
             file: place.file,
             gate: place.gate,
-            returns_spec,
         });
         self.krate.by_name.entry(name).or_default().push(at);
         let outer = self.current.replace(at);
@@ -1020,6 +1046,11 @@ impl<'ast> Visit<'ast> for Index<'_> {
     fn visit_item_type(&mut self, node: &'ast syn::ItemType) {
         if !self.prepass {
             let ty = (*node.ty).clone();
+            if let syn::Type::Path(target) = &ty
+                && let Some(last) = target.path.segments.last()
+            {
+                self.krate.renames.insert((node.ident.to_string(), last.ident.to_string()));
+            }
             self.krate
                 .aliases
                 .entry(node.ident.to_string())

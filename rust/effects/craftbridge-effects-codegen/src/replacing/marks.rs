@@ -37,8 +37,6 @@ struct Table<'a> {
     krate: &'a Crate,
     session: Session,
     replacer: BTreeSet<usize>,
-    /// The engine's own readers of its tutorial lists.
-    readers: BTreeSet<usize>,
     shown: &'a [String],
     ids: BTreeMap<Key, usize>,
     keys: Vec<Key>,
@@ -72,9 +70,16 @@ pub(super) fn marks(krate: &Crate, shown: &[String]) -> Result<BTreeSet<String>,
     let compiled = |found: Vec<usize>| -> BTreeSet<usize> {
         found.into_iter().filter(|at| krate.functions.get(*at).is_some_and(|function| function.gate.is_none())).collect()
     };
-    let lookups =
-        compiled(krate.functions_named(LOOKUP)).into_iter().filter(|at| krate.functions.get(*at).is_some_and(|function| function.returns_spec)).collect();
-    let mut session = Session { owner, names, dispatch: compiled(dispatchers), lookups, shared_inert, returns: vec![Origin::default(); krate.functions.len()] };
+    let mut session = Session {
+        owner,
+        names,
+        dispatch: compiled(dispatchers),
+        lookup: krate.function_at(&LOOKUP)?,
+        reader: krate.function_at(&LIST_READER)?,
+        registered: krate.specs.iter().map(|spec| spec.id.clone()).collect(),
+        shared_inert,
+        returns: vec![Origin::default(); krate.functions.len()],
+    };
     // What each function returns, read again with what the last pass found its callees return, until a
     // pass changes nothing: a function returns no more than its callees hand it, so each only grows.
     loop {
@@ -84,17 +89,8 @@ pub(super) fn marks(krate: &Crate, shown: &[String]) -> Result<BTreeSet<String>,
         }
         session.returns = returns;
     }
-    let mut table = Table {
-        krate,
-        session,
-        replacer: compiled(replacers),
-        readers: krate.functions_named(LIST_READER).into_iter().collect(),
-        shown,
-        ids: BTreeMap::new(),
-        keys: Vec::new(),
-        readings: Vec::new(),
-        summaries: Vec::new(),
-    };
+    let mut table =
+        Table { krate, session, replacer: compiled(replacers), shown, ids: BTreeMap::new(), keys: Vec::new(), readings: Vec::new(), summaries: Vec::new() };
     let roots: Vec<(String, Vec<usize>)> = krate
         .specs
         .iter()
@@ -216,27 +212,42 @@ impl Table<'_> {
         }
         let writer = self.writer(id);
         for hand in &reading.hands {
+            let mut each: Vec<Summary> = Vec::new();
             for callee in &hand.to {
                 let Some(&callee_id) = self.ids.get(&Key { callable: callable(writer, *callee), slot: hand.place }) else { continue };
                 let Some(called) = self.summaries.get(callee_id) else { continue };
-                out.follows.insert(callee_id);
-                out.replaces |= called.replaces;
+                let mut got = Summary { replaces: called.replaces, follows: [callee_id].into(), ..Summary::default() };
                 if let Callee::Closure(_) = callee {
                     // A closure's reading speaks of its writer's own arguments, as this one does.
-                    out.param_dispatch.extend(called.param_dispatch.iter().copied());
-                    out.param_calls.extend(called.param_calls.iter().copied());
-                    continue;
+                    got.param_dispatch.extend(called.param_dispatch.iter().copied());
+                    got.param_calls.extend(called.param_calls.iter().copied());
                 }
-                for param in &called.param_dispatch {
+                for param in called.param_dispatch.iter().filter(|_| matches!(callee, Callee::Item(_))) {
                     match hand.args.get(*param) {
-                        Some(Arg { literal: Some(run), .. }) => out.replaces |= marked.contains(run),
-                        Some(arg) => self.data_dispatch(&mut out, (id, &arg.origin), marked),
+                        Some(Arg { literal: Some(run), .. }) => got.replaces |= marked.contains(run),
+                        Some(arg) => self.data_dispatch(&mut got, (id, &arg.origin), marked),
                         None => {}
                     }
                 }
-                for (param, slot) in &called.param_calls {
-                    self.called_back(&mut out, (id, hand.args.get(*param)), *slot, wanted);
+                for (param, slot) in called.param_calls.iter().filter(|_| matches!(callee, Callee::Item(_))) {
+                    self.called_back(&mut got, (id, hand.args.get(*param)), *slot, wanted);
                 }
+                each.push(got);
+            }
+            // Definitions this cannot choose between answer only where they agree.
+            let disagree =
+                each.iter().any(|got| got.replaces) && each.iter().any(|got| !got.replaces) && hand.to.iter().all(|callee| matches!(callee, Callee::Item(_)));
+            if disagree {
+                let name = hand.to.iter().find_map(|callee| if let Callee::Item(at) = callee { self.krate.functions.get(*at) } else { None });
+                let (name, caller) = (name.map(|function| function.name.as_str()).unwrap_or_default(), self.function_named(id));
+                out.refusals.insert(format!("the session handed to `{name}`, whose definitions this cannot choose between answer differently, in {caller}"));
+            }
+            for got in each {
+                out.replaces |= got.replaces && !disagree;
+                out.param_dispatch.extend(got.param_dispatch);
+                out.param_calls.extend(got.param_calls);
+                out.refusals.extend(got.refusals);
+                out.follows.extend(got.follows);
             }
         }
         out
@@ -246,7 +257,7 @@ impl Table<'_> {
     /// there takes the session, or the caller's own argument passes the question up.
     fn called_back(&self, out: &mut Summary, (id, arg): (usize, Option<&Arg>), slot: usize, wanted: &mut Vec<Key>) {
         let callables: Vec<Callable> = match arg.map(|arg| &arg.value) {
-            Some(ArgValue::Closure(closure)) => vec![Callable::Closure(self.writer(id), *closure)],
+            Some(ArgValue::Closures(closures)) => closures.iter().map(|closure| Callable::Closure(self.writer(id), *closure)).collect(),
             Some(ArgValue::Functions(functions)) => functions.iter().copied().map(Callable::Item).collect(),
             Some(ArgValue::Param(param)) => {
                 out.param_calls.insert((*param, slot));
@@ -281,19 +292,19 @@ impl Table<'_> {
         }
     }
 
-    /// A command run, in the reading `id`, by an id from data: a run of each written id it may be, a
-    /// runner of the tutorial lists when the id came back from them, a question for the caller when it
-    /// came from an argument; an id from neither, or from tokens this cannot read, is no answer.
+    /// A command run, in the reading `id`, by an id from data: a run of each written id it may be, and,
+    /// for an entry the runner of the tutorial lists takes by data, of each id the lists hold, since
+    /// any entry may be the one taken; a question for the caller when it came from an argument. An id
+    /// made by a shape this does not read, or from none of these, is no answer.
     fn data_dispatch(&self, out: &mut Summary, (id, origin): (usize, &Origin), marked: &BTreeSet<String>) {
-        let listed = origin.calls.iter().any(|call| self.readers.contains(call));
-        let shown_marked = self.shown.iter().any(|shown| marked.contains(shown));
-        out.replaces |= (listed && shown_marked) || origin.written.iter().any(|written| marked.contains(written));
+        let listed: &[String] = if origin.listed { self.shown } else { &[] };
+        out.replaces |= origin.written.iter().chain(listed).any(|run| marked.contains(run));
         out.param_dispatch.extend(origin.params.iter().copied());
         let caller = self.function_named(id);
-        if origin.unread {
-            out.refusals.insert(format!("a command run by an id read out of tokens this cannot read, in {caller}"));
+        for shape in &origin.unresolved {
+            out.refusals.insert(format!("a command run by an id made by {shape}, in {caller}"));
         }
-        if !listed && origin.params.is_empty() {
+        if !origin.listed && origin.params.is_empty() && origin.unresolved.is_empty() {
             out.refusals.insert(format!("a command run by an id that comes neither from the caller nor from the tutorial lists, in {caller}"));
         }
     }

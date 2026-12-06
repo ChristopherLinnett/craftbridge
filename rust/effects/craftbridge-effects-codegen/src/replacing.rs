@@ -20,10 +20,11 @@
 //!   take the session mutably, which replacing it and running a command on it both need;
 //! * `s.execute("id", ..)`, a command's id written in the code (in the call, on a branch the id may
 //!   take, or handed down to the helper that runs it), reaches what that command reaches;
-//! * a runner — the dispatch of an id that came from data — runs what that data holds: when the id
-//!   comes from the engine's `tutorials`, whose lists this reads through the engine's own public
-//!   function, it replaces when a list holds a replacing command; when it comes from the caller (a
-//!   batch's steps, a script's text), it runs only what it is handed;
+//! * a runner — the dispatch of an id that came from data — runs what that data holds: an entry the
+//!   engine's runner of its tutorial lists takes from them by data (by a predicate, by an index the
+//!   code does not write), lists this reads through the engine's own public function, may be any
+//!   entry, so it replaces when an entry holds a replacing command; an id from the caller (a batch's
+//!   steps, a script's text) runs only what it is handed;
 //! * a call of a function value the session holds runs work handed in before, so by the same rule it
 //!   marks nothing: a script hook the embedding app installs in the session's own fields runs the
 //!   script its caller hands in, and a task's stored work is what an earlier command left for the
@@ -39,8 +40,11 @@
 //!
 //! A mark is published only when it is proven from that code. Where the walk meets a shape it cannot
 //! settle — the session stored in a value, handed outside the crate, behind a `cfg` it cannot
-//! evaluate, or a registration it cannot bind — and no proven replacement marks the command anyway,
-//! generation stops naming the command and the shape: unread must never publish as unmarked.
+//! evaluate, a registration it cannot bind, a name that resolves to no one definition, or a command
+//! run by an id that a shape it does not read made (a fixed entry of the lists, a macro it does not
+//! expand, a method of a value whose type it cannot tell) — and no proven replacement marks the
+//! command anyway, generation stops naming the command and the shape: unread must never publish as
+//! unmarked.
 
 mod expand;
 mod index;
@@ -62,11 +66,13 @@ pub(crate) use source::LINKED_COMMIT;
 const DISPATCH: [&str; 3] = ["execute", "execute_checked", "execute_for_script"];
 /// The one function every replacement of a project goes through; its owner is the session's type.
 const REPLACER: &str = "replace_project";
-/// The engine's own reader of its tutorial lists: a runner whose id comes from it runs those lists.
-const LIST_READER: &str = "tutorials";
-/// The engine's lookup of a registered command's spec by its id, through which its dispatch runs a
-/// command: the `run` of the spec it hands out for a written id is that command's handler.
-const LOOKUP: &str = "find";
+/// The engine's own reader of its tutorial lists, by its path from the crate's root (the path the
+/// generator reads the lists through): a runner whose id comes from it runs those lists.
+const LIST_READER: [&str; 2] = ["learn", "tutorials"];
+/// The engine's lookup of a registered command's spec by its id, by its path from the crate's root,
+/// through which its dispatch runs a command: the `run` of the spec it hands out for a written id is
+/// that command's handler.
+const LOOKUP: [&str; 2] = ["commands", "find"];
 /// The shape a registered command answers as, whether the macros build it or a local helper does.
 const SPEC_TYPE: &str = "CommandSpec";
 /// The field of a spec that holds the function its command runs.

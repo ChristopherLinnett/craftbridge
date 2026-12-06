@@ -10,13 +10,18 @@
 //!
 //! A closure is read where it is written, with the names it captures in scope: once as written, and
 //! once for each of its arguments with the session landing there, so whichever call hands it the
-//! session finds what it does in its writer's own terms. What it does as written counts where it may
-//! run: where it is written as a value, and for one a `let` binds to a name, wherever that name is read
-//! or called. A closure only bound and never read runs nothing.
+//! session finds what it does in its writer's own terms. What it does belongs to the closure value,
+//! wherever that value goes (a name, a block, a branch, a match arm): it counts only where the value
+//! is called or handed to a call, which may call it. A closure that acts on the session and goes
+//! anywhere else (a return, a struct, a pattern that takes it apart) is refused.
 //!
-//! A call of the crate's own functions hands back what each returns, as [`Session::returns`] holds it:
-//! the arguments of the call stand in for the callee's own, so an id a helper returns comes from what
-//! the helper hands back, never from what else it calls or is handed.
+//! A value carries only what it can yield as a command's id: an id written, an argument of the
+//! function read, an entry the runner of the tutorial lists takes from them by data, or what a shape
+//! this does not read made, named so that a dispatch of it is refused. A call of the crate's functions
+//! hands back what [`Session::returns`] says each returns, its arguments standing in for the callee's;
+//! a call outside the crate, a struct, a tuple, an array and `json!` may hand back what they are given.
+//! A method of any value but the session is read as one outside the crate, unless a method of the
+//! crate of that name may make an id of its own: then what it makes is unresolved.
 //!
 //! A function value the session holds, in its own fields or in what a call makes of them, runs work
 //! handed in before: a script hook the embedding app installs runs the script its caller handed in, and
@@ -29,29 +34,39 @@
 
 use super::HANDLER_FIELD;
 use super::index::{Crate, Function, Gate, Landing, Stored, expr_attrs, gate_of, text_of, written_type};
-use proc_macro2::{Delimiter, TokenStream, TokenTree};
+use proc_macro2::{TokenStream, TokenTree};
 use std::collections::{BTreeMap, BTreeSet};
 use syn::punctuated::Punctuated;
 use syn::visit::Visit;
 use syn::{Expr, Pat, Token};
 
-/// Where a value came from: the crate's functions whose calls made it, the arguments of the function
-/// read that it was made of, the ids written in the code that it may be, and whether part of it lies
-/// in tokens this could not read.
+/// The methods by which the runner of the tutorial lists takes an entry, each keyed by data where the
+/// runner uses it: iterating them, by a predicate, by an index that is not written, by unwrapping what
+/// it found.
+const LIST_SELECTIONS: [&str; 4] = ["into_iter", "find", "get", "ok_or_else"];
+
+/// Where a value came from, as an id a command may be run by: the arguments of the function read it
+/// may be, the ids written in the code it may be, whether it may be an entry the runner of the
+/// tutorial lists takes from them, and each shape this does not read that may have made it.
 #[derive(Clone, Default, PartialEq)]
 pub(super) struct Origin {
-    pub(super) calls: BTreeSet<usize>,
     pub(super) params: BTreeSet<usize>,
     pub(super) written: BTreeSet<String>,
-    pub(super) unread: bool,
+    pub(super) listed: bool,
+    pub(super) unresolved: BTreeSet<String>,
 }
 
 impl Origin {
     fn join(&mut self, other: &Origin) {
-        self.calls.extend(other.calls.iter().copied());
         self.params.extend(other.params.iter().copied());
         self.written.extend(other.written.iter().cloned());
-        self.unread |= other.unread;
+        self.listed |= other.listed;
+        self.unresolved.extend(other.unresolved.iter().cloned());
+    }
+
+    /// Made by `shape`, which this does not read.
+    fn made(shape: String) -> Origin {
+        Origin { unresolved: [shape].into(), ..Origin::default() }
     }
 }
 
@@ -65,7 +80,7 @@ pub(super) enum Callee {
 /// What an argument handed beside the session is, for a callee that calls it or dispatches it.
 #[derive(Clone)]
 pub(super) enum ArgValue {
-    Closure(usize),
+    Closures(BTreeSet<usize>),
     Functions(Vec<usize>),
     Param(usize),
     Other,
@@ -106,15 +121,25 @@ pub(super) struct Reading {
     pub(super) returned: Origin,
 }
 
+impl Reading {
+    /// Whether what this reads acts on the session at all.
+    fn acts(&self) -> bool {
+        !(self.runs.is_empty() && self.dispatches.is_empty() && self.hands.is_empty() && self.param_calls.is_empty() && self.refusals.is_empty())
+    }
+}
+
 /// The session's own type and every name the crate's `use`s give it, the methods that run a command on
-/// it, the engine's lookups of a command's spec by its id, whether the replacement and those methods
-/// all take `&mut self`, so that a shared reference to the session reaches none of them, and what each
-/// function of the crate returns, by its number.
+/// it, the engine's lookup of a command's spec by its id and its reader of the tutorial lists, every
+/// registered command's id, whether the replacement and those methods all take `&mut self`, so that a
+/// shared reference to the session reaches none of them, and what each function of the crate returns,
+/// by its number.
 pub(super) struct Session {
     pub(super) owner: String,
     pub(super) names: BTreeSet<String>,
     pub(super) dispatch: BTreeSet<usize>,
-    pub(super) lookups: BTreeSet<usize>,
+    pub(super) lookup: Option<usize>,
+    pub(super) reader: Option<usize>,
+    pub(super) registered: BTreeSet<String>,
     pub(super) shared_inert: bool,
     pub(super) returns: Vec<Origin>,
 }
@@ -124,10 +149,12 @@ pub(super) struct Session {
 enum Kind {
     #[default]
     Data,
+    /// The value of an expression that never finishes (a `return`, a `break`), which no branch yields.
+    Never,
     /// The caller's own session.
     Session,
-    /// A closure this reading met, by its number.
-    Closure(usize),
+    /// One of the closures this reading met, by their numbers, as branches leave it.
+    Closures(BTreeSet<usize>),
     /// The function's own argument at that place, which may hold a function the caller handed in.
     Param(usize),
     /// What the session holds, in its own fields or in what a call makes of them: a function there
@@ -165,12 +192,25 @@ impl Val {
         origin
     }
 
-    /// One of two values, as a branch leaves it: whether either may be the session, and what both
-    /// came from. An id written on one branch stays among the ids it may be.
+    /// One of two values, as a branch leaves it: whether either may be the session, the closures either
+    /// may be, and what both came from. An id written on one branch stays among the ids it may be; a
+    /// branch that never finishes yields nothing.
     fn either(left: Val, right: &Val) -> Val {
+        match (&left.kind, &right.kind) {
+            (Kind::Never, _) => return right.clone(),
+            (_, Kind::Never) => return left,
+            _ => {}
+        }
         let mut origin = left.origin;
         origin.join(&right.origin);
-        let kind = if left.kind == Kind::Session || right.kind == Kind::Session { Kind::Session } else { Kind::Data };
+        let kind = match (left.kind, &right.kind) {
+            (Kind::Session, _) | (_, Kind::Session) => Kind::Session,
+            (Kind::Closures(mut mine), Kind::Closures(theirs)) => {
+                mine.extend(theirs.iter().copied());
+                Kind::Closures(mine)
+            }
+            _ => Kind::Data,
+        };
         let literal = if left.literal == right.literal {
             left.literal
         } else {
@@ -184,7 +224,9 @@ impl Val {
 /// What a call calls.
 enum Target {
     Items(Vec<usize>),
-    Closure(usize),
+    /// A path naming a function of the crate this cannot place, and why.
+    Unplaced(String),
+    Closures(BTreeSet<usize>),
     Param(usize),
     Hook,
     Handler(Option<String>),
@@ -194,11 +236,11 @@ enum Target {
 impl Target {
     fn of(kind: &Kind) -> Target {
         match kind {
-            Kind::Closure(closure) => Target::Closure(*closure),
+            Kind::Closures(closures) => Target::Closures(closures.clone()),
             Kind::Param(param) => Target::Param(*param),
             Kind::Held => Target::Hook,
             Kind::Handler(id) => Target::Handler(id.clone()),
-            Kind::Data | Kind::Session | Kind::Spec(_) => Target::Value,
+            Kind::Data | Kind::Never | Kind::Session | Kind::Spec(_) => Target::Value,
         }
     }
 }
@@ -247,7 +289,7 @@ struct Eval<'a> {
     reading: Reading,
     /// Every closure met, nested ones included, numbered as hands name them.
     closures: Vec<Vec<Reading>>,
-    /// What each closure met does as written, merged where it may run.
+    /// What each closure met does as written, merged where it is called.
     captured: Vec<Reading>,
     loops: usize,
     /// How many closures deep the code read sits, for a refusal to say where it is.
@@ -287,21 +329,23 @@ fn peel(expr: &Expr) -> &Expr {
     }
 }
 
-/// The names a format string writes inside its braces (`"{id}: {e:?}"`), which the macro reads.
-fn captures(format: &str) -> Vec<String> {
-    let mut found = Vec::new();
+/// The text a format string writes outside its braces, piece by piece: every string it makes holds
+/// each piece.
+fn format_text(format: &str) -> Vec<String> {
+    let mut found = vec![String::new()];
     let mut chars = format.chars().peekable();
     while let Some(next) = chars.next() {
-        if next != '{' || chars.next_if_eq(&'{').is_some() {
-            continue;
-        }
-        let mut name = String::new();
-        while let Some(letter) = chars.next_if(|letter| letter.is_alphanumeric() || *letter == '_') {
-            name.push(letter);
-        }
-        if name.chars().next().is_some_and(|first| !first.is_ascii_digit()) {
-            found.push(name);
-        }
+        let text = match next {
+            '{' if chars.next_if_eq(&'{').is_none() => {
+                while chars.next_if(|inside| *inside != '}').is_some() {}
+                chars.next();
+                found.push(String::new());
+                continue;
+            }
+            '}' => chars.next_if_eq(&'}').unwrap_or(next),
+            other => other,
+        };
+        found.last_mut().into_iter().for_each(|last| last.push(text));
     }
     found
 }
@@ -364,12 +408,22 @@ impl Eval<'_> {
         }
     }
 
-    /// A value that may not be the session where it stands.
+    /// A value that may not be the session, nor a closure that acts on it, where it stands.
     fn plain(&mut self, value: Val, shape: &str) -> Val {
         if value.session() {
             self.refuse(&format!("the session in {shape}"));
         }
+        self.escapes(&value.kind, shape);
         Val::of(value.carried())
+    }
+
+    /// A closure that acts on the session, gone where this does not follow it.
+    fn escapes(&mut self, kind: &Kind, shape: &str) {
+        if let Kind::Closures(closures) = kind
+            && closures.iter().any(|at| self.captured.get(*at).is_some_and(Reading::acts))
+        {
+            self.refuse(&format!("a closure that acts on the session, in {shape}"));
+        }
     }
 
     /// A value the function returns, a closure's aside: kept with where it came from, as a branch keeps
@@ -381,14 +435,16 @@ impl Eval<'_> {
         self.plain(value, "a return");
     }
 
-    /// What closure `at` does as written, where it may run.
-    fn ran(&mut self, at: usize) {
-        let Some(captured) = self.captured.get(at).cloned() else { return };
-        self.reading.runs.extend(captured.runs);
-        self.reading.dispatches.extend(captured.dispatches);
-        self.reading.hands.extend(captured.hands);
-        self.reading.param_calls.extend(captured.param_calls);
-        self.reading.refusals.extend(captured.refusals);
+    /// What each closure a value may be does as written, where it may run.
+    fn ran(&mut self, kind: &Kind) {
+        let Kind::Closures(closures) = kind else { return };
+        for captured in closures.iter().filter_map(|at| self.captured.get(*at).cloned()) {
+            self.reading.runs.extend(captured.runs);
+            self.reading.dispatches.extend(captured.dispatches);
+            self.reading.hands.extend(captured.hands);
+            self.reading.param_calls.extend(captured.param_calls);
+            self.reading.refusals.extend(captured.refusals);
+        }
     }
 
     fn all<'e>(&mut self, exprs: impl IntoIterator<Item = &'e Expr>, shape: &str) -> Val {
@@ -415,10 +471,6 @@ impl Eval<'_> {
             syn::Stmt::Local(local) => {
                 if self.kept(&local.attrs) {
                     let value = match &local.init {
-                        // A closure a `let` names runs where the name is read, not here.
-                        Some(syn::LocalInit { expr, diverge: None, .. }) if let Expr::Closure(closure) = peel(expr) => {
-                            self.closure(closure, &Origin::default(), false)
-                        }
                         Some(init) => {
                             let value = self.expr(&init.expr);
                             // A `let … else` runs its `else` before the names exist.
@@ -445,23 +497,20 @@ impl Eval<'_> {
         }
     }
 
-    /// Bind a pattern to a value: a single name takes it whole; a pattern that takes it apart binds
-    /// each name to what it came from, and may not take the session apart.
+    /// Bind a pattern to a value: a single name takes it whole, `_` drops it; a pattern that takes it
+    /// apart binds each name to what it came from, and may not take the session or a closure apart.
     fn bind(&mut self, pat: &Pat, value: Val) {
         match pat {
             Pat::Ident(ident) if ident.subpat.is_none() => self.bind_name(&ident.ident.to_string(), Val { path: None, ..value }),
             Pat::Type(typed) => self.bind(&typed.pat, value),
+            Pat::Paren(inner) => self.bind(&inner.pat, value),
+            Pat::Wild(_) => {}
             _ => {
                 let bound = names(pat);
                 if value.session() && !bound.is_empty() {
                     self.refuse(&format!("the session taken apart by `{}`", text_of(pat)));
                 }
-                // A closure a pattern takes apart may run wherever its parts go; `_` drops it unrun.
-                if let Kind::Closure(at) = value.kind
-                    && !matches!(pat, Pat::Wild(_))
-                {
-                    self.ran(at);
-                }
+                self.escapes(&value.kind, &format!("the pattern `{}`", text_of(pat)));
                 // What the session holds stays held when a pattern takes it apart (`if let Some(f) = ..`).
                 let kind = if value.kind == Kind::Held { Kind::Held } else { Kind::Data };
                 for name in bound {
@@ -494,12 +543,31 @@ impl Eval<'_> {
         if value.session() {
             self.refuse(&format!("the session stored in `{}`", text_of(left)));
         }
+        self.escapes(&value.kind, &format!("`{}`", text_of(left)));
+    }
+
+    /// An operator: only `+` makes a string, one this cannot name; any other makes a number or a truth
+    /// value, which is no id. An assignment that operates gives its name what the operator makes.
+    fn operator(&mut self, node: &syn::ExprBinary) -> Val {
+        use syn::BinOp::{Add, AddAssign, Eq, Ge, Le, Ne};
+        let op = text_of(&node.op);
+        let made = if matches!(node.op, Add(_) | AddAssign(_)) { Val::of(Origin::made(format!("the operator `{op}`"))) } else { Val::default() };
+        let right = self.expr(&node.right);
+        self.plain(right, "an operator");
+        if op.ends_with('=') && !matches!(node.op, Eq(_) | Ne(_) | Le(_) | Ge(_)) {
+            self.assign(&node.left, made);
+            return Val::default();
+        }
+        let left = self.expr(&node.left);
+        self.plain(left, "an operator");
+        made
     }
 
     fn expr(&mut self, expr: &Expr) -> Val {
         if !self.kept(expr_attrs(expr)) {
             return Val::default();
         }
+        let never = Val { kind: Kind::Never, ..Val::default() };
         match expr {
             Expr::Path(path) => self.path(&path.path),
             Expr::Paren(inner) => self.expr(&inner.expr),
@@ -510,7 +578,11 @@ impl Eval<'_> {
             Expr::Cast(inner) => self.expr(&inner.expr),
             Expr::Unary(unary) => {
                 let value = self.expr(&unary.expr);
-                if matches!(unary.op, syn::UnOp::Deref(_)) { value } else { self.plain(value, "an operator") }
+                if matches!(unary.op, syn::UnOp::Deref(_)) {
+                    return value;
+                }
+                self.plain(value, "an operator");
+                Val::default()
             }
             Expr::Field(field) => {
                 let base = self.expr(&field.base);
@@ -525,7 +597,7 @@ impl Eval<'_> {
             Expr::MethodCall(call) => self.method_call(call),
             Expr::Call(call) => self.call(call),
             Expr::Macro(mac) => self.mac(&mac.mac),
-            Expr::Closure(closure) => self.closure(closure, &Origin::default(), true),
+            Expr::Closure(closure) => self.closure(closure, &Origin::default()),
             Expr::Block(block) => self.block(&block.block),
             Expr::Unsafe(block) => self.block(&block.block),
             Expr::Const(block) => self.block(&block.block),
@@ -570,8 +642,19 @@ impl Eval<'_> {
                 self.assign(&node.left, value);
                 Val::default()
             }
-            Expr::Binary(node) => self.all([&*node.left, &*node.right], "an operator"),
-            Expr::Index(node) => self.all([&*node.expr, &*node.index], "an index"),
+            Expr::Binary(node) => self.operator(node),
+            Expr::Index(node) => {
+                // An element of what is indexed, never the index; a fixed entry of the lists is no
+                // selection their runner makes.
+                let base = self.expr(&node.expr);
+                let index = self.expr(&node.index);
+                self.plain(index, "an index");
+                let mut origin = self.plain(base, "an index").origin;
+                if std::mem::take(&mut origin.listed) {
+                    origin.join(&Origin::made(format!("an entry of the tutorial lists taken by `[{}]`", text_of(&node.index))));
+                }
+                Val::of(origin)
+            }
             Expr::Tuple(node) => self.all(&node.elems, "a tuple"),
             Expr::Array(node) => self.all(&node.elems, "an array"),
             Expr::Repeat(node) => self.all([&*node.expr, &*node.len], "an array"),
@@ -590,14 +673,21 @@ impl Eval<'_> {
                     let value = self.expr(value);
                     self.returns(value);
                 }
-                Val::default()
+                never
             }
-            Expr::Break(node) => self.all(node.expr.as_deref(), "a break"),
+            Expr::Break(node) => {
+                self.all(node.expr.as_deref(), "a break");
+                never
+            }
+            Expr::Continue(_) => never,
             Expr::Yield(node) => self.all(node.expr.as_deref(), "a yield"),
             Expr::RawAddr(node) => self.all([&*node.expr], "a raw pointer"),
             Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(text), .. }) => Val { literal: Some(text.value()), ..Val::default() },
-            Expr::Lit(_) | Expr::Continue(_) | Expr::Infer(_) => Val::default(),
-            Expr::Verbatim(tokens) => self.tokens(tokens.clone()),
+            Expr::Lit(_) | Expr::Infer(_) => Val::default(),
+            Expr::Verbatim(tokens) => {
+                self.tokens(tokens.clone());
+                Val::of(Origin::made("tokens this cannot read".to_string()))
+            }
             other => {
                 self.refuse(&format!("an expression this does not read, `{}`", text_of(other)));
                 Val::default()
@@ -607,11 +697,8 @@ impl Eval<'_> {
 
     /// A path: a name bound here, or something of the crate (a constant's string, a function).
     fn path(&mut self, path: &syn::Path) -> Val {
-        if let Some(binding) = path.get_ident().and_then(|ident| self.lookup(&ident.to_string())).cloned() {
-            if let Kind::Closure(at) = binding.kind {
-                self.ran(at);
-            }
-            return binding;
+        if let Some(binding) = path.get_ident().and_then(|ident| self.lookup(&ident.to_string())) {
+            return binding.clone();
         }
         let literal = self.krate.const_text(&self.function.module, self.function.owner.as_deref(), path).unwrap_or_else(|why| {
             self.refuse(&why);
@@ -622,7 +709,7 @@ impl Eval<'_> {
 
     fn matched(&mut self, node: &syn::ExprMatch) -> Val {
         let scrutinee = self.expr(&node.expr);
-        let mut out = Val::default();
+        let mut out = Val { kind: Kind::Never, ..Val::default() };
         for arm in &node.arms {
             if !self.kept(&arm.attrs) {
                 continue;
@@ -640,10 +727,9 @@ impl Eval<'_> {
     }
 
     /// A closure, read where it is written with its arguments bound to what the call it is handed to
-    /// feeds it (`context`): as written, kept for where it may run and merged into this reading when it
-    /// `runs` here, and once with the session on each argument, kept for whichever call hands it the
-    /// session.
-    fn closure(&mut self, node: &syn::ExprClosure, context: &Origin, runs: bool) -> Val {
+    /// feeds it (`context`): as written, kept for wherever its value is called, and once with the
+    /// session on each argument, kept for whichever call hands it the session.
+    fn closure(&mut self, node: &syn::ExprClosure, context: &Origin) -> Val {
         let at = self.closures.len();
         self.closures.push(Vec::new());
         self.captured.push(Reading::default());
@@ -672,10 +758,7 @@ impl Eval<'_> {
         if let Some(kept) = self.captured.get_mut(at) {
             *kept = captured;
         }
-        if runs {
-            self.ran(at);
-        }
-        Val { kind: Kind::Closure(at), ..value }
+        Val { kind: Kind::Closures([at].into()), ..value }
     }
 
     fn closure_body(&mut self, node: &syn::ExprClosure, context: &Origin, session: Option<usize>) -> Val {
@@ -691,27 +774,31 @@ impl Eval<'_> {
         value
     }
 
-    /// A call's arguments: closures last, each fed what the call's other values came from.
+    /// A call's arguments: closures last, each fed what the call's other values came from. Every
+    /// closure handed to a call may be called there.
     fn arguments(&mut self, args: &Punctuated<Expr, Token![,]>, mut context: Origin) -> Vec<Val> {
         let values: Vec<Option<Val>> = args.iter().map(|arg| (!matches!(peel(arg), Expr::Closure(_))).then(|| self.expr(arg))).collect();
         values.iter().flatten().for_each(|value| context.join(&value.carried()));
-        args.iter()
+        let values: Vec<Val> = args
+            .iter()
             .zip(values)
             .map(|(arg, value)| match (value, peel(arg)) {
                 (Some(value), _) => value,
-                (None, Expr::Closure(closure)) => self.closure(closure, &context, true),
+                (None, Expr::Closure(closure)) => self.closure(closure, &context),
                 (None, other) => self.expr(other),
             })
-            .collect()
+            .collect();
+        values.iter().for_each(|value| self.ran(&value.kind));
+        values
     }
 
     fn arg(&self, value: &Val) -> Arg {
         let shape = match (&value.kind, &value.path) {
-            (Kind::Closure(closure), _) => ArgValue::Closure(*closure),
+            (Kind::Closures(closures), _) => ArgValue::Closures(closures.clone()),
             (Kind::Param(param), _) => ArgValue::Param(*param),
             (_, Some(path)) => match self.krate.call_targets(&self.function.module, self.function.owner.as_deref(), path) {
-                found if found.is_empty() => ArgValue::Other,
-                found => ArgValue::Functions(found),
+                Ok(found) if !found.is_empty() => ArgValue::Functions(found),
+                _ => ArgValue::Other,
             },
             _ => ArgValue::Other,
         };
@@ -748,7 +835,7 @@ impl Eval<'_> {
 
     /// What a call of `items` hands back, the call's `args` standing in for each callee's own.
     fn returned(&self, items: &[usize], args: &[Val]) -> Origin {
-        let mut origin = Origin { calls: items.iter().copied().collect(), ..Origin::default() };
+        let mut origin = Origin::default();
         for returns in items.iter().filter_map(|item| self.session.returns.get(*item)) {
             origin.join(&Origin { params: BTreeSet::new(), ..returns.clone() });
             returns.params.iter().filter_map(|param| args.get(*param)).for_each(|arg| origin.join(&arg.carried()));
@@ -756,14 +843,26 @@ impl Eval<'_> {
         origin
     }
 
+    /// Whether a function of the crate may hand back an id of its own making: a registered command's
+    /// id it writes, an entry of the tutorial lists, or one made by a shape this does not read.
+    fn makes_id(&self, at: usize) -> bool {
+        self.session
+            .returns
+            .get(at)
+            .is_some_and(|returns| returns.listed || !returns.unresolved.is_empty() || returns.written.iter().any(|id| self.session.registered.contains(id)))
+    }
+
     fn method_call(&mut self, node: &syn::ExprMethodCall) -> Val {
         let receiver = self.expr(&node.receiver);
+        self.ran(&receiver.kind);
         let args = self.arguments(&node.args, receiver.carried());
         let method = node.method.to_string();
-        // A method outside the crate is read as making its result of what it is handed.
-        let mut origin = receiver.carried();
-        args.iter().for_each(|arg| origin.join(&arg.carried()));
         let all: Vec<Val> = [receiver.clone()].into_iter().chain(args.iter().cloned()).collect();
+        // A method outside the crate is read as making its result of what it is handed.
+        let mut origin = all.iter().fold(Origin::default(), |mut origin, value| {
+            origin.join(&value.carried());
+            origin
+        });
         if receiver.session() {
             let targets = self.krate.methods_of(&self.session.owner, &method);
             if targets.is_empty() {
@@ -776,6 +875,15 @@ impl Eval<'_> {
             } else if !targets.is_empty() {
                 self.hand(targets.into_iter().map(Callee::Item).collect(), 0, &all);
             }
+        } else if self.krate.methods_named(&method).into_iter().any(|at| self.makes_id(at)) {
+            // The session is the one receiver whose type this knows: on any other, every method of the
+            // crate of that name may be the one called, and one makes an id of its own.
+            origin.join(&Origin::made(format!("`.{method}(..)` on a value whose type this cannot tell")));
+        }
+        let written_index = matches!(node.args.first().map(peel), Some(Expr::Lit(_)));
+        if receiver.origin.listed && !(LIST_SELECTIONS.contains(&method.as_str()) && !(method == "get" && written_index)) {
+            origin.listed = false;
+            origin.join(&Origin::made(format!("an entry of the tutorial lists taken by `.{method}({})`", text_of(&node.args))));
         }
         for (at, _) in args.iter().enumerate().filter(|(_, arg)| arg.session()) {
             let targets = self.krate.methods_named(&method);
@@ -800,13 +908,13 @@ impl Eval<'_> {
         let target = match peel(&node.func) {
             Expr::Path(path) => match path.path.get_ident().and_then(|ident| self.lookup(&ident.to_string())).cloned() {
                 Some(binding) => {
-                    if let Kind::Closure(at) = binding.kind {
-                        self.ran(at);
-                    }
                     called = binding.origin.clone();
                     Target::of(&binding.kind)
                 }
-                None => Target::Items(self.krate.call_targets(&self.function.module, self.function.owner.as_deref(), &path.path)),
+                None => match self.krate.call_targets(&self.function.module, self.function.owner.as_deref(), &path.path) {
+                    Ok(items) => Target::Items(items),
+                    Err(why) => Target::Unplaced(why),
+                },
             },
             other => {
                 let value = self.expr(other);
@@ -814,9 +922,15 @@ impl Eval<'_> {
                 Target::of(&value.kind)
             }
         };
-        // A function outside the crate is read as making its result of what it is handed.
+        if let Target::Closures(closures) = &target {
+            self.ran(&Kind::Closures(closures.clone()));
+        }
         let mut origin = match &target {
+            // The engine's reader of its lists hands back the lists, whatever they hold.
+            Target::Items(items) if items.iter().any(|item| Some(*item) == self.session.reader) => Origin { listed: true, ..Origin::default() },
             Target::Items(items) if !items.is_empty() => self.returned(items, &args),
+            Target::Unplaced(why) => Origin::made(why.clone()),
+            // A function outside the crate is read as making its result of what it is handed.
             _ => args.iter().fold(Origin::default(), |mut origin, arg| {
                 origin.join(&arg.carried());
                 origin
@@ -827,7 +941,7 @@ impl Eval<'_> {
         let mut kind = if args.iter().any(|arg| arg.kind == Kind::Held) { Kind::Held } else { Kind::Data };
         // The engine's lookup hands out the spec of the id it is given: its dispatch runs a command so.
         if let Target::Items(items) = &target
-            && items.iter().any(|item| self.session.lookups.contains(item))
+            && items.iter().any(|item| Some(*item) == self.session.lookup)
         {
             kind = Kind::Spec(args.first().and_then(|arg| arg.literal.clone()));
         }
@@ -842,9 +956,9 @@ impl Eval<'_> {
                     self.hand(items.iter().copied().map(Callee::Item).collect(), at, &args);
                 }
             }
-            Target::Closure(closure) => {
+            Target::Closures(closures) => {
                 for at in carried {
-                    self.hand(vec![Callee::Closure(closure)], at, &args);
+                    self.hand(closures.iter().copied().map(Callee::Closure).collect(), at, &args);
                 }
             }
             Target::Param(param) => self.reading.param_calls.extend(carried.into_iter().map(|at| (param, at))),
@@ -868,38 +982,45 @@ impl Eval<'_> {
                     self.refuse(&format!("the session handed to `{}`, a function value this cannot name", text_of(&node.func)));
                 }
             }
+            Target::Unplaced(why) => self.refuse(&format!("the session handed to {why}")),
             Target::Items(_) => self.refuse(&format!("the session handed to `{}`, which this crate does not define", text_of(&node.func))),
         }
         Val { kind, ..Val::of(origin) }
     }
 
-    /// A macro's tokens: read as the expressions they spell where they spell some (a format string's
-    /// own names among them), else piece by piece. What the macro makes of them is not read, so the
-    /// session may stand in none of them.
+    /// A macro's tokens, read as the expressions they spell where they spell some, else piece by
+    /// piece, for what they do. What the macro makes of them is not expanded: what `json!` builds holds
+    /// what it is given, as a struct does; what `format!` makes holds its format string's own text, so
+    /// it is no id unless a registered id holds that text; what any other macro makes is unresolved.
     fn mac(&mut self, mac: &syn::Macro) -> Val {
         if mac.path.is_ident("cfg") {
             return Val::default();
         }
-        let Ok(parts) = mac.parse_body_with(Punctuated::<Expr, Token![,]>::parse_terminated) else { return self.tokens(mac.tokens.clone()) };
+        let parts = mac.parse_body_with(Punctuated::<Expr, Token![,]>::parse_terminated).ok();
         let mut origin = Origin::default();
-        for part in &parts {
+        for part in parts.iter().flatten() {
             let value = self.expr(part);
             origin.join(&self.plain(value, &format!("the tokens of `{}!`", text_of(&mac.path))).origin);
         }
-        if let Some(Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(format), .. })) = parts.first() {
-            for name in captures(&format.value()) {
-                if let Some(binding) = self.lookup(&name) {
-                    origin.join(&binding.carried());
-                }
-            }
+        if parts.is_none() {
+            origin = self.tokens(mac.tokens.clone());
         }
-        Val::of(origin)
+        let name = mac.path.segments.last().map(|last| last.ident.to_string()).filter(|name| !self.krate.defines_macro(name));
+        let format = match parts.as_ref().and_then(|parts| parts.first()) {
+            Some(Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(format), .. })) => Some(format_text(&format.value())),
+            _ => None,
+        };
+        match (name.as_deref(), format) {
+            (Some("json"), _) => Val::of(origin),
+            (Some("format"), Some(text)) if !self.session.registered.iter().any(|id| text.iter().all(|piece| id.contains(piece.as_str()))) => Val::default(),
+            _ => Val::of(Origin::made(format!("`{}!`, which this does not expand", text_of(&mac.path)))),
+        }
     }
 
     /// Tokens that are no list of expressions: each comma- or semicolon-separated piece read as an
     /// expression where it is one (after a `"key":` as JSON-shaped macros write), and otherwise
     /// scanned.
-    fn tokens(&mut self, tokens: TokenStream) -> Val {
+    fn tokens(&mut self, tokens: TokenStream) -> Origin {
         let trees: Vec<TokenTree> = tokens.into_iter().collect();
         let mut origin = Origin::default();
         for body in pieces(&trees) {
@@ -911,41 +1032,18 @@ impl Eval<'_> {
                 Err(_) => origin.join(&self.scan(body)),
             }
         }
-        Val::of(origin)
+        origin
     }
 
-    /// Tokens no expression reading takes: each group read on its own, the session met only as the
-    /// receiver of a field or a method (read as the expression it is), any other name's origin kept, and
-    /// a string written there among the ids the tokens may make. A name bound nowhere here may call what
-    /// this never reads, so what the tokens make is unread.
+    /// Tokens no expression reading takes: each group read on its own, the session refused wherever it
+    /// stands, anything else unread.
     fn scan(&mut self, trees: &[TokenTree]) -> Origin {
         let mut origin = Origin::default();
-        let mut rest = trees;
-        while let [first, tail @ ..] = rest {
-            let here = rest;
-            rest = tail;
-            match (first, tail) {
-                (TokenTree::Group(group), _) => origin.join(&self.tokens(group.stream()).origin),
-                (TokenTree::Ident(name), [TokenTree::Punct(dot), TokenTree::Ident(_), after @ ..])
-                    if dot.as_char() == '.' && self.is_session(&name.to_string()) =>
-                {
-                    let taken = if matches!(after.first(), Some(TokenTree::Group(args)) if args.delimiter() == Delimiter::Parenthesis) { 4 } else { 3 };
-                    let (read, after) = here.split_at_checked(taken).unwrap_or((here, &[]));
-                    match syn::parse2::<Expr>(read.iter().cloned().collect()) {
-                        Ok(expr) => origin.join(&self.expr(&expr).origin),
-                        Err(_) => self.refuse(&format!("the session in tokens this cannot read: `{}`", read.iter().cloned().collect::<TokenStream>())),
-                    }
-                    rest = after;
-                }
-                (TokenTree::Ident(name), _) if self.is_session(&name.to_string()) => self.refuse(&format!("the session in tokens this cannot read: `{name}`")),
-                (TokenTree::Ident(name), _) => match self.lookup(&name.to_string()) {
-                    Some(binding) => origin.join(&binding.carried()),
-                    None => origin.unread = true,
-                },
-                (TokenTree::Literal(literal), _) => {
-                    origin.written.extend(syn::parse2::<syn::LitStr>(TokenTree::Literal(literal.clone()).into()).ok().map(|text| text.value()))
-                }
-                _ => {}
+        for tree in trees {
+            match tree {
+                TokenTree::Group(group) => origin.join(&self.tokens(group.stream())),
+                TokenTree::Ident(name) if self.is_session(&name.to_string()) => self.refuse(&format!("the session in tokens this cannot read: `{name}`")),
+                _ => origin.join(&Origin::made("tokens this cannot read".to_string())),
             }
         }
         origin
