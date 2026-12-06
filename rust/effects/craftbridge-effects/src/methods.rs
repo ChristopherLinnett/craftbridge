@@ -126,6 +126,16 @@ fn answered(
 ) -> Result<Value> {
     let mut params = if params.is_null() { empty_params() } else { params };
     refuse_process(command, &params, step)?;
+    if waited_check(command, &params) {
+        // A check the app waits for reads the folder the session stands at and writes what it
+        // finds into the open project before it answers, so the door refuses it before the engine
+        // sees it wherever the account that last spoke forbids searching ([`crate::after_open`]):
+        // the same refusal the opening's own check runs on, answered from the app's side, and as
+        // every refused call it says nothing of this call's account — nothing ran.
+        if let Some(words) = crate::after_open::waited_check_refusal(backend) {
+            return Err(CraftError::unsupported(said(command, words.to_string(), step)));
+        }
+    }
     let staged = crate::imports::staged(backend, folder, &mut [(command, &mut params)]).map_err(|error| match error {
         CraftError::Io { message } => CraftError::io(said(command, message, step)),
         CraftError::Unsupported { message } => CraftError::unsupported(said(command, message, step)),

@@ -43,9 +43,22 @@
 //! account shows the project open now came from the latest of those openings that stands, at the
 //! file the session stands at: either that opening was the last command the call ran, so nothing
 //! after it can have replaced the project or moved it, or the engine's count of replacements moved
-//! by exactly the openings the account holds, so no other command replaced it.
+//! by exactly the openings the account holds, so no other command replaced it. What an account
+//! answers with no search for, it answers the same way for the calls after it: a check the app
+//! waits for itself, at a later call, reads and relinks the open project before it answers, and it
+//! has no folder of its own to search any more than the call that refused one had — so the verdict
+//! of the last call that could speak for the file the session stands at passes to those calls
+//! ([`STANDING`]), and the door refuses a waited check that stands where a refusal was handed,
+//! answering unchecked and naming what runs it again: the recovery's save-as, which gives the
+//! session the file the open document was written to ([`waited_check_refusal`]). A session whose
+//! file or identity has moved since a refusal is no longer the state that refusal spoke of, and is
+//! answered afresh: an opening, or a save that gave the project its file, binds it there, exactly
+//! as the check of every call is decided afresh from the account that call kept.
+
+use std::cell::RefCell;
 
 use effectcraft_automation::Backend;
+use effectcraft_engine::Session;
 use serde_json::Value;
 
 /// The command that runs other commands as its steps, whose answer says which of them stood.
@@ -112,6 +125,10 @@ pub(crate) struct Openings {
     /// end, a step an atomic batch then rolled back included, since the count it moved stays moved.
     counted: u64,
     opened: Opened,
+    /// Whether a step this call rolled back was an opening or a save: the call no longer knows
+    /// which file its open project came from, and hands that refusal to the calls that come after
+    /// it ([`STANDING`]), so no check waits for a folder none of them can name for the project.
+    undid: bool,
 }
 
 impl Openings {
@@ -121,7 +138,7 @@ impl Openings {
     /// `projectEpoch` ([`crate::session::with_project_identity`]). A backend that holds no session
     /// has no project to replace and counts nothing.
     pub(crate) fn new(backend: &mut Backend) -> Openings {
-        Openings { before: backend.session().map(|session| session.script_ui.project_epoch), counted: 0, opened: Opened::Nothing }
+        Openings { before: backend.session().map(|session| session.script_ui.project_epoch), counted: 0, opened: Opened::Nothing, undid: false }
     }
 
     /// The call was one tool call that runs no list of commands. The one such tool that replaces
@@ -216,30 +233,90 @@ impl Openings {
     fn undone(&mut self, command: &str) {
         if command == OPEN || SAVED.contains(&command) {
             self.opened = Opened::Nothing;
+            self.undid = true;
         }
     }
 
-    /// The step, once the call has answered: run EffectCraft's footage check over the whole
-    /// project, waiting for it, when the project open now came from the call's own opening of the
-    /// file the session stands at — the call alone replaced it, or the latest replacement it
-    /// counted that stands opened the session's file, the two compared as the strings the engine
-    /// stores, with no lookup on the disk, and either nothing ran after that opening or the
-    /// engine's count moved by exactly the replacements the call counted. Nothing runs otherwise.
-    /// The check's own ending is not the call's: the call answers its command, and a check that
-    /// failed is a record of the job log that says so, its findings unwritten.
+    /// The step, once the call has answered: when the account says its latest standing opening
+    /// produced the project open at the file the session stands at ([`Openings::stands`]), run
+    /// EffectCraft's footage check over the whole project, waiting for it; otherwise run nothing.
+    /// Either verdict is the last word on that file until the session moves off it, and passes as
+    /// such to the calls that come after ([`STANDING`], [`waited_check_refusal`]). The check's own
+    /// ending is not the call's: the call answers its command, and a check that failed is a record
+    /// of the job log that says so, its findings unwritten.
     pub(crate) fn check(self, backend: &mut Backend) {
         let (Some(session), Some(before)) = (backend.session(), self.before) else { return };
         let moved = session.script_ui.project_epoch.wrapping_sub(before);
-        let stands = match &self.opened {
-            Opened::Alone => moved != 0,
-            Opened::File { file, last } => session.path.as_deref() == Some(file.as_str()) && (*last || moved == self.counted),
-            Opened::Nothing => false,
-        };
+        let stands = self.stands(session, moved);
+        if stands || self.undid {
+            let handed = Standing { session: session as *const Session as usize, epoch: session.script_ui.project_epoch, path: session.path.clone(), stands };
+            STANDING.with(|last| *last.borrow_mut() = Some(handed));
+        }
         if stands {
             let _ = effectcraft_engine::footage_check::start(session, None, true);
         }
     }
+
+    /// The one predicate this account gives for the project open when the call ended: its latest
+    /// opening that stands produced that project at the file the session stands at — the call alone
+    /// replaced it, or the latest replacement it counted that stands opened the session's file,
+    /// the two compared as the strings the engine stores, with no lookup on the disk, and either
+    /// nothing ran after that opening or the engine's count moved by exactly the replacements the
+    /// call counted. The call's own check runs on nothing else; and a check the app waits for at a
+    /// later call is refused on the negation of this very verdict, handed on as it stands
+    /// ([`STANDING`], [`waited_check_refusal`]) — no second copy of the condition is kept.
+    fn stands(&self, session: &Session, moved: u64) -> bool {
+        match &self.opened {
+            Opened::Alone => moved != 0,
+            Opened::File { file, last } => session.path.as_deref() == Some(file.as_str()) && (*last || moved == self.counted),
+            Opened::Nothing => false,
+        }
+    }
 }
+
+/// What a call handed on about the file the session stands at: the session it speaks of, its
+/// identity and its file as they stood at the handing, and whether the call's account stood the
+/// open project at that file ([`Openings::stands`]). The last handing is what a check waited for
+/// at a later call decides by — on a session that stands where a standing opening was refused,
+/// it searches no folder — and a session that has moved its file or its identity since a
+/// refusing handing is no longer the state that refusal spoke of: an opening, or a save that gave
+/// the project its file, bound it to the file it stands at now, and the next check decides afresh
+/// from that binding, as every call decides its own check afresh from the account it kept. A
+/// session that died leaves no handing a live one can answer to alike: identity and file would
+/// have to stand alike too, and the replacement that stood them handed a verdict of its own.
+struct Standing {
+    session: usize,
+    epoch: u64,
+    path: Option<String>,
+    stands: bool,
+}
+
+// The handings, one per session, kept on the thread whose calls they speak of: the core moves
+// each app onto its engine thread and reaches it only through its [`craftbridge_core::CraftApp`]
+// calls, so one call at a time reads and writes what its own door hands — the same single file at
+// a time the doors' own `&mut` borrow of a backend rests on. Threads that run no app's calls hold
+// no verdict of anyone else's.
+thread_local! {
+    static STANDING: RefCell<Option<Standing>> = const { RefCell::new(None) };
+}
+
+/// Why the door must not run the check the app is asking to wait for: the last call that could
+/// speak spoke "no" for this very session standing in this very state of it ([`STANDING`]). The
+/// refusal releases when the session moves its file or its identity — which is what the recovery
+/// does — and the door that runs a refused check after that is answered by its own account, as it
+/// would have been anyway.
+pub(crate) fn waited_check_refusal(backend: &mut Backend) -> Option<&'static str> {
+    let session = backend.session()?;
+    let (session, epoch, path) = (session as *const Session as usize, session.script_ui.project_epoch, session.path.clone());
+    STANDING.with(|last| match last.borrow().as_ref() {
+        Some(handed) if !handed.stands && handed.session == session && handed.epoch == epoch && handed.path == path => Some(REFUSAL),
+        _ => None,
+    })
+}
+
+/// What a refused waited check answers: that it searched nothing, why it searched nothing, and
+/// what the app does first to make the check run.
+const REFUSAL: &str = "`footage.check` searched nothing: the open project cannot be said to have come from the file the session stands at — a failing atomic call rolled back an opening or a save and left the session there — so this check has no folder of the open project's own to search, and searching the folder the session stands at would write another project's links into the open document, past any answer that rejects them; the check runs again once the session stands at the file the open document was written to — the recovery's save-as — and it searches from there";
 
 /// The steps of an `engine.batch`, each as the batch reads it: its `command`, else its `id`, with its
 /// `params` (`crates/engine/src/cmd/batch.rs`:76-86); a step that names no command fails the batch

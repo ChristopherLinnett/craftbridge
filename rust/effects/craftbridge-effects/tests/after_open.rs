@@ -474,8 +474,9 @@ fn opening_the_previous_project_after_a_rollback_loads_the_saved_copy_and_loses_
 }
 
 /// The recovery the guides give for either case, clean or dirty, in its own-file shape — the one
-/// an app takes when it can tell nobody wrote the file since opening: a save-as over the project's
-/// own file. The open document — the rollback's restored one, edit and all — is written where it
+/// an app takes only under file coordination that has kept every other writer off the file from
+/// before its comparison through the save: a save-as over the project's own file. The open
+/// document — the rollback's restored one, edit and all — is written where it
 /// came from, the session stands at that file again so a waited check searches its folder and
 /// names it, the identity the rollback left is kept, and a project with nothing unsaved loses
 /// nothing to the same one step, which only rewrites what its file already held.
@@ -502,6 +503,73 @@ fn saving_the_restored_project_over_its_own_file_after_a_rollback_keeps_the_edit
         "the waited check now searches the project's own folder, the one the guard would not search from the neighbour's file"
     );
     assert_eq!(checked.get("projectEpoch").and_then(Value::as_u64), Some(restored), "and it is answered as the same project the rollback restored: {checked}");
+    Ok(())
+}
+
+/// An explicit check — the app's own `footage.check`, waited for — meets the same refusal as the
+/// opening's check while the session stands at a rolled-back opening's file: it searches no folder,
+/// answers unchecked, and says what the app does first. Let it run there and it searches the
+/// neighbour's folder and writes what it finds into the open document before it answers; its
+/// `projectPath` then names the rolled-back opening's file, which tells the caller the counts are
+/// not its project's, but no rejection of the answer can undo the links the check already applied,
+/// and a later save keeps them as the project's media. The check runs once the recovery gives the
+/// session the file the open document was written to: the save-as.
+#[test]
+fn an_explicit_check_refuses_after_a_rolled_back_opening_and_runs_after_the_recovery_saves_the_project() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let neighbour = a_neighbour(&moved)?;
+    let mut app = moved.app()?;
+    a_rollback_that_restored_edits(&mut app, &moved, &neighbour)?;
+    match app.request("exec", json!({"command": "footage.check", "params": {"wait": true}})) {
+        Ok(answer) => {
+            let summary = query(&mut app, "project.summary", &json!({}))?;
+            let deleted = medium_of(&mut app, &summary, GONE)?;
+            return Err(format!(
+                "the explicit check ran where the opening's check refuses: it answered {answer}, and the deleted medium after it is {deleted:?}"
+            ));
+        }
+        Err(error) => {
+            let words = error.to_string();
+            assert!(
+                words.contains("searched nothing") && words.contains("save-as"),
+                "the refused check says it searched nothing and what the app does first: {words}"
+            );
+        }
+    }
+    // The refused check searched nothing and changed nothing: no finished check stands in the job
+    // log, the deleted medium is still missing and named where the project left it rather than by
+    // the neighbour's file of its name, and the open document is as the rollback restored it.
+    assert_eq!(finished_checks(&mut app)?, vec!["done".to_string()], "only the first project's own opening searched; the refused explicit check started none");
+    let summary = query(&mut app, "project.summary", &json!({}))?;
+    assert!(stands_at(&summary, &neighbour.project)?, "the refused check left the session where the rollback stood it: {summary}");
+    let deleted = medium_of(&mut app, &summary, GONE)?.ok_or("the restored project still shows its deleted medium")?;
+    assert_eq!(held(&deleted, "missing"), &json!(true), "the refused check left the deleted medium missing: {deleted}");
+    assert_eq!(
+        held(&deleted, "path"),
+        &json!(moved.scratch.path().join(MEDIA).join(GONE).to_string_lossy()),
+        "the refused check left the deleted medium named where the project put it, not by a file of the neighbour's folder: {deleted}"
+    );
+    assert!(app.request("props", json!({"layer": EDIT})).is_ok(), "the refused check left the open document as the rollback restored it");
+
+    // The recovery gives the session the file the open document was written to, and from there the
+    // check runs: it searches that file's folder — the container that holds the project's media —
+    // and its counts name the project the save-as stood the session at.
+    let kept = moved.new.join("kept.ecproj");
+    call(&mut app, "exec", &json!({"command": "file.saveAs", "params": {"path": kept.to_string_lossy()}}))?;
+    let check = query(&mut app, "footage.check", &json!({"wait": true}))?;
+    assert_eq!(
+        resolved(held(&check, "projectPath").as_str().ok_or("the waited check names the file it searched from")?)?,
+        resolved(&kept.to_string_lossy())?,
+        "the check runs from the file the recovery stood the session at: {check}"
+    );
+    assert_eq!(finished_checks(&mut app)?, vec!["done".to_string(), "done".to_string()], "the recovery let exactly one check run: {check}");
+    let summary = query(&mut app, "project.summary", &json!({}))?;
+    let deleted = medium_of(&mut app, &summary, GONE)?.ok_or("the project still shows its deleted medium")?;
+    assert_eq!(
+        held(&deleted, "missing"),
+        &json!(true),
+        "the check from the new file still finds the deleted medium nowhere, and links it to nothing: {deleted}"
+    );
     Ok(())
 }
 
