@@ -23,7 +23,9 @@ const OPTION_TEXT_FIELD_BYTES: usize = 5;
 pub const MAX_FRAME_BYTES: usize = i32::MAX as usize - RECORD_FIELD_BYTES;
 
 /// The most bytes a `request` or `request_with_progress` answer may hold: a `String` crosses as its
-/// bytes, whole.
+/// bytes, whole. A `request_to_native` reply is held to it too, though it crosses in no buffer: Kotlin
+/// reads it through one `ByteBuffer`, whose capacity is an `int`, and a larger one aborts the app in
+/// JNI's `NewDirectByteBuffer` rather than throw.
 pub const MAX_ANSWER_BYTES: usize = i32::MAX as usize;
 
 /// The most bytes an `mcp` reply line may hold: it crosses as an `Option<String>`.

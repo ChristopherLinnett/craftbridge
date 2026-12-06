@@ -170,6 +170,30 @@ suspend fun addTitleAndCaption(
 
 An id — a composition's, a layer's, a property's — starts again from the first one when the engine replaces the project: opening a file, even the one already open, starting or closing a project, reverting to the saved file, the recent opening, a template made new and a tutorial step that opens a project are replacements, and none can be told from an edit by anything else about the reply. So every reply that reads the document's state answers the project's identity beside the document it describes: `projectEpoch`, one number EffectCraft counts its replacements with, sits beside what `info` answers and beside the trees `props` and `get` answer, through the engine's typed calls and through its generic door alike. It holds one value for a project's life — through saves and saves-as, undos, redos, moves through the history and a purged history — and takes a new value at every replacement and at nothing else, so one number compared says whether the ids an app holds still describe the open project. A call refused before it reached the engine replaced nothing: a refusal answers with the same identity as the read before it.
 
+## Big replies
+
+A reply can be answered where it lies, instead of copied: `Engine.requestToNative` asks one command the
+way `request` does — its `method` by name and its `params` as JSON text — and answers the reply's UTF-8
+in native memory, as a `NativeReply`: `size()` bytes beginning at `address()`, which no heap of yours holds
+the whole of. Read them where they lie — with JNA, `Pointer(reply.address().toLong()).getByteBuffer(0,
+reply.size().toLong())` gives them as they stand — and ask it only of commands whose reply your code
+carries onward as native memory, since nothing about it is a Kotlin string until you make one, and
+making one defeats the door. A `ByteBuffer` holds at most `Int.MAX_VALUE` bytes, so a reply larger than
+that is refused with `InvalidParamsException`, in the same words `request` refuses it with.
+
+Who frees the reply, and how, is one rule, and it is this: the `NativeReply` a call returns is yours,
+and you free it exactly once, by calling `close` — or at the end of a `use` block — when you are done
+with its bytes; a `close` after the first frees nothing again. Finish with the bytes before you close
+it: once it is closed, `address()` and `size()` throw, and the memory they named may already belong to
+the next allocation. Hand a reply on to a caller that cannot finish reading while yours is open as the
+`NativeReply` itself, never as a view of its bytes: the reply is what owns them, so whoever holds it last
+is whoever closes it, and a view — a `ByteBuffer`, a `Pointer` — keeps nothing alive and is good only
+until its reply is closed. A call that throws — the engine's refusal, a shut-down engine, or a cancel of its
+coroutine, which ends it as a cancelled `request` ends — has freed its reply before it throws, so
+nothing is left for you to free. A reply you never close is freed only once the garbage collector
+finds it, which may be long after the memory was needed elsewhere. This section is the rule's one
+statement; elsewhere one sentence names it.
+
 ## Fonts
 
 `text.fonts` lists the families the engine has registered — the phone's own from the system's font folder, the ones the app bundles in `Folders.fonts`, and the engine's own — with a `count`:
@@ -186,10 +210,10 @@ Everything the engine can refuse you with is a `CraftException`: bad parameters 
 
 ```kotlin
 } catch (stopped: CancellationException) {
-    studio.exportIs(ExportState.Stopped)
+    host.exportIs(ExportState.Stopped)
     throw stopped
 } catch (failure: CraftException) {
-    studio.exportIs(ExportState.Failed(failure.message.orEmpty()))
+    host.exportIs(ExportState.Failed(failure.message.orEmpty()))
 ```
 
 ## When the app leaves the foreground

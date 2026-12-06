@@ -740,6 +740,385 @@ mod tests {
         );
     }
 
+    /// The stand-in `cargo` the tests below start a builder with, first on its PATH. Everything it would
+    /// signal through stands before the record it writes of starting — its own trap, and the sleep and
+    /// neighbour it starts as its children and names through its own handles — so a builder that reads
+    /// that record and ends the build the moment it sees it finds a build able to answer, not one still
+    /// on the default dispositions of a fresh process. It stands in a build by waiting on its own bounded
+    /// sleep; if anything signals it, its own trap writes that it was ended and it writes nothing after
+    /// that, ends the sleep it started through its own handle, and ends — so a record that runs past
+    /// `terminated` is a stand-in that was never signalled and ran to its own bound, and a script that
+    /// left it running would end before its own record was finished. Given an exit status to stand in
+    /// for, nothing stands to be ended: the stand-in records its own start, which is what a script's run
+    /// was, and takes that status, which is how a build that fails, and a script that is never stopped,
+    /// are pinned.
+    const STANDING_CARGO: &str = r#"#!/usr/bin/env bash
+rec="$CRAFTBRIDGE_STANDIN_RECORD"
+if [ -n "${CRAFTBRIDGE_STANDIN_EXIT:-}" ]; then
+  echo "started $*" >> "$rec"
+  exit "$CRAFTBRIDGE_STANDIN_EXIT"
+fi
+neighbour_pid=""
+if [ -n "${CRAFTBRIDGE_STANDIN_NEIGHBOUR:-}" ]; then
+  bash "$CRAFTBRIDGE_STANDIN_NEIGHBOUR" &
+  neighbour_pid=$!
+fi
+sleep 30 &
+sleep_pid=$!
+trap 'echo terminated >> "$rec"; kill "$sleep_pid" 2>/dev/null || :; wait "$sleep_pid" 2>/dev/null || :; if [ -n "$neighbour_pid" ]; then wait "$neighbour_pid" 2>/dev/null || :; fi; exit 143' TERM INT HUP
+echo "started $*" >> "$rec"
+wait "$sleep_pid"
+echo ended-on-own-bound >> "$rec"
+"#;
+
+    /// The neighbour the stand-in starts as its own child, so it sits in the script's process group:
+    /// whatever signal reaches it, whatever it names, it records that it was signalled and ends; a
+    /// neighbour left the whole minute writes that nothing ever touched it. It is the witness that a
+    /// script signals only the process it started and nothing that merely shares the way out.
+    const STANDING_NEIGHBOUR: &str = r#"#!/usr/bin/env bash
+m="$CRAFTBRIDGE_STANDIN_MARKER"
+trap 'printf "signalled\n" > "$m.pending"; mv "$m.pending" "$m"; exit 143' TERM INT HUP
+sleep 1
+printf "alive\n" > "$m.pending"; mv "$m.pending" "$m"
+"#;
+
+    /// A run of the shared guard itself, written by the test below: `tools/env.sh` sourced as a builder
+    /// sources it, one guarded run of the stand-in cargo, and a probe standing in the shell's `trap`
+    /// builtin so the guarded run's first arming of a TERM handler carries the script's own cancellation
+    /// with it. The handoff between a launch and its arming is far shorter than any signal aimed from
+    /// outside can land inside, and this is the one moment of it a run can stand at exactly: the arming
+    /// itself. An arming that finds the child already recorded, through the guard's own local reached by
+    /// bash's dynamic scope, says the run launched before it armed — the cancellation it delivers then
+    /// lands ahead of any handler, on the default disposition, and the build it started runs on; an
+    /// arming that finds no child yet stands the handler first, so the cancellation is kept until the
+    /// guard holds a child to answer it with. The record line the script writes after the guarded run
+    /// returns pins that a cancelled run ended the script, and never carried on as a build that finished.
+    const GUARDED_LAUNCH_RUN: &str = r#"#!/usr/bin/env bash
+set -euo pipefail
+source "$CRAFTBRIDGE_ENV_SH"
+craftbridge_launch_probe_done=""
+trap() {
+  local craftbridge_probe_sigs=" $* "
+  if [ "${1:-}" != "-" ] && [ -z "$craftbridge_launch_probe_done" ]; then
+    case "$craftbridge_probe_sigs" in
+      *" TERM "*)
+        craftbridge_launch_probe_done=1
+        if [ -z "${craftbridge_guard_child:-}" ]; then
+          builtin trap "$@"
+        fi
+        kill -TERM $$
+        return
+        ;;
+    esac
+  fi
+  builtin trap "$@"
+}
+guarded_build() {
+  exec "$CRAFTBRIDGE_STANDIN_CARGO" build --stand-in
+}
+craftbridge_guarded_run guarded_build
+echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
+"#;
+
+    /// One scratch of a builder run under its stand-in: the record the stand-in cargo writes as it
+    /// starts and ends, and the marker the neighbour writes as its last act, so either standing is
+    /// the fact itself and not a snapshot taken around it.
+    struct StoppedBuildStandin {
+        scratch: crate::scratch::Scratch,
+        record: std::path::PathBuf,
+        marker: std::path::PathBuf,
+    }
+
+    impl StoppedBuildStandin {
+        fn new(tag: &str) -> Self {
+            use std::os::unix::fs::PermissionsExt;
+            let scratch = crate::scratch::Scratch::new(tag);
+            scratch.write("bin/cargo", STANDING_CARGO);
+            scratch.write("neighbour.sh", STANDING_NEIGHBOUR);
+            for name in ["bin/cargo", "neighbour.sh"] {
+                std::fs::set_permissions(scratch.0.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
+            }
+            let record = scratch.0.join("cargo-saw");
+            let marker = scratch.0.join("neighbour-was");
+            Self { scratch, record, marker }
+        }
+
+        /// The cleared environment every stand-in run starts on: nothing below what a bare build run
+        /// needs — its PATH leads at the stand-in cargo — and the record and marker the stand-ins
+        /// write through, so a fact is a standing file and never a snapshot taken around a running one.
+        fn cleared(&self, bash: &std::path::Path, script: &std::path::Path) -> std::process::Command {
+            let mut command = std::process::Command::new(bash);
+            command
+                .arg(script)
+                .env_clear()
+                .env("PATH", format!("{}:/usr/bin:/bin", self.scratch.0.join("bin").display()))
+                .env("HOME", std::env::var_os("HOME").unwrap())
+                .env("TMPDIR", &self.scratch.0)
+                .env("CRAFTBRIDGE_STANDIN_RECORD", &self.record)
+                .env("CRAFTBRIDGE_STANDIN_NEIGHBOUR", self.scratch.0.join("neighbour.sh"))
+                .env("CRAFTBRIDGE_STANDIN_MARKER", &self.marker);
+            command
+        }
+
+        /// Run `tools/<script>` under `bash` with the stand-ins: the cleared ground every stand-in run
+        /// starts on, and a start in a process group of its own, so the only processes that group ever
+        /// holds are its own children and the test's own handle leads the group; a fault in how the
+        /// script signals reaches nothing the test did not start. How long the stand-in's bound or a
+        /// neighbour is given to answer is bounded by the stand-ins themselves, never by a sleep here.
+        fn start(&self, bash: &std::path::Path, script: &str, build_exit: Option<u8>) -> std::process::Child {
+            use std::os::unix::process::CommandExt;
+            let mut command = self.cleared(bash, &crate::repo_root().join("tools").join(script));
+            if let Some(exit) = build_exit {
+                command.env("CRAFTBRIDGE_STANDIN_EXIT", exit.to_string());
+            }
+            command.process_group(0);
+            command.spawn().unwrap()
+        }
+
+        /// Run a script the test wrote itself, on the same cleared ground and the same process group
+        /// of its own, plus the two paths only such a script needs: the gate's own shell to source and
+        /// the stand-in cargo to exec.
+        fn start_scratch(&self, bash: &std::path::Path, script: &str) -> std::process::Child {
+            use std::os::unix::process::CommandExt;
+            let mut command = self.cleared(bash, &self.scratch.0.join(script));
+            command
+                .env("CRAFTBRIDGE_STANDIN_CARGO", self.scratch.0.join("bin").join("cargo"))
+                .env("CRAFTBRIDGE_ENV_SH", crate::repo_root().join("tools").join("env.sh"));
+            command.process_group(0);
+            command.spawn().unwrap()
+        }
+
+        /// Run `tools/<script>` to the middle of its build and end it there: the stand-in's own record
+        /// showing the build started is the point the ending signal goes out — so the signal always
+        /// falls on a standing build, never before the script got there, and the wait that follows is
+        /// paced by the ending itself, not by a sleep here — sent through the test's own handle alone,
+        /// and answered with the script's status once it has ended.
+        fn ended_under(&self, bash: &std::path::Path, script: &str) -> std::process::ExitStatus {
+            let mut child = self.start(bash, script, None);
+            assert!(
+                craftbridge_process::poll_until(std::time::Duration::from_secs(30), || self.started()),
+                "{script}: the stand-in cargo never saw a build start"
+            );
+            let sent = craftbridge_process::output_of(std::process::Command::new("kill").args(["-s", "TERM", &child.id().to_string()])).unwrap();
+            assert!(
+                sent.status.success(),
+                "{script}: the ending signal did not reach the run the test started: {}",
+                String::from_utf8_lossy(&sent.stderr).trim()
+            );
+            child.wait().unwrap()
+        }
+
+        /// Has the stand-in cargo started the build the script asked it for? The test signals only
+        /// once this answers, so the signal always falls mid-build, never before the script got there.
+        fn started(&self) -> bool {
+            self.record_lines().first().is_some_and(|line| line.starts_with("started "))
+        }
+
+        /// Does the stand-in's record stand on its start and nothing after it: the build wrote that it
+        /// started, and has ended since by neither its own trap nor its own bound? A run that answered a
+        /// cancellation early leaves either no record at all — the build ended before it could write one —
+        /// or a record the stand-in itself finished; only a build no one ever ended is left standing on
+        /// its start.
+        fn standing(&self) -> bool {
+            self.record_lines().last().is_some_and(|line| line.starts_with("started "))
+        }
+
+        fn record_lines(&self) -> Vec<String> {
+            std::fs::read_to_string(&self.record).map(|text| text.lines().map(str::to_string).collect()).unwrap_or_default()
+        }
+
+        /// What the neighbour wrote as it ended, once it has ended: its marker is renamed into place
+        /// in that last act, so standing is the whole note and never half of it.
+        fn neighbour_note(&self) -> Option<String> {
+            std::fs::read_to_string(&self.marker).ok().map(|note| note.trim().to_string())
+        }
+    }
+
+    /// A builder sent SIGTERM in the middle of its cargo leaves no cargo of its own running, and it is
+    /// the stand-in's own record that says so: the trap in the script signalled the one build it started,
+    /// the stand-in wrote that it was ended and wrote nothing after, and the script ended only then, with
+    /// the status that ending built answered with. The proof that the script waited for its build to
+    /// finish ending is order itself: the test reads the record only after the script's own handle has
+    /// ended, and a record ended where a signalled stand-in ends it could only be written by a stand-in
+    /// that was signalled, ended, and waited for by the script that ended it. Every builder runs the case,
+    /// under every bash the machine runs the gate's scripts under, and fails by the builder's own name.
+    #[test]
+    fn a_script_ended_during_its_build_ends_the_build_it_started() {
+        for script in ["build-android.sh", "build-xcframework.sh"] {
+            for bash in the_bashes_the_gate_runs_under() {
+                let standin = StoppedBuildStandin::new("ended-build");
+                let status = standin.ended_under(&bash, script);
+                assert_eq!(
+                    status.code(),
+                    Some(143),
+                    "{script} under {}: the script was ended while its build was standing and must end once that build has ended with the status it ended by",
+                    bash.display()
+                );
+                let lines = standin.record_lines();
+                assert_eq!(
+                    lines.last().map(String::as_str),
+                    Some("terminated"),
+                    "{script} under {}: the stand-in cargo records that it was ended, and writes nothing after — the build outlived the script instead: {:?}",
+                    bash.display(),
+                    lines
+                );
+            }
+        }
+    }
+
+    /// The one process a builder ends is the one it started: the neighbour the stand-in started shares
+    /// the script's process group but no handle the script holds, and a script that signals wider than
+    /// its own build is written down by the neighbour as one. Passing is the neighbour ending untouched,
+    /// which is the only note a never-signalled neighbour writes.
+    #[test]
+    fn a_script_ended_during_its_build_signals_only_the_build_it_started() {
+        for script in ["build-android.sh", "build-xcframework.sh"] {
+            for bash in the_bashes_the_gate_runs_under() {
+                let standin = StoppedBuildStandin::new("ended-build-signals");
+                standin.ended_under(&bash, script);
+                let note = standin.neighbour_note();
+                assert_eq!(
+                    note.as_deref(),
+                    Some("alive"),
+                    "{script} under {}: nothing but the build the script started was signalled, and the neighbour standing beside it was {:?}",
+                    bash.display(),
+                    note
+                );
+            }
+        }
+    }
+
+    /// A build that is not stopped behaves as it does today: the guarded run is invisible to it — the
+    /// script ends as its build ends, with the build's own status, having run it. The status here is
+    /// one no earlier step of either builder answers with, so only the build's own ending carries it
+    /// out of the script, and the stand-in's own record says the build was reached and run.
+    #[test]
+    fn a_script_not_ended_during_its_build_ends_with_its_build_s_exit_status() {
+        for script in ["build-android.sh", "build-xcframework.sh"] {
+            for bash in the_bashes_the_gate_runs_under() {
+                let standin = StoppedBuildStandin::new("unstopp-build");
+                let mut child = standin.start(&bash, script, Some(23));
+                let status = child.wait().unwrap();
+                assert_eq!(
+                    status.code(),
+                    Some(23),
+                    "{script} under {}: the script must end with the status its build ends by, as an unguarded run does",
+                    bash.display()
+                );
+                assert!(
+                    standin.started(),
+                    "{script} under {}: the status the script ended by can be only the build's, so the build must have run",
+                    bash.display()
+                );
+            }
+        }
+    }
+
+    /// A script ended at the very launching of its build, while the run held a started build but no
+    /// answer to cancellation standing yet, still ends the build it started. The script cannot be ended
+    /// at that handoff from outside — the handoff is shorter than any signal aimed from outside can land
+    /// inside — so `GUARDED_LAUNCH_RUN` cancels itself at the guard's first arming of a TERM handler,
+    /// the one moment of the handoff a run can stand at exactly, and the guard's own local says from
+    /// which side of it the arming was reached: after the launch, the cancellation lands on the default
+    /// disposition and the stand-in cargo runs on past the script's end; before it, the handler stands
+    /// first and the kept cancellation ends the launched build before its start record is even written.
+    /// Either way the script must end as one its cancellation ended, never carry on past the run.
+    #[test]
+    fn a_script_ended_as_its_build_launches_ends_the_build_it_started() {
+        for bash in the_bashes_the_gate_runs_under() {
+            let standin = StoppedBuildStandin::new("ended-launch");
+            standin.scratch.write("guarded-run.sh", GUARDED_LAUNCH_RUN);
+            let mut child = standin.start_scratch(&bash, "guarded-run.sh");
+            let status = child.wait().unwrap();
+            assert_eq!(
+                status.code(),
+                Some(143),
+                "guarded-run.sh under {}: a run cancelled as its build launched must end as a run its cancellation ended, its build answered first",
+                bash.display()
+            );
+            assert!(
+                !craftbridge_process::poll_until(std::time::Duration::from_secs(2), || standin.standing()),
+                "guarded-run.sh under {}: the build the script launched outlived the script, which ended without ending it",
+                bash.display()
+            );
+            assert!(
+                standin.record_lines().iter().all(|line| line != "guard returned"),
+                "guarded-run.sh under {}: a run cancelled as its build launched must not return as a build that ran to its end",
+                bash.display()
+            );
+        }
+    }
+
+    /// A run of the guard standing its late cancellation, written by the test below: the stand-in
+    /// cargo here ends at once on its own bound, so the guard's normal wait is what ends the guarded
+    /// run, and the script's own `wait` stands where that wait returns — that moment, the build
+    /// waited off and the handler still armed, is the window itself, and a cancellation aimed from
+    /// outside is far too late to land inside it. The one such cancellation the run can stand at
+    /// exactly is its own: the `wait` answer carries a TERM to the script the instant its own wait
+    /// has returned, when the waited-off build's number is the system's to hand to anyone and no
+    /// longer the script's to signal. The handler's `kill` stands recorded, not signalled: a handler
+    /// that reached for the saved number after the reap writes that down by name, and a handler that
+    /// signals nothing writes nothing. `guard returned` says the run carried on as one never ended,
+    /// which a run cancelled on its way out never may.
+    const LATE_CANCEL_RUN: &str = r#"#!/usr/bin/env bash
+set -euo pipefail
+source "$CRAFTBRIDGE_ENV_SH"
+craftbridge_late_probe_done=""
+export CRAFTBRIDGE_STANDIN_EXIT=0
+kill() {
+  echo "late-handler signals $*" >> "$CRAFTBRIDGE_STANDIN_RECORD"
+}
+wait() {
+  local craftbridge_late_rc=0
+  builtin wait "$@" || craftbridge_late_rc=$?
+  if [ -z "$craftbridge_late_probe_done" ]; then
+    craftbridge_late_probe_done=1
+    builtin kill -TERM $$
+  fi
+  return "$craftbridge_late_rc"
+}
+guarded_build() {
+  exec "$CRAFTBRIDGE_STANDIN_CARGO" build --stand-in
+}
+craftbridge_guarded_run guarded_build
+echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
+"#;
+
+    /// A cancel that lands after the guard has waited its build off signals nothing. The wait that
+    /// reaped the build took its number off the shell's own job list as it returned, and the system
+    /// may hand that number to a process this script never started; a handler that signals what it
+    /// saved then signals somebody else's build. The window sits between that wait and the taking
+    /// back of the traps, and closes only when there is no standing after the reap the handler can
+    /// signal through at all — so it stands open before the fix, whatever it is saved to name.
+    #[test]
+    fn a_cancel_late_after_the_build_was_waited_off_signals_nothing() {
+        for bash in the_bashes_the_gate_runs_under() {
+            let standin = StoppedBuildStandin::new("late-cancel");
+            standin.scratch.write("late-cancel.sh", LATE_CANCEL_RUN);
+            let mut child = standin.start_scratch(&bash, "late-cancel.sh");
+            child.wait().unwrap();
+            let lines = standin.record_lines();
+            assert!(
+                lines.first().is_some_and(|line| line.starts_with("started ")),
+                "late-cancel.sh under {}: the build must have run, and been waited off, before the late cancel stands the handler: {:?}",
+                bash.display(),
+                lines
+            );
+            assert!(
+                lines.iter().all(|line| !line.starts_with("late-handler signals")),
+                "late-cancel.sh under {}: a cancel landing after the guard waited its build off may signal nothing — the waited-off build's number is no longer this script's to signal: {:?}",
+                bash.display(),
+                lines
+            );
+            assert!(
+                lines.iter().all(|line| line != "guard returned"),
+                "late-cancel.sh under {}: a run its cancellation ended on the way out must end as one, not return as a build that finished: {:?}",
+                bash.display(),
+                lines
+            );
+        }
+    }
+
     /// The one reading of the builders' shared option, `craftbridge_regenerates_bindings` in
     /// `tools/env.sh`, answers `yes` when bare — a build regenerates the committed bindings, which is how
     /// a generation overwrites a hand edit the `generated` stage then finds — and `no` for `--keep-bindings`

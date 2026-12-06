@@ -2,9 +2,9 @@
 //!
 //! It is a plain library: an app's distribution crate links it into the one native library.
 //!
-//! Every call of an [`Engine`] — `request`, `request_with_progress`, `frame`, `mcp`, `suspend_gpu`,
-//! `resume_gpu`, `present`, `detach_preview`, `attach_window`, `attach_window_with_alpha` and
-//! `shut_down` — and `attach_metal_layer`, which takes the engine, is an `async` function that fails
+//! Every call of an [`Engine`] — `request`, `request_to_native`, `request_with_progress`, `frame`, `mcp`,
+//! `suspend_gpu`, `resume_gpu`, `present`, `detach_preview`, `attach_window`, `attach_window_with_alpha`
+//! and `shut_down` — and `attach_metal_layer`, which takes the engine, is an `async` function that fails
 //! by throwing [`CraftError`], never by answering with one: a closed engine and a panic the engine
 //! caught throw as `request` does, so a reply the app never wrote is never read as one, and an `mcp`
 //! line that needs no reply answers `None`.
@@ -15,9 +15,10 @@
 //! No value crosses without a copy: only an object crosses as a handle. UniFFI serialises every
 //! record, a [`FrameBytes`] with its `data` included, into a buffer it hands to the foreign side,
 //! and Kotlin's `ByteArray` lives on the JVM heap and Swift's `Data` in memory Swift owns, so a
-//! frame's bytes are copied at least once on the way out of Rust, and the boundary promises no
-//! zero-copy. A value UniFFI cannot carry, a frame or an answer of about `i32::MAX` bytes, is refused
-//! with `InvalidParams` before it is lowered (see [`MAX_FRAME_BYTES`], [`MAX_ANSWER_BYTES`] and
+//! frame's bytes are copied at least once on the way out of Rust. A reply answered into a
+//! [`NativeReply`] does not cross at all: the object the caller holds keeps it, and the caller reads it
+//! where it lies. A value UniFFI cannot carry, a frame or an answer of about `i32::MAX` bytes, is refused
+//! with `InvalidParams` before it is lowered or held (see [`MAX_FRAME_BYTES`], [`MAX_ANSWER_BYTES`] and
 //! [`MAX_MCP_LINE_BYTES`]).
 
 // The scaffolding UniFFI generates needs `unsafe`, which the workspace's lints otherwise deny. What
@@ -35,6 +36,7 @@ mod error;
 mod folders;
 mod frames;
 mod gpu;
+mod native_reply;
 mod platform;
 mod progress;
 mod recovery;
@@ -49,6 +51,7 @@ pub use error::{CraftError, craft_error_message};
 pub use folders::Folders;
 pub use frames::{FrameBytes, PixelFormat};
 pub use gpu::GpuChoice;
+pub use native_reply::NativeReply;
 pub use platform::PreviewAlpha;
 pub use progress::ProgressListener;
 pub use recovery::{Recovery, RecoveryNote};

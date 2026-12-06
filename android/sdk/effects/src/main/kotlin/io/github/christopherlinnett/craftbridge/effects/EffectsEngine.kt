@@ -289,7 +289,7 @@ public class EffectsEngine internal constructor(
         comp: JSONValue? = null,
         time: Duration? = null,
     ) {
-        core.present(previewRequest(comp, time))
+        core.present(presentRequest(comp, time))
     }
 
     /**
@@ -430,7 +430,7 @@ private fun frameRequest(
  * preview [time] — with the rest left unnamed. This one place turns a `Duration` into the seconds the
  * engine speaks, so a preview's request is a frame's, byte for byte, whatever duration the app named.
  */
-private fun previewRequest(
+private fun presentRequest(
     comp: JSONValue?,
     time: Duration?,
 ): String = frameRequest(comp, time?.toDouble(DurationUnit.SECONDS), null, null, null, null)
