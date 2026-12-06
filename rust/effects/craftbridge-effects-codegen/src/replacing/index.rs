@@ -123,7 +123,8 @@ pub(super) struct Crate {
     pub(super) specs: Vec<Spec>,
     by_name: BTreeMap<String, Vec<usize>>,
     scopes: BTreeMap<Vec<String>, Scope>,
-    consts: BTreeMap<(Vec<String>, String), Expr>,
+    /// Each constant outside a type, with the gate this cannot evaluate that it stands under.
+    consts: BTreeMap<(Vec<String>, String), (Expr, Option<String>)>,
     registrations: Vec<Registration>,
     helper_calls: Vec<HelperCall>,
     templates: BTreeMap<usize, Template>,
@@ -134,6 +135,9 @@ pub(super) struct Crate {
     /// an alias defined twice, with two types, stands for neither: it may be anything.
     aliases: BTreeMap<String, Option<syn::Type>>,
     traits: BTreeSet<String>,
+    /// How many structs, enums, unions and traits of each name the crate defines: a type is known here
+    /// by its last name alone, so methods of a name defined twice are no one type's.
+    types: BTreeMap<String, usize>,
     fields: BTreeMap<String, Vec<syn::Type>>,
     errors: Vec<String>,
 }
@@ -426,6 +430,32 @@ impl Crate {
         self.defined(name, |function| function.owner.is_some() && function.takes_self())
     }
 
+    /// The functions of a name outside any type, in any module.
+    pub(super) fn functions_named(&self, name: &str) -> Vec<usize> {
+        self.defined(name, |function| function.owner.is_none())
+    }
+
+    /// How many types of this name the crate defines.
+    pub(super) fn types_named(&self, name: &str) -> usize {
+        self.types.get(name).copied().unwrap_or_default()
+    }
+
+    /// Every name the crate's `use`s give the type `owner`, its own among them, a rename of a rename too.
+    pub(super) fn names_of(&self, owner: &str) -> BTreeSet<String> {
+        let mut names = BTreeSet::from([owner.to_string()]);
+        loop {
+            let uses = self.scopes.values().flat_map(|scope| &scope.uses);
+            let more: Vec<String> = uses
+                .filter(|(name, target)| !names.contains(*name) && target.last().is_some_and(|last| names.contains(last)))
+                .map(|(name, _)| name.clone())
+                .collect();
+            if more.is_empty() {
+                return names;
+            }
+            names.extend(more);
+        }
+    }
+
     fn free_in(&self, module: &[String], name: &str) -> Vec<usize> {
         self.defined(name, |function| function.owner.is_none() && function.module == module)
     }
@@ -557,8 +587,8 @@ impl Crate {
                     _ => found,
                 }
             }
-            Resolved::Owned(owner, name) => self.methods_of(owner, name),
-            Resolved::Outside => Vec::new(),
+            Resolved::Owned(owner, name) if self.types_named(owner) < 2 => self.methods_of(owner, name),
+            Resolved::Owned(..) | Resolved::Outside => Vec::new(),
         }
     }
 
@@ -569,44 +599,44 @@ impl Crate {
         let segments = segments(path);
         let found = self.functions_at(&self.resolve(module, owner, &segments, 0), 0);
         match segments.as_slice() {
-            [name] if found.is_empty() => self.defined(name, |function| function.owner.is_none()),
+            [name] if found.is_empty() => self.functions_named(name),
             _ => found,
         }
     }
 
-    /// The string a registration's id spells: a literal, or a constant that holds one.
-    fn id_of(&self, id: &Expr, (module, owner): (&[String], Option<&str>), hops: usize) -> Option<String> {
+    /// The string a registration's id spells: a literal, or a constant that holds one. A constant under
+    /// a gate this cannot evaluate is refused, naming the gate: another may stand in its place.
+    fn id_of(&self, id: &Expr, (module, owner): (&[String], Option<&str>), hops: usize) -> Result<Option<String>, String> {
         match id {
-            Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(text), .. }) => Some(text.value()),
+            Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(text), .. }) => Ok(Some(text.value())),
             Expr::Group(group) => self.id_of(&group.expr, (module, owner), hops),
             Expr::Paren(paren) => self.id_of(&paren.expr, (module, owner), hops),
             Expr::Path(path) if hops < FARTHEST => self.const_text_at(module, owner, &path.path, hops),
-            _ => None,
+            _ => Ok(None),
         }
     }
 
-    fn const_text_at(&self, module: &[String], owner: Option<&str>, path: &syn::Path, hops: usize) -> Option<String> {
-        match self.resolve(module, owner, &segments(path), 0) {
-            Resolved::At(found, name) => {
-                let value = self.consts.get(&(found.clone(), name))?;
-                self.id_of(value, (&found, None), hops + 1)
-            }
-            _ => None,
+    fn const_text_at(&self, module: &[String], owner: Option<&str>, path: &syn::Path, hops: usize) -> Result<Option<String>, String> {
+        let Resolved::At(found, name) = self.resolve(module, owner, &segments(path), 0) else { return Ok(None) };
+        match self.consts.get(&(found.clone(), name.clone())) {
+            Some((_, Some(gate))) => Err(format!("`{name}`, a constant under `{gate}`, which this cannot evaluate")),
+            Some((value, None)) => self.id_of(value, (&found, None), hops + 1),
+            None => Ok(None),
         }
     }
 
     /// The string a path names when it names a constant of the crate that holds one.
-    pub(super) fn const_text(&self, module: &[String], owner: Option<&str>, path: &syn::Path) -> Option<String> {
+    pub(super) fn const_text(&self, module: &[String], owner: Option<&str>, path: &syn::Path) -> Result<Option<String>, String> {
         self.const_text_at(module, owner, path, 0)
     }
 
     /// How the session can land on an argument of type `ty`, written where `generics` are declared and
-    /// `Self` is `owner`, when the session's type is `session`.
-    pub(super) fn landing(&self, ty: &syn::Type, (generics, owner): (&BTreeSet<String>, Option<&str>), session: &str) -> Landing {
+    /// `Self` is `owner`, when `session` holds every name of the session's type.
+    pub(super) fn landing(&self, ty: &syn::Type, (generics, owner): (&BTreeSet<String>, Option<&str>), session: &BTreeSet<String>) -> Landing {
         self.landing_at(ty, (generics, owner), session, 0)
     }
 
-    fn landing_at(&self, ty: &syn::Type, place: (&BTreeSet<String>, Option<&str>), session: &str, hops: usize) -> Landing {
+    fn landing_at(&self, ty: &syn::Type, place: (&BTreeSet<String>, Option<&str>), session: &BTreeSet<String>, hops: usize) -> Landing {
         let (generics, owner) = place;
         let pointed = |elem: &syn::Type, mutable: bool| match (self.may_be(elem, place, session, hops), mutable) {
             (false, _) => Landing::Never,
@@ -637,7 +667,7 @@ impl Crate {
     }
 
     /// Whether what a reference of type `ty` points at may be the session.
-    fn may_be(&self, ty: &syn::Type, place: (&BTreeSet<String>, Option<&str>), session: &str, hops: usize) -> bool {
+    fn may_be(&self, ty: &syn::Type, place: (&BTreeSet<String>, Option<&str>), session: &BTreeSet<String>, hops: usize) -> bool {
         let (generics, owner) = place;
         match ty {
             syn::Type::Paren(inner) => self.may_be(&inner.elem, place, session, hops),
@@ -646,9 +676,9 @@ impl Crate {
             syn::Type::Reference(reference) => self.may_be(&reference.elem, place, session, hops),
             syn::Type::Ptr(pointer) => self.may_be(&pointer.elem, place, session, hops),
             syn::Type::Path(path) if path.qself.is_none() => match path.path.segments.last().map(|last| last.ident.to_string()) {
-                Some(name) if name == session || generics.contains(&name) => true,
+                Some(name) if session.contains(&name) || generics.contains(&name) => true,
                 // `Self` in a trait may be any type that implements it.
-                Some(name) if name == "Self" => owner.is_none_or(|owner| owner == session || self.traits.contains(owner)),
+                Some(name) if name == "Self" => owner.is_none_or(|owner| session.contains(owner) || self.traits.contains(owner)),
                 Some(name) => match self.aliases.get(&name) {
                     Some(Some(alias)) if hops < FARTHEST => self.may_be(alias, place, session, hops + 1),
                     Some(_) => true,
@@ -664,7 +694,7 @@ impl Crate {
     /// field of that name the crate's structs and enum variants write that a call can be made of: none
     /// when no such field has a type that can be called. A function pointer's type says it; any other
     /// type that may be callable (a closure behind a generic name or a `dyn Fn`) may take it mutably.
-    pub(super) fn field_landings(&self, field: &str, slot: usize, session: &str) -> Vec<Landing> {
+    pub(super) fn field_landings(&self, field: &str, slot: usize, session: &BTreeSet<String>) -> Vec<Landing> {
         let none = BTreeSet::new();
         self.fields
             .get(field)
@@ -676,6 +706,10 @@ impl Crate {
                 None => Landing::Mut,
             })
             .collect()
+    }
+
+    fn defines(&mut self, name: &syn::Ident) {
+        *self.types.entry(name.to_string()).or_default() += 1;
     }
 
     /// Record the type each named field the build keeps is written with.
@@ -737,9 +771,12 @@ impl Crate {
     /// Bind one registration to the functions its handler names: a path naming definitions this crate
     /// holds, or a closure, which becomes a function of its own. Anything else fails naming the command.
     fn bind(&mut self, registration: &Registration) -> Result<Spec, String> {
-        let id = self
-            .id_of(&registration.id, (&registration.id_at.module, registration.id_at.owner.as_deref()), 0)
-            .ok_or_else(|| format!("{}: a registration whose id this cannot read: `{}`", registration.id_at.file, text_of(&registration.id)))?;
+        let file = &registration.id_at.file;
+        let id = match self.id_of(&registration.id, (&registration.id_at.module, registration.id_at.owner.as_deref()), 0) {
+            Ok(Some(id)) => id,
+            Ok(None) => return Err(format!("{file}: a registration whose id this cannot read: `{}`", text_of(&registration.id))),
+            Err(why) => return Err(format!("{file}: a registration whose id is {why}")),
+        };
         if let Some(gate) = registration.id_at.gate.as_ref().or(registration.run_at.gate.as_ref()) {
             return Err(format!("`{id}` is registered under `{gate}`, which this cannot evaluate"));
         }
@@ -769,7 +806,7 @@ impl Crate {
             other => return Err(format!("`{id}` has a handler this cannot name: `{}`", text_of(other))),
         };
         if handlers.is_empty() {
-            return Err(format!("`{id}` names the handler `{}`, which is no definition this crate holds", text_of(run)));
+            return Err(format!("`{id}` names the handler `{}`, which is no one definition this crate holds", text_of(run)));
         }
         Ok(Spec { id, handlers })
     }
@@ -892,13 +929,30 @@ impl<'a> Index<'a> {
     /// A `CommandSpec { .. }` literal: a registration, or, inside a function that returns a spec and
     /// takes its id as an argument, the template every call of that function registers through.
     fn spec_literal(&mut self, node: &syn::ExprStruct) {
-        let field =
-            |name: &str| node.fields.iter().find(|field| matches!(&field.member, syn::Member::Named(member) if member == name)).map(|field| field.expr.clone());
-        let Some(id) = field("id") else {
-            self.krate.errors.push(format!("{}: a `{}` with no `id` this can read: `{}`", self.at.file, super::SPEC_TYPE, text_of(node)));
-            return;
+        // The first field of a name the build keeps; one under a gate this cannot evaluate may not be it.
+        let field = |name: &str| {
+            let named = node.fields.iter().filter(|field| matches!(&field.member, syn::Member::Named(member) if member == name));
+            named
+                .filter_map(|field| match gate_of(&field.attrs) {
+                    (Gate::Off, _) => None,
+                    (_, Some(gate)) => Some(Err(gate)),
+                    _ => Some(Ok(field.expr.clone())),
+                })
+                .next()
+                .transpose()
         };
-        let run = field(super::HANDLER_FIELD);
+        let (id, run) = match (field("id"), field(super::HANDLER_FIELD)) {
+            (Ok(Some(id)), Ok(run)) => (id, run),
+            (Err(gate), _) | (_, Err(gate)) => {
+                let shape = format!("a field under `{gate}`, which this cannot evaluate");
+                self.krate.errors.push(format!("{}: a `{}` with {shape}: `{}`", self.at.file, super::SPEC_TYPE, text_of(node)));
+                return;
+            }
+            (Ok(None), _) => {
+                self.krate.errors.push(format!("{}: a `{}` with no `id` this can read: `{}`", self.at.file, super::SPEC_TYPE, text_of(node)));
+                return;
+            }
+        };
         let current = self.current.and_then(|at| self.krate.functions.get(at).map(|function| (at, function.args.clone(), function.name.clone())));
         let argument = |expr: &Expr, args: &[String]| match expr {
             Expr::Path(path) => path.path.get_ident().and_then(|ident| args.iter().position(|arg| ident == arg)),
@@ -953,6 +1007,7 @@ impl<'ast> Visit<'ast> for Index<'_> {
     fn visit_item_trait(&mut self, node: &'ast syn::ItemTrait) {
         if !self.prepass {
             self.krate.traits.insert(node.ident.to_string());
+            self.krate.defines(&node.ident);
         }
         let outer = self.at.owner.replace(node.ident.to_string());
         let outer_generics = self.at.generics.clone();
@@ -979,13 +1034,21 @@ impl<'ast> Visit<'ast> for Index<'_> {
 
     fn visit_item_struct(&mut self, node: &'ast syn::ItemStruct) {
         if !self.prepass {
+            self.krate.defines(&node.ident);
             self.krate.record_fields(&node.fields);
         }
     }
 
     fn visit_item_enum(&mut self, node: &'ast syn::ItemEnum) {
         if !self.prepass {
+            self.krate.defines(&node.ident);
             node.variants.iter().filter(|variant| gate_of(&variant.attrs).0 != Gate::Off).for_each(|variant| self.krate.record_fields(&variant.fields));
+        }
+    }
+
+    fn visit_item_union(&mut self, node: &'ast syn::ItemUnion) {
+        if !self.prepass {
+            self.krate.defines(&node.ident);
         }
     }
 
@@ -1024,7 +1087,7 @@ impl<'ast> Visit<'ast> for Index<'_> {
 
     fn visit_item_const(&mut self, node: &'ast syn::ItemConst) {
         if !self.prepass && self.at.owner.is_none() {
-            self.krate.consts.insert((self.at.module.clone(), node.ident.to_string()), (*node.expr).clone());
+            self.krate.consts.insert((self.at.module.clone(), node.ident.to_string()), ((*node.expr).clone(), self.at.gate.clone()));
         }
         syn::visit::visit_item_const(self, node);
     }

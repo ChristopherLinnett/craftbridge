@@ -146,10 +146,11 @@ mod tests {
         let smaller: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(root.join(SURFACE_FILE)).unwrap()).unwrap();
         // The command lost is one no mark keeps from apps, which is what the schema's defaults leave it: the
         // loss of a command the confined engine or the plugin refuses breaks no app, so whichever command a
-        // pin happens to list must not decide what this test expects.
+        // pin happens to list must not decide what this test expects. Its `replacesProject` is written, as a
+        // surface whose marks were derived writes it on every command.
         let mut surface = smaller.clone();
         let commands = surface.get_mut("commands").and_then(serde_json::Value::as_array_mut).expect("the surface lists its commands");
-        commands.push(serde_json::json!({"id": "probe.lost", "label": "Lost", "params": "{}", "journal": false, "keys": []}));
+        commands.push(serde_json::json!({"id": "probe.lost", "label": "Lost", "params": "{}", "journal": false, "replacesProject": false, "keys": []}));
         let scratch = crate::scratch::Scratch::new("surface-diff");
         scratch.write("old.json", serde_json::to_string(&surface).unwrap());
         scratch.write("new.json", serde_json::to_string(&smaller).unwrap());

@@ -7,45 +7,16 @@ use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-/// The package whose sources the marks are read from.
-const ENGINE_PACKAGE: &str = "effectcraft-engine";
-/// Where that package's sources sit in its repository.
+/// Where the engine package's sources sit in its repository.
 const ENGINE_SOURCES: &str = "crates/engine/src";
 /// No source file of the engine comes near this; a larger answer from git is no source to hold.
 const LARGEST_FILE: usize = 1 << 24;
 
-#[derive(serde::Deserialize)]
-struct Lock {
-    #[serde(default)]
-    package: Vec<Package>,
-}
-
-#[derive(serde::Deserialize)]
-struct Package {
-    name: String,
-    source: Option<String>,
-}
-
-/// The commit the generator's own engine was built from: the one `rust/Cargo.lock` locks the engine
-/// package at, which is what Cargo compiled into this binary and what `cargo xtask generate` passes
-/// as the pin. The registry, the confinement and the tutorial lists the surface holds are that
-/// build's, so its sources are the only ones that can answer for them.
-pub(crate) fn linked_commit() -> Result<String, String> {
-    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.lock"))
-        .map_err(|error| format!("cannot read the workspace's Cargo.lock: {error}"))?;
-    let lock: Lock = toml::from_str(&text).map_err(|error| format!("the workspace's Cargo.lock does not parse: {error}"))?;
-    let mut commits = lock
-        .package
-        .iter()
-        .filter(|package| package.name == ENGINE_PACKAGE)
-        .map(|package| package.source.as_deref().and_then(|source| source.rsplit_once('#')).map(|(_, commit)| commit.to_string()).unwrap_or_default());
-    match (commits.next(), commits.next()) {
-        (Some(commit), None) if commit.len() == 40 && commit.chars().all(|digit| matches!(digit, '0'..='9' | 'a'..='f')) => Ok(commit),
-        (Some(_), None) => Err(format!("the workspace's Cargo.lock builds `{ENGINE_PACKAGE}` from no git commit")),
-        (None, _) => Err(format!("the workspace's Cargo.lock holds no `{ENGINE_PACKAGE}`")),
-        (Some(_), Some(_)) => Err(format!("the workspace's Cargo.lock holds `{ENGINE_PACKAGE}` twice")),
-    }
-}
+/// The commit the generator's own engine was built from: the one `rust/Cargo.lock` locked the engine
+/// package at when Cargo compiled this binary, fixed by the build script, and what `cargo xtask
+/// generate` passes as the pin. The registry, the confinement and the tutorial lists the surface holds
+/// are that build's, so its sources are the only ones that can answer for them.
+pub(crate) const LINKED_COMMIT: &str = env!("CRAFTBRIDGE_LINKED_ENGINE");
 
 /// Accept `pin` only as the linked commit, written whole or shortened to the eight digits a pin has at
 /// least: a pin naming any other commit would read that commit's sources against this build's

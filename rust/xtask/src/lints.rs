@@ -839,8 +839,9 @@ panic = "unwind"
         assert!(found.as_deref().is_some_and(|e| e.contains("`rust/core/craftbridge-core/gen.rs`")), "the message names the script: {found:?}");
         assert!(build_script_violations("craftbridge-core", true, Some("build.rs")).is_none(), "a marked crate may have one");
         assert!(build_script_violations("craftbridge-core", false, None).is_none());
-        // The table marks no crate today, which is what the AGENTS.md rule says.
-        assert!(crate::layers::ENTRIES.iter().all(|row| !row.build), "no crate is marked for a build script yet");
+        // Each mark is a decision of its own: the codegen's, which fixes the engine commit into its binary, is the one.
+        let marked: Vec<&str> = crate::layers::ENTRIES.iter().filter(|row| row.build).map(|row| row.name).collect();
+        assert_eq!(marked, ["craftbridge-effects-codegen"], "only the codegen is marked for a build script");
     }
 
     /// The real tree's copy, checked: a check that cannot run here is a broken copy or a broken check,

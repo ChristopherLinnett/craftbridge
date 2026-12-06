@@ -14,11 +14,11 @@ impl Session {
 }
 "#;
 
-/// Mark a stand-in engine whose `lib.rs` is `lib` (other files beside it), with the tutorial lists
-/// holding `shown` and the registry holding `registered`.
+/// Mark a stand-in engine whose `lib.rs` is `lib` (other files beside it, [`SESSION`] unless one of them
+/// is `session.rs`), with the tutorial lists holding `shown` and the registry holding `registered`.
 fn marks_in(files: &[(&str, &str)], shown: &[&str], registered: &[&str]) -> Result<BTreeSet<String>, String> {
     let mut sources: BTreeMap<String, String> = files.iter().map(|(name, text)| (name.to_string(), text.to_string())).collect();
-    sources.insert("session.rs".to_string(), SESSION.to_string());
+    sources.entry("session.rs".to_string()).or_insert_with(|| SESSION.to_string());
     let lib = sources.entry("lib.rs".to_string()).or_default();
     lib.insert_str(0, "mod session;\nuse session::Session;\n");
     let shown: Vec<String> = shown.iter().map(|id| id.to_string()).collect();
@@ -91,15 +91,17 @@ fn a_runner_of_the_tutorial_lists_replaces_when_a_list_holds_a_replacement() {
     assert!(!marked.contains("x.execs"), "a runner of a caller's own data runs no replacement of its own: {marked:?}");
 }
 
-#[test]
-fn a_runner_of_a_callers_id_is_unmarked_though_it_reads_the_lists() {
-    let lib = r#"
+/// A command that reads the tutorial lists and runs the id its caller hands in, beside one that replaces.
+const COUNTED: &str = r#"
 pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.direct", "D", [], direct), cmd!("x.counted", "C", [], counted)] }
 fn direct(s: &mut Session, _: &Value) -> Result<Value> { s.replace_project(got(), None); ok() }
 fn counted(s: &mut Session, p: &Value) -> Result<Value> { let n = tutorials().len(); s.execute(text_of(p), p.clone())?; ok() }
 fn tutorials() -> Vec<(String, Value)> { vec![] }
 "#;
-    let marked = marks_in(&[("lib.rs", lib)], &["x.direct"], &[]).unwrap();
+
+#[test]
+fn a_runner_of_a_callers_id_is_unmarked_though_it_reads_the_lists() {
+    let marked = marks_in(&[("lib.rs", COUNTED)], &["x.direct"], &[]).unwrap();
     assert_eq!(marked, set(&["x.direct"]));
 }
 
@@ -167,8 +169,8 @@ fn direct(s: &mut Session, _: &Value) -> Result<Value> { s.replace_project(got()
 #[test]
 fn a_macro_arm_this_cannot_match_stops_the_expansion() {
     let lib = r#"
-macro_rules! either { ($b:block) => { cmd!("x.first", "F", [], direct) }; ($t:tt) => { cmd!("x.second", "S", [], direct) }; }
-pub fn specs() -> Vec<CommandSpec> { vec![either!({})] }
+macro_rules! blocked { ($b:block) => { cmd!("x.first", "F", [], direct) }; }
+pub fn specs() -> Vec<CommandSpec> { vec![blocked!({})] }
 fn direct(s: &mut Session, _: &Value) -> Result<Value> { s.replace_project(got(), None); ok() }
 "#;
     let error = marks_of(lib).unwrap_err();
@@ -478,11 +480,205 @@ fn looped(s: &mut Session, _: &Value) -> Result<Value> { let mut t = Session::ne
 }
 
 #[test]
+fn a_closure_runs_where_it_is_called_not_where_it_is_built() {
+    let lib = r#"
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.built", "B", [], built), cmd!("x.called", "C", [], called)] }
+fn built(s: &mut Session, _: &Value) -> Result<Value> { let _unused = || s.replace_project(got(), None); ok() }
+fn called(s: &mut Session, _: &Value) -> Result<Value> { let swap = || s.replace_project(got(), None); swap(); ok() }
+"#;
+    assert_eq!(marks_of(lib).unwrap(), set(&["x.called"]));
+}
+
+#[test]
+fn a_replacement_under_a_gate_this_cannot_evaluate_is_no_proof() {
+    let session = SESSION.replace("    pub fn replace_project", "    #[cfg(feature = \"extra\")]\n    pub fn replace_project");
+    let lib = r#"
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.opened", "O", [], opened)] }
+fn opened(s: &mut Session, _: &Value) -> Result<Value> { s.replace_project(got(), None); ok() }
+"#;
+    let error = marks_in(&[("lib.rs", lib), ("session.rs", &session)], &[], &[]).unwrap_err();
+    assert!(error.contains("`x.opened`: code under `cfg (feature = \"extra\")`"), "{error}");
+}
+
+#[test]
+fn a_specs_field_counts_only_where_the_build_keeps_it() {
+    let kept = r#"
+pub fn specs() -> Vec<CommandSpec> { vec![CommandSpec { id: "x.fielded", #[cfg(any())] run: inspected, run: opened, journal: true }] }
+fn inspected(s: &mut Session, _: &Value) -> Result<Value> { s.inspect(); ok() }
+fn opened(s: &mut Session, _: &Value) -> Result<Value> { s.replace_project(got(), None); ok() }
+"#;
+    assert_eq!(marks_of(kept).unwrap(), set(&["x.fielded"]));
+    let unsure = kept.replace("#[cfg(any())] run: inspected, run: opened", "#[cfg(feature = \"extra\")] run: opened, run: inspected");
+    let error = marks_of(&unsure).unwrap_err();
+    assert!(error.contains("x.fielded") && error.contains("under `cfg (feature = \"extra\")`"), "{error}");
+}
+
+#[test]
+fn a_constant_under_a_gate_this_cannot_evaluate_names_no_command() {
+    let lib = r#"
+#[cfg(feature = "extra")]
+const NEXT: &str = "x.direct";
+#[cfg(not(feature = "extra"))]
+const NEXT: &str = "x.inspected";
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.direct", "D", [], direct), cmd!("x.inspected", "I", [], inspected), cmd!("x.next", "N", [], next)] }
+fn direct(s: &mut Session, _: &Value) -> Result<Value> { s.replace_project(got(), None); ok() }
+fn inspected(s: &mut Session, _: &Value) -> Result<Value> { s.inspect(); ok() }
+fn next(s: &mut Session, _: &Value) -> Result<Value> { s.execute(NEXT, json!({}))?; ok() }
+"#;
+    let error = marks_of(lib).unwrap_err();
+    assert!(error.contains("`x.next`: `NEXT`, a constant under `cfg ("), "{error}");
+    let registered = r#"
+#[cfg(feature = "extra")]
+const OPEN: &str = "x.gated";
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!(OPEN, "G", [], direct)] }
+fn direct(s: &mut Session, _: &Value) -> Result<Value> { s.replace_project(got(), None); ok() }
+"#;
+    let error = marks_of(registered).unwrap_err();
+    assert!(error.contains("a registration whose id is `OPEN`, a constant under `cfg (feature = \"extra\")`"), "{error}");
+}
+
+#[test]
+fn the_session_in_a_macro_this_does_not_expand_is_refused() {
+    let lib = r#"
+macro_rules! reset { ($label:literal, $s:expr) => { $s.replace_project(got(), None) }; }
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.reset", "R", [], reset_it)] }
+fn reset_it(s: &mut Session, _: &Value) -> Result<Value> { reset!("label", s); ok() }
+"#;
+    let error = marks_of(lib).unwrap_err();
+    assert!(error.contains("`x.reset`: the session in the tokens of `reset!`"), "{error}");
+}
+
+#[test]
+fn a_written_id_counts_on_every_branch_it_stands_on() {
+    let lib = r#"
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.direct", "D", [], direct), cmd!("x.either", "E", [], either), cmd!("x.matched", "M", [], matched)] }
+fn direct(s: &mut Session, _: &Value) -> Result<Value> { s.replace_project(got(), None); ok() }
+fn either(s: &mut Session, p: &Value) -> Result<Value> { s.execute(if flag(p) { "x.direct" } else { text_of(p) }, json!({}))?; ok() }
+fn matched(s: &mut Session, p: &Value) -> Result<Value> { let id = match flag(p) { true => "x.inspect", false => "x.direct" }; s.execute(id, json!({}))?; ok() }
+"#;
+    assert_eq!(marks_of(lib).unwrap(), set(&["x.direct", "x.either", "x.matched"]));
+}
+
+#[test]
+fn a_written_id_in_tokens_this_cannot_parse_counts() {
+    let lib = r#"
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.direct", "D", [], direct), cmd!("x.picked", "P", [], picked)] }
+fn direct(s: &mut Session, _: &Value) -> Result<Value> { s.replace_project(got(), None); ok() }
+fn picked(s: &mut Session, p: &Value) -> Result<Value> { s.execute(pick!(p => "x.direct"), json!({}))?; ok() }
+"#;
+    assert_eq!(marks_of(lib).unwrap(), set(&["x.direct", "x.picked"]));
+}
+
+#[test]
+fn an_id_a_helper_runs_from_tokens_this_cannot_read_is_refused() {
+    let lib = r#"
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.hidden", "H", [], hidden)] }
+fn ex(s: &mut Session, id: &str) { let _ = s.execute(id, json!({})); }
+fn hidden(s: &mut Session, p: &Value) -> Result<Value> { ex(s, fixed!(text_of(p) => "x.direct")); ok() }
+"#;
+    let error = marks_of(lib).unwrap_err();
+    assert!(error.contains("`x.hidden`: a command run by an id read out of tokens this cannot read, in `hidden`"), "{error}");
+}
+
+#[test]
+fn a_helper_reads_the_lists_only_for_what_it_returns() {
+    let helped = "s.execute(chosen_id(text_of(p)),";
+    let helper = "fn chosen_id(id: &str) -> &str { let _count = tutorials().len(); id }\n";
+    let lib = COUNTED.replace("let n = tutorials().len(); s.execute(text_of(p),", helped) + helper;
+    assert!(lib.contains(helped), "{lib}");
+    assert_eq!(marks_in(&[("lib.rs", &lib)], &["x.direct"], &[]).unwrap(), set(&["x.direct"]));
+    let written = lib.replace("let _count = tutorials().len(); id }", "let _count = tutorials().len(); \"x.inspect\" }");
+    let error = marks_in(&[("lib.rs", &written)], &["x.direct"], &[]).unwrap_err();
+    assert!(error.contains("`x.counted`: a command run by an id that comes neither from the caller nor from the tutorial lists"), "{error}");
+}
+
+#[test]
+fn a_run_field_is_a_commands_handler_only_on_a_spec_the_engine_looks_up() {
+    let callback = r#"
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.called", "C", [], called)] }
+pub struct Callback { run: fn(&mut Session) }
+fn make(p: &Value) -> Callback { Callback { run: swap } }
+fn swap(t: &mut Session) { t.replace_project(got(), None); }
+fn called(s: &mut Session, p: &Value) -> Result<Value> { let callback = make(p); (callback.run)(s); ok() }
+"#;
+    let error = marks_of(callback).unwrap_err();
+    assert!(error.contains("`x.called`: the session handed to `(callback . run)`, a function value this cannot name"), "{error}");
+    let made = r#"
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.direct", "D", [], direct), cmd!("x.made", "M", [], made)] }
+fn direct(s: &mut Session, _: &Value) -> Result<Value> { s.replace_project(got(), None); ok() }
+fn made(s: &mut Session, p: &Value) -> Result<Value> { let spec = make_spec("x.inspect").ok_or_else(|| none())?; (spec.run)(s, p) }
+pub fn make_spec(kind: &str) -> Option<&'static CommandSpec> { find("x.direct") }
+pub fn find(id: &str) -> Option<&'static CommandSpec> { None }
+"#;
+    let error = marks_of(made).unwrap_err();
+    assert!(error.contains("`x.made`: the session handed to `(spec . run)`, a function value this cannot name"), "{error}");
+}
+
+#[test]
+fn a_handler_through_a_type_name_defined_twice_binds_no_definition() {
+    let lib = r#"
+mod a { pub struct Tool; impl Tool { pub fn run(s: &mut Session, _: &Value) -> Result<Value> { s.inspect(); ok() } } }
+mod b { pub struct Tool; impl Tool { pub fn run(s: &mut Session, _: &Value) -> Result<Value> { s.replace_project(got(), None); ok() } } }
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.tool", "T", [], a::Tool::run)] }
+"#;
+    let error = marks_of(lib).unwrap_err();
+    assert!(error.contains("`x.tool` names the handler `a :: Tool :: run`, which is no one definition this crate holds"), "{error}");
+}
+
+#[test]
+fn a_callee_that_names_the_session_through_a_use_is_read() {
+    let lib = r#"
+mod helpers;
+mod more;
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.swapped", "S", [], swapped), cmd!("x.handled", "H", [], handled)] }
+fn swapped(s: &mut Session, _: &Value) -> Result<Value> { helpers::swap(s); ok() }
+fn handled(s: &mut Session, _: &Value) -> Result<Value> { more::swap(s); ok() }
+"#;
+    let helpers = "pub use crate::Session as Engine;\npub fn swap(t: &mut Engine) { t.replace_project(got(), None); }\n";
+    let more = "use crate::helpers::Engine as Handle;\npub fn swap(t: &mut Handle) { t.replace_project(got(), None); }\n";
+    assert_eq!(marks_in(&[("lib.rs", lib), ("helpers.rs", helpers), ("more.rs", more)], &[], &[]).unwrap(), set(&["x.handled", "x.swapped"]));
+}
+
+#[test]
+fn a_method_called_on_the_session_this_crate_does_not_define_is_refused() {
+    let lib = r#"
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.extended", "E", [], extended)] }
+fn extended(s: &mut Session, _: &Value) -> Result<Value> { s.apply_extension(); ok() }
+"#;
+    let error = marks_of(lib).unwrap_err();
+    assert!(error.contains("`x.extended`: `.apply_extension(..)` called on the session, a method this crate does not define"), "{error}");
+}
+
+#[test]
+fn a_call_of_a_macro_with_more_than_one_arm_is_refused() {
+    let counted = r#"
+macro_rules! listed { ($($n:ident),+) => { cmd!("x.listed", "L", [], opened) }; () => { cmd!("x.listed", "L", [], inspected) }; }
+pub fn specs() -> Vec<CommandSpec> { vec![listed!()] }
+fn opened(s: &mut Session, _: &Value) -> Result<Value> { s.replace_project(got(), None); ok() }
+fn inspected(s: &mut Session, _: &Value) -> Result<Value> { s.inspect(); ok() }
+"#;
+    let error = marks_of(counted).unwrap_err();
+    assert!(error.contains("`listed!` has 2 arms"), "{error}");
+    let kinds = counted.replace("($($n:ident),+)", "($n:ident)").replace("() =>", "($l:literal) =>").replace("listed!()", "listed!(\"text\")");
+    let error = marks_of(&kinds).unwrap_err();
+    assert!(error.contains("`listed!` has 2 arms"), "{error}");
+}
+
+#[test]
+fn an_expression_a_macro_captures_runs_as_far_as_the_parser_reads_it() {
+    let lib = r#"
+macro_rules! one { ($run:expr, $id:literal) => { cmd!($id, "O", [], $run) }; }
+pub fn specs() -> Vec<CommandSpec> { vec![one!(|s: &mut Session, _: &Value| { s.replace_project(got(), None); ok() }, "x.one")] }
+"#;
+    assert_eq!(marks_of(lib).unwrap(), set(&["x.one"]));
+}
+
+#[test]
 fn a_pin_is_accepted_only_as_the_linked_commit() {
-    let commit = linked_commit().unwrap();
-    assert!(source::check_linked(&commit, &commit).is_ok());
-    assert!(source::check_linked(commit.get(..8).unwrap(), &commit).is_ok(), "a pin may be the commit shortened to eight digits");
-    assert!(source::check_linked(commit.get(..7).unwrap(), &commit).is_err(), "seven digits are no pin");
+    let commit = LINKED_COMMIT;
+    assert!(source::check_linked(commit, commit).is_ok());
+    assert!(source::check_linked(commit.get(..8).unwrap(), commit).is_ok(), "a pin may be the commit shortened to eight digits");
+    assert!(source::check_linked(commit.get(..7).unwrap(), commit).is_err(), "seven digits are no pin");
     let next = if commit.as_bytes()[7] == b'0' { '1' } else { '0' };
     let past = format!("{}{next}", commit.get(..7).unwrap());
     assert!(replacing_at(&past, &[]).is_err(), "`{past}` agrees with the commit on seven digits only, and names another");
@@ -499,7 +695,7 @@ fn registry() -> Vec<String> {
 /// marks the file carries against these.
 #[test]
 fn the_pin_answers_exactly_the_commands_that_reach_the_replacement() {
-    let raw = replacing_at(&linked_commit().unwrap(), &registry()).unwrap();
+    let raw = replacing_at(LINKED_COMMIT, &registry()).unwrap();
     let expected = set(&[
         "file.closeProject",
         "file.newProject",

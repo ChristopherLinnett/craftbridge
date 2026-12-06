@@ -200,17 +200,30 @@ fn rustc_folders(artifacts: &[Artifact]) -> BTreeSet<PathBuf> {
 /// same suffix, `<crate>-<hash>.d`, so a crate whose name begins with this one's does not reach it. A
 /// local dylib or cdylib carries no hash, and only in `deps`, where cargo copies nothing to, is such a
 /// bare name rustc's: anywhere else it is cargo's copy, and so it is in a profile folder named `deps`,
-/// which holds the `examples` folder cargo makes in every profile folder.
+/// which holds the `examples` folder cargo makes in every profile folder. The per-unit layout `cargo dylint`'s
+/// nightly builds into gives each unit a folder of its own, `build/<package>/<hash>/out`, which cargo copies
+/// nothing to either, and there rustc writes a build script under its bare name.
 fn rustc_dep_info(file: &Path, crate_name: &str) -> Option<PathBuf> {
     let dir = file.parent()?;
     let name = file.file_name()?.to_str()?;
     ["", "lib"].into_iter().find_map(|prefix| {
         let (extra, extension) = name.strip_prefix(prefix)?.strip_prefix(crate_name).map(|rest| rest.split_once('.').unwrap_or((rest, "")))?;
-        let hashed = extra.strip_prefix('-').is_some_and(|hash| hash.len() == 16 && hash.bytes().all(|byte| byte.is_ascii_hexdigit()));
-        let bare_in_deps = || extra.is_empty() && dir.ends_with("deps") && !dir.join("examples").exists();
+        let hashed = extra.strip_prefix('-').is_some_and(is_unit_hash);
+        let bare_where_rustc_writes = || extra.is_empty() && ((dir.ends_with("deps") && !dir.join("examples").exists()) || is_unit_folder(dir));
         let dep_info = dir.join(format!("{crate_name}{extra}.d"));
-        ((hashed || bare_in_deps()) && !extension.contains('.') && dep_info.is_file()).then_some(dep_info)
+        ((hashed || bare_where_rustc_writes()) && !extension.contains('.') && dep_info.is_file()).then_some(dep_info)
     })
+}
+
+/// Is `text` the sixteen hexadecimal digits cargo names a unit by?
+fn is_unit_hash(text: &str) -> bool {
+    text.len() == 16 && text.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+/// Is `dir` a unit's own folder in the per-unit layout, `build/<package>/<hash>/out`?
+fn is_unit_folder(dir: &Path) -> bool {
+    let mut names = dir.iter().rev().map(|name| name.to_str());
+    names.next() == Some(Some("out")) && names.next().flatten().is_some_and(is_unit_hash) && names.next().is_some() && names.next() == Some(Some("build"))
 }
 
 /// The dep-info of the file rustc wrote for `crate_name` that `copy` is a copy of. Cargo hard-links where it
@@ -479,7 +492,8 @@ mod tests {
 
     /// A file rustc wrote and cargo names has rustc's dep-info beside it, under the crate's name and the
     /// unit's hash: in `deps`, bare for a local cdylib, and in the per-unit `out` folder `cargo dylint`'s
-    /// nightly builds into. Another crate whose name starts the same does not reach it.
+    /// nightly builds into, bare for a build script. Another crate whose name starts the same does not reach
+    /// it, nor does a bare name in an `out` folder no unit's hash names, such as a build script's output.
     #[test]
     fn the_dep_info_rustc_wrote_is_found_beside_the_file_it_named() {
         let scratch = Scratch::new("compiled-dep-info");
@@ -494,6 +508,10 @@ mod tests {
                 "debug/deps/ffi.d",
                 &format!("{out}/libw-0123456789abcdef.rmeta"),
                 &format!("{out}/w-0123456789abcdef.d"),
+                &format!("{out}/build_script_build"),
+                &format!("{out}/build_script_build.d"),
+                "debug/build/w-0123456789abcdef/out/build_script_build",
+                "debug/build/w-0123456789abcdef/out/build_script_build.d",
                 "debug/deps/z-0123456789abcdef",
                 "debug/deps/xy-0123456789abcdef",
                 "debug/deps/xy-0123456789abcdef.d",
@@ -505,6 +523,8 @@ mod tests {
         assert_eq!(found("x", "debug/deps/libx-0123456789abcdef.rmeta"), [scratch.0.join("debug/deps/x-0123456789abcdef.d")]);
         assert_eq!(found("ffi", "debug/deps/libffi.dylib"), [scratch.0.join("debug/deps/ffi.d")]);
         assert_eq!(found("w", &format!("{out}/libw-0123456789abcdef.rmeta")), [scratch.0.join(format!("{out}/w-0123456789abcdef.d"))]);
+        assert_eq!(found("build-script-build", &format!("{out}/build_script_build")), [scratch.0.join(format!("{out}/build_script_build.d"))]);
+        assert_eq!(found("build-script-build", "debug/build/w-0123456789abcdef/out/build_script_build"), Vec::<PathBuf>::new());
         assert_eq!(found("z", "debug/deps/z-0123456789abcdef"), Vec::<PathBuf>::new());
         assert_eq!(found("x", "debug/deps/xy-0123456789abcdef"), Vec::<PathBuf>::new());
         // A suffix that is no hash cargo writes is not rustc's name for the unit.

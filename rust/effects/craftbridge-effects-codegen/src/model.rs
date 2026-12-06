@@ -3,7 +3,9 @@
 //! (`plan/contracts/api-surface.schema.json`) describes is written in code here and nowhere else.
 //!
 //! A field the schema marks optional defaults when absent, so an older file still reads; a field the
-//! schema requires is required here too, and a file without it is refused with the field named.
+//! schema requires is required here too, and a file without it is refused with the field named. A
+//! surface whose `replacesProjectDerived` is true gives every command its `replacesProject`, which the
+//! schema requires there too.
 
 use crate::types::KeyType;
 use serde::{Deserialize, Serialize};
@@ -119,10 +121,20 @@ impl Tool {
 }
 
 impl Surface {
-    /// Read the text of a surface file.
+    /// Read the text of a surface file. In a surface whose marks were derived, a command with no
+    /// `replacesProject` is one the derivation never answered, and the default `false` would publish it
+    /// as the answer, so the file is refused with the command named.
     pub(crate) fn parse(text: &str) -> Result<Self, String> {
-        let surface: Self = serde_json::from_str(text).map_err(|error| format!("not an API surface: {error}"))?;
+        let refused = |error: serde_json::Error| format!("not an API surface: {error}");
+        let surface: Self = serde_json::from_str(text).map_err(refused)?;
         surface.ensure_unique()?;
+        if surface.replaces_project_derived {
+            let value: Value = serde_json::from_str(text).map_err(refused)?;
+            let written = value.get("commands").and_then(Value::as_array).map(Vec::as_slice).unwrap_or_default();
+            if let Some((command, _)) = surface.commands.iter().zip(written).find(|(_, written)| written.get("replacesProject").is_none()) {
+                return Err(format!("`{}` has no `replacesProject`, which a surface whose marks were derived gives every command", command.id));
+            }
+        }
         Ok(surface)
     }
 
@@ -260,6 +272,23 @@ mod tests {
             value.as_object_mut().unwrap().remove(missing);
             let error = Surface::parse(&value.to_string()).unwrap_err();
             assert!(error.contains(missing), "{error}");
+        }
+    }
+
+    #[test]
+    fn a_derived_surface_gives_every_command_its_mark_and_an_older_one_keeps_the_default() {
+        let surface = |derived: &str, mark: &str| {
+            format!(
+                r#"{{"app":"effectcraft","engineVersion":"1","pin":"0123abcd",{derived}"tools":[],"commands":[{{"id":"a.marked","label":"l","params":"","journal":false,"replacesProject":true,"keys":[]}},{{"id":"a.other","label":"l","params":"","journal":false,{mark}"keys":[]}}]}}"#
+            )
+        };
+        let error = Surface::parse(&surface(r#""replacesProjectDerived":true,"#, "")).unwrap_err();
+        assert!(error.contains("`a.other` has no `replacesProject`"), "{error}");
+        let read = Surface::parse(&surface(r#""replacesProjectDerived":true,"#, r#""replacesProject":false,"#)).unwrap();
+        assert_eq!(read.commands.iter().map(|command| command.replaces_project).collect::<Vec<_>>(), [true, false]);
+        for older in ["", r#""replacesProjectDerived":false,"#] {
+            let read = Surface::parse(&surface(older, "")).unwrap();
+            assert_eq!(read.commands.iter().map(|command| command.replaces_project).collect::<Vec<_>>(), [true, false], "{older}");
         }
     }
 

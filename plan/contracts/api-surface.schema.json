@@ -3,6 +3,8 @@
   "title": "CraftBridge API surface",
   "type": "object",
   "required": ["app", "engineVersion", "pin", "commands", "tools"],
+  "if": { "required": ["replacesProjectDerived"], "properties": { "replacesProjectDerived": { "const": true } } },
+  "then": { "properties": { "commands": { "items": { "required": ["replacesProject"] } } } },
   "properties": {
     "app": { "const": "effectcraft" },
     "engineVersion": { "type": "string" },

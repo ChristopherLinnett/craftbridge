@@ -18,8 +18,8 @@
 //!   session lands on — a sibling handler, a module's helper, a method of the session itself, or a
 //!   closure the callee calls with it — unless the type the callee's signature writes there cannot
 //!   take the session mutably, which replacing it and running a command on it both need;
-//! * `s.execute("id", ..)`, a command's id written in the call (or handed down to the helper that
-//!   runs it), reaches what that command reaches;
+//! * `s.execute("id", ..)`, a command's id written in the code (in the call, on a branch the id may
+//!   take, or handed down to the helper that runs it), reaches what that command reaches;
 //! * a runner — the dispatch of an id that came from data — runs what that data holds: when the id
 //!   comes from the engine's `tutorials`, whose lists this reads through the engine's own public
 //!   function, it replaces when a list holds a replacing command; when it comes from the caller (a
@@ -55,7 +55,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 /// The tests write the surface for the commit `cargo xtask generate` passes, read where it reads it.
 #[cfg(test)]
-pub(crate) use source::linked_commit;
+pub(crate) use source::LINKED_COMMIT;
 
 /// The session methods a handler runs another command through, each on the same session it was
 /// given: an id written beside them is a run of that command, and one from data makes a runner.
@@ -64,6 +64,9 @@ const DISPATCH: [&str; 3] = ["execute", "execute_checked", "execute_for_script"]
 const REPLACER: &str = "replace_project";
 /// The engine's own reader of its tutorial lists: a runner whose id comes from it runs those lists.
 const LIST_READER: &str = "tutorials";
+/// The engine's lookup of a registered command's spec by its id, through which its dispatch runs a
+/// command: the `run` of the spec it hands out for a written id is that command's handler.
+const LOOKUP: &str = "find";
 /// The shape a registered command answers as, whether the macros build it or a local helper does.
 const SPEC_TYPE: &str = "CommandSpec";
 /// The field of a spec that holds the function its command runs.
@@ -87,9 +90,8 @@ pub(crate) fn apply(surface: &mut Surface, pin: &str) -> Result<(), String> {
 /// an app can call at all — the engine's own answer, refused entries included. `registered` is the
 /// registry's every id: each must be bound to a handler in the sources, or the answer is refused.
 pub(crate) fn replacing_at(pin: &str, registered: &[String]) -> Result<BTreeSet<String>, String> {
-    let commit = source::linked_commit()?;
-    source::check_linked(pin, &commit)?;
-    replacing_in(&source::engine_files(&commit)?, &shown_commands(), registered)
+    source::check_linked(pin, source::LINKED_COMMIT)?;
+    replacing_in(&source::engine_files(source::LINKED_COMMIT)?, &shown_commands(), registered)
 }
 
 /// The ids the engine's tutorial lists name in their steps' show lists, read through the engine's

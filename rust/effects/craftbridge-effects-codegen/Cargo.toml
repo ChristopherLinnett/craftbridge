@@ -24,7 +24,10 @@ syn = { workspace = true, features = ["clone-impls"] }
 proc-macro2.workspace = true
 # A refusal names the code it could not settle, which means printing a syntax tree back as source.
 quote.workspace = true
-# The sources read are those of the commit `rust/Cargo.lock` builds the engine from, read out of that file.
+
+[build-dependencies]
+# The sources read are those of the commit `rust/Cargo.lock` builds the engine from, which the build script
+# reads out of that file and fixes into the binary.
 toml.workspace = true
 
 [lints]

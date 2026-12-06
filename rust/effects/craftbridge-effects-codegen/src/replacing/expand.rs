@@ -4,6 +4,7 @@
 
 use proc_macro2::{Delimiter, Group, Ident, TokenStream, TokenTree};
 use std::collections::BTreeMap;
+use syn::parse::{ParseStream, Parser};
 
 /// One local macro worth expanding: its arms, each a pattern to match calls against and the body a
 /// match fills.
@@ -54,17 +55,16 @@ impl Def {
         defines.then_some(Def { arms })
     }
 
-    /// Expand one call: the first arm whose pattern matches, filled. An arm whose pattern holds a
-    /// capture this cannot match stops the expansion rather than being skipped: the compiler takes the
-    /// first arm that matches, and a later one would answer for a call the skipped one owns.
+    /// Expand one call of a macro of one arm, filled. Of several arms the compiler takes the first its
+    /// parser matches, which turns on how it reads each fragment and how often a repetition runs: such
+    /// a call is refused rather than answered by an arm this might choose otherwise.
     pub(super) fn expand(&self, name: &str, tokens: &TokenStream) -> Result<TokenStream, String> {
+        let [arm] = self.arms.as_slice() else { return Err(format!("`{name}!` has {} arms, and this cannot tell which the compiler takes", self.arms.len())) };
         let input: Vec<TokenTree> = tokens.clone().into_iter().collect();
-        for arm in &self.arms {
-            if let Some(binds) = match_trees(&arm.pattern, &input).map_err(|error| format!("`{name}!`: {error}"))? {
-                return fill(&arm.body, &binds).map_err(|error| format!("`{name}!`: {error}"));
-            }
+        match match_trees(&arm.pattern, &input).map_err(|error| format!("`{name}!`: {error}"))? {
+            Some(binds) => fill(&arm.body, &binds).map_err(|error| format!("`{name}!`: {error}")),
+            None => Err(format!("the arm of `{name}!` does not fit the call `{name}!({tokens})`")),
         }
-        Err(format!("no arm of `{name}!` fits the call `{name}!({tokens})`"))
     }
 }
 
@@ -89,9 +89,8 @@ fn is_repeat(tree: &TokenTree) -> bool {
 }
 
 /// Match a call's trees against a pattern's: `Ok(None)` when they differ, an error for a pattern
-/// this does not read. Read: literal trees, groups matched inside, `$name:kind` for the one-tree kinds
-/// and for an expression, type or path (running to the token the pattern names next), and a
-/// repetition of one capture, which must close its group.
+/// this does not read. Read: literal trees, groups matched inside, `$name:kind` for the kinds
+/// [`fragment`] reads, and a repetition of one capture, which must close its group.
 fn match_trees(pattern: &[TokenTree], input: &[TokenTree]) -> Result<Option<Binds>, String> {
     let mut binds = Binds::new();
     let (mut pattern, mut input) = (pattern, input);
@@ -99,25 +98,27 @@ fn match_trees(pattern: &[TokenTree], input: &[TokenTree]) -> Result<Option<Bind
         match pattern {
             [] => return Ok(input.is_empty().then_some(binds)),
             [dollar, TokenTree::Group(repeated), rest @ ..] if is_dollar(dollar) && repeated.delimiter() == Delimiter::Parenthesis => {
-                let (name, separator) = repetition(repeated, rest)?;
-                binds.insert(name, Bound::Many(split(input, separator)));
+                let (name, kind, separator) = repetition(repeated, rest)?;
+                let mut pieces = Vec::new();
+                while !input.is_empty() {
+                    if let (Some(separator), false) = (separator, pieces.is_empty()) {
+                        let [TokenTree::Punct(found), after @ ..] = input else { return Ok(None) };
+                        if found.as_char() != separator {
+                            return Ok(None);
+                        }
+                        input = after;
+                    }
+                    let Some((piece, after)) = fragment(&name, &kind, input)?.and_then(|taken| input.split_at_checked(taken)) else { return Ok(None) };
+                    pieces.push(piece.to_vec());
+                    input = after;
+                }
+                binds.insert(name, Bound::Many(pieces));
                 return Ok(Some(binds));
             }
             [dollar, TokenTree::Ident(name), TokenTree::Punct(colon), TokenTree::Ident(kind), rest @ ..] if is_dollar(dollar) && colon.as_char() == ':' => {
-                let taken = match kind.to_string().as_str() {
-                    "literal" | "ident" | "tt" | "lifetime" => input.len().min(1),
-                    "expr" | "ty" | "path" => match rest.first() {
-                        None => input.len(),
-                        Some(next) if !is_dollar(next) => input.iter().position(|tree| tree.to_string() == next.to_string()).unwrap_or(input.len()),
-                        Some(_) => return Err(format!("`${name}:{kind}` is followed by a capture, which the compiler refuses")),
-                    },
-                    other => return Err(format!("`${name}:{other}` is a capture this does not match")),
-                };
-                let Some((fragment, after)) = input.split_at_checked(taken) else { return Ok(None) };
-                if fragment.is_empty() {
-                    return Ok(None);
-                }
-                binds.insert(name.to_string(), Bound::One(fragment.to_vec()));
+                let name = name.to_string();
+                let Some((piece, after)) = fragment(&name, &kind.to_string(), input)?.and_then(|taken| input.split_at_checked(taken)) else { return Ok(None) };
+                binds.insert(name, Bound::One(piece.to_vec()));
                 (pattern, input) = (rest, after);
             }
             [dollar, ..] if is_dollar(dollar) => return Err(format!("a pattern this does not read: {}", pattern.iter().cloned().collect::<TokenStream>())),
@@ -142,34 +143,58 @@ fn match_trees(pattern: &[TokenTree], input: &[TokenTree]) -> Result<Option<Bind
     }
 }
 
-/// The captured name and the separator of a `$($name:kind) sep op` that closes its pattern group.
-fn repetition(repeated: &Group, rest: &[TokenTree]) -> Result<(String, Option<char>), String> {
+/// The captured name, its kind and the separator of a `$($name:kind) sep op` that closes its pattern
+/// group.
+fn repetition(repeated: &Group, rest: &[TokenTree]) -> Result<(String, String, Option<char>), String> {
     let inner: Vec<TokenTree> = repeated.stream().into_iter().collect();
-    let name = match inner.as_slice() {
-        [dollar, TokenTree::Ident(name), TokenTree::Punct(colon), TokenTree::Ident(_)] if is_dollar(dollar) && colon.as_char() == ':' => name.to_string(),
+    let (name, kind) = match inner.as_slice() {
+        [dollar, TokenTree::Ident(name), TokenTree::Punct(colon), TokenTree::Ident(kind)] if is_dollar(dollar) && colon.as_char() == ':' => {
+            (name.to_string(), kind.to_string())
+        }
         _ => return Err(format!("a repetition this does not read: $({})", repeated.stream())),
     };
     match rest {
-        [op] if is_repeat(op) => Ok((name, None)),
-        [TokenTree::Punct(separator), op] if is_repeat(op) => Ok((name, Some(separator.as_char()))),
+        [op] if is_repeat(op) => Ok((name, kind, None)),
+        [TokenTree::Punct(separator), op] if is_repeat(op) => Ok((name, kind, Some(separator.as_char()))),
         _ => Err(format!("a repetition this does not read where it stands: $({})", repeated.stream())),
     }
 }
 
-/// The input's trees cut at each separator at this level; a group is one tree, so a separator
-/// inside one belongs to it.
-fn split(input: &[TokenTree], separator: Option<char>) -> Vec<Vec<TokenTree>> {
-    let Some(separator) = separator else { return input.iter().map(|tree| vec![tree.clone()]).collect() };
-    let mut pieces: Vec<Vec<TokenTree>> = vec![Vec::new()];
-    for tree in input {
-        match (tree, pieces.last_mut()) {
-            (TokenTree::Punct(punct), _) if punct.as_char() == separator => pieces.push(Vec::new()),
-            (_, Some(piece)) => piece.push(tree.clone()),
-            (_, None) => pieces.push(vec![tree.clone()]),
+/// How many of `input`'s leading trees one fragment of `kind` takes, as the compiler's parser takes
+/// it, or `None` when they begin none: an expression, a type or a path runs as far as syn's parser of
+/// it reads, which a later token of the pattern cannot cut short; a fragment an earlier expansion
+/// handed on is one invisible group.
+fn fragment(name: &str, kind: &str, input: &[TokenTree]) -> Result<Option<usize>, String> {
+    let taken = match (kind, input) {
+        (_, []) => None,
+        ("tt", _) => Some(1),
+        ("ident" | "literal" | "lifetime", [TokenTree::Group(group), ..]) if group.delimiter() == Delimiter::None => {
+            let inner: Vec<TokenTree> = group.stream().into_iter().collect();
+            (fragment(name, kind, &inner)? == Some(inner.len())).then_some(1)
         }
-    }
-    pieces.retain(|piece| !piece.is_empty());
-    pieces
+        ("ident", [TokenTree::Ident(ident), ..]) => (ident != "_").then_some(1),
+        ("literal", [TokenTree::Literal(_), ..]) => Some(1),
+        ("literal", [TokenTree::Ident(word), ..]) => (word == "true" || word == "false").then_some(1),
+        ("literal", [TokenTree::Punct(minus), TokenTree::Literal(_), ..]) => (minus.as_char() == '-').then_some(2),
+        ("lifetime", [TokenTree::Punct(quote), TokenTree::Ident(_), ..]) => (quote.as_char() == '\'').then_some(2),
+        ("ident" | "literal" | "lifetime", _) => None,
+        ("expr", _) => parsed::<syn::Expr>(input),
+        ("ty", _) => parsed::<syn::Type>(input),
+        ("path", _) => parsed::<syn::Path>(input),
+        (other, _) => return Err(format!("`${name}:{other}` is a capture this does not match")),
+    };
+    Ok(taken)
+}
+
+/// The trees one `T` takes off the front of `input`, as syn's parser of it reads them.
+fn parsed<T: syn::parse::Parse>(input: &[TokenTree]) -> Option<usize> {
+    let rest = (|stream: ParseStream| {
+        stream.parse::<T>()?;
+        stream.parse::<TokenStream>()
+    })
+    .parse2(input.iter().cloned().collect())
+    .ok()?;
+    input.len().checked_sub(rest.into_iter().count())
 }
 
 /// Fill an arm's body with a call's captures, tree by tree: `$name` takes its fragment as one

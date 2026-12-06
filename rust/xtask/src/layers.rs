@@ -75,8 +75,9 @@ pub(crate) struct Entry {
     /// May hold hand-written `unsafe`, and only under `src/platform/`.
     pub(crate) platform: bool,
     /// May have a build script: a build script runs before the compiler reads any lint table and can hand
-    /// the compiler flags and cfgs around it, so only a crate marked here may have one. Nothing is marked:
-    /// a crate that ever needs one is a decision of its own.
+    /// the compiler flags and cfgs around it, so only a crate marked here may have one, and each mark is a
+    /// decision of its own. The codegen alone is marked: its script fixes into the binary the engine
+    /// commit the workspace's lock builds it with, which nothing the compiler reads can answer otherwise.
     pub(crate) build: bool,
     /// The Craft apps' crates a core crate may use. The core knows nothing about any Craft app, with one
     /// exception the plan makes: CraftBridge's decoders register into FilmCraft's decoder registry, the
@@ -137,7 +138,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
     Entry { name: "craftbridge-core-ffi", kind: Kind::Core, rank: 2, ffi: true, platform: true, build: false, upstream: &[] },
     Entry { name: "craftbridge-effects", kind: Kind::App("effects"), rank: 0, ffi: false, platform: false, build: false, upstream: &[] },
     Entry { name: "craftbridge-effects-ffi", kind: Kind::App("effects"), rank: 1, ffi: true, platform: false, build: false, upstream: &[] },
-    Entry { name: "craftbridge-effects-codegen", kind: Kind::Tool, rank: 0, ffi: false, platform: false, build: false, upstream: &[] },
+    Entry { name: "craftbridge-effects-codegen", kind: Kind::Tool, rank: 0, ffi: false, platform: false, build: true, upstream: &[] },
     Entry { name: "craftbridge-effects-conformance", kind: Kind::Tool, rank: 0, ffi: false, platform: false, build: false, upstream: &[] },
     Entry { name: "craftbridge-process", kind: Kind::Support, rank: 0, ffi: false, platform: false, build: false, upstream: &[] },
     Entry { name: "xtask", kind: Kind::Tool, rank: 0, ffi: false, platform: false, build: false, upstream: &[] },

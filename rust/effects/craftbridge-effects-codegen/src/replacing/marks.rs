@@ -2,13 +2,10 @@
 //! from a command's handler, each keyed by the argument the session lands on, summed up until nothing
 //! more changes.
 
-use super::index::{Crate, Gate, Landing, Stored, expr_attrs, gate_of};
+use super::index::{Crate, Landing};
 use super::reading::{Arg, ArgValue, Callee, Origin, Reading, Session, read};
-use super::{DISPATCH, LIST_READER, REPLACER};
+use super::{DISPATCH, LIST_READER, LOOKUP, REPLACER};
 use std::collections::{BTreeMap, BTreeSet};
-use syn::punctuated::Punctuated;
-use syn::visit::Visit;
-use syn::{Expr, Token};
 
 /// A function a reading can be of: one of the crate's, or a closure the function read at `.0` wrote.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -40,7 +37,8 @@ struct Table<'a> {
     krate: &'a Crate,
     session: Session,
     replacer: BTreeSet<usize>,
-    listed: BTreeSet<usize>,
+    /// The engine's own readers of its tutorial lists.
+    readers: BTreeSet<usize>,
     shown: &'a [String],
     ids: BTreeMap<Key, usize>,
     keys: Vec<Key>,
@@ -52,26 +50,45 @@ struct Table<'a> {
 /// ids the tutorial lists hold. An unmarked command whose readings met a shape this cannot settle
 /// fails, naming the command and the shape: unread must never publish as unmarked.
 pub(super) fn marks(krate: &Crate, shown: &[String]) -> Result<BTreeSet<String>, String> {
-    let replacer: BTreeSet<usize> = krate.methods_named(REPLACER).into_iter().collect();
-    let owners: BTreeSet<String> = replacer.iter().filter_map(|at| krate.functions.get(*at)).filter_map(|function| function.owner.clone()).collect();
+    let replacers = krate.methods_named(REPLACER);
+    let owners: BTreeSet<String> = replacers.iter().filter_map(|at| krate.functions.get(*at)).filter_map(|function| function.owner.clone()).collect();
     let owner = match owners.into_iter().collect::<Vec<_>>().as_slice() {
-        [owner] => owner.clone(),
+        [owner] if krate.types_named(owner) < 2 => owner.clone(),
+        [owner] => return Err(format!("the engine defines `{owner}` {} times, so this cannot tell which is the session", krate.types_named(owner))),
         found => return Err(format!("the engine defines `{REPLACER}` on {} types, so this cannot tell which is the session", found.len())),
     };
-    let dispatch: BTreeSet<usize> = DISPATCH.iter().flat_map(|name| krate.methods_of(&owner, name)).collect();
+    let names = krate.names_of(&owner);
+    let dispatchers: Vec<usize> = DISPATCH.iter().flat_map(|name| krate.methods_of(&owner, name)).collect();
     let none = BTreeSet::new();
-    let shared_inert = replacer.iter().chain(&dispatch).all(|at| {
+    let shared_inert = replacers.iter().chain(&dispatchers).all(|at| {
         krate
             .functions
             .get(*at)
             .and_then(|function| function.types.first().cloned().flatten())
-            .is_some_and(|ty| krate.landing(&ty, (&none, Some(&owner)), &owner) == Landing::Mut)
+            .is_some_and(|ty| krate.landing(&ty, (&none, Some(&owner)), &names) == Landing::Mut)
     });
+    // Only what every build compiles is proof: a replacement or a dispatch under a gate this cannot
+    // evaluate is read as any other function, and refused through its gate.
+    let compiled = |found: Vec<usize>| -> BTreeSet<usize> {
+        found.into_iter().filter(|at| krate.functions.get(*at).is_some_and(|function| function.gate.is_none())).collect()
+    };
+    let lookups =
+        compiled(krate.functions_named(LOOKUP)).into_iter().filter(|at| krate.functions.get(*at).is_some_and(|function| function.returns_spec)).collect();
+    let mut session = Session { owner, names, dispatch: compiled(dispatchers), lookups, shared_inert, returns: vec![Origin::default(); krate.functions.len()] };
+    // What each function returns, read again with what the last pass found its callees return, until a
+    // pass changes nothing: a function returns no more than its callees hand it, so each only grows.
+    loop {
+        let returns: Vec<Origin> = krate.functions.iter().map(|function| read(krate, &session, function, usize::MAX).returned).collect();
+        if returns == session.returns {
+            break;
+        }
+        session.returns = returns;
+    }
     let mut table = Table {
         krate,
-        session: Session { owner, dispatch, shared_inert },
-        replacer,
-        listed: listed(krate),
+        session,
+        replacer: compiled(replacers),
+        readers: krate.functions_named(LIST_READER).into_iter().collect(),
         shown,
         ids: BTreeMap::new(),
         keys: Vec::new(),
@@ -191,12 +208,11 @@ impl Table<'_> {
             return out;
         }
         let Some(reading) = self.readings.get(id) else { return out };
-        let shown_marked = self.shown.iter().any(|shown| marked.contains(shown));
         out.replaces = reading.runs.iter().any(|run| marked.contains(run));
         out.param_calls.extend(reading.param_calls.iter().copied());
         out.refusals.extend(reading.refusals.iter().cloned());
         for origin in &reading.dispatches {
-            self.data_dispatch(&mut out, origin, shown_marked);
+            self.data_dispatch(&mut out, (id, origin), marked);
         }
         let writer = self.writer(id);
         for hand in &reading.hands {
@@ -214,7 +230,7 @@ impl Table<'_> {
                 for param in &called.param_dispatch {
                     match hand.args.get(*param) {
                         Some(Arg { literal: Some(run), .. }) => out.replaces |= marked.contains(run),
-                        Some(arg) => self.data_dispatch(&mut out, &arg.origin, shown_marked),
+                        Some(arg) => self.data_dispatch(&mut out, (id, &arg.origin), marked),
                         None => {}
                     }
                 }
@@ -265,14 +281,20 @@ impl Table<'_> {
         }
     }
 
-    /// A command run by an id from data: a runner of the tutorial lists when the id came from them, a
-    /// question for the caller when it came from an argument; an id from neither is no answer.
-    fn data_dispatch(&self, out: &mut Summary, origin: &Origin, shown_marked: bool) {
-        let listed = origin.calls.iter().any(|call| self.listed.contains(call));
-        out.replaces |= listed && shown_marked;
+    /// A command run, in the reading `id`, by an id from data: a run of each written id it may be, a
+    /// runner of the tutorial lists when the id came back from them, a question for the caller when it
+    /// came from an argument; an id from neither, or from tokens this cannot read, is no answer.
+    fn data_dispatch(&self, out: &mut Summary, (id, origin): (usize, &Origin), marked: &BTreeSet<String>) {
+        let listed = origin.calls.iter().any(|call| self.readers.contains(call));
+        let shown_marked = self.shown.iter().any(|shown| marked.contains(shown));
+        out.replaces |= (listed && shown_marked) || origin.written.iter().any(|written| marked.contains(written));
         out.param_dispatch.extend(origin.params.iter().copied());
+        let caller = self.function_named(id);
+        if origin.unread {
+            out.refusals.insert(format!("a command run by an id read out of tokens this cannot read, in {caller}"));
+        }
         if !listed && origin.params.is_empty() {
-            out.refusals.insert("a command run by an id that comes neither from the caller nor from the tutorial lists".to_string());
+            out.refusals.insert(format!("a command run by an id that comes neither from the caller nor from the tutorial lists, in {caller}"));
         }
     }
 
@@ -306,74 +328,5 @@ fn callable(reading: usize, callee: Callee) -> Callable {
     match callee {
         Callee::Item(at) => Callable::Item(at),
         Callee::Closure(at) => Callable::Closure(reading, at),
-    }
-}
-
-/// The functions whose calls reach the engine's own reader of its tutorial lists: what a runner's id
-/// must come from for the runner to run those lists.
-fn listed(krate: &Crate) -> BTreeSet<usize> {
-    let calls: Vec<BTreeSet<usize>> = krate
-        .functions
-        .iter()
-        .map(|function| {
-            let mut calls = Calls { krate, module: &function.module, owner: function.owner.as_deref(), found: BTreeSet::new() };
-            match &function.body {
-                Stored::Block(block) => calls.visit_block(block),
-                Stored::Expr(expr) => calls.visit_expr(expr),
-            }
-            calls.found
-        })
-        .collect();
-    let mut reached: BTreeSet<usize> =
-        krate.functions.iter().enumerate().filter(|(_, function)| function.name == LIST_READER && function.owner.is_none()).map(|(at, _)| at).collect();
-    loop {
-        let more: Vec<usize> = calls
-            .iter()
-            .enumerate()
-            .filter(|(at, called)| !reached.contains(at) && called.iter().any(|call| reached.contains(call)))
-            .map(|(at, _)| at)
-            .collect();
-        if more.is_empty() {
-            return reached;
-        }
-        reached.extend(more);
-    }
-}
-
-/// The functions one body calls: by path, and as methods on `self`.
-struct Calls<'a> {
-    krate: &'a Crate,
-    module: &'a [String],
-    owner: Option<&'a str>,
-    found: BTreeSet<usize>,
-}
-
-impl<'ast> Visit<'ast> for Calls<'_> {
-    fn visit_expr(&mut self, node: &'ast Expr) {
-        if gate_of(expr_attrs(node)).0 != Gate::Off {
-            syn::visit::visit_expr(self, node);
-        }
-    }
-
-    fn visit_expr_call(&mut self, node: &'ast syn::ExprCall) {
-        if let Expr::Path(path) = node.func.as_ref() {
-            self.found.extend(self.krate.call_targets(self.module, self.owner, &path.path));
-        }
-        syn::visit::visit_expr_call(self, node);
-    }
-
-    fn visit_expr_method_call(&mut self, node: &'ast syn::ExprMethodCall) {
-        if let (Expr::Path(path), Some(owner)) = (node.receiver.as_ref(), self.owner)
-            && path.path.is_ident("self")
-        {
-            self.found.extend(self.krate.methods_of(owner, &node.method.to_string()));
-        }
-        syn::visit::visit_expr_method_call(self, node);
-    }
-
-    fn visit_macro(&mut self, node: &'ast syn::Macro) {
-        if let Ok(parts) = node.parse_body_with(Punctuated::<Expr, Token![,]>::parse_terminated) {
-            parts.iter().for_each(|part| self.visit_expr(part));
-        }
     }
 }

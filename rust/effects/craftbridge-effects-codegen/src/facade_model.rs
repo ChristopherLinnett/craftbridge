@@ -597,7 +597,7 @@ mod tests {
 
     /// The surface the linked engine writes, its marks derived.
     fn pinned() -> Surface {
-        crate::surface::build_marked(&crate::replacing::linked_commit().unwrap()).unwrap()
+        crate::surface::build_marked(crate::replacing::LINKED_COMMIT).unwrap()
     }
 
     #[test]

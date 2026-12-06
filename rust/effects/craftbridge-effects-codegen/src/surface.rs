@@ -175,7 +175,7 @@ mod tests {
     /// sessions they made themselves, the template they save into — is one.
     #[test]
     fn the_surface_marks_exactly_the_commands_that_replace_the_project() {
-        let surface = build_marked(&crate::replacing::linked_commit().unwrap()).unwrap();
+        let surface = build_marked(crate::replacing::LINKED_COMMIT).unwrap();
         let marked: Vec<&str> = surface.commands.iter().filter(|c| c.replaces_project).map(|c| c.id.as_str()).collect();
         assert_eq!(
             marked,
