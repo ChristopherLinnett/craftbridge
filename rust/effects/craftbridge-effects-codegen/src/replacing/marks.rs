@@ -28,7 +28,7 @@ struct Key {
 
 /// What a reading comes to, its callees' readings counted: whether the session it was handed ends
 /// replaced, which of its arguments it runs as a command's id or calls with the session, the shapes it
-/// refused, and the readings it leads to.
+/// refused, the readings it leads to, and the calls whose definitions answer differently.
 #[derive(Clone, Default, PartialEq)]
 struct Summary {
     replaces: bool,
@@ -36,6 +36,9 @@ struct Summary {
     param_calls: BTreeSet<(usize, usize)>,
     refusals: BTreeSet<String>,
     follows: BTreeSet<usize>,
+    /// Unlike the rest, as the latest pass found them, not joined from pass to pass: definitions whose
+    /// own answers are still growing may differ on the way to answers that agree.
+    split: BTreeSet<String>,
 }
 
 impl Summary {
@@ -47,7 +50,9 @@ impl Summary {
         self.param_calls.extend(fresh.param_calls);
         self.refusals.extend(fresh.refusals);
         self.follows.extend(fresh.follows);
-        *self != before
+        let grew = *self != before;
+        self.split = fresh.split;
+        grew
     }
 }
 
@@ -272,19 +277,24 @@ impl Table<'_> {
                 }
                 each.push(got);
             }
-            // Definitions this cannot choose between answer only where they agree.
-            let disagree = each.iter().any(|got| got.replaces)
-                && each.iter().any(|got| !got.replaces)
-                && hand.to.iter().all(|callee| !matches!(callee, Callee::Closure(_)));
+            // Definitions this cannot choose between answer only where they agree, on the whole of what
+            // each comes to once this call's arguments stand in for its own: whether it replaces, and
+            // which of this function's arguments it runs or calls back.
+            let disagree = hand.to.iter().all(|callee| !matches!(callee, Callee::Closure(_)))
+                && each.windows(2).any(|pair| {
+                    matches!(pair, [one, other] if (one.replaces, &one.param_dispatch, &one.param_calls) != (other.replaces, &other.param_dispatch, &other.param_calls))
+                });
             if disagree {
                 let name = hand.to.iter().find_map(|callee| if let Callee::Item(at) = callee { self.krate.functions.get(*at) } else { None });
                 let (name, caller) = (name.map(|function| function.name.as_str()).unwrap_or_default(), self.function_named(id));
-                out.refusals.insert(format!("the session handed to `{name}`, whose definitions this cannot choose between answer differently, in {caller}"));
+                out.split.insert(format!("the session handed to `{name}`, whose definitions this cannot choose between answer differently, in {caller}"));
             }
             for got in each {
-                out.replaces |= got.replaces && !disagree;
-                out.param_dispatch.extend(got.param_dispatch);
-                out.param_calls.extend(got.param_calls);
+                if !disagree {
+                    out.replaces |= got.replaces;
+                    out.param_dispatch.extend(got.param_dispatch);
+                    out.param_calls.extend(got.param_calls);
+                }
                 out.refusals.extend(got.refusals);
                 out.follows.extend(got.follows);
             }
@@ -366,7 +376,7 @@ impl Table<'_> {
                 continue;
             }
             if let Some(summary) = self.summaries.get(id) {
-                refusals.extend(summary.refusals.iter().cloned());
+                refusals.extend(summary.refusals.iter().chain(&summary.split).cloned());
                 stack.extend(summary.follows.iter().copied());
             }
         }

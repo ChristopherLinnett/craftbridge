@@ -42,9 +42,49 @@ pub(super) enum Stored {
     Expr(syn::Expr),
 }
 
+impl Stored {
+    /// Walk `visitor` over the body.
+    pub(super) fn visit<'ast>(&'ast self, visitor: &mut impl Visit<'ast>) {
+        match self {
+            Stored::Block(block) => visitor.visit_block(block),
+            Stored::Expr(expr) => visitor.visit_expr(expr),
+        }
+    }
+}
+
 impl Function {
     pub(super) fn takes_self(&self) -> bool {
         self.args.first().is_some_and(|arg| arg == "self")
+    }
+
+    /// Whether the body calls its argument at `place` by its name, outside the closures, async blocks and
+    /// items it holds, which may run after it returns or not at all: what a callee handed a closure there
+    /// does with it before it returns.
+    pub(super) fn calls_argument(&self, place: usize) -> bool {
+        struct Calls<'n> {
+            name: &'n str,
+            found: bool,
+        }
+        impl<'ast> Visit<'ast> for Calls<'_> {
+            fn visit_expr_call(&mut self, node: &'ast syn::ExprCall) {
+                let mut called = &*node.func;
+                while let Expr::Paren(syn::ExprParen { expr: inner, .. }) | Expr::Unary(syn::ExprUnary { expr: inner, .. }) = called {
+                    called = inner;
+                }
+                self.found |= matches!(called, Expr::Path(path) if path.path.is_ident(self.name));
+                syn::visit::visit_expr_call(self, node);
+            }
+
+            fn visit_expr_closure(&mut self, _: &'ast syn::ExprClosure) {}
+
+            fn visit_expr_async(&mut self, _: &'ast syn::ExprAsync) {}
+
+            fn visit_item(&mut self, _: &'ast Item) {}
+        }
+        let Some(name) = self.args.get(place).filter(|name| !name.is_empty()) else { return false };
+        let mut calls = Calls { name, found: false };
+        self.body.visit(&mut calls);
+        calls.found
     }
 
     /// The function as a reader finds it: its path in the crate and its file.

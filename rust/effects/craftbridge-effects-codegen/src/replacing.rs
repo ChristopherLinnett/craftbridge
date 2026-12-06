@@ -22,16 +22,17 @@
 //!   take, or handed down to the helper that runs it), reaches what that command reaches;
 //! * a runner — the dispatch of an id that came from data — runs what that data holds: an entry the
 //!   engine's runner of its tutorial lists takes from them by data (by a predicate, by an index the
-//!   code does not write), lists this reads through the engine's own public function, may be any
-//!   entry, so it replaces when an entry holds a replacing command; an id from the caller (a batch's
-//!   steps, a script's text) runs only what it is handed;
+//!   session hands back as it keeps it), lists this reads through the engine's own public function,
+//!   may be any entry, so it replaces when an entry holds a replacing command; an id from the caller
+//!   (a batch's steps, a script's text) runs only what it is handed;
 //! * a call of a function value the session holds runs work handed in before, so by the same rule it
 //!   marks nothing: a script hook the embedding app installs in the session's own fields runs the
 //!   script its caller hands in, and a task's stored work is what an earlier command left for the
 //!   session to apply when the caller asks for the task's result. That is the contract for such a
-//!   call, not a reading of the work: what a hook or a stored task runs is not followed. Any other
-//!   function value handed the session stops generation, naming it, but for a struct's field whose
-//!   every written type cannot take the session mutably.
+//!   call, not a reading of the work: what a hook or a stored task runs is not followed. A field the
+//!   command's own code assigns holds what that code put there, no earlier work. Any other function
+//!   value handed the session stops generation, naming it, but for a struct's field whose every
+//!   written type cannot take the session mutably.
 //!
 //! Whose session a replacement lands on is what makes it the caller's, so a session a function makes
 //! itself — a thumbnail's throwaway, a worker's own — never counts: only a value that *is* the
