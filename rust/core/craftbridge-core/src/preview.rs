@@ -36,12 +36,27 @@ pub struct Surface {
     queue: wgpu::Queue,
     /// The upload of the CPU frame presented last, kept for the next one of the same size (§17).
     upload: Option<wgpu::Texture>,
+    /// What the present that drew through this surface last came to, and nothing after one that
+    /// failed or that the engine took back: [`crate::engine::Engine::present_shown`] answers what it
+    /// reads here, so a caller hears the surface's own answer for that call's frame and never one a
+    /// present before it left (§16).
+    answer: Option<Presented>,
 }
 
 impl Surface {
     /// Draw a frame that is already on the device, aspect-fit, and show it.
     pub fn present(&mut self, frame: &wgpu::Texture) -> Result<Presented> {
-        self.surface.present(&self.device, &self.queue, frame)
+        let answer = self.surface.present(&self.device, &self.queue, frame);
+        self.answer = answer.as_ref().ok().copied();
+        answer
+    }
+
+    /// Take what the last present through this surface came to, leaving nothing answered. The engine
+    /// takes it before it runs the app's present and reads it again after, so a present is answered
+    /// with its own frame: an app that drew nothing, and so showed nothing, answers
+    /// [`Presented::Skipped`] rather than the answer of a present before it.
+    pub(crate) fn take_answer(&mut self) -> Option<Presented> {
+        self.answer.take()
     }
 
     /// Upload a CPU-rendered frame and present it as [`Surface::present`] does (§17's CPU step).
@@ -102,7 +117,7 @@ impl Surface {
 
     /// Take a surface the platform made, with the device its frames show with.
     pub(crate) fn from_parts(surface: PreviewSurface<Box<dyn Swapchain + Send>>, device: wgpu::Device, queue: wgpu::Queue) -> Self {
-        Self { surface, device, queue, upload: None }
+        Self { surface, device, queue, upload: None, answer: None }
     }
 
     /// Upload straight-RGBA `data`, premultiplied, to the reusable texture sized for a `width` by
@@ -256,6 +271,29 @@ mod tests {
         };
         assert_eq!(message, "the preview uploads straight RGBA frames");
         assert!(preview.upload.is_none(), "a refused frame writes nothing");
+    }
+
+    /// What the surface did with a frame is the surface's own to answer until the engine takes the
+    /// answer back: a surface with no size answers skipped, an acquire that timed out answers skipped,
+    /// a present that failed answers nothing at all, and taking the answer leaves none — so a present
+    /// answers its own frame and never the frame before it (§16, §17).
+    #[test]
+    fn a_surface_answers_what_its_last_present_did() {
+        let rig = rig();
+        let mut quiet = surface(&rig.device, &rig.queue, Scripted::new((0, 0), []));
+        assert_eq!(quiet.take_answer(), None, "a surface that has shown nothing answers nothing");
+        assert_eq!(quiet.present_frame(&cpu_frame(2, 2, [255, 0, 0, 255])), Ok(Presented::Skipped));
+        assert_eq!(quiet.take_answer(), Some(Presented::Skipped), "the frame of a surface with no size was not shown");
+        assert_eq!(quiet.take_answer(), None, "the answer is taken, so the next present answers its own frame");
+        let mut slow = surface(&rig.device, &rig.queue, Scripted::new((16, 16), [wgpu::CurrentSurfaceTexture::Timeout]));
+        assert_eq!(slow.present_frame(&cpu_frame(2, 2, [255, 0, 0, 255])), Ok(Presented::Skipped));
+        assert_eq!(slow.take_answer(), Some(Presented::Skipped), "the frame of an acquire that timed out was not shown");
+        // A present that failed leaves no answer: what the frame before it came to is no answer for it,
+        // and an answer nobody had read yet is no answer for it either.
+        let mut lost = surface(&rig.device, &rig.queue, Scripted::new((16, 16), [wgpu::CurrentSurfaceTexture::Timeout, wgpu::CurrentSurfaceTexture::Lost]));
+        assert_eq!(lost.present_frame(&cpu_frame(2, 2, [255, 0, 0, 255])), Ok(Presented::Skipped));
+        assert!(lost.present_frame(&cpu_frame(2, 2, [255, 0, 0, 255])).is_err(), "a lost surface answers its present as a fault");
+        assert_eq!(lost.take_answer(), None, "a present that failed leaves no answer, not the one the present before it left");
     }
 
     /// What a platform's maker asks of the composition's alpha reaches the surface it makes: made with

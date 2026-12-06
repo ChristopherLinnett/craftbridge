@@ -821,6 +821,17 @@ public protocol EngineProtocol: AnyObject, Sendable {
     func present(params: String) async throws
 
     /**
+     * Draw one frame as [`Engine::present`] does, and answer what the surface did with it: `Shown` when the
+     * surface took the frame and queued it for display, `Skipped` when it took none — a surface with no size,
+     * one covered, an acquire that gave up after the engine's second — or when the app drew no frame at all.
+     * The answer is what the surface did: no word from the display itself stands behind `Shown`, and none is
+     * waited for. A caller that counts the frames the surface took counts what this answers. Everything
+     * [`Engine::present`] answers, it answers here too, and a caller that does not ask what became of its frame
+     * keeps the empty answer it has always had.
+     */
+    func presentShown(params: String) async throws -> Presented
+
+    /**
      * What the start did about the files an export killed mid-way left behind: the files it deleted,
      * left and refused to touch, and what it found in the journal. It never changes, and answers the
      * same after the engine is closed. It throws `Io` only for a path that is not valid Unicode, which
@@ -1070,6 +1081,31 @@ open class Engine: EngineProtocol, @unchecked Sendable {
                 completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_void,
                 freeFunc: ffi_craftbridge_core_ffi_rust_future_free_void,
                 liftFunc: { $0 },
+                errorHandler: FfiConverterTypeCraftError_lift
+            )
+    }
+
+    /**
+     * Draw one frame as [`Engine::present`] does, and answer what the surface did with it: `Shown` when the
+     * surface took the frame and queued it for display, `Skipped` when it took none — a surface with no size,
+     * one covered, an acquire that gave up after the engine's second — or when the app drew no frame at all.
+     * The answer is what the surface did: no word from the display itself stands behind `Shown`, and none is
+     * waited for. A caller that counts the frames the surface took counts what this answers. Everything
+     * [`Engine::present`] answers, it answers here too, and a caller that does not ask what became of its frame
+     * keeps the empty answer it has always had.
+     */
+    open func presentShown(params: String) async throws -> Presented {
+        return
+            try await uniffiRustCallAsync(
+                rustFutureFunc: {
+                    uniffi_craftbridge_core_ffi_fn_method_engine_present_shown(
+                        self.uniffiCloneHandle(), FfiConverterString.lower(params)
+                    )
+                },
+                pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_rust_buffer,
+                completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_rust_buffer,
+                freeFunc: ffi_craftbridge_core_ffi_rust_future_free_rust_buffer,
+                liftFunc: FfiConverterTypePresented_lift,
                 errorHandler: FfiConverterTypeCraftError_lift
             )
     }
@@ -2359,6 +2395,62 @@ public func FfiConverterTypePixelFormat_lower(_ value: PixelFormat) -> RustBuffe
     return FfiConverterTypePixelFormat.lower(value)
 }
 
+public enum Presented: Equatable, Hashable {
+
+    case shown
+    case skipped
+
+}
+
+#if compiler(>=6)
+    extension Presented: Sendable {}
+#endif
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePresented: FfiConverterRustBuffer {
+    typealias SwiftType = Presented
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> Presented {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        case 1: return .shown
+
+        case 2: return .skipped
+
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: Presented, into buf: inout [UInt8]) {
+        switch value {
+
+        case .shown:
+            writeInt(&buf, Int32(1))
+
+        case .skipped:
+            writeInt(&buf, Int32(2))
+
+        }
+    }
+}
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+public func FfiConverterTypePresented_lift(_ buf: RustBuffer) throws -> Presented {
+    return try FfiConverterTypePresented.lift(buf)
+}
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+public func FfiConverterTypePresented_lower(_ value: Presented) -> RustBuffer {
+    return FfiConverterTypePresented.lower(value)
+}
+
 public enum PreviewAlpha: Equatable, Hashable {
 
     case opaque
@@ -2725,6 +2817,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_present() != 5225 {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if uniffi_craftbridge_core_ffi_checksum_method_engine_present_shown() != 58229 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_recovery() != 41161 {

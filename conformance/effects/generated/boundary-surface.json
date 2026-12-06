@@ -86,6 +86,12 @@
     },
     {
       "kind": "method",
+      "name": "present_shown",
+      "namespace": "craftbridge_core_ffi",
+      "owner": "Engine"
+    },
+    {
+      "kind": "method",
       "name": "recovery",
       "namespace": "craftbridge_core_ffi",
       "owner": "Engine"

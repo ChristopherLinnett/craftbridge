@@ -177,6 +177,12 @@ struct BoundarySmokeTests {
         ) {
             try await calls.made("Engine.present") { try await engine.present(params: "{}") }
         }
+        await #expect(
+            throws: CraftError.Gpu(detail: "no surface"),
+            "the present that asked what became of its frame was not answered the core's Gpu \"no surface\""
+        ) {
+            try await calls.made("Engine.present_shown") { try await engine.presentShown(params: "{}") }
+        }
         let noWindow = "this platform has no Android window to preview on"
         await #expect(throws: CraftError.Unsupported(detail: noWindow)) {
             try await calls.made("Engine.attach_window") { try await engine.attachWindow(id: 999_999) }
