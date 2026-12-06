@@ -25,11 +25,23 @@ regenerate="$(craftbridge_regenerates_bindings "$@")" || exit 64
 
 xtask_run="$(mktemp -d "${TMPDIR:-/tmp}/craftbridge-xtask.XXXXXX")"
 craftbridge_remove_on_exit "$xtask_run"
-# Every cargo this script starts is guarded: a run of it that is ended ends its cargo with it,
-# as tools/env.sh says where the guard stands.
+# Every step of this script that starts a process is guarded, its cargo builds and its xtask runs
+# alike: a run of it that is ended ends that step's own process with it, as tools/env.sh says where
+# the guard stands.
 craftbridge_guarded_run craftbridge_xtask_build_exec "$xtask_run"
-xtask="$xtask_run/debug/xtask"
-craftbridge_load_pins < <("$xtask" pins)
+# The steps below each run xtask behind the same guard, and a guarded call must write out at its head
+# the command its recorded process becomes: the word `xtask` joins the search path for every command
+# of this script from here, standing for the binary this build wrote — no other command stands in
+# that folder — never another checkout's, and never a stale target directory's.
+PATH="$xtask_run/debug:$PATH"
+# A step whose answer the script reads cannot run the answer through a pipe the script is reading
+# when a stop lands: bash answers a signal only once the substitution reading the pipe has run to
+# its end, which is the very wait the guard exists to end. So each such step writes its answer into
+# a file of this run's own folder, which the exit trap already takes away, and the script reads the
+# file once the guard has waited the step off.
+pins_out="$xtask_run/pins"
+craftbridge_guarded_run xtask pins >"$pins_out"
+craftbridge_load_pins <"$pins_out"
 craftbridge_android_env
 
 # The module that packages the native library, and where its libraries go.
@@ -38,7 +50,9 @@ jni_libs="android/sdk/effects/src/main/jniLibs"
 # cargo builds, and the file each Android build of it writes. The table is the one place that says which
 # crate is the distribution library and what its file is called, the name the AAR check requires too, so
 # the script names neither.
-sdk_library="$("$xtask" sdk-library)"
+sdk_out="$xtask_run/sdk-library"
+craftbridge_guarded_run xtask sdk-library >"$sdk_out"
+sdk_library="$(<"$sdk_out")"
 package="" library=""
 while IFS= read -r line; do
   case "$line" in
@@ -74,7 +88,7 @@ readelf="$(find "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt" -name llvm-readelf)
 readelf="${readelf%%$'\n'*}"
 libraries=()
 while IFS= read -r file; do libraries+=("$file"); done < <(find "$jni_libs" -name "$library" | sort)
-"$xtask" elf-alignment "$readelf" "${libraries[@]}"
+craftbridge_guarded_run xtask elf-alignment "$readelf" "${libraries[@]}"
 
-if [ "$regenerate" = yes ]; then "$xtask" generate; fi
+if [ "$regenerate" = yes ]; then craftbridge_guarded_run xtask generate; fi
 craftbridge_passed=1
