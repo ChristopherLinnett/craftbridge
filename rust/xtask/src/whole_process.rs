@@ -16,17 +16,24 @@
 //! extension of `Outer.Inner` owns the same suite as `Inner` written inside `Outer`, so its owner is named
 //! by the same path the nested declaration gives and not by the dots Swift writes it with — built from the
 //! extended type's own names, one per level, so a comment written among them is trivia that changes no
-//! identifier — and one test, one identifier, whichever way it is written. An extended type the names do
-//! not spell plainly — a generic argument, an optional, a composition — nests no suite a run could name,
-//! and an extension wearing the target's own name first could name a type of it as well as the module,
-//! which no reading of the sources alone tells apart: both are refused by name, never guessed at. Attributes
-//! are what hangs on the declaration and nothing else:
-//! a `)` inside a comment or a display name is text, never the end of the argument list, and the trait
-//! counts only as an expression inside it — its name spelt in prose or in a comment marks nothing, while
-//! an escaped identifier names the very trait its unescaped name names. A file or a declaration this
-//! reading cannot turn into an identifier is refused by name, never passed over as unmarked: the stage
-//! reads this list as the whole truth about which tests limit the process, so the reading answers for
-//! every file it is asked about or says where it stopped. A marked declaration standing inside a
+//! identifier — and one test, one identifier, whichever way it is written. A second of a target's marked
+//! tests answering one identifier refuses the target naming both files: an identifier promises one test
+//! run alone, and `-only-testing` has no source-location form to split a shared one. An extended type the
+//! names do not spell plainly — a generic argument, an optional, a composition — nests no suite a run
+//! could name, and an extension wearing the target's own name first could name a type of it as well as the
+//! module, which no reading of the sources alone tells apart: both are refused by name, never guessed at —
+//! asked where a marked test inside the extension needs a selector, not where the reading merely passes
+//! into it, since a shape nothing is written from protects no isolated run and refusing it would stop every
+//! suite run for nothing. Names everywhere are the compiler's identifiers: the trait's since CR1, the owner's
+//! since CR3, and the test's as much — backticks are an escaped identifier's spelling and no part of a name,
+//! and a selector written with them in it answers to no test. Attributes are what hangs on the declaration
+//! and nothing else: a `)` inside a comment or a display name is text, never the end of the argument list,
+//! and the trait counts only as an expression inside it — its name spelt in prose or in a comment marks
+//! nothing. A marked test this reading cannot turn into an identifier is refused by name, never passed over
+//! as unmarked: the stage reads this list as the whole truth about which tests limit the process, so a
+//! marked test silently left off would run in no check at all; a shape it cannot name where nothing is
+//! marked writes nothing and owes no refusal, the way a target with no marked test answers no name. A
+//! marked declaration standing inside a
 //! conditional compilation block is refused that way: this list is read once and asked of every
 //! destination, and what an `#if` compiles is a question of the build, not of the source. And the reading
 //! accounts for every mention of the trait's name — every token the parser reads as that identifier — and
@@ -133,10 +140,16 @@ fn whole_process_ids(script: &Path, target: &str, files: &[PathBuf]) -> Result<V
 /// it — and nothing else: an answer of any other shape is no noise to pass over but an answer this cannot
 /// read, and is refused, since a whole-process test quietly missing from the list and one the reading
 /// invented are the same failure. A `T` whose file no `S` before it answered is the reader not saying what
-/// it says, and refused the same way.
+/// it says, and refused the same way. An identifier is a promise to run one marked test alone, so it must
+/// select exactly one: two of a target's `T`s answering one identifier — two files each giving its module
+/// a top-level test of the name the other already took, one name in two spellings — would be run by the one
+/// selector as a single process, breaking the isolation the trait asks for, or as one of the two while the
+/// other stands unrun and the run passes; `-only-testing` names a test by bundle, suites and name alone
+/// and has no source-location form to tell such a pair apart. So a repeat refuses naming both files and the
+/// identifier, and nothing is written for the target.
 fn whole_process_answer(answer: &str, target: &str) -> Result<(Vec<PathBuf>, Vec<String>), String> {
     let mut answered: Vec<PathBuf> = Vec::new();
-    let mut ids = Vec::new();
+    let mut written: Vec<(String, &str)> = Vec::new();
     for line in answer.lines() {
         let fields: Vec<&str> = line.split('\t').collect();
         match fields.as_slice() {
@@ -145,13 +158,19 @@ fn whole_process_answer(answer: &str, target: &str) -> Result<(Vec<PathBuf>, Vec
                 if !answered.contains(&PathBuf::from(file)) {
                     return Err(format!("{line:?}: a test answer names a file no answer before it said was read"));
                 }
-                ids.push(format!("{target}/{test}"));
+                let identifier = format!("{target}/{test}");
+                if let Some((_, first)) = written.iter().find(|(other, _)| *other == identifier) {
+                    return Err(format!(
+                        "{first} and {file}: their marked tests answer the one identifier `{identifier}`, which no selector can split: `-only-testing` has no source-location form, so the one filter either runs both tests in one process — the isolation the trait asks for, gone — or runs one and leaves the other unrun while the run passes"
+                    ));
+                }
+                written.push((identifier, file));
             }
             ["E", file, reason] => return Err(format!("{file}: {reason}")),
             _ => return Err(format!("{line:?}: no answer the reading protocol knows: `S`, `T` or `E`, each with its own fields between tabs")),
         }
     }
-    Ok((answered, ids))
+    Ok((answered, written.into_iter().map(|(identifier, _)| identifier).collect()))
 }
 
 #[cfg(test)]
@@ -501,6 +520,79 @@ extension ProbeTarget.Inner {
         );
     }
 
+    #[cfg_attr(not(target_os = "macos"), ignore = "reads the fixtures with the compiler's parser through xcrun, which only macOS has")]
+    #[test]
+    fn two_marked_tests_answering_one_identifier_refuse_the_target_naming_both_files() {
+        // Two marked top-level `fileprivate` tests named `limited()`, one in each of one target's two
+        // files, build together and stay two tests — a fileprivate test reaches no further than its own
+        // file, and `swift test --list-tests` at the pinned toolchain lists both, telling them apart
+        // only by the source location after their shared name. But both answer `ProbeTarget/limited()`,
+        // and `-only-testing` has no source-location form: the one selector either asks both tests in
+        // one process, which breaks the isolation the trait exists for, or runs one and leaves the other
+        // unrun while the stage still passes. So every identifier the answer writes must select exactly
+        // one marked test, and a target whose marked tests answer one identifier twice is refused
+        // naming both files and the identifier, with nothing written for it. Two spellings of one name
+        // answer one identifier the same way — backticks are spelling, not part of a name — so the
+        // plain file and the escaped one refuse together under the same rule.
+        let scratch = Scratch::new("whole-process");
+        for (spelling, plain, other, case) in [("", "DupOne.swift", "DupTwo.swift", "same-name"), ("`", "EscOne.swift", "EscTwo.swift", "escaped-name")] {
+            let first = scratch.0.join(plain);
+            let second = scratch.0.join(other);
+            scratch.write(plain, format!("@Test(.limitsTheWholeProcess)\nfileprivate func {spelling}limited{spelling}() {{}}\n"));
+            scratch.write(other, "@Test(.limitsTheWholeProcess)\nfileprivate func limited() {}\n");
+            let read = whole_process_ids(&script(), "ProbeTarget", &[first.clone(), second.clone()]);
+            assert!(
+                read.as_ref().is_err_and(|error| error.contains("ProbeTarget/limited()")
+                    && error.contains(&first.display().to_string())
+                    && error.contains(&second.display().to_string())),
+                "the {case} case: the refusal names both files and the one identifier no selector can split: {read:?}"
+            );
+        }
+    }
+
+    #[cfg_attr(not(target_os = "macos"), ignore = "reads the fixtures with the compiler's parser through xcrun, which only macOS has")]
+    #[test]
+    fn a_marked_test_spelt_as_an_escaped_identifier_is_written_the_name_the_run_matches() {
+        // Backticks are an escaped identifier's spelling and no part of its name — the reading has said
+        // so of the trait since CR1, and a tool listing a package's tests at the pinned toolchain named
+        // an escaped test function by its plain name: the run knows `limited`, never `` `limited` ``. An
+        // identifier written with the backticks in it matches no test, so the marked test would run in
+        // no isolated run while the stage stayed green: names are written from the parser's identifiers,
+        // the owner's since CR3 and the test's here, and never from the spelling.
+        let scratch = Scratch::new("whole-process");
+        scratch.write("EscapedTestName.swift", "@Suite struct One {\n    @Test(.limitsTheWholeProcess)\n    func `limited`() {}\n}\n");
+        let ids = whole_process_ids(&script(), "ProbeTarget", std::slice::from_ref(&scratch.0.join("EscapedTestName.swift"))).unwrap();
+        assert_eq!(ids, ["ProbeTarget/One/limited()"], "the selector carries the name, not the backticked spelling of it");
+    }
+
+    #[cfg_attr(not(target_os = "macos"), ignore = "reads the fixtures with the compiler's parser through xcrun, which only macOS has")]
+    #[test]
+    fn an_extension_with_no_marked_test_refuses_nothing_whatever_it_extends() {
+        // The owner is asked for where a selector has to be written, not where the reader walks in: an
+        // extension of a shape no names spell — a generic argument, an optional — or one wearing the
+        // module's own name first holds nothing this reading writes an identifier from, but with no
+        // marked test inside it the reading writes nothing at all, and a refusal there stops every
+        // suite run on every destination while protecting no isolated run. This is CR3's rule for target
+        // names, aimed at owners: a helper, or a test no trait marks, in such an extension passes. And a
+        // marked test standing in another file of the same target keeps its own run: one file's shape
+        // held it hostage before, which is how a helper-only extension took the whole stage down.
+        let scratch = Scratch::new("whole-process");
+        for (written, name) in [("Array<Int>", "HelperGeneric.swift"), ("Outer?", "HelperOptional.swift"), ("ProbeTarget", "HelperModuleNamed.swift")] {
+            let file = scratch.0.join(name);
+            scratch.write(name, format!("extension {written} {{\n    func helper() {{}}\n    @Test\n    func unmarked() {{}}\n}}\n"));
+            let ids = whole_process_ids(&script(), "ProbeTarget", std::slice::from_ref(&file))
+                .unwrap_or_else(|error| panic!("a file of {written} holding no marked test answers what it can say: {error}"));
+            assert!(ids.is_empty(), "no marked test, so no identifier: {name} answered {ids:?}");
+        }
+        let helper = scratch.0.join("HelperNextToMarked.swift");
+        let marked = scratch.0.join("Good.swift");
+        scratch.write("HelperNextToMarked.swift", "extension Outer<Int> {\n    func helper() {}\n}\n");
+        scratch.write("Good.swift", "@Suite struct One {\n    @Test(.limitsTheWholeProcess)\n    func marked() {}\n}\n");
+        let ids = whole_process_ids(&script(), "ProbeTarget", &[marked, helper])
+            .unwrap_or_else(|error| panic!("a marked test stands on nothing else in its target: {error}"));
+        assert_eq!(ids, ["ProbeTarget/One/marked()"], "the marked test of the readable file keeps its run beside an unwritable shape in another file");
+    }
+
     #[cfg_attr(not(target_os = "macos"), ignore = "asks the compiler's parser through xcrun, which only macOS has")]
     #[test]
     fn a_test_target_holding_no_marked_test_cannot_block_the_suite_with_its_name() {
@@ -598,9 +690,14 @@ extension ProbeTarget.Inner {
         let sdk = root.join("ios").join("sdk");
         let file = sdk.join("Tests/CraftBridgeEffectsTests/FailedExportTests.swift");
         let target = test_target_of(&sdk, &file);
+        // The unwrap is part of the claim: a refusal of the package's own test file fails here. The
+        // reading no longer needs the shipped set to be a singleton — every identifier it answers selects
+        // exactly one marked test however many join — so this asks only that the shipped test's own
+        // selector is there and nothing was refused, and another marked test may arrive without editing it.
         let ids = whole_process_ids(&script(), &target, std::slice::from_ref(&file)).unwrap();
         assert_eq!(target, "CraftBridgeEffectsTests", "the manifest's test target that owns the file, which is what a run names its bundle by");
-        assert_eq!(ids, [format!("{target}/FailedExportTests/aMovieTheDiskStopsPartWayLeavesNoFile()")]);
+        let expected = format!("{target}/FailedExportTests/aMovieTheDiskStopsPartWayLeavesNoFile()");
+        assert!(ids.contains(&expected), "the marked test the package ships is named by its selector, whatever else joins it: {ids:?}");
     }
 
     /// The manifest's test target that owns a file, read from the package dump — the manifest's own `path`

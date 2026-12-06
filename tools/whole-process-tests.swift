@@ -11,12 +11,17 @@
 // no identifier; a shape those names do not spell — a generic argument, an optional, a composition —
 // nests no suite a run could name, and a first name spelt like the caller's `--module` could name a type
 // of that name as easily as the module, which only a type table tells apart: both are refused by name,
-// never guessed at. The arguments of a
+// never guessed at — asked where a marked test inside the extension needs a selector, not where the walk
+// only passes into the extension. A shape this reading cannot name, holding no marked test, writes no
+// identifier and can hide no test that needs a run of its own; refusing it for itself would stop every
+// suite run to protect no isolated run, which is CR3's rule for target names, aimed at owners. Names are
+// the parser's identifiers to the end — the trait's, the suite's, the test's: an escaped identifier names
+// the trait, the suite and the test its unescaped name names, backticks being spelling and no part of a
+// name, and a selector spelled with the backticks in it answers to no test. The arguments of a
 // `Test` attribute are read as the expressions they are — a `)` inside a comment or a display name is
 // punctuation of text, never the end of the attribute, and the trait counts only where it stands as an
-// expression, so its name spelt in prose or in a comment marks nothing — and an escaped identifier names
-// the trait its unescaped name is, backticks being spelling and no part of the name. Anything this
-// reading cannot turn into an identifier is refused by name, never passed over as unmarked: a test left
+// expression, so its name spelt in prose or in a comment marks nothing. A marked test this reading
+// cannot turn into an identifier is refused by name, never passed over as unmarked: a marked test left
 // off the list in silence would run in no check at all. That refusal covers a marked declaration standing
 // inside a conditional compilation block: this list is read once and asked of every destination, and what
 // an `#if` compiles is a question of the build, not of the source. And the reading accounts for every
@@ -25,7 +30,9 @@
 // own attribute, or at the trait's own declaration, and one standing where nothing answers for it refuses
 // the file naming the line. That is the answer for any shape this reading does not model — a `Test`
 // attribute an `#if` wraps among the attributes, an expression of the name handed to a different
-// attribute — which fail closed as refusals instead of passing as unmarked.
+// attribute — which fail closed as refusals instead of passing as unmarked: a trait token this reading
+// never enrolled may be a marked test it failed to see, and that is owed a refusal whole, unlike a shape
+// nothing marked ever asked it to name.
 //
 // The answers are tab-separated lines, the file first, as `tools/guide-swift-lines.swift` answers:
 //   S <file>                    the file was read and all of it answered
@@ -40,12 +47,14 @@ import SwiftParser
 import SwiftSyntax
 
 /// One file's reading: the tests carrying the trait, each named under the suites it sits in, and the
-/// refusal that ended the reading if there was one. A single thing the reading cannot answer refuses the
-/// whole file, because the list this answers into is read as whole.
+/// refusal that ended the reading if there was one. A single thing the reading cannot answer where a
+/// marked test needed it refuses the whole file, because the list this answers into is read as whole; a
+/// shape it cannot name where no marked test asked for a selector is passed by, writing nothing it would
+/// have to defend: a refusal protects a run only where one was owed, and none was.
 final class WholeProcessReader: SyntaxAnyVisitor {
     private let trait: String
     private let module: String
-    private var suites: [String] = []
+    private var suites: [SuiteLevel] = []
     private var bodyDepth = 0
     private var conditionalDepth = 0
     private var accounted: Set<AbsolutePosition> = []
@@ -58,6 +67,18 @@ final class WholeProcessReader: SyntaxAnyVisitor {
         super.init(viewMode: .sourceAccurate)
     }
 
+    /// One level of the suites a test sits in. A type owns its name the moment the walk reads it; an
+    /// extension owns an owner only owed where a marked test inside it must be named — until a selector
+    /// is written, a shape the names do not spell writes no identifier and hides no test that needs a
+    /// run of its own, and refusing it where the walk only passed through would stop every suite run to
+    /// protect no isolated run. Whether a level wears `Test` itself is read on entry and refused only
+    /// where a selector would name tests under it: the compiler allows `Test` on no type, so a suite
+    /// wearing it is a shape whose tests no reading of the sources could say it names.
+    private enum SuiteLevel {
+        case type(name: String, wearsTest: Bool)
+        case extended(ExtensionDeclSyntax)
+    }
+
     override func visitAny(_ node: Syntax) -> SyntaxVisitorContinueKind {
         if node.is(IfConfigDeclSyntax.self) {
             conditionalDepth += 1
@@ -65,11 +86,8 @@ final class WholeProcessReader: SyntaxAnyVisitor {
         if let declared = traitDeclaration(node) {
             accounted.insert(declared.position)
         }
-        if let suite = suiteName(node) {
-            if testAttribute(in: attributes(of: node)) != nil {
-                refuse("`\(suite)`", "wears `Test`, which this reading can name only for a function")
-            }
-            suites.append(suite)
+        if let level = suiteLevel(node) {
+            suites.append(level)
         } else if let function = node.as(FunctionDeclSyntax.self) {
             note(node, function)
             bodyDepth += 1
@@ -81,23 +99,30 @@ final class WholeProcessReader: SyntaxAnyVisitor {
         if node.is(IfConfigDeclSyntax.self) {
             conditionalDepth -= 1
         }
-        if suiteName(node) != nil {
+        if suiteLevel(node) != nil {
             suites.removeLast()
         } else if node.is(FunctionDeclSyntax.self) {
             bodyDepth -= 1
         }
     }
 
-    /// Read one function: whether it wears `Test`, and whether that attribute carries the trait. Everything
-    /// carrying the trait that this reading could not turn into an identifier `xcodebuild` would run is
-    /// refused here by name, and nothing is quietly passed over.
+    /// Read one function: whether it wears `Test`, and whether that attribute carries the trait. The
+    /// mentions of the trait inside a `Test` attribute are answered wherever the function stands, so an
+    /// account never refuses a file at a mention this reading had seen; everything carrying the trait
+    /// that this reading could not turn into an identifier `xcodebuild` would run is refused here by
+    /// name, and nothing marked is quietly passed over. A function wearing `Test` where no bundle test
+    /// runs refuses only when it carries the trait: an unmarked one hides no isolated run, and the rule
+    /// refuses for what it must write.
     private func note(_ node: Syntax, _ function: FunctionDeclSyntax) {
         guard let attribute = testAttribute(in: attributes(of: node)) else { return }
+        let marked = carriesTrait(attribute)
         guard bodyDepth == 0 else {
-            refuse("`\(function.name.text)`", "wears `Test` inside a function body, where no bundle test runs")
+            if marked {
+                refuse("`\(function.name.text)`", "wears `Test` inside a function body, where no bundle test runs")
+            }
             return
         }
-        guard carriesTrait(attribute) else { return }
+        guard marked else { return }
         guard conditionalDepth == 0 else {
             refuse(
                 "`\(function.name.text)`",
@@ -106,14 +131,19 @@ final class WholeProcessReader: SyntaxAnyVisitor {
             return
         }
         guard function.signature.parameterClause.parameters.isEmpty else {
-            refuse("`\(path(function.name.text))`", "takes parameters: no `-only-testing` identifier names such a run")
+            refuse(
+                "`\(spelled(function.name.text))`",
+                "takes parameters: no `-only-testing` identifier names such a run"
+            )
             return
         }
         guard function.body != nil else {
-            refuse("`\(path(function.name.text))`", "carries the trait and holds no body to run")
+            refuse("`\(spelled(function.name.text))`", "carries the trait and holds no body to run")
             return
         }
-        tests.append(path("\(function.name.text)()"))
+        if let selector = selector(function) {
+            tests.append(selector)
+        }
     }
 
     /// Whether the arguments of one `Test` attribute carry the trait: the name reached as a member
@@ -159,16 +189,25 @@ final class WholeProcessReader: SyntaxAnyVisitor {
         return nil
     }
 
-    /// The name a declaration owns the tests written inside it under, when it owns them at all: an enclosing
-    /// type or an extension, named as `xcodebuild` names it — an extension by the type it extends, written
-    /// one level per component the way that type nests.
-    private func suiteName(_ node: Syntax) -> String? {
-        if let decl = node.as(StructDeclSyntax.self) { return decl.name.text }
-        if let decl = node.as(ClassDeclSyntax.self) { return decl.name.text }
-        if let decl = node.as(ActorDeclSyntax.self) { return decl.name.text }
-        if let decl = node.as(EnumDeclSyntax.self) { return decl.name.text }
-        if let decl = node.as(ExtensionDeclSyntax.self) { return extensionOwner(decl.extendedType) }
+    /// The suite level a declaration opens, if it opens one: a type, named straightaway, or an extension,
+    /// whose owner this reading resolves only where a marked test inside needs a selector. Classifying
+    /// refuses nothing: walking into a shape has nothing to answer for yet, and an extension the reading
+    /// cannot name, holding nothing marked, writes no identifier and owes no refusal.
+    private func suiteLevel(_ node: Syntax) -> SuiteLevel? {
+        if let decl = node.as(StructDeclSyntax.self) { return suiteLevel(named: decl.name, wearing: decl.attributes) }
+        if let decl = node.as(ClassDeclSyntax.self) { return suiteLevel(named: decl.name, wearing: decl.attributes) }
+        if let decl = node.as(ActorDeclSyntax.self) { return suiteLevel(named: decl.name, wearing: decl.attributes) }
+        if let decl = node.as(EnumDeclSyntax.self) { return suiteLevel(named: decl.name, wearing: decl.attributes) }
+        if let decl = node.as(ExtensionDeclSyntax.self) { return .extended(decl) }
         return nil
+    }
+
+    /// A declared type's level: the identifier its name spells opens the suite — backticks are an escaped
+    /// name's spelling and no part of a name, so `` `One` `` opens the suite `One`, the one the run
+    /// answers to — and whether the type itself wears `Test`, which refuses only where a selector would
+    /// name tests under it.
+    private func suiteLevel(named name: TokenSyntax, wearing attributes: AttributeListSyntax) -> SuiteLevel? {
+        .type(name: name.identifier?.name ?? name.text, wearsTest: testAttribute(in: attributes) != nil)
     }
 
     /// The suite one extension owns. Swift writes an extended type with dots where it nests a type inside
@@ -179,8 +218,10 @@ final class WholeProcessReader: SyntaxAnyVisitor {
     /// extension whose first name is spelt like the module could name a type of that name, which Swift
     /// reads before the module; only a type table tells the two apart and this reading holds none, so both
     /// shapes are refused by name. One test, one identifier: the extension and the nested declaration name
-    /// the same run, whichever way either is written.
-    private func extensionOwner(_ extendedType: TypeSyntax) -> String? {
+    /// the same run, whichever way either is written. The owner is asked for only where a selector has to
+    /// be written — an extension with nothing marked inside is walked past unnamed, and a shape it wears
+    /// refuses nothing nothing owed.
+    private func extensionOwner(_ extendedType: TypeSyntax) -> [String]? {
         var names: [String] = []
         var readWholeType = false
         var level: TypeSyntax? = extendedType
@@ -206,12 +247,12 @@ final class WholeProcessReader: SyntaxAnyVisitor {
             let why = "spells the module's own name first, where a type of that name reads ahead of the module"
             return refuseOwner(extendedType, why)
         }
-        return written.joined(separator: "/")
+        return Array(written)
     }
 
     /// An extension this reading reads no owner from, refused by the extended type as written — the text
     /// names the shape here, where it is the refusal's subject and not a name the run must match.
-    private func refuseOwner(_ extendedType: TypeSyntax, _ why: String) -> String? {
+    private func refuseOwner(_ extendedType: TypeSyntax, _ why: String) -> [String]? {
         refuse("`\(extendedType.trimmedDescription)`", why)
         return nil
     }
@@ -240,8 +281,54 @@ final class WholeProcessReader: SyntaxAnyVisitor {
         return nil
     }
 
-    private func path(_ name: String) -> String {
-        (suites + [name]).joined(separator: "/")
+    /// The `-only-testing` identifier one marked test answers with: this target's bundle, then every level
+    /// to the test, then its name. Extensions settle here, where a selector is owed and so must be nameable:
+    /// a level the names cannot spell is refused by name, and a level that wears `Test` itself too — the
+    /// compiler (macro applicability, checked at the pinned toolchain) allows `Test` on no type, so a suite
+    /// wearing it is a shape whose tests no reading could say it names. The test's own name is the
+    /// compiler's identifier as much as the owner's: backticked spelling names the plain name, and a name
+    /// no identifier reads from is refused, not written as its spelling.
+    private func selector(_ function: FunctionDeclSyntax) -> String? {
+        var components: [String] = []
+        for level in suites {
+            switch level {
+            case .extended(let decl):
+                guard let owner = extensionOwner(decl.extendedType) else { return nil }
+                if testAttribute(in: decl.attributes) != nil {
+                    refuse(
+                        "`\(owner.joined(separator: "/"))`",
+                        "wears `Test`, which this reading can name only for a function"
+                    )
+                    return nil
+                }
+                components.append(contentsOf: owner)
+            case .type(let name, let wearsTest):
+                if wearsTest {
+                    refuse("`\(name)`", "wears `Test`, which this reading can name only for a function")
+                    return nil
+                }
+                components.append(name)
+            }
+        }
+        guard let name = function.name.identifier?.name else {
+            refuse("`\(function.name.text)`", "carries the trait under a name no identifier can be written from")
+            return nil
+        }
+        components.append("\(name)()")
+        return components.joined(separator: "/")
+    }
+
+    /// The path a refusal speaks of: every level to the name, an extended type quoted as written where it
+    /// stands — a refusal names the shape as text, since no run has to match it, only the reader must find it.
+    private func spelled(_ name: String) -> String {
+        var levels: [String] = []
+        for level in suites {
+            switch level {
+            case .type(let declared, _): levels.append(declared)
+            case .extended(let decl): levels.append(decl.extendedType.trimmedDescription)
+            }
+        }
+        return (levels + [name]).joined(separator: "/")
     }
 
     private func refuse(_ named: String, _ why: String) {
