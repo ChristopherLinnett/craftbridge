@@ -19,8 +19,7 @@ use std::sync::{Arc, Mutex};
 use withheld::assert_withheld_every_way;
 
 /// The methods `request` answers, as its refusal of any other name lists them.
-const REQUEST_METHODS: &str =
-    "`info`, `commands`, `exec`, `run`, `props`, `get`, `set`, `open`, `save`, `saveAs`, `new`, `replay`, `timings`, `template.open` and `previewRequest`";
+const REQUEST_METHODS: &str = "`info`, `commands`, `exec`, `run`, `props`, `get`, `set`, `open`, `save`, `saveAs`, `new`, `replay`, `timings`, `template.open`, `template.setMedia` and `previewRequest`";
 
 fn request(app: &mut EffectCraftApp, method: &str, params: Value) -> Result<Value, CraftError> {
     app.request(method, params)

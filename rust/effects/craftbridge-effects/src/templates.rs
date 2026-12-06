@@ -8,7 +8,7 @@
 //! on that instance. The wrapper is the active comp afterwards, so the render that follows takes it
 //! as it takes the active comp of any session.
 //!
-//! * `template.open` sets the instance up and answers `{comp, warnings}`;
+//! * `template.open` sets the instance up and answers `{comp, instance, warnings}`;
 //! * `template.render` (through `request_with_progress`) sets it up and exports it through the render
 //!   runner, so the files it may write are listed in the pending-export journal before any is
 //!   written;
@@ -16,7 +16,8 @@
 //!   name a `template`.
 //!
 //! The instance stays in the session afterwards, as it stays after a command line run, until the
-//! project is replaced.
+//! project is replaced. `template.setMedia` points a media control of an instance already open at a
+//! file, through the same code a media value given to `template.open` is applied with.
 //!
 //! The import extracts a template's media beside the template, so a template whose folder the session
 //! may not write, such as one in the app bundle, is imported from a copy in the app's staged folder
@@ -47,6 +48,7 @@ use effectcraft_engine::{EngineError, Session};
 use serde_json::Value;
 use serde_json::map::Map;
 
+use crate::imports;
 use crate::methods::{empty_params, execute, failure, object, object_params, reject_unknown, string_param};
 use crate::requests::{self, FrameRequest, RenderRequest};
 use crate::runner::{self, ListOutputs, Progress, session};
@@ -54,6 +56,9 @@ use crate::staging;
 
 /// The method that sets an instance up and answers it.
 const OPEN: &str = "template.open";
+
+/// The method that points a media control of an instance already open at a file.
+const SET_MEDIA: &str = "template.setMedia";
 
 /// The method that exports an instance, and the one a frame of it is asked of.
 const RENDER: &str = "template.render";
@@ -78,9 +83,34 @@ const OUTPUT_FILE: &str = "output";
 /// The key a frame call's request sits under, and the name of the binary call it is made through.
 pub(crate) const FRAME: &str = "frame";
 
-/// The fields of a request that would pick another comp than the instance.
+/// The fields of a request that would pick another comp than the instance. `comp` is also the key
+/// every composition the calls name or answer goes under, as the engine's own commands name one.
 const COMP: &str = "comp";
 const QUEUE: &str = "queue";
+
+/// The keys `essential.set` names an instance's control by, which `template.setMedia` takes the instance
+/// and the control under, beside `comp`, and the key of the media item a Media Replacement is given.
+const LAYER: &str = "layer";
+const CONTROL: &str = "control";
+const ITEM: &str = "item";
+
+/// The key `template.setMedia` takes a media control's file under.
+const MEDIA_FILE: &str = "path";
+
+/// The command a media control's file is imported with, and the one that sets a control.
+const FOOTAGE_IMPORT: &str = "file.import";
+const SET: &str = "essential.set";
+/// The query that reads an instance back: its `layer` answer names, as a number, the very layer the
+/// rehearsal's `essential.set` resolved the caller's selector to, through the same `layer_p`.
+const INSTANCE: &str = "essential.instance";
+/// The query that answers, as a number, the composition the caller's `comp` selector names, through
+/// the same `comp_id` the rehearsal's `essential.set` went through.
+const COMP_INFO: &str = "comp.info";
+
+/// The engine's name for the undo step a media control's replacement is: the step `essential.set` makes
+/// when it is given an item (`crates/engine/src/cmd/essential.rs`:634 at the pin), which here holds the
+/// file's import too.
+const REPLACE_MEDIA: &str = "Replace Media";
 
 /// What a call asked for: the template file, the values for its controls and, for a render or a frame,
 /// the request for it.
@@ -102,8 +132,7 @@ impl Call {
         let obj = object_params(params, method)?;
         let known: Vec<&str> = [TEMPLATE, VALUES].into_iter().chain(request_key).collect();
         reject_unknown(&obj, method, &known)?;
-        let template =
-            string_param(&obj, TEMPLATE, method)?.map(str::to_string).ok_or_else(|| CraftError::invalid_params(format!("`{method}`: needs a `{TEMPLATE}`")))?;
+        let template = string_param(&obj, TEMPLATE, method)?.map(str::to_string).ok_or_else(|| needs(method, TEMPLATE))?;
         let request = request_key.and_then(|key| obj.get(key)).cloned();
         before_values(&template, request.as_ref())?;
         let values = match obj.get(VALUES) {
@@ -115,12 +144,31 @@ impl Call {
     }
 }
 
-/// `template.open`: set the instance up and answer its wrapper composition, with the warnings of
-/// the template's fonts the phone lacks.
+/// The refusal of a call that leaves out a parameter `method` cannot do without.
+fn needs(method: &str, key: &str) -> CraftError {
+    CraftError::invalid_params(format!("`{method}`: needs a `{key}`"))
+}
+
+/// `template.open`: set the instance up and answer its wrapper composition and the wrapper's layer that
+/// holds the template, which `essential.set` and `template.setMedia` name a control's layer by, with the
+/// warnings of the template's fonts the phone lacks.
 pub(crate) fn open(backend: &mut Backend, params: &Value) -> Result<Value> {
     let call = read_open(params)?;
     let set_up = prepare(backend, &call)?;
-    Ok(object([("comp", Value::from(set_up.comp)), ("warnings", Value::Array(set_up.warnings))]))
+    Ok(object([(COMP, Value::from(set_up.comp)), ("instance", Value::from(set_up.instance)), ("warnings", Value::Array(set_up.warnings))]))
+}
+
+/// `template.setMedia`: point the media control `control` of an instance already open at the file
+/// `path`, as a media value given to `template.open` is applied ([`replace_media`]), and answer what
+/// `essential.set` answers. `comp` and `layer` name the instance as `template.open` answered it, and
+/// reach the engine as they are given, so the engine refuses one that names nothing in its own words.
+pub(crate) fn set_media(backend: &mut Backend, params: &Value) -> Result<Value> {
+    let obj = object_params(params, SET_MEDIA)?;
+    reject_unknown(&obj, SET_MEDIA, &[COMP, LAYER, CONTROL, MEDIA_FILE])?;
+    let named = |key: &str| obj.get(key).filter(|given| !given.is_null()).ok_or_else(|| needs(SET_MEDIA, key));
+    let text = |key: &str| string_param(&obj, key, SET_MEDIA)?.ok_or_else(|| needs(SET_MEDIA, key));
+    let (comp, layer, control, path) = (named(COMP)?, named(LAYER)?, text(CONTROL)?, text(MEDIA_FILE)?);
+    replace_media(backend, comp, layer, control, path)
 }
 
 /// A `template.open` call read whole: nothing but its parameters, which the command line has no
@@ -232,8 +280,8 @@ fn import_params(path: &str) -> Value {
 
 /// The parameters of `essential.set` for one control of the instance, given as its value or as the
 /// media item it is to show.
-fn set_control(comp: u64, layer: u64, control: &str, set: (&str, Value)) -> Value {
-    object([("comp", Value::from(comp)), ("layer", Value::from(layer)), ("control", Value::from(control)), set])
+fn set_control(comp: &Value, layer: &Value, control: Value, set: (&str, Value)) -> Value {
+    object([(COMP, comp.clone()), (LAYER, layer.clone()), (CONTROL, control), set])
 }
 
 /// Refuse the fields that would pick another comp than the instance: the command line refuses
@@ -275,9 +323,11 @@ fn same_file(_: &std::path::Path, _: &std::path::Path) -> bool {
     false
 }
 
-/// An instance set up: its wrapper composition and the template's missing fonts.
+/// An instance set up: its wrapper composition, the wrapper's layer that holds the template, and the
+/// template's missing fonts.
 struct SetUp {
     comp: u64,
+    instance: u64,
     warnings: Vec<Value>,
 }
 
@@ -290,9 +340,9 @@ fn prepare(backend: &mut Backend, call: &Call) -> Result<SetUp> {
     let imported = execute(backend, None, IMPORT, import_params(&call.template), None)?;
     let source =
         imported.get("comp").and_then(Value::as_u64).ok_or_else(|| CraftError::command_failed(IMPORT, "template import did not return a composition", None))?;
-    let comp = instantiate(backend, source, &call.values, true)?;
+    let (comp, instance) = instantiate(backend, source, &call.values, true)?;
     let items: Vec<u64> = imported.get("items").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_u64).collect();
-    Ok(SetUp { comp, warnings: missing_fonts(backend, &items)? })
+    Ok(SetUp { comp, instance, warnings: missing_fonts(backend, &items)? })
 }
 
 /// The template's text layers whose font is missing, as `file.findMissing` reports them
@@ -335,7 +385,8 @@ fn preflight(backend: &mut Backend, path: &str, values: &Map<String, Value>) -> 
 /// without round-tripping floats; add the source into it as one layer; give the wrapper the source's
 /// own name, for `[compName]` outputs; and set each value on the instance. The scratch run
 /// (`import_media` false) cannot import files, so a media control's file is left to the real run.
-fn instantiate(backend: &mut Backend, source: u64, values: &Map<String, Value>, import_media: bool) -> Result<u64> {
+/// Answers the wrapper and its layer that holds the template.
+fn instantiate(backend: &mut Backend, source: u64, values: &Map<String, Value>, import_media: bool) -> Result<(u64, u64)> {
     let run = |backend: &mut Backend, command: &str, params: Value| execute(backend, None, command, params, None);
     let duplicate = run(backend, "project.duplicate", object([("items", Value::from(vec![source]))]))?;
     let parent = duplicate
@@ -371,19 +422,18 @@ fn instantiate(backend: &mut Backend, source: u64, values: &Map<String, Value>, 
         "layer.setSwitch",
         object([("comp", Value::from(parent)), ("layers", Value::from(vec![instance])), ("switch", Value::from("motionBlur")), ("value", Value::Bool(true))]),
     )?;
+    let (wrapper, layer) = (Value::from(parent), Value::from(instance));
     for (control, value) in values {
         if is_media_control(session(backend)?, source, control) {
             let path = media_path(value).ok_or_else(|| CraftError::invalid_params(format!("control `{control}` is a media control: give it a file path")))?;
-            if !import_media {
-                continue;
+            if import_media {
+                replace_media(backend, &wrapper, &layer, control, path)?;
             }
-            let item = import_footage(backend, control, path)?;
-            run(backend, "essential.set", set_control(parent, instance, control, ("item", Value::from(item))))?;
             continue;
         }
-        run(backend, "essential.set", set_control(parent, instance, control, ("value", value.clone())))?;
+        run(backend, SET, set_control(&wrapper, &layer, Value::from(control.as_str()), ("value", value.clone())))?;
     }
-    Ok(parent)
+    Ok((parent, instance))
 }
 
 /// Keep a partial final frame and the source's exact name on the wrapper: `layer.addItem` snaps its
@@ -402,19 +452,72 @@ fn name_wrapper(backend: &mut Backend, source: u64, parent: u64, instance: u64) 
     edited.map_err(|error| failure(Error::from(error), IMPORT, &Value::Null, false))
 }
 
+/// Point the media control `control` of the instance `layer` in `comp` at the file `path`, imported as
+/// footage, as one undo step, and answer what `essential.set` answers.
+///
+/// The import and the set run first on a rehearsal of the session ([`imports::rehearsal`]), so a file
+/// that does not import, a control the instance lacks or one the item cannot stand in for is refused in
+/// the words and kind those commands answer, and the session is left as it was, the import included.
+/// The session then makes the same change in one `engine.batch`, which folds the import and the set
+/// into one undo step and rolls both back should the set fail after all; its own refusal is not the
+/// one to answer, since it words every failing step its own way and drops the step's kind
+/// (`crates/engine/src/cmd/batch.rs`:66-131 at the pin). The set the batch runs names its composition,
+/// its layer and its control by the numbers the rehearsal resolved them to, not by the strings given:
+/// the batch rewrites any string that starts `$` and a step number as a reference to that step
+/// (`batch.rs`:17-53 at the pin), and a composition, a layer or a control may well be named `$2`,
+/// which would then read as a reference to a step of the batch instead of the thing it names.
+fn replace_media(backend: &mut Backend, comp: &Value, layer: &Value, control: &str, path: &str) -> Result<Value> {
+    let mut rehearsal = imports::rehearsal(backend)?;
+    let item = import_footage(&mut rehearsal, control, path)?;
+    let named = execute(&mut rehearsal, None, SET, set_control(comp, layer, Value::from(control), (ITEM, Value::from(item))), None)?;
+    // The batch names the instance and its control by numbers, never by the caller's strings: it
+    // rewrites any string of a step that starts `$` and a step number as a reference to that step
+    // (`batch.rs`:17-53 at the pin), while every engine command reads such a string as a name first,
+    // and a composition, a layer or a control may well be named `$2`. The rehearsal held a copy of
+    // this very project, so the numbers its own commands answered are the numbers this session knows
+    // the same three by, and a number is no step's reference: the rehearsed set answered the
+    // control's, `essential.instance` answers the instance layer's through the very `layer_p` that
+    // set resolved the caller's selectors through, and `comp.info` the wrapper's through the
+    // `comp_id` beside it. The rehearsed set passed, so all three resolve; an answer missing its
+    // number is a fault of the engine, said as one.
+    let number = |command: &str, answer: &Value, key: &str| -> Result<Value> {
+        answer
+            .get(key)
+            .filter(|number| number.is_number())
+            .cloned()
+            .ok_or_else(|| CraftError::internal(format!("`{command}` answered no `{key}` number: {answer}")))
+    };
+    let control_id = number(SET, &named, CONTROL)?;
+    let instance = execute(&mut rehearsal, None, INSTANCE, object([(COMP, comp.clone()), (LAYER, layer.clone())]), None)?;
+    let layer_id = number(INSTANCE, &instance, LAYER)?;
+    let wrapper = execute(&mut rehearsal, None, COMP_INFO, object([(COMP, comp.clone())]), None)?;
+    let comp_id = number(COMP_INFO, &wrapper, "id")?;
+    let step = |command: &str, params: Value| object([("command", Value::from(command)), ("params", params)]);
+    // The set takes the item the import makes as the batch runs: `$1.items.0` is the first item the
+    // batch's first step answers, a reference of the runner's own making, no caller's string.
+    let steps = vec![step(FOOTAGE_IMPORT, footage_params(path)), step(SET, set_control(&comp_id, &layer_id, control_id, (ITEM, Value::from("$1.items.0"))))];
+    let batch = execute(backend, None, "engine.batch", object([("label", Value::from(REPLACE_MEDIA)), ("steps", Value::Array(steps))]), None)?;
+    batch.pointer("/results/1").cloned().ok_or_else(|| CraftError::internal(format!("`engine.batch` answered no result of `{SET}`: {batch}")))
+}
+
+/// The parameters of the import of a media control's file.
+fn footage_params(path: &str) -> Value {
+    object([("paths", Value::from(vec![path]))])
+}
+
 /// Import the file a media control is given as footage and answer its item, naming the control in
 /// every failure, as the command line does.
 fn import_footage(backend: &mut Backend, control: &str, path: &str) -> Result<u64> {
-    let imported = execute(backend, None, "file.import", object([("paths", Value::from(vec![path]))]), None)?;
+    let imported = execute(backend, None, FOOTAGE_IMPORT, footage_params(path), None)?;
     if let Some(error) = imported.get("errors").and_then(Value::as_array).and_then(|errors| errors.first()) {
-        return Err(CraftError::command_failed("file.import", format!("control `{control}`: cannot import {path}: {error}"), None));
+        return Err(CraftError::command_failed(FOOTAGE_IMPORT, format!("control `{control}`: cannot import {path}: {error}"), None));
     }
     imported
         .get("items")
         .and_then(Value::as_array)
         .and_then(|items| items.first())
         .and_then(Value::as_u64)
-        .ok_or_else(|| CraftError::command_failed("file.import", format!("control `{control}`: {path} did not import as footage"), None))
+        .ok_or_else(|| CraftError::command_failed(FOOTAGE_IMPORT, format!("control `{control}`: {path} did not import as footage"), None))
 }
 
 /// The file a Media Replacement control is given: a path, or `{path|file|media: path}`.
