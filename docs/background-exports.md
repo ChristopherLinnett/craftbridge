@@ -16,13 +16,38 @@ static func registerBackgroundTask() {
 }
 ```
 
-For renders to keep the GPU in the background, the app carries the `com.apple.developer.background-tasks.continued-processing.gpu` entitlement, asks for the GPU in its task request (`requiredResources = .gpu`, on a phone whose `BGTaskScheduler.supportedResources` holds it), and starts its engine with `background: .keepGpu` (`EffectsEngine.start(folders:gpu:background:)`). Without both — and Postcard Studio, which carries no such entitlement, keeps the default — the engine gives its GPU up once the app enters the background: every render started after that answers on the CPU, while the export already running keeps the device it took until it ends. When the system wants its time back, the export must stop with grace — cancelling the job is what the sample does:
+The engine's own background task is taken for the export beside that task, on every version, and its time runs out whatever else holds the app — so the app says which task holds the app for the export. There are two moments a hold can come from. `engine.background.systemHeld(job)`, said on the main actor, holds the job from the line it is said on: where the system granted the engine no task of its own, an app entering the background between the door's answer and that line sees to the job before the word lands. The held doors — `engine.exportHeld`, `engine.templates.renderHeld`, `engine.jobHeld` and `engine.jobJSONHeld` — start a job already held: their word reaches the controller in the very step that takes the job in, so nothing can find it unprotected (`BackgroundController` says when each takes effect). The sample says the word on the line after the export answers, and only while its task still holds:
 
 ```swift
-task?.onExpiry { job.cancel() }
+} else if task != nil {
+    // The system's task holds the app for this export, and the engine's own task is a bystander.
+    engine.background.systemHeld(job)
+}
 ```
 
-and the task ends with the export, well or not:
+While the word stands the engine's own task is a bystander, and `engine.background.systemHeldNoLonger(job)` says the hold is gone, which makes the engine's own task the export's again; `BackgroundController`'s paragraph on a held export says what each does, in the order they come.
+
+For renders to keep the GPU in the background, the app carries the `com.apple.developer.background-tasks.continued-processing.gpu` entitlement, asks for the GPU in its task request (`requiredResources = .gpu`, on a phone whose `BGTaskScheduler.supportedResources` holds it), and starts its engine with `background: .keepGpu` (`EffectsEngine.start(folders:gpu:background:)`). Without both — and Postcard Studio, which carries no such entitlement, keeps the default — the engine gives its GPU up once the app enters the background: every render started after that answers on the CPU, while the export already running keeps the device it took until it ends. What keeps the system's task is the progress moving: a task whose reported numbers do not move is taken back after about half a minute — seen at 32 s with no report made at all, and at 31 s from the first report when the same numbers (1 of 3000) came at every one of the engine's, ten times a second, while one frame was made. So the app reports the engine's progress to the task as it comes. While one frame takes longer than that wait, the engine's numbers, which count whole frames, do not move, and the same numbers reported again kept the task no longer than no report did: such an export loses the task, whatever the app reports.
+
+When the system takes its task back — the progress stalled, or the user stopped the export from the task's Live Activity, which reaches the app through the same handler — the work is to stop there (`BGTask.expirationHandler`: cancel any ongoing work). The handler goes on the task before the export is started, not after: the system may take the task back at any moment, the export's own start included, and a handler installed after a taking-back is never called for it. The handler acts on the run of the export it went on for, and on no other: each run keeps its own attempt — its stop word, and its job once the engine has taken it — and a callback that lands after its own run has answered does nothing, stopping nothing of a retry that has begun since. Until there is a job to stop, the taking-back is remembered, and the export's own first step — the lines just after the door answers — does what the handler would have: cancel, and say the hold is gone, so that the engine's own task, where the system grants one, keeps the app running while the cancelled export winds down and deletes what it wrote:
+
+```swift
+task?.onExpiry {
+    Task { @MainActor in
+        guard !attempt.ended else { return }
+        guard let job = attempt.job else {
+            attempt.revoked = true
+            return
+        }
+        job.cancel()
+        engine.background.systemHeldNoLonger(job)
+    }
+}
+```
+
+The handler must cancel; it cannot ask why the system took the task back. The user's stop in the task's Live Activity reaches the app through this same handler — Apple says that when a person cancels a task through the interface, the framework invokes the task's expiration handler, and the app handles the failure — and the handler is called without a word of which it is answering. Saying only `systemHeldNoLonger(job)` there would stop nothing the user stopped: the engine's own task, or the replacement asked for at once, would hold the app for the export again, and `BackgroundController` ends a held job only when a replacement is refused or the remaining task runs out, never because a person pressed stop.
+
+The task ends with the export, well or not:
 
 ```swift
 do {
@@ -34,7 +59,7 @@ do {
 }
 ```
 
-**iOS 17 to 25.** There is no continued processing task; the export continues for the short time iOS grants a backgrounded app, which `EffectsEngine` covers with a background task of its own for every export, on every version. Nothing is reported to the system; when the system is about to stop the app before the export ends, the engine cancels the export.
+**iOS 17 to 25.** There is no continued processing task; the export continues for the short time iOS grants a backgrounded app, which `EffectsEngine` covers with a background task of its own for every export, on every version. Nothing is reported to the system; when the system is about to stop the app before the export ends, the engine cancels the export. A simulator has no continued processing task — `BGTaskScheduler.submit` refuses the sample's request for one as unavailable — so a run on a simulator is an iOS 17-to-25 run whatever the simulator's version: what the continued processing recipe does is proved on devices only, and no simulator log stands for a phone.
 
 **The journal (every version, both platforms).** While an export runs, the engine keeps a journal of every file it is about to write. An export that is cancelled or fails deletes those files itself before it answers, so a file at an output path always means a finished render; the one exception is a queue that fails at one item or is cancelled, which keeps the files of the items it finished, as `renderQueue.list` reports them; a panic keeps none. A file the disk will not let go of stays in the journal, and the next `start` deletes it. When the *system* ends the process mid-export — its time ran out, or it was killed — the next `start` removes the half-written movie and reports what it removed:
 
@@ -82,16 +107,57 @@ private fun foregroundServiceType(): Int =
     }
 ```
 
-`mediaProcessing` is the type built for media work and exists from Android 15 (`SDK_INT >= 35`); on Android 10–14 it does not — Android 14 rejects it, and a type-less start, so `dataSync` stands in until 15. Both types need their declaration in the Play Console, and from Android 15 the clock runs: when the type's time limit is spent Android calls `onTimeout`, and the service must stop within seconds — the sample treats the timeout exactly as the user's stop, whose end stops the service:
+`mediaProcessing` is the type built for media work and exists from Android 15 (`SDK_INT >= 35`); on Android 10–14 it does not — Android 14 rejects it, and a type-less start, so `dataSync` stands in until 15. Both types need their declaration in the Play Console.
+
+Android can still refuse the start, and `startForeground` then throws: `ForegroundServiceStartNotAllowedException` for a start from the background (Android 12 and later) or for a type whose time is spent (Android 15), `InvalidForegroundServiceTypeException` or `MissingForegroundServiceTypeException` for a type it does not take, and `SecurityException` for a type whose permission the app lacks (Android 14 and later). Thrown out of `onStartCommand`, it ends the app. The first three are kinds of `IllegalStateException`, so the sample catches the two classes, shows the refusal as the export's failure, in Android's words, and stops the service:
+
+```kotlin
+private fun startedInForeground(): Boolean {
+    val refused =
+        try {
+            host.startInForeground()
+            return true
+        } catch (refusal: IllegalStateException) {
+            refusal
+        } catch (refusal: SecurityException) {
+            refusal
+        }
+    host.exportIs(ExportState.Failed(refused.message.orEmpty()))
+    host.stop()
+    return false
+}
+```
+
+`startForeground` also throws `IllegalArgumentException`, for a type the manifest does not declare. That is the app's own mistake, and catching it saves nothing: Android has not taken the start when it throws, and ends the app as the service stops (`Context.startForegroundService() did not then call Service.startForeground()`), so the sample leaves it to fail where it is made.
+
+That code is `ForegroundExport`'s, which holds what the service does when it is started, stopped and timed out, and reaches Android only through the service's `ExportHost`, so its unit tests hold each rule of this recipe.
+
+From Android 15 the clock runs: when the type's time limit is spent Android calls `onTimeout`, and the service must stop within a few seconds or Android ends the app. Cancelling the job stops the export, but the engine sees the stop only at its next progress report and then winds the export down, which can outlast Android's wait, so the sample cancels the job and stops the service once the export has ended or `STOP_GRACE` has passed, whichever comes first:
 
 ```kotlin
 override fun onTimeout(
     startId: Int,
     fgsType: Int,
 ) {
-    exporting?.cancel()
+    export.timedOut()
 }
 ```
+
+```kotlin
+fun timedOut() {
+    val export = exporting ?: return
+    export.cancel()
+    scope.launch {
+        delay(STOP_GRACE)
+        // An export that has ended has stopped the service itself.
+        if (!export.isCompleted) host.stop()
+    }
+}
+```
+
+Android can deliver the timeout before the export's own block has run, and can destroy the timed-out service and hand the start to a fresh instance while that export still winds down. So the job starts in a way that its body always runs, and whatever reaches it first still ends the export and stops the service within the grace; and a fresh export waits for the stopped one's wind-down before it begins — one export at a time touches the card, its engine and its movie.
+
+A process that goes before its export has wound down leaves the partial movie to the engine's journal ([If the system kills anyway](#if-the-system-kills-anyway)).
 
 The service shows the export's progress in its notification (the sample re-notifies each report) and ends itself — `stopForeground` and `stopSelf` — however the export ends.
 
@@ -110,24 +176,22 @@ suspend fun <T> ExportLock.heldDuring(export: suspend () -> T): T {
 }
 ```
 
-and a `PartialWakeLock` taken with a backstop timeout far above any export's length, so even a wedged process frees the CPU. Every path through `heldDuring` lets go — returned, failed, or cancelled:
+and a `PartialWakeLock` taken with a backstop timeout, so even a wedged process frees the CPU. Android lets a lock taken with a timeout go once that time has passed, whatever the app is doing, and the service may run for hours, so no timeout is far above every export's length. A lock that is not reference counted starts its timeout anew each time it is taken again, so the export takes it again at each progress report, which the engine makes every tenth of a second while an export runs (`PROGRESS_INTERVAL` in `craftbridge-core`): that is what lets the backstop be short, far above the time between two reports, and a minute is. Every path through `heldDuring` lets go — returned, failed, or cancelled:
 
 ```kotlin
 lock.heldDuring {
-    movie.delete()
-    studio.exportMovie(movie) { done, total, _ ->
-        studio.exportIs(ExportState.Running(done, total))
-        getSystemService(android.app.NotificationManager::class.java)
-            .notify(NOTIFICATION_ID, notification.showing(done, total))
+    host.exportCard { done, total, _ ->
+        lock.acquire()
+        host.exportIs(ExportState.Running(done, total))
     }
 }
 ```
 
-Because the lock ends with the coroutine, the timeout path above needs nothing special: the cancellation that ends the export ends the lock with it.
+Because the lock ends with the coroutine, a stop needs nothing special: the cancellation that ends the export ends the lock with it. When the timeout stops the service before the export has ended, the lock stays held until the export has wound down, or until its backstop passes.
 
 ### If the system kills anyway
 
-A service is still killable — low memory ends even foreground services on small phones. The engine's journal is the same on Android: the next start of the engine removes the partial movie and reports it through `engine.core.recovery()`. Postcard Studio for Android does not read that report; it deletes the movie it is about to write before every export (`movie.delete()` above), and the user taps Export again.
+A service is still killable — low memory ends even foreground services on small phones, and its timeout makes the service a foreground service no more. The engine's journal is the same on Android: the next start of the engine removes the partial movie and reports it through `engine.core.recovery()`. Postcard Studio for Android does not read that report; it deletes the movie it is about to write before every export (`movie.delete()`, in the service's `exportCard`), and the user taps Export again.
 
 ## Cross-checks
 

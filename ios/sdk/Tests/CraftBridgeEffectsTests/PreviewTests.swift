@@ -173,14 +173,14 @@ private func words(_ call: () async throws -> Void) async -> String {
     /// reaches is still a time, in whole seconds.
     @Test func aPreviewAsksForTheCompAndTheTimeItWasGiven() {
         let engine = EffectsEngine(engine: FakeEngine(), host: FakeHost())
-        #expect(engine.previewRequest(comp: "Veil", at: .seconds(2)) == ["comp": "Veil", "time": 2])
-        #expect(engine.previewRequest(comp: 3, at: .milliseconds(500)) == ["comp": 3, "time": 0.5])
-        #expect(engine.previewRequest(comp: nil, at: nil) == [:])
-        #expect(engine.previewRequest(comp: nil, at: .milliseconds(9)) == ["time": 0.009])
-        #expect(engine.previewRequest(comp: nil, at: .microseconds(1)) == ["time": 0.000001])
-        #expect(engine.previewRequest(comp: nil, at: .nanoseconds(-1_500_000_001)) == ["time": -1.500000001])
-        #expect(engine.previewRequest(comp: nil, at: .seconds(0.1)) == ["time": 0.1])
-        #expect(engine.previewRequest(comp: nil, at: .seconds(Int64.max)) == ["time": .number(Double(Int64.max))])
+        #expect(engine.presentRequest(comp: "Veil", at: .seconds(2)) == ["comp": "Veil", "time": 2])
+        #expect(engine.presentRequest(comp: 3, at: .milliseconds(500)) == ["comp": 3, "time": 0.5])
+        #expect(engine.presentRequest(comp: nil, at: nil) == [:])
+        #expect(engine.presentRequest(comp: nil, at: .milliseconds(9)) == ["time": 0.009])
+        #expect(engine.presentRequest(comp: nil, at: .microseconds(1)) == ["time": 0.000001])
+        #expect(engine.presentRequest(comp: nil, at: .nanoseconds(-1_500_000_001)) == ["time": -1.500000001])
+        #expect(engine.presentRequest(comp: nil, at: .seconds(0.1)) == ["time": 0.1])
+        #expect(engine.presentRequest(comp: nil, at: .seconds(Int64.max)) == ["time": .number(Double(Int64.max))])
     }
 
     /// What `preview` hands the engine's `present` is the request the call builds, in every spelling of the time:
@@ -201,7 +201,7 @@ private func words(_ call: () async throws -> Void) async -> String {
         ]
         for (time, request) in named {
             try await engine.preview("Veil", into: target, at: time)
-            #expect(request == engine.previewRequest(comp: "Veil", at: time), "the test expects the builder's request")
+            #expect(request == engine.presentRequest(comp: "Veil", at: time), "the test expects the builder's request")
             #expect(await requests.all.last?.method == "present")
             #expect(
                 await requests.all.last?.params == request,

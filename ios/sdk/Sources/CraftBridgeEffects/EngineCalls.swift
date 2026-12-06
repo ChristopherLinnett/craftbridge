@@ -142,7 +142,7 @@ extension EffectsEngine {
     @MainActor
     public func preview(_ comp: ItemReference? = nil, into layer: CAMetalLayer, at time: Duration? = nil) async throws {
         try await previewTarget.attach(layer)
-        try await handle.present(params: previewRequest(comp: comp, at: time).jsonText())
+        try await handle.present(params: presentRequest(comp: comp, at: time).jsonText())
     }
 
     /// Ends the preview: the engine gives its surface up, and the next ``preview(_:into:at:)`` attaches the
@@ -182,7 +182,7 @@ extension EffectsEngine {
 
     /// The request `preview` makes of the engine's `present`: the fields of a `frame` request, which are
     /// the composition and the time in seconds, each left out when the caller left it out.
-    package func previewRequest(comp: ItemReference?, at time: Duration?) -> JSONValue {
+    package func presentRequest(comp: ItemReference?, at time: Duration?) -> JSONValue {
         given([
             "comp": comp?.jsonValue,
             "time": time.map { .number(engineSeconds($0)) },
@@ -208,15 +208,34 @@ extension EffectsEngine {
             "export", exportRequest(comp: comp, to: output, format: format, extra: extra), progress: progress)
     }
 
+    /// Starts the export exactly as ``export(_:to:format:progress:extra:)`` does, and holds the job from
+    /// its first moment: the word that a task of the system holds the app is recorded in the very step
+    /// that takes the job into protection, so the expiry of a task of the engine's and the app entering
+    /// the background both find the job held, and neither can end an export before it was held. The app
+    /// that starts through this door already stands under a task of the system's, and says nothing more;
+    /// the plain ``export`` keeps holding from the line its caller says the word on.
+    /// ``BackgroundController`` says when each word takes effect.
+    public func exportHeld(
+        _ comp: ItemReference? = nil,
+        to output: URL,
+        format: RenderQueueCommands.AddFormat? = nil,
+        progress: @escaping ProgressHandler = { _, _, _ in },
+        extra: [String: JSONValue] = [:]
+    ) async throws -> ExportJob {
+        try await jobHeld(
+            "export", exportRequest(comp: comp, to: output, format: format, extra: extra), progress: progress)
+    }
+
     /// Starts `method` of the method table as a job that reports its progress to `progress`, as an export is
-    /// started: every call of the table that reports progress is made through here, so each is started alike
-    /// and handed to the engine's ``background`` controller, which keeps it out of suspension and cancels it
-    /// before the system stops the app. It is the generic door for such a method, as ``request(_:_:)`` is for
-    /// one that answers at once: an app prefers ``export(_:to:format:progress:extra:)`` and
-    /// `templates.render`, whose arguments name what the request takes, and a binding to another language,
-    /// which carries the method's name and its parameters as JSON, starts the method at
-    /// ``jobJSON(_:params:progress:)``, the same door in JSON text. The conformance tests start the corpus's
-    /// jobs here too.
+    /// started: every plain call of the table that reports progress is made through here, so each is started
+    /// alike and handed to the engine's ``background`` controller, which keeps it out of suspension and
+    /// cancels it before the system stops the app; the doors that start a job held, ``jobHeld(_:_:progress:)``
+    /// and its kin, are built the same way on ``jobJSONHeld(_:params:progress:)``. It is the generic door for
+    /// such a method, as ``request(_:_:)`` is for one that answers at once: an app prefers
+    /// ``export(_:to:format:progress:extra:)`` and `templates.render`, whose arguments name what the request
+    /// takes, and a binding to another language, which carries the method's name and its parameters as JSON,
+    /// starts the method at ``jobJSON(_:params:progress:)``, the same door in JSON text. The conformance
+    /// tests start the corpus's jobs here too.
     ///
     /// - Throws: ``CraftError/InvalidParams(detail:)`` for parameters that hold NaN or an infinity, which JSON
     ///   has no number for, and then nothing is started. What the engine refuses the method with is thrown
@@ -230,13 +249,25 @@ extension EffectsEngine {
         try await jobJSON(method, params: params.jsonText(), progress: progress)
     }
 
+    /// Starts `method` as a job that is held from its first moment, as
+    /// ``exportHeld(_:to:format:progress:extra:)`` starts an export: see ``job(_:_:progress:)`` for the
+    /// plain door, and ``BackgroundController`` for when each word of the hold takes effect.
+    public func jobHeld(
+        _ method: String,
+        _ params: JSONValue,
+        progress: @escaping ProgressHandler = { _, _, _ in }
+    ) async throws -> ExportJob {
+        try await jobJSONHeld(method, params: params.jsonText(), progress: progress)
+    }
+
     /// Starts `method` of the method table as a job with its parameters as JSON text, and answers the
-    /// ``ExportJob`` that carries it: the one door to a job, which ``job(_:_:progress:)`` and every typed
-    /// call that starts a job are built on, so each is started alike and handed to the engine's
-    /// ``background`` controller. The parameters reach the engine exactly as given, unparsed on the Swift
-    /// side, and the job's answer is read as the engine's own text through ``ExportJob/resultJSON``, which
-    /// is why a binding to another language starts its jobs here (see ``requestJSON(_:params:)`` for what
-    /// the text keeps that a `JSONValue` does not). An app prefers the typed calls.
+    /// ``ExportJob`` that carries it: the one door to a job for a start not yet held, which
+    /// ``job(_:_:progress:)`` and every typed call that starts a job plain are built on, so each is
+    /// started alike and handed to the engine's ``background`` controller. The parameters reach the
+    /// engine exactly as given, unparsed on the Swift side, and the job's answer is read as the engine's
+    /// own text through ``ExportJob/resultJSON``, which is why a binding to another language starts its
+    /// jobs here (see ``requestJSON(_:params:)`` for what the text keeps that a `JSONValue` does not).
+    /// An app prefers the typed calls.
     ///
     /// - Throws: nothing of the parameters: text that is not JSON is read by the engine, which refuses the
     ///   job with ``CraftError/InvalidParams(detail:)`` at ``ExportJob/resultJSON``, as it refuses every
@@ -247,8 +278,43 @@ extension EffectsEngine {
         params: String,
         progress: @escaping ProgressHandler = { _, _, _ in }
     ) async throws -> ExportJob {
+        try await startJob(method, params: params, progress: progress, held: false)
+    }
+
+    /// Starts `method` as ``jobJSON(_:params:progress:)`` does, and holds the job from its first moment:
+    /// the job is handed to ``BackgroundController/protectHeld(_:)``, which says that a task of the system
+    /// holds the app in the same main-actor step that takes the job into protection, so the expiry of a
+    /// task of the engine's and the app entering the background both find it held. The word is the app's
+    /// claim about the task it already runs under, not a request for one: an app not standing under a task
+    /// of the system's starts its jobs plain and says ``BackgroundController/systemHeld(_:)`` where it
+    /// first holds the app for the job.
+    ///
+    /// - Throws: as ``jobJSON(_:params:progress:)`` throws, nothing of the parameters and everything of
+    ///   the method, at ``ExportJob/resultJSON``.
+    public func jobJSONHeld(
+        _ method: String,
+        params: String,
+        progress: @escaping ProgressHandler = { _, _, _ in }
+    ) async throws -> ExportJob {
+        try await startJob(method, params: params, progress: progress, held: true)
+    }
+
+    /// The one path every door to a job funnels through: the job, under way from the moment it is made,
+    /// and handed to the engine's ``background`` controller — held from the record itself when `held`
+    /// says the app already stands under a task of the system's, plain otherwise. Nothing of the job is
+    /// seen between the record and the word, whichever form of the word this door says.
+    private func startJob(
+        _ method: String,
+        params: String,
+        progress: @escaping ProgressHandler,
+        held: Bool
+    ) async throws -> ExportJob {
         let job = ExportJob(engine: handle, method: method, paramsJSON: params, progress: progress)
-        await background.protect(job)
+        if held {
+            await background.protectHeld(job)
+        } else {
+            await background.protect(job)
+        }
         return job
     }
 

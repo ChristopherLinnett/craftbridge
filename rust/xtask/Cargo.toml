@@ -35,5 +35,10 @@ unicode-normalization.workspace = true
 # and the core's tests.
 craftbridge-process.workspace = true
 
+# `cargo xtask simulator` carries its lock into the program it starts on a descriptor above the three
+# streams, so the program's input stays its caller's; a descriptor mapping is the one safe way a file
+# crosses the exec anywhere but a stream, and `simulator.rs` says why the lock must cross at all.
+command-fds.workspace = true
+
 [lints]
 workspace = true

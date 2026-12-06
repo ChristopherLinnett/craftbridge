@@ -4,6 +4,7 @@
 package io.github.christopherlinnett.craftbridge.effects
 
 import android.content.Context
+import io.github.christopherlinnett.craftbridge.core.CommandFailedException
 import io.github.christopherlinnett.craftbridge.core.CraftColor
 import io.github.christopherlinnett.craftbridge.core.Folders
 import io.github.christopherlinnett.craftbridge.core.InternalErrorException
@@ -202,6 +203,27 @@ private suspend fun EffectsEngine.stillInto(
     file.writeBytes(frame(comp = comp, time = 0.0).data)
 }
 
+/** A card template with one media control, Photo, over the still [photo], written to [template]. */
+private suspend fun EffectsEngine.photoTemplate(
+    photo: File,
+    template: File,
+) {
+    val comp = idOf("comp.new", square + mapOf("name" to "and1c photo card".jsonValue), "comp")
+    val item = idOf("file.import", mapOf("paths" to JSONValue.Array(listOf(photo.path.jsonValue))), "items")
+    val layer = idOf("layer.addItem", mapOf("item" to item), "layer")
+    exec("essential.addMedia", mapOf("layer" to layer, "name" to "Photo".jsonValue))
+    essential.exportTemplate(comp = comp, path = template.path.jsonValue)
+    require(template.isFile) { "the template file was not written: ${template.path}" }
+}
+
+/** What a refused media file must leave as it was: the project, the card's controls and the whole history. */
+private suspend fun EffectsEngine.projectState(card: TemplateInstance): List<JSONValue?> =
+    listOf(
+        (request("info", JSONValue.Object(emptyMap())) as? JSONValue.Object)?.entries?.get("project"),
+        essential.instance(layer = "#1".jsonValue, extra = mapOf("comp" to card.comp)),
+        exec("edit.history.list"),
+    )
+
 /**
  * The red, green and blue of the pixel at the middle of [comp]'s frame at [time], as the engine renders it: its
  * first frame unless told otherwise, the active comp's for no [comp] and the comp's current time for no [time].
@@ -229,12 +251,7 @@ private fun mediaChecksOnDevice(): List<Case> =
             try {
                 engine.stillInto(red, "#ff0000")
                 engine.stillInto(blue, "#0000ff")
-                val comp = engine.idOf("comp.new", square + mapOf("name" to "and1c photo card".jsonValue), "comp")
-                val item = engine.idOf("file.import", mapOf("paths" to JSONValue.Array(listOf(red.path.jsonValue))), "items")
-                val layer = engine.idOf("layer.addItem", mapOf("item" to item), "layer")
-                engine.exec("essential.addMedia", mapOf("layer" to layer, "name" to "Photo".jsonValue))
-                engine.essential.exportTemplate(comp = comp, path = template.path.jsonValue)
-                require(template.isFile) { "the template file was not written: ${template.path}" }
+                engine.photoTemplate(red, template)
 
                 val card = engine.templates.open(template.path)
                 val before = engine.middleOf(card.comp)
@@ -249,6 +266,39 @@ private fun mediaChecksOnDevice(): List<Case> =
             } finally {
                 engine.shutDown()
                 made.forEach { it.delete() }
+            }
+        },
+        Case("a card refuses a media file that does not import, in the template runner's words, and keeps its project") { context ->
+            val cache = File(Folders.appDefault(context).cache)
+            val red = File(cache, "and1c-refused-red.png")
+            val template = File(cache, "and1c-refused.ectemplate")
+            val missing = File(cache, "and1c-none.png")
+            val empty = File(cache, "and1c-empty")
+            val made = listOf(red, template, missing, empty)
+            made.forEach { it.deleteRecursively() }
+            val engine = startOn(context)
+            try {
+                engine.stillInto(red, "#ff0000")
+                engine.photoTemplate(red, template)
+                require(empty.mkdir()) { "the empty folder was not made: ${empty.path}" }
+                val card = engine.templates.open(template.path)
+                val before = engine.projectState(card)
+                val refusals =
+                    listOf(
+                        missing to "control `Photo`: cannot import ${missing.path}: ",
+                        empty to "control `Photo`: ${empty.path} did not import as footage",
+                    )
+                for ((file, words) in refusals) {
+                    val refused = runCatching { card.set("Photo", file) }.exceptionOrNull()
+                    require(refused is CommandFailedException && refused.command == "file.import" && refused.detail.startsWith(words)) {
+                        "${file.path} was answered $refused, not `file.import`'s refusal \"$words…\""
+                    }
+                    require(file != empty || refused.detail == words) { "${file.path} was refused as \"${refused.detail}\"" }
+                    require(engine.projectState(card) == before) { "the refusal of ${file.path} changed the project" }
+                }
+            } finally {
+                engine.shutDown()
+                made.forEach { it.deleteRecursively() }
             }
         },
     )
