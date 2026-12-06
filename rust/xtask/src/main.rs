@@ -56,6 +56,7 @@ mod layout;
 mod licences;
 mod lints;
 mod lock_run;
+mod lsp;
 mod machinery;
 mod meta;
 mod pin;
@@ -75,10 +76,12 @@ mod swift_api;
 mod swift_bindings;
 mod swift_format;
 mod swift_lint;
+mod swift_syntax;
 mod unsafe_check;
 mod update;
 mod upstream;
 mod versions;
+mod whole_process;
 mod xcframework;
 
 use std::path::{Path, PathBuf};
@@ -273,6 +276,7 @@ fn dispatch(arguments: impl Iterator<Item = std::ffi::OsString>) -> ExitCode {
         ["swift-builds"] => pins::builds(&root),
         ["swift-suite"] => pins::suite(&root),
         ["swift-products"] => pins::products(&root),
+        ["swift-whole-process"] => whole_process::run(&root),
         ["swift-samples"] => samples::run_swift(&root),
         ["android-samples"] => samples::run_android(&root),
         ["device-lock", device, "--", program, arguments @ ..] => device_lock::run(device, program, arguments),
@@ -325,6 +329,9 @@ fn usage() {
     eprintln!("       cargo xtask swift-builds   (every build the Swift package ships: a configuration, a destination and its architectures per line)");
     eprintln!("       cargo xtask swift-suite   (the build the Swift Testing suite runs on, read from that same table)");
     eprintln!("       cargo xtask swift-products   (the Swift package's library products, as its manifest lists them: what an app's extension links)");
+    eprintln!(
+        "       cargo xtask swift-whole-process   (the Swift tests that limit the whole process, named as `xcodebuild -only-testing` runs each alone, read from the package's own test sources)"
+    );
     eprintln!(
         "       cargo xtask swift-samples   (the Xcode projects of the iOS samples, which the Swift build builds and the licence check reads the pins of)"
     );

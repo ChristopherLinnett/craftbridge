@@ -277,47 +277,6 @@ fn swift_conditions(project: &Path, target: &str, configuration: &str, sdk: &str
     Ok(settings.get("SWIFT_ACTIVE_COMPILATION_CONDITIONS").and_then(Value::as_str).unwrap_or_default().split_whitespace().map(str::to_string).collect())
 }
 
-/// Ask the Swift helper about `files` on `ships`, in the `xcrun` toolchain's script mode, against the
-/// swift-syntax that toolchain carries for code built against it, in its `usr/lib/swift/host`: one run
-/// answers a whole project, since compiling the helper is the slow part. A toolchain without that copy,
-/// or a helper it cannot compile, fails in the compiler's own words, every line of them, naming the Xcode
-/// the gate pins, since only its toolchain carries that swift-syntax.
-fn swift_guide_answer(script: &Path, ships: &[String], files: &[PathBuf]) -> Result<String, String> {
-    let located = Command::new("xcrun").args(["-f", "swiftc"]).output().map_err(|failure| format!("`xcrun -f swiftc` could not run: {failure}"))?;
-    if !located.status.success() {
-        return Err("`xcrun -f swiftc` named no Swift compiler".to_string());
-    }
-    let swiftc = PathBuf::from(String::from_utf8_lossy(&located.stdout).trim());
-    let host = swiftc
-        .parent()
-        .and_then(Path::parent)
-        .map(|toolchain| toolchain.join("lib").join("swift").join("host"))
-        .ok_or_else(|| format!("{} sits where no toolchain library folder can be read", swiftc.display()))?;
-    let mut command = Command::new("xcrun");
-    command.args(["swift", "-I"]).arg(&host).arg("-L").arg(&host).args(["-Xlinker", "-rpath", "-Xlinker"]).arg(&host).arg(script);
-    for ship in ships {
-        command.arg("--ship").arg(ship);
-    }
-    let answer = command.args(files).output().map_err(|failure| format!("{} could not run: {failure}", script.display()))?;
-    if !answer.status.success() {
-        let words = [String::from_utf8_lossy(&answer.stdout), String::from_utf8_lossy(&answer.stderr)].concat();
-        // A toolchain without these modules is almost always an Xcode other than the pinned one, so the
-        // failure names the Xcode the gate expects: `tools/env.sh` exports its pin, and a run outside it
-        // is sent to where it is pinned.
-        let expected = match std::env::var_os("CRAFTBRIDGE_XCODE").filter(|pin| !pin.is_empty()) {
-            Some(pin) => format!("Xcode {}, pinned by `tools/env.sh` and checked by `tools/doctor.sh`", pin.to_string_lossy()),
-            None => "the Xcode `tools/env.sh` pins and `tools/doctor.sh` checks".to_string(),
-        };
-        return Err(format!(
-            "{} failed under the toolchain's swift-syntax at {}, which must be the swift-syntax of {expected}: {}",
-            script.display(),
-            host.display(),
-            words.trim()
-        ));
-    }
-    Ok(String::from_utf8_lossy(&answer.stdout).into_owned())
-}
-
 /// The Swift files the iOS samples' projects compile, each with the lines those builds compile to
 /// nothing. A project's files are the Swift its one target's Sources phase lists; its builds are the ones
 /// `swift_build` makes of it, every configuration the gate builds ([`crate::pins::SWIFT_CONFIGURATIONS`])
@@ -348,7 +307,8 @@ pub(crate) fn swift_guide_sources(root: &Path) -> Result<Vec<crate::guide_sample
                 ships.push(format!("{configuration}:{}:{}:{}:{conditions}", slice.os, slice.architecture, slice.environment.trim_start_matches('-')));
             }
         }
-        let answer = swift_guide_answer(&script, &ships, &build.sources)?;
+        let ask: Vec<(&str, &str)> = ships.iter().map(|ship| ("--ship", ship.as_str())).collect();
+        let answer = crate::swift_syntax::answer(&script, &ask, &build.sources)?;
         let (answered, mut dead) = guide_answers(&answer)?;
         for file in build.sources {
             if !answered.contains(&file) {
@@ -691,7 +651,8 @@ mod tests {
         let file = scratch.0.join("Probe.swift");
         let ships: Vec<String> =
             ["Debug:iOS:arm64::DEBUG", "Debug:iOS:arm64:simulator:DEBUG", "Release:iOS:arm64::", "Release:iOS:arm64:simulator:"].map(str::to_string).to_vec();
-        let answer = swift_guide_answer(&crate::repo_root().join("tools/guide-swift-lines.swift"), &ships, std::slice::from_ref(&file)).unwrap();
+        let ask: Vec<(&str, &str)> = ships.iter().map(|ship| ("--ship", ship.as_str())).collect();
+        let answer = crate::swift_syntax::answer(&crate::repo_root().join("tools/guide-swift-lines.swift"), &ask, std::slice::from_ref(&file)).unwrap();
         let (answered, dead) = guide_answers(&answer).unwrap();
         assert_eq!(answered, std::slice::from_ref(&file));
         let dead: Vec<usize> = dead.get(&file).map(|lines| lines.iter().copied().collect()).unwrap_or_default();
