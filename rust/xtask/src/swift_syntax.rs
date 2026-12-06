@@ -4,7 +4,7 @@
 //! answers with the parser the compiler itself uses, never a text scan of the gate's own. One launcher
 //! here runs every such helper (§5): the guide check's line counts (`crate::samples`, through
 //! `tools/guide-swift-lines.swift`) and the whole-process test list (`crate::whole_process`, through
-//! `tools/whole-process-tests.swift`), each with its own script and its own flag.
+//! `tools/whole-process-tests.swift`), each with its own script and the flags it asks for.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

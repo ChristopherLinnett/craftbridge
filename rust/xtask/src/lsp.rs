@@ -125,9 +125,10 @@ impl Drop for Pipes {
 /// Wait for the answer to request `id`, until `wait` has passed since it was asked. A request the server sends
 /// meanwhile (a progress token, a capability it registers) is answered at once through `reply`, so the server
 /// never waits on the check while the check waits on it, and a notification is passed over. The deadline is
-/// the request's, not the last message's, and it is checked before every message and not only when a receive
-/// would block: a receive hands back what the server had already queued even past the deadline, so a burst of
-/// progress reports about a request it never answers could otherwise keep the check working past its own wait.
+/// the request's, not the last message's, and it is enforced after every receive and before that message is
+/// handled: a receive hands back what the server had already queued even past the deadline, so handling what
+/// it hands back — a progress report to answer, someone else's reply to pass over, or this request's own
+/// answer — would keep the check working past its own wait on messages that arrived too late to count.
 fn await_answer(
     messages: &Receiver<Value>,
     id: u64,
@@ -143,15 +144,15 @@ fn await_answer(
         )
     };
     loop {
-        if Instant::now() >= deadline {
-            return Err(silent());
-        }
         let message = messages.recv_timeout(deadline.saturating_duration_since(Instant::now())).map_err(|error| match error {
             mpsc::RecvTimeoutError::Timeout => silent(),
             mpsc::RecvTimeoutError::Disconnected => {
                 format!("the language server closed its output before it answered the `{method}` request: a check cannot read a verdict from an analyser that is gone")
             }
         })?;
+        if Instant::now() >= deadline {
+            return Err(silent());
+        }
         if message.get("method").is_some() {
             if let Some(asked) = message.get("id") {
                 reply(&object([("jsonrpc", Value::from("2.0")), ("id", asked.clone()), ("result", Value::Null)]))?;

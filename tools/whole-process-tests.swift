@@ -3,11 +3,19 @@
 // of what kind, and which `@Test` functions carry the trait named by `--trait`. Kind is what the compiler
 // itself calls a declaration, so only an enclosing type or extension owns the tests written inside it, and
 // a function is a test candidate whoever else is written inside its body: a test that keeps a helper to
-// itself is one test, not a suite. The arguments of a `Test` attribute are read as the expressions they
-// are — a `)` inside a comment or a display name is punctuation of text, never the end of the attribute,
-// and the trait counts only where it stands as an expression, so its name spelt in prose or in a comment
-// marks nothing. Anything this reading cannot turn into an identifier is refused by name, never passed over
-// as unmarked: a test left off the list in silence would run in no check at all.
+// itself is one test, not a suite. An extension of `Outer.Inner` owns the same suite as `Inner` written
+// inside `Outer`, so its owner is written the same `/` path the nested declaration writes and not with
+// dots: `-only-testing` names each nesting level its own component and a dotted owner matches no test,
+// and one test keeps one identifier however it is written. A module spelt in front of the extended type
+// drops out, the caller's `--module` naming what the run's own prefix already says. The arguments of a
+// `Test` attribute are read as the expressions they are — a `)` inside a comment or a display name is
+// punctuation of text, never the end of the attribute, and the trait counts only where it stands as an
+// expression, so its name spelt in prose or in a comment marks nothing — and an escaped identifier names
+// the trait its unescaped name is, backticks being spelling and no part of the name. Anything this
+// reading cannot turn into an identifier is refused by name, never passed over as unmarked: a test left
+// off the list in silence would run in no check at all. That refusal covers a marked declaration standing
+// inside a conditional compilation block: this list is read once and asked of every destination, and what
+// an `#if` compiles is a question of the build, not of the source.
 //
 // The answers are tab-separated lines, the file first, as `tools/guide-swift-lines.swift` answers:
 //   S <file>                    the file was read and all of it answered
@@ -26,17 +34,23 @@ import SwiftSyntax
 /// whole file, because the list this answers into is read as whole.
 final class WholeProcessReader: SyntaxAnyVisitor {
     private let trait: String
+    private let module: String
     private var suites: [String] = []
     private var bodyDepth = 0
+    private var conditionalDepth = 0
     private(set) var tests: [String] = []
     private(set) var refusal: String?
 
-    init(trait: String) {
+    init(trait: String, module: String) {
         self.trait = trait
+        self.module = module
         super.init(viewMode: .sourceAccurate)
     }
 
     override func visitAny(_ node: Syntax) -> SyntaxVisitorContinueKind {
+        if node.is(IfConfigDeclSyntax.self) {
+            conditionalDepth += 1
+        }
         if let suite = suiteName(node) {
             if testAttribute(in: attributes(of: node)) != nil {
                 refuse("`\(suite)`", "wears `Test`, which this reading can name only for a function")
@@ -50,6 +64,9 @@ final class WholeProcessReader: SyntaxAnyVisitor {
     }
 
     override func visitAnyPost(_ node: Syntax) {
+        if node.is(IfConfigDeclSyntax.self) {
+            conditionalDepth -= 1
+        }
         if suiteName(node) != nil {
             suites.removeLast()
         } else if node.is(FunctionDeclSyntax.self) {
@@ -67,6 +84,13 @@ final class WholeProcessReader: SyntaxAnyVisitor {
             return
         }
         guard carriesTrait(attribute) else { return }
+        guard conditionalDepth == 0 else {
+            refuse(
+                "`\(function.name.text)`",
+                "is marked inside a conditional compilation block, which no reading can say the destination being run compiles"
+            )
+            return
+        }
         guard function.signature.parameterClause.parameters.isEmpty else {
             refuse("`\(path(function.name.text))`", "takes parameters: no `-only-testing` identifier names such a run")
             return
@@ -89,14 +113,28 @@ final class WholeProcessReader: SyntaxAnyVisitor {
     }
 
     /// The name a declaration owns the tests written inside it under, when it owns them at all: an enclosing
-    /// type or an extension, named as `xcodebuild` names it — an extension by the type it extends.
+    /// type or an extension, named as `xcodebuild` names it — an extension by the type it extends, written
+    /// one level per component the way that type nests.
     private func suiteName(_ node: Syntax) -> String? {
         if let decl = node.as(StructDeclSyntax.self) { return decl.name.text }
         if let decl = node.as(ClassDeclSyntax.self) { return decl.name.text }
         if let decl = node.as(ActorDeclSyntax.self) { return decl.name.text }
         if let decl = node.as(EnumDeclSyntax.self) { return decl.name.text }
-        if let decl = node.as(ExtensionDeclSyntax.self) { return decl.extendedType.trimmedDescription }
+        if let decl = node.as(ExtensionDeclSyntax.self) { return extensionOwner(decl.extendedType.trimmedDescription) }
         return nil
+    }
+
+    /// The suite one extension owns. Swift writes an extended type with dots where it nests a type inside
+    /// one — `Outer.Inner` names the same suite as `Inner` written inside `Outer` — and may spell a module
+    /// in front of it; `xcodebuild` counts every level as its own component of the identifier, and the
+    /// run's own prefix already names the module, so the parts go one per level and a leading module name
+    /// drops out. One test, one identifier: the extension and the nested declaration name the same run.
+    private func extensionOwner(_ written: String) -> String {
+        var parts = written.split(separator: ".").map(String.init)
+        if parts.count > 1, parts.first == module {
+            parts.removeFirst()
+        }
+        return parts.joined(separator: "/")
     }
 
     /// The attributes written on a declaration this reader classifies, or nothing it can read them from.
@@ -136,7 +174,9 @@ final class WholeProcessReader: SyntaxAnyVisitor {
 
 /// Watches the code an attribute's arguments hold for the trait: member expressions only, so a parenthesis
 /// inside a comment or a string of those arguments is nothing a parenthesis ends, and the name spelt as
-/// text — in a comment, or inside a display name — is no member expression and carries nothing.
+/// text — in a comment, or inside a display name — is no member expression and carries nothing. The name
+/// is read as the compiler's own identifier, so a spelling escaped in backticks names the same trait as
+/// the plain one.
 final class TraitFinder: SyntaxVisitor {
     private let trait: String
     private(set) var found = false
@@ -147,7 +187,7 @@ final class TraitFinder: SyntaxVisitor {
     }
 
     override func visit(_ node: MemberAccessExprSyntax) -> SyntaxVisitorContinueKind {
-        if node.declName.baseName.text == trait {
+        if node.declName.baseName.identifier?.name == trait {
             found = true
         }
         return .visitChildren
@@ -156,17 +196,22 @@ final class TraitFinder: SyntaxVisitor {
 
 var words = CommandLine.arguments.dropFirst()
 var trait = ""
+var module = ""
 var files: [String] = []
 while let word = words.popFirst() {
-    guard word == "--trait" else {
-        files.append(word)
+    if word == "--trait" {
+        trait = words.popFirst() ?? ""
+        if trait.isEmpty {
+            print("E\t--trait\tnames no trait to read a test by")
+            exit(2)
+        }
         continue
     }
-    trait = words.popFirst() ?? ""
-    if trait.isEmpty {
-        print("E\t--trait\tnames no trait to read a test by")
-        exit(2)
+    if word == "--module" {
+        module = words.popFirst() ?? ""
+        continue
     }
+    files.append(word)
 }
 if trait.isEmpty {
     print("E\t--trait\tnames no trait to read a test by: the reader looks for the trait it is given")
@@ -187,7 +232,7 @@ for file in files {
         print("E\t\(file)\tthe compiler's parser cannot read it whole, so no reading can say what tests it holds")
         continue
     }
-    let reader = WholeProcessReader(trait: trait)
+    let reader = WholeProcessReader(trait: trait, module: module)
     reader.walk(tree)
     if let refusal = reader.refusal {
         print("E\t\(file)\t\(refusal)")
