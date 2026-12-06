@@ -8,7 +8,9 @@
 //! (`CraftApp::request_with_progress`), and the engine clears them when the export ends, whatever its
 //! outcome; an export that does not succeed, whether it is answered `Cancelled` or a failure, has its
 //! files deleted first, by the rules below, since a file at an output path must mean a finished
-//! render, all but those the app listed again as finished. At the next start each file the
+//! render, all but those the app listed again as finished; one whose work may still write once it has
+//! ended deletes nothing and keeps those entries claimed until that work ends
+//! ([`crate::export::work_outlives_the_call`]). At the next start each file the
 //! journal still lists is dealt with as the clean cancel the kill prevented would have dealt with it,
 //! and the journal is cleared.
 //!
@@ -113,14 +115,23 @@
 //! app's container, a launch while the last one is still being torn down), and a start cannot tell
 //! another process's running export from a killed one's. So a process holds an exclusive lock on
 //! [`LOCK_FILE`], beside the journal, while a start of its own deals with the journal and while
-//! exports of its own run with it: from the first listing until the last of them clears. The system
+//! exports of its own run with it: from the first listing until the last of them clears, an export
+//! whose work outlives its call counting as running until that work ends. The system
 //! releases the lock when a process ends, however it ends. A process lets go of it by unlocking it
 //! before it closes its handle, never by the close alone: the lock belongs to the open file, and a
 //! process the app starts from any thread keeps a copy of every handle the app has open until it
 //! runs its program, so a close would leave the lock with that copy, and the app's next start or
 //! listing would be refused as if another process ran exports with the journal. A start that finds
 //! another process holding it deals with nothing and says so; a listing that does is refused, so
-//! its export does not run; each later start and listing tries again. The lock is never held
+//! its export does not run; each later start and listing tries again. A start whose lock cannot be
+//! opened or taken, rather than find another process holding it, deals with nothing too: with no
+//! lock the journal has no owner across processes, and an entry kept for another process's live
+//! writer reads exactly like a killed run's left one, so the journal, and every file it lists, wait
+//! for a start that can lock it, while the start itself goes on as the one process it is used by. A
+//! listing whose lock fails the same way is refused too, so nothing it would have listed is left for
+//! another process to deal with: what a listing claims runs on past its answer, and it is the lock
+//! alone that keeps other processes from that work's files until it ends — work whose files outlive
+//! a call is not taken on with a journal that cannot be locked. The lock is never held
 //! longer, because iOS terminates a suspended app that holds a file lock outside its own data
 //! container, as in an App Group container a host may share with an extension (Apple's developer
 //! forums, thread 655225: "You must release file locks before coming eligible for suspension"), and
@@ -148,8 +159,8 @@ use std::io::{self, Read, Write};
 use std::iter;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tempfile::NamedTempFile;
 use unicase::UniCase;
@@ -221,7 +232,7 @@ static NEXT_EXPORT: AtomicU64 = AtomicU64::new(1);
 static KNOWN: Mutex<BTreeMap<PathBuf, Known>> = Mutex::new(BTreeMap::new());
 
 /// What one journal holds, as this process wrote it while holding it.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct Known {
     /// Entries no export runs for now (files a start or a cancelled export could not delete, and what
     /// a killed run left), kept for a start to deal with, or for an export that lists the same file
@@ -232,8 +243,11 @@ struct Known {
     /// The files whose set-aside entries yield ([`TAKEN`]).
     taken: Taken,
     /// The lock on [`LOCK_FILE`], which keeps every other process from the journal while this one
-    /// holds it; none on a disk that has no locks, where this process is the one it is used by.
-    lock: Option<Hold>,
+    /// holds it. It is here because a start took it or a listing was refused its absence: this type
+    /// has no lockless form, because a journal on which this process runs exports is a journal it has
+    /// locked, and whatever an export leaves claimed to outlive its call is kept from other
+    /// processes by nothing else.
+    lock: Hold,
 }
 
 /// This process's hold on the lock on [`LOCK_FILE`], taken through the handle it keeps, and let go
@@ -1015,7 +1029,7 @@ pub(crate) struct Journal {
 
 /// The entries one export has listed, cleared with [`Pending::clear`] when the export succeeds, or with
 /// [`Pending::remove`], which first deletes what they name, when it does not: cancelled, failed or
-/// panicked.
+/// panicked. One whose work may still write once it has ended is settled with [`Pending::leave`].
 #[derive(Debug)]
 pub(crate) struct Pending {
     journal: Journal,
@@ -1032,6 +1046,72 @@ pub(crate) struct Pending {
     /// The files this export listed again once it had written them, which it thereby says are finished:
     /// its end keeps them however the export ends.
     finished: BTreeSet<String>,
+}
+
+/// How an export's end settles its entries ([`Pending::clear`], [`Pending::remove`],
+/// [`Pending::leave`]).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Ending {
+    /// It succeeded: every file it wrote is kept.
+    Succeeded,
+    /// It did not: what it did not finish is deleted now.
+    Removed,
+    /// It did not, and its work may still write: what it did not finish stays claimed ([`Claim`]).
+    Left,
+}
+
+/// Where a claimed export's entries wait to be handed over: which journal lists them, and which export
+/// of this process made them.
+#[derive(Debug)]
+struct Settling {
+    journal: Journal,
+    export: u64,
+}
+
+/// The core's half of the handles a call's words that its work outlives it answer
+/// ([`crate::export::work_outlives_the_call`], which spells out the contract): every handle of one call
+/// holds this one claim, and the drop of the last hands the export's claimed entries to the next start.
+#[derive(Debug, Default)]
+pub(crate) struct Claim {
+    /// Where the handover waits once the export that claimed has ended: filled by that end while it holds
+    /// the journal's state, and taken by the last handle's drop, on whichever thread that is.
+    settling: Mutex<Option<Settling>>,
+}
+
+impl Drop for Claim {
+    fn drop(&mut self) {
+        if let Some(settling) = self.settling.get_mut().unwrap_or_else(PoisonError::into_inner).take() {
+            settle_claimed(&settling);
+        }
+    }
+}
+
+/// Hand a claimed export's entries to the next start: its writer has ended, so what it left at the
+/// entries is now what a killed export leaves, and the lock the claim held goes with it once no other
+/// export of this process runs.
+fn settle_claimed(settling: &Settling) {
+    let Settling { journal, export } = settling;
+    let mut known = lock(&KNOWN);
+    // The claim holds the journal's lock, and a claim outlives the state that holds it only when the
+    // process let go of the whole thing, which its next start treats as a kill: nothing is left to hand.
+    let Some(state) = known.get_mut(&journal.file) else { return };
+    let mut handed = Vec::new();
+    state.running.retain(|entry| {
+        let mine = entry.export == Some(*export);
+        if mine {
+            handed.push(entry.clone());
+        }
+        !mine
+    });
+    if handed.is_empty() {
+        return;
+    }
+    // A held entry and a running one are the same bytes in the journal: the handover changes what a
+    // start treats as killed, not what the file lists, so nothing is rewritten here.
+    state.held.extend(handed);
+    if state.running.is_empty() {
+        known.remove(&journal.file);
+    }
 }
 
 /// One listed path.
@@ -1124,12 +1204,15 @@ impl Journal {
         let (Known { held, running, taken, lock }, taken_now) = match known.remove(&self.file) {
             Some(ours) => (ours, false),
             None => match self.take_lock() {
-                Locked::Taken(hold) => (Known { lock: Some(hold), ..Known::default() }, true),
-                // A disk with no locks cannot keep a second process out: the start goes on as the one
-                // process there is.
+                Locked::Taken(hold) => (Known { held: Vec::new(), running: Vec::new(), taken: Taken::default(), lock: hold }, true),
+                // With no lock the journal has no owner across processes: this start cannot tell an
+                // entry another process's live writer is keeping from a killed run's left one, so it
+                // deals with nothing at all — neither an entry nor a file it lists. What the writer
+                // finishes later stays listed, and the first start that can lock the journal again
+                // deals with it as a killed run's. The start itself goes on as the one process there is.
                 Locked::Unsupported(why) => {
-                    recovery.journal.push(why);
-                    (Known::default(), true)
+                    recovery.journal.push(format!("{why}; so nothing is dealt with now, and the next start that can lock the journal deals with it all"));
+                    return recovery;
                 }
                 // The process that holds it may be running an export, which a start cannot tell from a
                 // killed one's, so nothing is touched.
@@ -1340,8 +1423,18 @@ impl Journal {
             Slot::Occupied(ours) => Ok(ours.into_mut()),
             Slot::Vacant(slot) => {
                 let lock = match self.take_lock() {
-                    Locked::Taken(hold) => Some(hold),
-                    Locked::Unsupported(_) => None,
+                    Locked::Taken(hold) => hold,
+                    // With no lock the journal has no owner across processes, and this process cannot
+                    // tell a later start which entries its own live writers are keeping: they read
+                    // exactly as a killed run's to any process that can lock the journal later, and
+                    // that start deals with the live writer's files as left behind — and a write that
+                    // lands after is nothing's. So a listing is refused here, as one is when another
+                    // process holds the lock: a process the lock will not serve runs no export.
+                    Locked::Unsupported(why) => {
+                        return Err(CraftError::io(format!(
+                            "{why}; so nothing can be listed now, and a later export lists once the journal can be locked again"
+                        )));
+                    }
                     Locked::Elsewhere(why) => return Err(CraftError::io(format!("{why}; nothing can be listed while it does"))),
                 };
                 let found = self.take_entries().map_err(|why| CraftError::io(format!("{why}, so nothing can be listed until a start reads it")))?;
@@ -1765,7 +1858,7 @@ impl Pending {
     /// wrote, finished or not, so the error says that and the caller must pass it on rather than
     /// answer success.
     pub(crate) fn clear(self) -> Result<()> {
-        self.end(false)
+        self.end(Ending::Succeeded, None)
     }
 
     /// End an export that did not succeed, cancelled or failed: delete what it wrote by the rules a
@@ -1777,11 +1870,21 @@ impl Pending {
     /// will not remove, which then holds nothing of the export, stays listed for the next start too,
     /// and like entries that cannot be cleared once every file has gone, it is no error.
     pub(crate) fn remove(self) -> Result<()> {
-        self.end(true)
+        self.end(Ending::Removed, None)
     }
 
-    fn end(self, remove: bool) -> Result<()> {
-        let Self { journal, listed, finished, .. } = self;
+    /// End an export that did not succeed while work it started may still write: delete nothing now,
+    /// since a file deleted under that work could be written again once the export has ended. What it
+    /// did not list again as finished stays claimed by `claim`, as running, with the lock, and goes over
+    /// to the next start as a killed export's once the claim's last handle drops
+    /// ([`crate::export::work_outlives_the_call`]). The files it listed again as finished are its own
+    /// and stay, and their entries are cleared as [`Pending::remove`] clears them.
+    pub(crate) fn leave(self, claim: &Claim) -> Result<()> {
+        self.end(Ending::Left, Some(claim))
+    }
+
+    fn end(self, ending: Ending, claim: Option<&Claim>) -> Result<()> {
+        let Self { journal, listed, finished, export, .. } = self;
         if listed.is_empty() {
             return Ok(());
         }
@@ -1799,19 +1902,33 @@ impl Pending {
             ))
         };
         let state = journal.hold(&mut known).map_err(|error| uncleared(&files().collect::<Vec<_>>(), error.to_string()))?;
+        // While the claim's handles live their writer has not said it ended: the entries it did not list
+        // again as finished stay in the running list, holding their paths and the lock on as the export's
+        // own listing held them.
+        let claimed = ending == Ending::Left;
         for entry in &listed {
-            take_one(&mut state.running, entry);
+            if !claimed || finished.contains(&entry.path) {
+                take_one(&mut state.running, entry);
+            }
         }
         // What the export leaves at its paths as its own: all it wrote when it succeeded, and otherwise
         // the files it said were finished.
-        let kept: Vec<&Entry> = files().filter(|entry| !remove || finished.contains(&entry.path)).collect();
+        let kept: Vec<&Entry> = files().filter(|entry| ending == Ending::Succeeded || finished.contains(&entry.path)).collect();
         let mut removal = Recovery::default();
         // Whether the disk would not let go of a file the export wrote and did not finish.
         let mut file_held = false;
-        if remove {
-            let unfinished = listed.iter().filter(|entry| !finished.contains(&entry.path)).cloned().collect();
-            let held = journal.deal_with_all(&journal.paths(), unfinished, &state.running, &mut removal);
-            file_held = held.iter().any(|entry| matches!(entry.kind, Kind::File(_)));
+        if ending != Ending::Succeeded {
+            let unfinished: Vec<Entry> = listed.iter().filter(|entry| !finished.contains(&entry.path)).cloned().collect();
+            let held = match ending {
+                // The claimed entries are still running, lock and all; they are handed over when the
+                // claim's last handle drops ([`Claim`]), not now.
+                Ending::Left => Vec::new(),
+                _ => {
+                    let held = journal.deal_with_all(&journal.paths(), unfinished, &state.running, &mut removal);
+                    file_held = held.iter().any(|entry| matches!(entry.kind, Kind::File(_)));
+                    held
+                }
+            };
             state.held.extend(held);
         }
         if !kept.is_empty() && !journal.none_waits() {
@@ -1821,6 +1938,9 @@ impl Pending {
             // deals with what was there before, as the entry this export would have taken over from it
             // would.
             state.taken.extend(kept.iter().map(|entry| entry.path.clone()));
+        }
+        if let Some(claim) = claim {
+            *lock(&claim.settling) = Some(Settling { journal: journal.clone(), export });
         }
         let written = journal.write(&state.entries(), &state.taken);
         // The process's last export with the journal has ended: the lock goes, and another process may
@@ -1842,10 +1962,11 @@ impl Pending {
                 }
             ))
         });
-        // Entries left in the journal matter only for a file the export leaves: the next start would
-        // delete it. With every file gone they name paths that are empty now, which a later export
-        // that lists them takes over, and the export's own end is the answer.
-        let unclearable = written.err().filter(|_| !(remove && kept.is_empty())).map(|error| uncleared(&kept, error.to_string()));
+        // Entries left in the journal matter only for a file the export keeps: the next start would
+        // delete it. With no file kept they name paths that are empty now, which a later export that
+        // lists them takes over, or what the export leaves for the next start to delete, and the
+        // export's own end is the answer.
+        let unclearable = written.err().filter(|_| !(ending != Ending::Succeeded && kept.is_empty())).map(|error| uncleared(&kept, error.to_string()));
         match (refused, unclearable) {
             (Some(refused), Some(unclearable)) => Err(refused.and_left(&unclearable)),
             (Some(only), None) | (None, Some(only)) => Err(only),
@@ -3138,6 +3259,193 @@ mod tests {
         Ok(())
     }
 
+    /// An export whose work the app says may still write once the call has answered
+    /// ([`crate::export::work_outlives_the_call`]) deletes nothing as it ends without a success: the
+    /// caller hears its own end unchanged, and while the writer holds the word's handle, the entries of
+    /// what the call did not list again as finished stay listed with the journal's lock held, as a running
+    /// export's do. Once the work has finished its file and its handle drops, the lock goes, and the next
+    /// start deletes the file, as it does a killed export's. A file it listed again as finished is its
+    /// own and stays, except after a panic, after which nothing the app said is trusted. A success is the
+    /// app's word that its work ended, and is settled as one, whatever handle still lives.
+    #[test]
+    fn an_export_whose_work_outlives_the_call_leaves_what_it_did_not_finish_to_the_next_start() -> Test {
+        for how in ["fails", "cancels", "panics", "finishes"] {
+            let sand = Sandbox::new()?;
+            let (done, cut) = (sand.folders.container.join("done.mp4"), sand.folders.container.join("cut.mp4"));
+            let (first, second) = (done.clone(), cut.clone());
+            let (keep, kept) = mpsc::channel();
+            let script: Script = Box::new(move |_, list_outputs| {
+                list_outputs(&[first.clone(), second.clone()])?;
+                fs::write(&first, b"the whole first movie").unwrap();
+                list_outputs(std::slice::from_ref(&first))?;
+                fs::write(&second, b"half the second").unwrap();
+                keep.send(crate::export::work_outlives_the_call()).unwrap();
+                ends_as(how, Value::Null)
+            });
+            let engine = sand.start_running(script)?;
+            let answered = engine.request_with_progress("export", Value::Null, |_, _, _| {}, &CancelToken::new());
+            let writer = kept.recv()?;
+            let succeeded = how == "finishes";
+            match how {
+                "finishes" => assert_eq!(answered, Ok(Value::Null)),
+                "fails" => assert_eq!(answered, Err(CraftError::command_failed("export", "disk full", None))),
+                "cancels" => assert_eq!(answered, Err(CraftError::Cancelled)),
+                _ => assert_eq!(answered, Err(CraftError::Internal { message: "boom mid-export".to_string() })),
+            }
+            let listed = fs::read_to_string(sand.file()).unwrap_or_default();
+            assert_eq!(
+                (listed.contains("done.mp4"), listed.contains("cut.mp4")),
+                (how == "panics", !succeeded),
+                "{how}: what stays listed once the call has answered: {listed}"
+            );
+            assert!(done.is_file() && cut.is_file(), "{how}: a file was deleted as the call answered");
+            assert_eq!(lock_is_free(&sand)?, succeeded, "{how}: whether another process may take the journal while the writer runs");
+            if !succeeded {
+                // The work the call left running finishes the second movie once the call has answered.
+                fs::write(&cut, b"the whole second movie, finished after the answer")?;
+            }
+            // The writer ends, and its handle drops with it.
+            drop(writer);
+            assert!(lock_is_free(&sand)?, "{how}: the journal's lock outlived the writer's end");
+            engine.close()?;
+            let restarted = sand.start()?;
+            let due: Vec<PathBuf> = match how {
+                "finishes" => Vec::new(),
+                "panics" => vec![sand.real("done.mp4"), sand.real("cut.mp4")],
+                _ => vec![sand.real("cut.mp4")],
+            };
+            assert_eq!(restarted.recovery().removed, due, "{how}: {:?}", restarted.recovery());
+            assert!(!sand.file().exists(), "{how}: the next start left entries in the journal");
+        }
+        Ok(())
+    }
+
+    /// A word whose handle dropped before the call returned has said, during the call, that its writer
+    /// ended: nothing is claimed, and the call is settled as any call that does not succeed, its
+    /// unfinished file deleted, its entries cleared and the journal's lock let go of by the time the
+    /// caller hears the answer.
+    #[test]
+    fn a_word_whose_handle_dropped_during_the_call_claims_nothing() -> Test {
+        let sand = Sandbox::new()?;
+        let cut = sand.folders.container.join("cut.mp4");
+        let written = cut.clone();
+        let script: Script = Box::new(move |_, list_outputs| {
+            list_outputs(std::slice::from_ref(&written))?;
+            fs::write(&written, b"half a movie").unwrap();
+            drop(crate::export::work_outlives_the_call());
+            ends_as("fails", Value::Null)
+        });
+        let engine = sand.start_running(script)?;
+        let answered = engine.request_with_progress("export", Value::Null, |_, _, _| {}, &CancelToken::new());
+        assert_eq!(answered, Err(CraftError::command_failed("export", "disk full", None)));
+        assert!(lock_is_free(&sand)?, "the journal's lock outlived the answer of a call whose writer had ended");
+        assert!(!cut.exists() && !sand.file().exists(), "a writer that ended during the call left its file or its entry");
+        engine.close()?;
+        Ok(())
+    }
+
+    /// Every word said in one call shares the call's one claim, which lasts until the last of their
+    /// handles drops: of two writers that each said the word, whichever ends first leaves the path
+    /// claimed while the other runs, so a new export of it is refused; once both have ended, the same
+    /// export takes the path over.
+    #[test]
+    fn every_word_said_in_one_call_keeps_its_entries_claimed_until_the_last_handle_drops() -> Test {
+        for later_ends_first in [true, false] {
+            let sand = Sandbox::new()?;
+            let cut = sand.folders.container.join("cut.mp4");
+            let listed = cut.clone();
+            let (keep, kept) = mpsc::channel();
+            let mut calls = 0;
+            let script: Script = Box::new(move |_, list_outputs| {
+                calls += 1;
+                list_outputs(std::slice::from_ref(&listed))?;
+                if calls > 1 {
+                    return Ok(Value::Null);
+                }
+                fs::write(&listed, b"half a movie").unwrap();
+                keep.send([crate::export::work_outlives_the_call(), crate::export::work_outlives_the_call()]).unwrap();
+                ends_as("fails", Value::Null)
+            });
+            let engine = sand.start_running(script)?;
+            let export = || engine.request_with_progress("export", Value::Null, |_, _, _| {}, &CancelToken::new());
+            assert_eq!(export(), Err(CraftError::command_failed("export", "disk full", None)));
+            let [earlier, later] = kept.recv()?;
+            let (ends_first, ends_last) = if later_ends_first { (later, earlier) } else { (earlier, later) };
+            drop(ends_first);
+            assert_eq!(export(), Err(sand.held_by_another("cut.mp4")), "later ends first: {later_ends_first}");
+            assert!(cut.is_file(), "later ends first: {later_ends_first}: the writer still running lost its file");
+            drop(ends_last);
+            assert_eq!(export(), Ok(Value::Null), "later ends first: {later_ends_first}: the end of the last writer left the path claimed");
+            engine.close()?;
+        }
+        Ok(())
+    }
+
+    /// The word that work outlives the call is its own export's: the next export on the engine's thread,
+    /// which says nothing of the kind, has its file deleted and its entry cleared as it fails, while the
+    /// first export's writer still runs.
+    #[test]
+    fn the_word_that_work_outlives_the_call_holds_for_its_own_export_alone() -> Test {
+        let sand = Sandbox::new()?;
+        let (first, second) = (sand.folders.container.join("first.mp4"), sand.folders.container.join("second.mp4"));
+        let (outlived, ended) = (first.clone(), second.clone());
+        let (keep, kept) = mpsc::channel();
+        let mut calls = 0;
+        let script: Script = Box::new(move |_, list_outputs| {
+            calls += 1;
+            let output = if calls == 1 { &outlived } else { &ended };
+            list_outputs(std::slice::from_ref(output))?;
+            fs::write(output, b"half a movie").unwrap();
+            if calls == 1 {
+                keep.send(crate::export::work_outlives_the_call()).unwrap();
+            }
+            ends_as("fails", Value::Null)
+        });
+        let engine = sand.start_running(script)?;
+        for _ in 0..2 {
+            let answered = engine.request_with_progress("export", Value::Null, |_, _, _| {}, &CancelToken::new());
+            assert_eq!(answered, Err(CraftError::command_failed("export", "disk full", None)));
+        }
+        let _writer = kept.recv()?;
+        let listed = fs::read_to_string(sand.file()).unwrap_or_default();
+        assert!(first.exists() && listed.contains("first.mp4"), "the export whose work outlived it was settled: {listed}");
+        assert!(!second.exists() && !listed.contains("second.mp4"), "the next export was left as if its work outlived it too: {listed}");
+        engine.close()?;
+        Ok(())
+    }
+
+    /// An export that said its work outlived the call and then finished that work before a stop asked
+    /// after it answers `Cancelled` is settled as its answer, not as work still running, though the
+    /// word's handle still lives: the work has ended by the time the call is, so its finished file is
+    /// deleted now and its entry cleared, as any cancelled export's is, rather than kept claimed for a
+    /// writer that is done. What is read is what the call returned before a late stop rewrites it: an
+    /// error or a panic keeps the claim, a returned answer does not.
+    #[test]
+    fn an_export_whose_work_finishes_before_a_late_stop_is_settled_as_it_answers() -> Test {
+        let sand = Sandbox::new()?;
+        let cut = sand.folders.container.join("cut.mp4");
+        let stop = CancelToken::new();
+        let asked = stop.clone();
+        let late = cut.clone();
+        let (keep, kept) = mpsc::channel();
+        let script: Script = Box::new(move |_, list_outputs| {
+            list_outputs(std::slice::from_ref(&late))?;
+            fs::write(&late, b"the whole movie, finished before the stop was asked").unwrap();
+            keep.send(crate::export::work_outlives_the_call()).unwrap();
+            asked.cancel();
+            Ok(Value::Null)
+        });
+        let engine = sand.start_running(script)?;
+        let answered = engine.request_with_progress("export", Value::Null, |_, _, _| {}, &stop);
+        let _writer = kept.recv()?;
+        assert_eq!(answered, Err(CraftError::Cancelled), "the stop asked inside the call was not answered");
+        assert!(!cut.exists(), "a finished file was left listed instead of deleted as the call answered");
+        assert!(!sand.file().exists(), "the entry of a finished export stayed in the journal: {}", fs::read_to_string(sand.file()).unwrap_or_default());
+        assert!(lock_is_free(&sand)?, "a call that answered its work ended kept the journal's lock");
+        engine.close()?;
+        Ok(())
+    }
+
     /// A cancelled queue whose unfinished file the disk refuses keeps the file it finished, through the
     /// cancel and through the next start, which deletes only the refused one.
     #[cfg(unix)]
@@ -3352,6 +3660,9 @@ mod tests {
         /// A run killed before it wrote over the finished file at the path, whose entry no start has
         /// dealt with yet, since the start found another process holding the journal.
         KilledRunThatNeverWrote,
+        /// An export that panicked while work it started went on to finish the file once the call
+        /// had answered.
+        PanicTheWorkOutlived,
     }
 
     /// What an export that finishes writes at the path it lists.
@@ -3409,9 +3720,10 @@ mod tests {
         }
     }
 
-    /// An entry a start, a cancel or a failure could not deal with stays listed, and an export that lists its path
-    /// again takes the entry over with what was there before the run that left it. The file that
-    /// export finishes there survives the next start. One stopped before it writes, by a cancel or a
+    /// An entry a start, a cancel or a failure could not deal with stays listed, as does one a panic
+    /// whose work outlived the call leaves, and an export that lists its path again takes the entry
+    /// over with what was there before the run that left it. The file that export finishes there
+    /// survives the next start. One stopped before it writes, by a cancel or a
     /// kill, has the partial file the earlier run left deleted, and a finished file that was there
     /// before that run kept, as the earlier entry would have had them.
     #[cfg(unix)]
@@ -3420,7 +3732,7 @@ mod tests {
         use std::os::unix::fs::PermissionsExt;
         // Every case is run and the faults listed together, so a fault in one never hides another.
         let mut faults = Vec::new();
-        for left in [LeftBy::Start, LeftBy::Cancel, LeftBy::Failure, LeftBy::KilledRunThatNeverWrote] {
+        for left in [LeftBy::Start, LeftBy::Cancel, LeftBy::Failure, LeftBy::KilledRunThatNeverWrote, LeftBy::PanicTheWorkOutlived] {
             for then in [Then::Finishes, Then::FinishesItInAFailedQueue, Then::ListsItAgainUnwrittenAndFails, Then::IsCancelled, Then::IsKilled] {
                 let sand = Sandbox::new()?;
                 if !permissions_hold(&sand)? {
@@ -3448,6 +3760,24 @@ mod tests {
                         killed.killed();
                         let _other = held_elsewhere(&sand)?;
                         sand.start()?
+                    }
+                    LeftBy::PanicTheWorkOutlived => {
+                        let listed = path.clone();
+                        let (keep, kept) = mpsc::channel();
+                        let script: Script = Box::new(move |_, list_outputs| {
+                            list_outputs(std::slice::from_ref(&listed))?;
+                            fs::create_dir_all(listed.parent().unwrap()).unwrap();
+                            fs::write(&listed, b"half").unwrap();
+                            keep.send(crate::export::work_outlives_the_call()).unwrap();
+                            ends_as("panics", Value::Null)
+                        });
+                        let engine = sand.start_running(script)?;
+                        let answered = engine.request_with_progress("export", Value::Null, |_, _, _| {}, &CancelToken::new());
+                        assert_eq!(answered, Err(CraftError::Internal { message: "boom mid-export".to_string() }), "{left:?}");
+                        fs::write(&path, b"what the work finished once the call had answered")?;
+                        // The work has ended: its handle drops, and its entry goes over to be taken.
+                        drop(kept.recv()?);
+                        engine
                     }
                 };
                 lock_up(0o700)?;
@@ -3892,6 +4222,31 @@ mod tests {
         sand.write_journal(&[entry("old.mp4")]);
         let engine = sand.start()?;
         assert!(!old.exists() && engine.recovery().removed == [sand.real("old.mp4")], "{:?}", engine.recovery());
+        Ok(())
+    }
+
+    /// A start that cannot lock the journal, because the lock cannot be opened or taken for a reason
+    /// other than another process holding it, has no cross-process owner of the journal and cannot
+    /// tell an entry another process's live writer is keeping from a killed run's left one: it deals
+    /// with nothing, neither an entry nor a file one lists. Here the lock's name holds a folder,
+    /// which no opening for writing can open. The entry of the writer's file, still absent as it was
+    /// listed, stays listed, so the write that ends the writer's work is not left untracked; the
+    /// first start that can lock the journal again deletes it, as a killed run's.
+    #[test]
+    fn a_start_that_cannot_lock_the_journal_deals_with_nothing_a_live_writer_may_own() -> Test {
+        let sand = Sandbox::new()?;
+        fs::create_dir(sand.folders.config.join(LOCK_FILE))?;
+        sand.write_journal(&[entry("card.mp4")]);
+        let start = sand.start()?;
+        assert!(start.recovery().removed.is_empty(), "{:?}", start.recovery());
+        assert!(start.recovery().journal.iter().any(|line| line.contains("cannot lock") && line.contains("nothing is dealt with")), "{:?}", start.recovery());
+        assert!(fs::read_to_string(sand.file())?.contains("card.mp4"), "a start with no usable lock cleared an entry a live writer may still own");
+        // The writer ends: the file its entry waited on is there now, and stayed listed until the
+        // start that can lock the journal again deleted it.
+        sand.put("card.mp4", b"finished after the writer ended");
+        fs::remove_dir(sand.folders.config.join(LOCK_FILE))?;
+        let later = sand.start()?;
+        assert_eq!(later.recovery().removed, [sand.real("card.mp4")], "{:?}", later.recovery());
         Ok(())
     }
 
@@ -4797,7 +5152,7 @@ mod tests {
         let engine = sand.start_running(Box::new(move |_, list_outputs| {
             list_outputs(std::slice::from_ref(&card))?;
             // What a process the app starts now keeps: a copy of the handle the export holds the lock through.
-            let copy = lock(&KNOWN).get(&journal).and_then(|ours| ours.lock.as_ref()).map(|held| held.0.try_clone());
+            let copy = lock(&KNOWN).get(&journal).map(|ours| ours.lock.0.try_clone());
             sent.send(copy).unwrap();
             Ok(Value::Null)
         }))?;
@@ -6155,6 +6510,30 @@ mod tests {
         let after = paths.id("NEW/late.png");
         assert!(before.numbers.is_none() && after.numbers.is_some(), "{before:?} {after:?}");
         assert!(one_file(&before, &after), "a file under a folder made between one operation's two looks was told two files: {before:?} {after:?}");
+        Ok(())
+    }
+
+    /// A listing whose lock cannot be opened or taken, rather than find another process holding it,
+    /// is refused, as one is when another process holds it: with no lock the journal has no owner
+    /// across processes, and a start that can lock it later cannot tell this process's live writers
+    /// from a killed run's — it would delete what a running writer has half written, clear its
+    /// entries, and never learn of the write that lands after. A process the lock will not serve
+    /// runs no export. Once the lock can be taken again, the listing lists as any other.
+    #[cfg(unix)]
+    #[test]
+    fn a_listing_that_cannot_lock_the_journal_is_refused_a_live_writer_may_run() -> Test {
+        let sand = Sandbox::new()?;
+        let lock = sand.folders.config.join(LOCK_FILE);
+        fs::create_dir(&lock)?;
+        let refused = sand.journal().pending().list(&[sand.folders.container.join("movie.mp4")]);
+        let why = refused.expect_err("a listing went ahead while the journal could not be locked").to_string();
+        assert!(why.contains("cannot lock") && why.contains("nothing can be listed now"), "{why}");
+        assert!(!sand.file().exists(), "a refused listing wrote the journal anyway");
+        fs::remove_dir(&lock)?;
+        let mut later = sand.journal().pending();
+        later.list(&[sand.folders.container.join("movie.mp4")])?;
+        later.clear()?;
+        assert!(!sand.file().exists());
         Ok(())
     }
 }
