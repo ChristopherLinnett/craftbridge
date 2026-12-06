@@ -73,6 +73,9 @@ const LIST_READER: [&str; 2] = ["learn", "tutorials"];
 /// through which its dispatch runs a command: the `run` of the spec it hands out for a written id is
 /// that command's handler.
 const LOOKUP: [&str; 2] = ["commands", "find"];
+/// The engine's wrapper of a task's stored result, by its path from the crate's root: what the session
+/// holds stays held through a call of it, and through no other function.
+const TASK_RESULT: [&str; 2] = ["tracking", "lock"];
 /// The shape a registered command answers as, whether the macros build it or a local helper does.
 const SPEC_TYPE: &str = "CommandSpec";
 /// The field of a spec that holds the function its command runs.

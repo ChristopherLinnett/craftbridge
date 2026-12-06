@@ -169,10 +169,11 @@ mod tests {
     }
 
     /// The engine at the pin, as [`crate::replacing`] reads it through this file's marks: the commands
-    /// whose run ends in the replacement of the caller's session are exactly these, and none of the
-    /// neighbours that read like them and are not — the purge that empties a history, the batch and the
-    /// script that run only what a caller hands them, the watch folder and the thumbnail that replace
-    /// sessions they made themselves, the template they save into — is one.
+    /// a caller can run whose run can end in the replacement of the caller's session are exactly these,
+    /// and none of the neighbours that read like them and are not — the purge that empties a history,
+    /// the batch and the script that run only what a caller hands them, the watch folder and the
+    /// thumbnail that replace sessions they made themselves, the template they save into — is one. The
+    /// shutdown scripts reach the replacement, but confinement refuses them, so no caller can run them.
     #[test]
     fn the_surface_marks_exactly_the_commands_that_replace_the_project() {
         let surface = build_marked(crate::replacing::LINKED_COMMIT).unwrap();
@@ -180,20 +181,14 @@ mod tests {
         assert_eq!(
             marked,
             ["file.closeProject", "file.newProject", "file.open", "file.openDemoProject", "file.openRecent", "file.revert", "learn.step", "templates.create"],
-            "every marked command reaches the replacement and no unmarked one does"
+            "every command a caller can run that reaches the replacement is marked, and no other"
         );
-        for not in [
-            "edit.purgeUndo",
-            "engine.batch",
-            "file.runScript",
-            "file.watchFolder",
-            "file.watchFolder.poll",
-            "templates.thumbnail",
-            "templates.saveAs",
-            "file.runShutdownScripts",
-        ] {
+        for not in ["edit.purgeUndo", "engine.batch", "file.runScript", "file.watchFolder", "file.watchFolder.poll", "templates.thumbnail", "templates.saveAs"]
+        {
             assert!(!command(&surface, not).replaces_project, "`{not}` does not replace the caller's project");
         }
+        let shutdown = command(&surface, "file.runShutdownScripts");
+        assert!(shutdown.refused_under_confinement && !shutdown.replaces_project, "the shutdown scripts reach the replacement, and no caller can run them");
     }
 
     #[test]

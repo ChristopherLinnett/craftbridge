@@ -97,9 +97,10 @@ struct ModelNamespace {
 
 /// One command, as [`Method`] decides it. `journal` is the surface's mark of whether the engine records
 /// the command in its journal, the steps it writes out as a replay script, and `replacesProject` its
-/// mark of whether running the command ends in the replacement of the session's project, so the caller
-/// holds a different one afterwards; the model writes both because a generated facade of another
-/// language has no other way to say either without reading the engine.
+/// mark of whether calling the command through the surface can end in the replacement of the session's
+/// project, so the caller holds a different one afterwards (a command confinement refuses has no method
+/// here); the model writes both because a generated facade of another language has no other way to say
+/// either without reading the engine.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct ModelMethod {
     id: String,

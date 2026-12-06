@@ -103,10 +103,11 @@ pub(crate) struct Method {
     /// journalled. No emitter types anything from it; the facade model writes it, so a facade generated
     /// in another language can say which commands the engine journals without reading the registry.
     pub(crate) journal: bool,
-    /// Whether running the command replaces the session's project, so the caller holds a different one
-    /// afterwards, as the surface words it ([`crate::replacing`]). No emitter types anything from it;
-    /// the facade model writes it, so a facade generated in another language can say which commands
-    /// move the project out from under a caller without reading the engine's sources.
+    /// Whether calling the command through the surface can replace the session's project, so the
+    /// caller holds a different one afterwards, as the surface words it ([`crate::replacing`]). No
+    /// emitter types anything from it; the facade model writes it, so a facade generated in another
+    /// language can say which commands move the project out from under a caller without reading the
+    /// engine's sources.
     pub(crate) replaces_project: bool,
     pub(crate) params: Vec<Param>,
 }

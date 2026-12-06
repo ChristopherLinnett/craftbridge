@@ -204,7 +204,8 @@ fn write_version(pin: &str, out_dir: &Path) -> Result<String, String> {
 mod tests {
     use super::*;
 
-    fn temp(name: &str) -> std::path::PathBuf {
+    /// A scratch folder for one test, named for it and for this run.
+    pub(crate) fn temp(name: &str) -> std::path::PathBuf {
         std::env::temp_dir().join(format!("craftbridge-codegen-test-{name}-{}", std::process::id()))
     }
 

@@ -4,8 +4,13 @@
 
 use super::index::{Crate, Landing};
 use super::reading::{Arg, ArgValue, Callee, Origin, Reading, Session, read};
-use super::{DISPATCH, LIST_READER, LOOKUP, REPLACER};
+use super::{DISPATCH, LIST_READER, LOOKUP, REPLACER, TASK_RESULT};
 use std::collections::{BTreeMap, BTreeSet};
+
+/// The passes what the crate's functions return is read for before it must have settled: each pass
+/// carries a return one call further, so this is the deepest chain of calls a returned id may come
+/// through.
+const PASSES: usize = 64;
 
 /// A function a reading can be of: one of the crate's, or a closure the function read at `.0` wrote.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -31,6 +36,19 @@ struct Summary {
     param_calls: BTreeSet<(usize, usize)>,
     refusals: BTreeSet<String>,
     follows: BTreeSet<usize>,
+}
+
+impl Summary {
+    /// Join `fresh` into this summary, answering whether it grew.
+    fn grow(&mut self, fresh: Summary) -> bool {
+        let before = self.clone();
+        self.replaces |= fresh.replaces;
+        self.param_dispatch.extend(fresh.param_dispatch);
+        self.param_calls.extend(fresh.param_calls);
+        self.refusals.extend(fresh.refusals);
+        self.follows.extend(fresh.follows);
+        *self != before
+    }
 }
 
 struct Table<'a> {
@@ -76,16 +94,34 @@ pub(super) fn marks(krate: &Crate, shown: &[String]) -> Result<BTreeSet<String>,
         dispatch: compiled(dispatchers),
         lookup: krate.function_at(&LOOKUP)?,
         reader: krate.function_at(&LIST_READER)?,
+        wrapper: krate.function_at(&TASK_RESULT)?,
         registered: krate.specs.iter().map(|spec| spec.id.clone()).collect(),
         shared_inert,
         returns: vec![Origin::default(); krate.functions.len()],
     };
-    // What each function returns, read again with what the last pass found its callees return, until a
-    // pass changes nothing: a function returns no more than its callees hand it, so each only grows.
-    loop {
-        let returns: Vec<Origin> = krate.functions.iter().map(|function| read(krate, &session, function, usize::MAX).returned).collect();
+    // What each function returns, read again with what the last pass found its callees return and joined
+    // with what it was found to return before, so each only grows, until a pass changes nothing. A
+    // function read with a refusal may return what the refused code made, so it returns that refusal.
+    for pass in 0.. {
+        let returns: Vec<Origin> = krate
+            .functions
+            .iter()
+            .zip(&session.returns)
+            .map(|(function, known)| {
+                let reading = read(krate, &session, function, usize::MAX);
+                let mut returns = known.clone();
+                returns.join(&reading.returned);
+                returns.unresolved.extend(reading.refusals);
+                returns
+            })
+            .collect();
         if returns == session.returns {
             break;
+        }
+        if pass == PASSES {
+            return Err(format!(
+                "what the engine's functions return still grows after {PASSES} passes: a returned id comes through deeper calls than this follows"
+            ));
         }
         session.returns = returns;
     }
@@ -143,8 +179,8 @@ impl Table<'_> {
             };
             let writer = self.writer(id);
             for hand in &reading.hands {
-                for callee in &hand.to {
-                    self.key(Key { callable: callable(writer, *callee), slot: hand.place });
+                for callee in hand.to.iter().filter_map(|callee| callable(writer, *callee)) {
+                    self.key(Key { callable: callee, slot: hand.place });
                 }
             }
             self.readings.push(reading);
@@ -162,7 +198,7 @@ impl Table<'_> {
     }
 
     /// Sum every reading up again and again, the marks with them, until a whole pass changes nothing:
-    /// every part only grows, so the passes end.
+    /// each summary is joined with what it was, so every part only grows, and the passes end.
     fn settle(&mut self, roots: &[(String, Vec<usize>)]) -> BTreeSet<String> {
         let mut marked = BTreeSet::new();
         loop {
@@ -170,11 +206,8 @@ impl Table<'_> {
             let mut wanted = Vec::new();
             for id in 0..self.readings.len() {
                 let fresh = self.summary(id, &marked, &mut wanted);
-                if let Some(summary) = self.summaries.get_mut(id)
-                    && *summary != fresh
-                {
-                    *summary = fresh;
-                    changed = true;
+                if let Some(summary) = self.summaries.get_mut(id) {
+                    changed |= summary.grow(fresh);
                 }
             }
             for key in wanted {
@@ -214,7 +247,12 @@ impl Table<'_> {
         for hand in &reading.hands {
             let mut each: Vec<Summary> = Vec::new();
             for callee in &hand.to {
-                let Some(&callee_id) = self.ids.get(&Key { callable: callable(writer, *callee), slot: hand.place }) else { continue };
+                // A definition that takes the session where it can do nothing answers that it does not replace.
+                let Some(read) = callable(writer, *callee) else {
+                    each.push(Summary::default());
+                    continue;
+                };
+                let Some(&callee_id) = self.ids.get(&Key { callable: read, slot: hand.place }) else { continue };
                 let Some(called) = self.summaries.get(callee_id) else { continue };
                 let mut got = Summary { replaces: called.replaces, follows: [callee_id].into(), ..Summary::default() };
                 if let Callee::Closure(_) = callee {
@@ -235,8 +273,9 @@ impl Table<'_> {
                 each.push(got);
             }
             // Definitions this cannot choose between answer only where they agree.
-            let disagree =
-                each.iter().any(|got| got.replaces) && each.iter().any(|got| !got.replaces) && hand.to.iter().all(|callee| matches!(callee, Callee::Item(_)));
+            let disagree = each.iter().any(|got| got.replaces)
+                && each.iter().any(|got| !got.replaces)
+                && hand.to.iter().all(|callee| !matches!(callee, Callee::Closure(_)));
             if disagree {
                 let name = hand.to.iter().find_map(|callee| if let Callee::Item(at) = callee { self.krate.functions.get(*at) } else { None });
                 let (name, caller) = (name.map(|function| function.name.as_str()).unwrap_or_default(), self.function_named(id));
@@ -335,9 +374,11 @@ impl Table<'_> {
     }
 }
 
-fn callable(reading: usize, callee: Callee) -> Callable {
+/// The reading a callee of a hand in `reading` takes, but for one that is never read.
+fn callable(reading: usize, callee: Callee) -> Option<Callable> {
     match callee {
-        Callee::Item(at) => Callable::Item(at),
-        Callee::Closure(at) => Callable::Closure(reading, at),
+        Callee::Item(at) => Some(Callable::Item(at)),
+        Callee::Closure(at) => Some(Callable::Closure(reading, at)),
+        Callee::Inert => None,
     }
 }

@@ -13,7 +13,14 @@
 //! session finds what it does in its writer's own terms. What it does belongs to the closure value,
 //! wherever that value goes (a name, a block, a branch, a match arm): it counts only where the value
 //! is called or handed to a call, which may call it. A closure that acts on the session and goes
-//! anywhere else (a return, a struct, a pattern that takes it apart) is refused.
+//! anywhere else (a return, a struct, a pattern that takes it apart) is refused. A `return` in it
+//! hands back the closure's result. Its parameters hold the items of what the library adaptor
+//! [`HANDS_ITS_ITEMS`] names is called on, and nothing this can name anywhere else.
+//!
+//! Code Rust may run more than once is read until the names bound outside it stop changing: a loop's
+//! condition and body, and a closure handed to a call, which may call it any number of times. Code that
+//! may run later or never — a closure no call is handed where it is written, an async block — changes
+//! no name outside it: such an assignment is refused.
 //!
 //! A value carries only what it can yield as a command's id: an id written, an argument of the
 //! function read, an entry the runner of the tutorial lists takes from them by data, or what a shape
@@ -23,14 +30,15 @@
 //! A method of any value but the session is read as one outside the crate, unless a method of the
 //! crate of that name may make an id of its own: then what it makes is unresolved.
 //!
-//! A function value the session holds, in its own fields or in what a call makes of them, runs work
-//! handed in before: a script hook the embedding app installs runs the script its caller handed in, and
-//! a task's stored work is what an earlier command left for the session to apply. Neither is this
-//! command's own run, so neither marks it, by the rule that leaves a runner of the caller's ids
-//! unmarked, and neither is followed. A spec's own handler, the `run` field of the spec the engine's
-//! lookup hands out for a written id, runs that command; for an id from data, it is a runner. A
-//! function a struct's field holds is no hand where the field's written type cannot take the session
-//! mutably. Any other function value called with the session is refused, naming it.
+//! A function value the session holds, in its own fields or kept through the methods
+//! [`KEEPS_THE_VALUE`] names and the engine's task-result wrapper, runs work handed in before: a script
+//! hook the embedding app installs runs the script its caller handed in, and a task's stored work is
+//! what an earlier command left for the session to apply. Neither is this command's own run, so
+//! neither marks it, by the rule that leaves a runner of the caller's ids unmarked, and neither is
+//! followed. A spec's own handler, the `run` field of the spec the engine's lookup hands out for a
+//! written id, runs that command; for an id from data, it is a runner. A function a struct's field
+//! holds is no hand where the field's written type cannot take the session mutably. Any other function
+//! value called with the session is refused, naming it.
 
 use super::HANDLER_FIELD;
 use super::index::{Crate, Function, Gate, Landing, Stored, expr_attrs, gate_of, text_of, written_type};
@@ -47,34 +55,53 @@ use syn::{Expr, Pat, Token};
 /// takes the step the session is at and runs what that step shows, `t.steps.get(i).ok_or_else(|| ..)?`
 /// above the `for (c, params) in &st.show` that follows, a `for` loop over the entries, which keeps what
 /// it is given. Each keeps the entry because it may take *any* of them: the lists iterated; one taken by a
-/// predicate over them; one taken by an index the code does not write — an index written at the call, or
-/// held in a name bound to one, picks a single entry, and which command that one runs is the question this
-/// is being asked; and the error of what such a selection did not find.
+/// predicate over them; one taken by an index made of what the session holds — at the pin `i` is the
+/// step the session is at, which `learn_current` (`home/learn.rs:348-350`) hands back from the session's
+/// own progress and the caller moves, while an index the code writes or works out picks one entry, and
+/// which command that one runs is the question this is being asked; and the error of what such a
+/// selection did not find.
 fn keeps_the_entry(method: &str, args: &[Val]) -> bool {
     match method {
         "into_iter" => args.is_empty(),
         "find" | "ok_or_else" => args.len() == 1,
-        "get" => args.len() == 1 && !args.first().is_some_and(|index| index.written),
+        "get" => args.len() == 1 && args.first().is_some_and(|index| index.origin.held),
         _ => false,
     }
 }
 
+/// The methods what the session holds, and a spec, keep their kind through: the ones the pin calls on
+/// them, each of which hands back the value it is called on or an element of it, never one from
+/// elsewhere — `.ok_or_else(..)` (`cmd/file_more.rs:630`, `scriptui.rs:749`, `cmd/nav_more.rs:95`,
+/// `cmd/query.rs:173`), `.take()` (`background/jobs.rs:162`) and `.remove(..)` (`background/jobs.rs:158`).
+/// Any other method may hand back another function or spec (`.unwrap_or(other)`), so what it makes is
+/// plain data, and a call of that with the session is refused where it is made.
+const KEEPS_THE_VALUE: [&str; 3] = ["ok_or_else", "take", "remove"];
+
+/// The library adaptor through whose closure the pin carries the items of what it is called on into an
+/// id: `.map(|l| ..)` over a script's lines (`cmd/file_more.rs:552`), which calls its closure with each
+/// item. Any other call hands a closure what it chooses (`.fold(init, ..)` hands it `init`), so a
+/// command run by an id from that closure's argument is refused.
+const HANDS_ITS_ITEMS: [&str; 1] = ["map"];
+
 /// Where a value came from, as an id a command may be run by: the arguments of the function read it
 /// may be, the ids written in the code it may be, whether it may be an entry the runner of the
-/// tutorial lists takes from them, and each shape this does not read that may have made it.
+/// tutorial lists takes from them, whether it may be made of what the session holds, and each shape
+/// this does not read that may have made it.
 #[derive(Clone, Default, PartialEq)]
 pub(super) struct Origin {
     pub(super) params: BTreeSet<usize>,
     pub(super) written: BTreeSet<String>,
     pub(super) listed: bool,
+    pub(super) held: bool,
     pub(super) unresolved: BTreeSet<String>,
 }
 
 impl Origin {
-    fn join(&mut self, other: &Origin) {
+    pub(super) fn join(&mut self, other: &Origin) {
         self.params.extend(other.params.iter().copied());
         self.written.extend(other.written.iter().cloned());
         self.listed |= other.listed;
+        self.held |= other.held;
         self.unresolved.extend(other.unresolved.iter().cloned());
     }
 
@@ -89,6 +116,9 @@ impl Origin {
 pub(super) enum Callee {
     Item(usize),
     Closure(usize),
+    /// One of the crate's whose signature takes the session shared, among others of the same name: a
+    /// definition that may be the one called and cannot replace the session, so it answers unread.
+    Inert,
 }
 
 /// What an argument handed beside the session is, for a callee that calls it or dispatches it.
@@ -143,16 +173,17 @@ impl Reading {
 }
 
 /// The session's own type and every name the crate's `use`s give it, the methods that run a command on
-/// it, the engine's lookup of a command's spec by its id and its reader of the tutorial lists, every
-/// registered command's id, whether the replacement and those methods all take `&mut self`, so that a
-/// shared reference to the session reaches none of them, and what each function of the crate returns,
-/// by its number.
+/// it, the engine's lookup of a command's spec by its id, its reader of the tutorial lists and its
+/// task-result wrapper, every registered command's id, whether the replacement and those methods all
+/// take `&mut self`, so that a shared reference to the session reaches none of them, and what each
+/// function of the crate returns, by its number.
 pub(super) struct Session {
     pub(super) owner: String,
     pub(super) names: BTreeSet<String>,
     pub(super) dispatch: BTreeSet<usize>,
     pub(super) lookup: Option<usize>,
     pub(super) reader: Option<usize>,
+    pub(super) wrapper: Option<usize>,
     pub(super) registered: BTreeSet<String>,
     pub(super) shared_inert: bool,
     pub(super) returns: Vec<Origin>,
@@ -176,6 +207,10 @@ enum Kind {
     ClosuresOrFn(BTreeSet<usize>),
     /// The function's own argument at that place, which may hold a function the caller handed in.
     Param(usize),
+    /// What a path names that is no constant's string: a function, of the crate or outside it, or a
+    /// unit value. Beside a closure it can only be a function, one this does not follow once it is a
+    /// value.
+    Named,
     /// What the session holds, in its own fields or in what a call makes of them: a function there
     /// is work handed in before.
     Held,
@@ -192,9 +227,14 @@ struct Val {
     origin: Origin,
     literal: Option<String>,
     path: Option<syn::Path>,
-    /// The code writes this value out: a literal, a constant, or a name bound to one. A list taken by a
-    /// value the code writes takes one entry, which is not the any-entry selection the runner makes.
-    written: bool,
+}
+
+/// Two values are the same where a name may hold them: a name never keeps the path it was read through
+/// (`bind`, `assign` and `either` drop it), so the path weighs nothing in comparing what names hold.
+impl PartialEq for Val {
+    fn eq(&self, other: &Val) -> bool {
+        (&self.kind, &self.origin, &self.literal) == (&other.kind, &other.origin, &other.literal)
+    }
 }
 
 impl Val {
@@ -225,7 +265,6 @@ impl Val {
         }
         let mut origin = left.origin;
         origin.join(&right.origin);
-        let written = left.written && right.written;
         let kind = match (left.kind, &right.kind) {
             (Kind::Session, _) | (_, Kind::Session) => Kind::Session,
             (mine, theirs) => Kind::joined(&mine, theirs),
@@ -236,19 +275,20 @@ impl Val {
             origin.written.extend(left.literal.into_iter().chain(right.literal.clone()));
             None
         };
-        Val { kind, literal, written, ..Val::of(origin) }
+        Val { kind, literal, ..Val::of(origin) }
     }
 }
 
 impl Kind {
     /// What this value may be called as: the closures it may be, and whether it may be a callable no
-    /// closure this read — an argument of the function, what the session holds, or a spec's handler.
-    /// Plain data is not callable at all, which is why a closure beside it is all a call can run.
+    /// closure this read — an argument of the function, a function a path names, what the session
+    /// holds, or a spec's handler. Plain data is not callable at all, which is why a closure beside it is
+    /// all a call can run.
     fn callable(&self) -> (BTreeSet<usize>, bool) {
         match self {
             Kind::Closures(closures) => (closures.clone(), false),
             Kind::ClosuresOrFn(closures) => (closures.clone(), true),
-            Kind::Param(_) | Kind::Held | Kind::Handler(_) => (BTreeSet::new(), true),
+            Kind::Param(_) | Kind::Named | Kind::Held | Kind::Handler(_) => (BTreeSet::new(), true),
             _ => (BTreeSet::new(), false),
         }
     }
@@ -297,7 +337,7 @@ impl Target {
             Kind::Param(param) => Target::Param(*param),
             Kind::Held => Target::Hook,
             Kind::Handler(id) => Target::Handler(id.clone()),
-            Kind::Data | Kind::Never | Kind::Session | Kind::Spec(_) => Target::Value,
+            Kind::Data | Kind::Never | Kind::Session | Kind::Named | Kind::Spec(_) => Target::Value,
         }
     }
 }
@@ -313,8 +353,8 @@ pub(super) fn read(krate: &Crate, session: &Session, function: &Function, slot: 
         reading: Reading::default(),
         closures: Vec::new(),
         captured: Vec::new(),
-        loops: 0,
-        inside: 0,
+        frames: Vec::new(),
+        closure_returns: None,
     };
     if let Some(gate) = &function.gate {
         eval.refuse(&format!("code under `{gate}`, which this cannot evaluate"));
@@ -348,10 +388,25 @@ struct Eval<'a> {
     closures: Vec<Vec<Reading>>,
     /// What each closure met does as written, merged where it is called.
     captured: Vec<Reading>,
-    loops: usize,
-    /// How many closures deep the code read sits, for a refusal to say where it is.
-    inside: usize,
+    /// The code read sits in these, innermost last, each with the number of scopes outside it.
+    frames: Vec<(usize, Frame)>,
+    /// Inside a closure or an async block, where a `return` there hands back what it is given.
+    closure_returns: Option<Origin>,
 }
+
+/// How code nested in a function runs, for an assignment from it to a name bound outside it.
+#[derive(Clone, Copy, PartialEq)]
+enum Frame {
+    /// A loop's condition and body, or a closure handed to a call: run there, any number of times.
+    Repeated,
+    /// A closure no call is handed where it is written, or an async block: run later, or never.
+    Deferred,
+}
+
+/// The runs code that may run again is read for before the names bound outside it must have settled. A
+/// run that changes them only joins more into them, so they settle; a longer chain of names each
+/// taking the next one's value is refused rather than read on.
+const RUNS: usize = 16;
 
 /// Every name a pattern binds, an or-pattern's arms among them.
 fn names(pat: &Pat) -> BTreeSet<String> {
@@ -378,10 +433,19 @@ fn pieces(trees: &[TokenTree]) -> impl Iterator<Item = &[TokenTree]> {
     })
 }
 
+/// What a closure's argument holds where the call that runs it decides what to hand it: nothing this
+/// can name, so a command run by an id from it is refused.
+fn unnamed() -> Origin {
+    Origin::made("a closure's argument, which the call that runs it hands over".to_string())
+}
+
+/// An expression through its parentheses and borrows: a closure borrowed for a call (`&mut |x| ..`) is
+/// still the closure that call is handed.
 fn peel(expr: &Expr) -> &Expr {
     match expr {
         Expr::Paren(inner) => peel(&inner.expr),
         Expr::Group(inner) => peel(&inner.expr),
+        Expr::Reference(inner) => peel(&inner.expr),
         other => other,
     }
 }
@@ -414,13 +478,13 @@ impl Eval<'_> {
     }
 
     /// How the session lands on argument `place` of `function`, by the type its signature writes.
-    fn lands_inert(&self, function: &Function, place: usize) -> bool {
-        let written = function.types.get(place).cloned().flatten();
-        written.is_some_and(|ty| self.inert(self.krate.landing(&ty, (&function.generics, function.owner.as_deref()), &self.session.names)))
+    fn landing_on(&self, function: &Function, place: usize) -> Option<Landing> {
+        let written = function.types.get(place).cloned().flatten()?;
+        Some(self.krate.landing(&written, (&function.generics, function.owner.as_deref()), &self.session.names))
     }
 
     fn refuse(&mut self, shape: &str) {
-        let place = if self.inside > 0 { format!("a closure in {}", self.function.named()) } else { self.function.named() };
+        let place = if self.closure_returns.is_some() { format!("a closure in {}", self.function.named()) } else { self.function.named() };
         self.reading.refusals.push(format!("{shape}, in {place}"));
     }
 
@@ -445,11 +509,39 @@ impl Eval<'_> {
         out
     }
 
-    fn looped<T>(&mut self, walk: impl FnOnce(&mut Self) -> T) -> T {
-        self.loops += 1;
-        let out = walk(self);
-        self.loops -= 1;
+    /// Read `walk`, code nested in `frame`, as often as it may run: until the names bound outside it
+    /// hold whatever any run may leave them. An assignment from inside joins what it assigns with what
+    /// the name held, so they only grow, and a run that changes none ends the reading; deferred code
+    /// changes none, so it is read once.
+    fn repeated<T>(&mut self, frame: Frame, mut walk: impl FnMut(&mut Self) -> T) -> T {
+        self.frames.push((self.scopes.len(), frame));
+        let mut before = self.scopes.clone();
+        let mut out = walk(self);
+        for run in 1.. {
+            if self.scopes == before {
+                break;
+            }
+            if run == RUNS {
+                self.refuse(&format!("a loop or a closure a call runs, whose names still change after {RUNS} runs"));
+                break;
+            }
+            before = self.scopes.clone();
+            out = walk(self);
+        }
+        self.frames.pop();
         out
+    }
+
+    /// Read `walk` as a body of its own, a closure's or an async block's: what it does goes to a reading
+    /// of its own, and a `return` in it hands back the body's result, not its writer's.
+    fn apart(&mut self, walk: impl FnOnce(&mut Self) -> Val) -> (Val, Reading) {
+        let writer = std::mem::take(&mut self.reading);
+        let returns = self.closure_returns.replace(Origin::default());
+        let mut value = walk(self);
+        if let Some(returned) = std::mem::replace(&mut self.closure_returns, returns) {
+            value.origin.join(&returned);
+        }
+        (value, std::mem::replace(&mut self.reading, writer))
     }
 
     /// Code a gate keeps: off is skipped; unsure is refused and skipped, since what it does is no
@@ -481,12 +573,10 @@ impl Eval<'_> {
         }
     }
 
-    /// A value the function returns, a closure's aside: kept with where it came from, as a branch keeps
-    /// a written id.
+    /// A value the function returns, or inside a closure the closure: kept with where it came from, as a
+    /// branch keeps a written id.
     fn returns(&mut self, value: Val) {
-        if self.inside == 0 {
-            self.reading.returned.join(&value.carried());
-        }
+        self.closure_returns.as_mut().unwrap_or(&mut self.reading.returned).join(&value.carried());
         self.plain(value, "a return");
     }
 
@@ -503,17 +593,12 @@ impl Eval<'_> {
     }
 
     fn all<'e>(&mut self, exprs: impl IntoIterator<Item = &'e Expr>, shape: &str) -> Val {
-        let mut values: Vec<Val> = Vec::new();
-        for expr in exprs {
-            values.push(self.expr(expr));
-        }
-        // What the code writes out stays written when a tuple, an array or a struct puts it beside others.
-        let written = !values.is_empty() && values.iter().all(|value| value.written);
         let mut origin = Origin::default();
-        for value in values {
+        for expr in exprs {
+            let value = self.expr(expr);
             origin.join(&self.plain(value, shape).origin);
         }
-        Val { written, ..Val::of(origin) }
+        Val::of(origin)
     }
 
     fn block(&mut self, block: &syn::Block) -> Val {
@@ -574,29 +659,33 @@ impl Eval<'_> {
                 // What the session holds stays held when a pattern takes it apart (`if let Some(f) = ..`).
                 let kind = if value.kind == Kind::Held { Kind::Held } else { Kind::Data };
                 for name in bound {
-                    self.bind_name(&name, Val { kind: kind.clone(), written: value.written, ..Val::of(value.origin.clone()) });
+                    self.bind_name(&name, Val { kind: kind.clone(), ..Val::of(value.origin.clone()) });
                 }
             }
         }
     }
 
     /// An assignment to a name: in the scope that bound it, the name now holds the value; from an
-    /// inner scope (a branch, a loop) it may hold either, so the old value is kept beside the new.
+    /// inner scope (a branch, a loop) it may hold either, so the old value is kept beside the new. From
+    /// code that may run later or never, it is refused and changes nothing; from code that runs again, a
+    /// closure is refused, since read again it is another closure and the name would never settle.
     fn assign(&mut self, left: &Expr, value: Val) {
         if let Expr::Path(path) = left
             && let Some(ident) = path.path.get_ident()
         {
             let name = ident.to_string();
-            if value.session() && self.loops > 0 {
-                self.refuse(&format!("the session assigned to `{name}` inside a loop"));
-            }
             let innermost = self.scopes.len().saturating_sub(1);
-            let Some((depth, binding)) =
-                self.scopes.iter_mut().enumerate().rev().find_map(|(depth, scope)| scope.get_mut(&name).map(|binding| (depth, binding)))
-            else {
-                return;
-            };
-            *binding = if depth == innermost { Val { path: None, ..value } } else { Val::either(std::mem::take(binding), &value) };
+            let Some(depth) = self.scopes.iter().rposition(|scope| scope.contains_key(&name)) else { return };
+            let crossed: Vec<Frame> = self.frames.iter().filter(|(floor, _)| depth < *floor).map(|(_, frame)| *frame).collect();
+            if crossed.contains(&Frame::Deferred) {
+                return self.refuse(&format!("`{name}` assigned in a closure no call is handed, or an async block, which may run later or never"));
+            }
+            if !crossed.is_empty() && value.kind.closures().is_some() {
+                return self.refuse(&format!("a closure assigned to `{name}`, which a later run of the code around it may call"));
+            }
+            if let Some(binding) = self.scopes.get_mut(depth).and_then(|scope| scope.get_mut(&name)) {
+                *binding = if depth == innermost { Val { path: None, ..value } } else { Val::either(std::mem::take(binding), &value) };
+            }
             return;
         }
         self.expr(left);
@@ -607,19 +696,23 @@ impl Eval<'_> {
     }
 
     /// An operator: only `+` makes a string, one this cannot name; any other makes a number or a truth
-    /// value, which is no id. An assignment that operates gives its name what the operator makes.
+    /// value, which is no id. Its left side is read first, as Rust runs it, which is where a `let` chain
+    /// binds what its right side reads; an assignment that operates gives its name what it makes.
     fn operator(&mut self, node: &syn::ExprBinary) -> Val {
         use syn::BinOp::{Add, AddAssign, Eq, Ge, Le, Ne};
         let op = text_of(&node.op);
         let made = if matches!(node.op, Add(_) | AddAssign(_)) { Val::of(Origin::made(format!("the operator `{op}`"))) } else { Val::default() };
+        let assigns = op.ends_with('=') && !matches!(node.op, Eq(_) | Ne(_) | Le(_) | Ge(_));
+        if !assigns {
+            let left = self.expr(&node.left);
+            self.plain(left, "an operator");
+        }
         let right = self.expr(&node.right);
         self.plain(right, "an operator");
-        if op.ends_with('=') && !matches!(node.op, Eq(_) | Ne(_) | Le(_) | Ge(_)) {
+        if assigns {
             self.assign(&node.left, made);
             return Val::default();
         }
-        let left = self.expr(&node.left);
-        self.plain(left, "an operator");
         made
     }
 
@@ -647,22 +740,34 @@ impl Eval<'_> {
             Expr::Field(field) => {
                 let base = self.expr(&field.base);
                 let handler = matches!(&field.member, syn::Member::Named(name) if name == HANDLER_FIELD);
+                let mut origin = base.origin;
                 let kind = match base.kind {
-                    Kind::Session | Kind::Held => Kind::Held,
+                    Kind::Session | Kind::Held => {
+                        origin.held = true;
+                        Kind::Held
+                    }
                     Kind::Spec(id) if handler => Kind::Handler(id),
                     _ => Kind::Data,
                 };
-                Val { kind, ..Val::of(base.origin) }
+                Val { kind, ..Val::of(origin) }
             }
             Expr::MethodCall(call) => self.method_call(call),
             Expr::Call(call) => self.call(call),
             Expr::Macro(mac) => self.mac(&mac.mac),
-            Expr::Closure(closure) => self.closure(closure, &Origin::default()),
+            Expr::Closure(closure) => self.repeated(Frame::Deferred, |eval| eval.closure(closure, &unnamed())),
             Expr::Block(block) => self.block(&block.block),
             Expr::Unsafe(block) => self.block(&block.block),
             Expr::Const(block) => self.block(&block.block),
             Expr::TryBlock(block) => self.block(&block.block),
-            Expr::Async(block) => self.block(&block.block),
+            // A future runs where it is polled, which this does not follow: one that acts on the session
+            // is refused, and what it hands back is no id this can name.
+            Expr::Async(node) => {
+                let (_, inner) = self.repeated(Frame::Deferred, |eval| eval.apart(|eval| eval.block(&node.block)));
+                if inner.acts() {
+                    self.refuse("an async block that acts on the session, which runs only where it is polled");
+                }
+                Val::of(Origin::made("an async block".to_string()))
+            }
             Expr::If(node) => {
                 let then = self.scoped(|eval| {
                     eval.expr(&node.cond);
@@ -680,21 +785,25 @@ impl Eval<'_> {
             Expr::ForLoop(node) => {
                 let items = self.expr(&node.expr);
                 let items = self.plain(items, "a loop's items");
-                self.scoped(|eval| {
-                    eval.bind(&node.pat, items);
-                    eval.looped(|eval| eval.block(&node.body))
+                self.repeated(Frame::Repeated, |eval| {
+                    eval.scoped(|eval| {
+                        eval.bind(&node.pat, items.clone());
+                        eval.block(&node.body)
+                    })
                 });
                 Val::default()
             }
             Expr::While(node) => {
-                self.scoped(|eval| {
-                    eval.expr(&node.cond);
-                    eval.looped(|eval| eval.block(&node.body))
+                self.repeated(Frame::Repeated, |eval| {
+                    eval.scoped(|eval| {
+                        eval.expr(&node.cond);
+                        eval.block(&node.body)
+                    })
                 });
                 Val::default()
             }
             Expr::Loop(node) => {
-                self.looped(|eval| eval.block(&node.body));
+                self.repeated(Frame::Repeated, |eval| eval.block(&node.body));
                 Val::default()
             }
             Expr::Assign(node) => {
@@ -735,17 +844,19 @@ impl Eval<'_> {
                 }
                 never
             }
+            // What a `break` hands its loop or labelled block is not carried there, so it is refused.
             Expr::Break(node) => {
-                self.all(node.expr.as_deref(), "a break");
+                if let Some(value) = &node.expr {
+                    self.expr(value);
+                    self.refuse(&format!("a `break` with a value, `{}`", text_of(node)));
+                }
                 never
             }
             Expr::Continue(_) => never,
             Expr::Yield(node) => self.all(node.expr.as_deref(), "a yield"),
             Expr::RawAddr(node) => self.all([&*node.expr], "a raw pointer"),
-            // What the code writes out is what a fixed selection is made of.
-            Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(text), .. }) => Val { literal: Some(text.value()), written: true, ..Val::default() },
-            Expr::Lit(_) => Val { written: true, ..Val::default() },
-            Expr::Infer(_) => Val::default(),
+            Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(text), .. }) => Val { literal: Some(text.value()), ..Val::default() },
+            Expr::Lit(_) | Expr::Infer(_) => Val::default(),
             Expr::Verbatim(tokens) => {
                 self.tokens(tokens.clone());
                 Val::of(Origin::made("tokens this cannot read".to_string()))
@@ -766,7 +877,8 @@ impl Eval<'_> {
             self.refuse(&why);
             None
         });
-        Val { literal, path: Some(path.clone()), written: true, ..Val::default() }
+        let kind = if literal.is_some() { Kind::Data } else { Kind::Named };
+        Val { kind, literal, path: Some(path.clone()), ..Val::default() }
     }
 
     fn matched(&mut self, node: &syn::ExprMatch) -> Val {
@@ -788,10 +900,13 @@ impl Eval<'_> {
         out
     }
 
-    /// A closure, read where it is written with its arguments bound to what the call it is handed to
-    /// feeds it (`context`): as written, kept for wherever its value is called, and once with the
-    /// session on each argument, kept for whichever call hands it the session.
-    fn closure(&mut self, node: &syn::ExprClosure, context: &Origin) -> Val {
+    /// A closure, read where it is written, its arguments holding what `fed` came from: as written,
+    /// kept for wherever its value is called, and once with the session on each argument, kept for
+    /// whichever call hands it the session.
+    fn closure(&mut self, node: &syn::ExprClosure, fed: &Origin) -> Val {
+        if node.asyncness.is_some() {
+            self.refuse("an async closure, whose body runs only where what it hands back is polled");
+        }
         let at = self.closures.len();
         self.closures.push(Vec::new());
         self.captured.push(Reading::default());
@@ -802,52 +917,49 @@ impl Eval<'_> {
                 if written.is_some_and(|ty| self.inert(self.krate.landing(&ty, place, &self.session.names))) {
                     return Reading::default();
                 }
-                let outer = std::mem::take(&mut self.reading);
-                let value = self.closure_body(node, context, Some(slot));
-                if value.session() {
-                    self.refuse("the session handed back by a closure");
-                }
-                std::mem::replace(&mut self.reading, outer)
+                self.apart(|eval| {
+                    let value = eval.closure_body(node, fed, Some(slot));
+                    if value.session() {
+                        eval.refuse("the session handed back by a closure");
+                    }
+                    value
+                })
+                .1
             })
             .collect();
         if let Some(closure) = self.closures.get_mut(at) {
             *closure = slots;
         }
-        let outer = std::mem::take(&mut self.reading);
-        let value = self.closure_body(node, context, None);
-        let value = self.plain(value, "a closure's result");
-        let captured = std::mem::replace(&mut self.reading, outer);
+        let (value, captured) = self.apart(|eval| {
+            let value = eval.closure_body(node, fed, None);
+            eval.plain(value, "a closure's result")
+        });
         if let Some(kept) = self.captured.get_mut(at) {
             *kept = captured;
         }
         Val { kind: Kind::Closures([at].into()), ..value }
     }
 
-    fn closure_body(&mut self, node: &syn::ExprClosure, context: &Origin, session: Option<usize>) -> Val {
-        self.inside += 1;
-        let value = self.scoped(|eval| {
+    /// A closure's body, with the session on its argument `session` and what `fed` came from on the
+    /// others.
+    fn closure_body(&mut self, node: &syn::ExprClosure, fed: &Origin, session: Option<usize>) -> Val {
+        self.scoped(|eval| {
             for (at, input) in node.inputs.iter().enumerate() {
-                let value = if session == Some(at) { Val { kind: Kind::Session, ..Val::default() } } else { Val::of(context.clone()) };
+                let value = if session == Some(at) { Val { kind: Kind::Session, ..Val::default() } } else { Val::of(fed.clone()) };
                 eval.bind(input, value);
             }
             eval.expr(&node.body)
-        });
-        self.inside -= 1;
-        value
+        })
     }
 
-    /// A call's arguments: closures last, each fed what the call's other values came from. Every
-    /// closure handed to a call may be called there.
-    fn arguments(&mut self, args: &Punctuated<Expr, Token![,]>, mut context: Origin) -> Vec<Val> {
-        let values: Vec<Option<Val>> = args.iter().map(|arg| (!matches!(peel(arg), Expr::Closure(_))).then(|| self.expr(arg))).collect();
-        values.iter().flatten().for_each(|value| context.join(&value.carried()));
+    /// A call's arguments, each closure among them fed what `fed` came from. A closure handed to a call
+    /// may be called there, any number of times.
+    fn arguments(&mut self, args: &Punctuated<Expr, Token![,]>, fed: &Origin) -> Vec<Val> {
         let values: Vec<Val> = args
             .iter()
-            .zip(values)
-            .map(|(arg, value)| match (value, peel(arg)) {
-                (Some(value), _) => value,
-                (None, Expr::Closure(closure)) => self.closure(closure, &context),
-                (None, other) => self.expr(other),
+            .map(|arg| match peel(arg) {
+                Expr::Closure(closure) => self.repeated(Frame::Repeated, |eval| eval.closure(closure, fed)),
+                _ => self.expr(arg),
             })
             .collect();
         values.iter().for_each(|value| self.ran(&value.kind));
@@ -867,17 +979,22 @@ impl Eval<'_> {
         Arg { literal: value.literal.clone(), origin: value.origin.clone(), value: shape }
     }
 
-    /// The session handed to `to` at argument `place`, but for a callee whose signature takes it where
-    /// it can do nothing.
+    /// The session handed to `to` at argument `place`. A callee whose signature cannot take it there is
+    /// no call the build compiles; one that takes it where it can do nothing answers unread, beside the
+    /// others it may be.
     fn hand(&mut self, to: Vec<Callee>, place: usize, args: &[Val]) {
         let to: Vec<Callee> = to
             .into_iter()
-            .filter(|callee| match callee {
-                Callee::Item(at) => !self.krate.functions.get(*at).is_some_and(|function| self.lands_inert(function, place)),
-                Callee::Closure(_) => true,
+            .filter_map(|callee| match callee {
+                Callee::Item(at) => match self.krate.functions.get(at).and_then(|function| self.landing_on(function, place)) {
+                    Some(Landing::Never) => None,
+                    Some(landing) if self.inert(landing) => Some(Callee::Inert),
+                    _ => Some(callee),
+                },
+                other => Some(other),
             })
             .collect();
-        if to.is_empty() {
+        if to.iter().all(|callee| matches!(callee, Callee::Inert)) {
             return;
         }
         let args = args.iter().map(|value| self.arg(value)).collect();
@@ -895,12 +1012,16 @@ impl Eval<'_> {
         }
     }
 
-    /// What a call of `items` hands back, the call's `args` standing in for each callee's own.
+    /// What a call of `items` hands back, the call's `args` standing in for each callee's own: what a
+    /// callee makes of the session it is handed is made of what the session holds.
     fn returned(&self, items: &[usize], args: &[Val]) -> Origin {
         let mut origin = Origin::default();
         for returns in items.iter().filter_map(|item| self.session.returns.get(*item)) {
             origin.join(&Origin { params: BTreeSet::new(), ..returns.clone() });
-            returns.params.iter().filter_map(|param| args.get(*param)).for_each(|arg| origin.join(&arg.carried()));
+            for arg in returns.params.iter().filter_map(|param| args.get(*param)) {
+                origin.join(&arg.carried());
+                origin.held |= arg.session();
+            }
         }
         origin
     }
@@ -917,14 +1038,22 @@ impl Eval<'_> {
     fn method_call(&mut self, node: &syn::ExprMethodCall) -> Val {
         let receiver = self.expr(&node.receiver);
         self.ran(&receiver.kind);
-        let args = self.arguments(&node.args, receiver.carried());
         let method = node.method.to_string();
+        // A method of no type of the crate's, on a value other than the session, is a library's.
+        let outside = !receiver.session() && self.krate.methods_named(&method).is_empty();
+        let fed = if outside && HANDS_ITS_ITEMS.contains(&method.as_str()) { receiver.carried() } else { unnamed() };
+        let args = self.arguments(&node.args, &fed);
         let all: Vec<Val> = [receiver.clone()].into_iter().chain(args.iter().cloned()).collect();
+        // An entry of the tutorial lists keeps that origin only through the selections the pin's runner
+        // makes, which `keeps_the_entry` names one by one; every other selection is refused by name. The
+        // rule weighs the receiver's part alone, so what an argument came from is never taken with it.
+        let mut origin = receiver.carried();
+        if origin.listed && !keeps_the_entry(&method, &args) {
+            origin.listed = false;
+            origin.join(&Origin::made(format!("an entry of the tutorial lists taken by `.{method}({})`", text_of(&node.args))));
+        }
         // A method outside the crate is read as making its result of what it is handed.
-        let mut origin = all.iter().fold(Origin::default(), |mut origin, value| {
-            origin.join(&value.carried());
-            origin
-        });
+        args.iter().for_each(|arg| origin.join(&arg.carried()));
         if receiver.session() {
             let targets = self.krate.methods_of(&self.session.owner, &method);
             if targets.is_empty() {
@@ -942,12 +1071,6 @@ impl Eval<'_> {
             // crate of that name may be the one called, and one makes an id of its own.
             origin.join(&Origin::made(format!("`.{method}(..)` on a value whose type this cannot tell")));
         }
-        // An entry of the tutorial lists keeps that origin only through the selections the pin's runner
-        // makes, which `keeps_the_entry` names one by one; every other selection is refused by name.
-        if receiver.origin.listed && !keeps_the_entry(&method, &args) {
-            origin.listed = false;
-            origin.join(&Origin::made(format!("an entry of the tutorial lists taken by `.{method}({})`", text_of(&node.args))));
-        }
         for (at, _) in args.iter().enumerate().filter(|(_, arg)| arg.session()) {
             let targets = self.krate.methods_named(&method);
             if targets.is_empty() {
@@ -956,17 +1079,15 @@ impl Eval<'_> {
                 self.hand(targets.into_iter().map(Callee::Item).collect(), at + 1, &all);
             }
         }
-        // What the session holds, and a spec, stay what they are through the methods that unwrap them
-        // (`.ok_or_else(..)`, `.take()`).
         let kind = match receiver.kind {
-            kept @ (Kind::Held | Kind::Spec(_)) => kept,
+            kept @ (Kind::Held | Kind::Spec(_)) if KEEPS_THE_VALUE.contains(&method.as_str()) => kept,
             _ => Kind::Data,
         };
         Val { kind, ..Val::of(origin) }
     }
 
     fn call(&mut self, node: &syn::ExprCall) -> Val {
-        let args = self.arguments(&node.args, Origin::default());
+        let args = self.arguments(&node.args, &unnamed());
         let mut called = Origin::default();
         let target = match peel(&node.func) {
             Expr::Path(path) => match path.path.get_ident().and_then(|ident| self.lookup(&ident.to_string())).cloned() {
@@ -1008,13 +1129,18 @@ impl Eval<'_> {
             }),
         };
         origin.join(&called);
-        // What a call makes of what the session holds, the session still holds (`lock(&t.result)`).
-        let mut kind = if args.iter().any(|arg| arg.kind == Kind::Held) { Kind::Held } else { Kind::Data };
-        // The engine's lookup hands out the spec of the id it is given: its dispatch runs a command so.
-        if let Target::Items(items) = &target
-            && items.iter().any(|item| Some(*item) == self.session.lookup)
-        {
-            kind = Kind::Spec(args.first().and_then(|arg| arg.literal.clone()));
+        let mut kind = Kind::Data;
+        if let Target::Items(items) = &target {
+            // The engine's lookup hands out the spec of the id it is given: its dispatch runs a command so.
+            if items.iter().any(|item| Some(*item) == self.session.lookup) {
+                kind = Kind::Spec(args.first().and_then(|arg| arg.literal.clone()));
+            }
+            // The engine's task-result wrapper hands back a guard over the value it is given
+            // (`analysis/tracking.rs:159`, `lock(&t.result)` at `background/jobs.rs:162`), so what the session
+            // held it still holds. Any other function may make another value of it.
+            if items.iter().any(|item| Some(*item) == self.session.wrapper) && args.iter().any(|arg| arg.kind == Kind::Held) {
+                kind = Kind::Held;
+            }
         }
         let carried: Vec<usize> = args.iter().enumerate().filter(|(_, arg)| arg.session()).map(|(at, _)| at).collect();
         if carried.is_empty() {

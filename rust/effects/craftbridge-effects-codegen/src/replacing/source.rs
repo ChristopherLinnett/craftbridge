@@ -31,8 +31,12 @@ pub(crate) fn check_linked(pin: &str, commit: &str) -> Result<(), String> {
 
 /// The engine's `.rs` files at `commit`, by their path under its source folder.
 pub(crate) fn engine_files(commit: &str) -> Result<BTreeMap<String, String>, String> {
-    let database = database_holding(commit)?;
-    let listing = run(git(&database).args(["ls-tree", "-r", "-z", "--full-tree", commit, "--", ENGINE_SOURCES]))?;
+    files_at(&database_holding(commit)?, commit)
+}
+
+/// The engine's `.rs` files at `commit` in the git database `database`.
+pub(super) fn files_at(database: &Path, commit: &str) -> Result<BTreeMap<String, String>, String> {
+    let listing = run(git(database).args(["ls-tree", "-r", "-z", "--full-tree", commit, "--", ENGINE_SOURCES]))?;
     let listing = String::from_utf8(listing).map_err(|error| format!("git listed the engine's files in other than UTF-8: {error}"))?;
     let mut paths = Vec::new();
     let mut objects = Vec::new();
@@ -53,7 +57,7 @@ pub(crate) fn engine_files(commit: &str) -> Result<BTreeMap<String, String>, Str
     if paths.is_empty() {
         return Err(format!("commit {commit} holds no `{ENGINE_SOURCES}`: the engine's sources moved"));
     }
-    Ok(paths.into_iter().zip(read_objects(&database, &objects)?).collect())
+    Ok(paths.into_iter().zip(read_objects(database, &objects)?).collect())
 }
 
 /// The git database under the cargo home that holds `commit`: Cargo fetches every git dependency into
@@ -82,10 +86,12 @@ fn database_holding(commit: &str) -> Result<PathBuf, String> {
 }
 
 /// A git command on one database alone. A variable that points git at other objects would read a
-/// commit out of another store than the one named, so those are taken out of its environment.
-fn git(database: &Path) -> Command {
+/// commit out of another store than the one named, so those are taken out of its environment; and a
+/// replacement ref would hand back another object for the one named, so the tree read for the pin's
+/// commit could be another commit's, so replacement is off.
+pub(super) fn git(database: &Path) -> Command {
     let mut command = Command::new("git");
-    command.arg("--git-dir").arg(database);
+    command.arg("--no-replace-objects").arg("--git-dir").arg(database);
     for variable in ["GIT_DIR", "GIT_WORK_TREE", "GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE"] {
         command.env_remove(variable);
     }

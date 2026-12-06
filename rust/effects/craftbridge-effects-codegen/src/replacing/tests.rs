@@ -366,9 +366,35 @@ fn work_the_session_holds_was_handed_in_before_and_marks_nothing() {
 pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.script", "S", [], script), cmd!("x.wait", "W", [], wait)] }
 fn script(s: &mut Session, p: &Value) -> Result<Value> { let runner = s.script.ok_or_else(|| none())?; Ok(runner(s, p)) }
 fn wait(s: &mut Session, _: &Value) -> Result<Value> { let task = s.tasks.remove(0); match lock(&task.result).take() { Some(apply) => apply(s), None => ok() } }
-fn lock<T>(held: &T) -> Option<T> { None }
+mod tracking { pub fn lock<T>(held: &T) -> Option<T> { None } }
+use tracking::lock;
 "#;
     assert_eq!(marks_of(lib).unwrap(), set(&[]));
+}
+
+/// What the session holds, and a spec, stay what they are only through what hands back the very value
+/// it is given: anything else may hand back another function, so a call of what it makes is refused.
+#[test]
+fn held_work_and_a_spec_stay_what_they_are_only_through_what_hands_the_same_value_back() {
+    let lib = r#"
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.direct", "D", [], direct), cmd!("x.held", "H", [], held)] }
+fn direct(s: &mut Session, _: &Value) -> Result<Value> { s.replace_project(got(), None); ok() }
+fn swap(t: &mut Session) { t.replace_project(got(), None); }
+fn pick(count: usize) -> fn(&mut Session) { swap }
+mod commands { pub fn find(id: &str) -> Option<&'static CommandSpec> { None } }
+fn held(s: &mut Session, p: &Value) -> Result<Value> { CALL; ok() }
+"#;
+    for (call, why) in [
+        ("let chosen = pick(s.count); chosen(s)", "the session handed to `chosen`, a function value this cannot name"),
+        ("let chosen = s.hook.unwrap_or(swap); chosen(s)", "the session handed to `chosen`, a function value this cannot name"),
+        (
+            "let spec = commands::find(\"x.missing\").unwrap_or(commands::find(\"x.direct\").unwrap()); (spec.run)(s, p)",
+            "the session handed to `(spec . run)`, a function value this cannot name",
+        ),
+    ] {
+        let error = marks_of(&lib.replace("CALL", call)).unwrap_err();
+        assert!(error.contains(&format!("`x.held`: {why}")), "{call}: {error}");
+    }
 }
 
 #[test]
@@ -471,12 +497,12 @@ pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.assigned", "A", [], assigned)]
 fn assigned(s: &mut Session, _: &Value) -> Result<Value> { let mut t = Session::new(); t.inspect(); t = s; t.replace_project(got(), None); ok() }
 "#;
     assert_eq!(marks_of(assigned).unwrap(), set(&["x.assigned"]));
+    // A loop's second run replaces through the session its first run assigned.
     let looped = r#"
 pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.looped", "L", [], looped)] }
-fn looped(s: &mut Session, _: &Value) -> Result<Value> { let mut t = Session::new(); for _ in 0..2 { t = s; } ok() }
+fn looped(s: &mut Session, _: &Value) -> Result<Value> { let mut t = Session::new(); for _ in 0..2 { t.replace_project(got(), None); t = s; } ok() }
 "#;
-    let error = marks_of(looped).unwrap_err();
-    assert!(error.contains("`x.looped`: the session assigned to `t` inside a loop"), "{error}");
+    assert_eq!(marks_of(looped).unwrap(), set(&["x.looped"]));
 }
 
 #[test]
@@ -522,21 +548,25 @@ fn diverging(s: &mut Session, p: &Value) -> Result<Value> { let mut swap = if fl
     assert_eq!(marks_of(lib).unwrap(), set(&["x.blocked", "x.diverging"]));
 }
 
-/// Where the other side of the join may itself be callable and no closure this read — here a function
-/// handed in — a call of the joined value could run that instead, which is no proof: the call is refused
-/// by name, never answered with the closures alone.
+/// Where the other side of the join may itself be callable and no closure this read — a function handed
+/// in, or one a path names — a call of the joined value could run that instead, which is no proof: the
+/// call is refused by name, never answered with the closures alone.
 #[test]
 fn a_closure_joined_with_a_function_it_cannot_name_refuses_the_call() {
     let lib = r#"
-pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.either", "E", [], either)] }
-fn either(s: &mut Session, p: &Value, other: fn(&mut Session)) -> Result<Value> {
-    let mut swap = if flag(p) { || s.inspect() } else { other };
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.either", "E", [], handler)] }
+fn reset(t: &mut Session) { t.replace_project(got(), None); }
+fn handler(s: &mut Session, p: &Value) -> Result<Value> { either(s, p, reset); ok() }
+fn either(s: &mut Session, p: &Value, other: fn(&mut Session)) {
+    let swap: fn(&mut Session) = if flag(p) { |t: &mut Session| { t.inspect(); } } else { other };
     swap(s);
-    ok()
 }
 "#;
-    let error = marks_of(lib).unwrap_err();
-    assert!(error.contains("`x.either`: a call of `swap`, which may be a function this cannot name besides these closures"), "{error}");
+    let named = lib.replace("either(s, p, reset); ok()", "let swap: fn(&mut Session) = if flag(p) { |_| {} } else { reset }; swap(s); ok()");
+    for lib in [lib, named.as_str()] {
+        let error = marks_of(lib).unwrap_err();
+        assert!(error.contains("a call of `swap`, which may be a function this cannot name besides these closures"), "{lib}: {error}");
+    }
 }
 
 #[test]
@@ -678,7 +708,8 @@ mod commands { pub fn find(id: &str) -> Option<&'static CommandSpec> { None } }
 }
 
 /// An entry the lists hold, taken by a selection that picks one fixed entry — the number written at the
-/// call, or held in a name the code bound to it — is no runner's any entry.
+/// call, held in a name the code bound to it, or worked out from such numbers — is no runner's any entry.
+/// One taken by an index made of what the session holds, the step it is at, may be any of them.
 #[test]
 fn an_entry_of_the_lists_taken_by_a_fixed_selection_is_refused() {
     let lib = r#"
@@ -691,8 +722,9 @@ mod learn { pub fn tutorials() -> Vec<(String, Value)> { vec![] } }
         let error = marks_in(&[("lib.rs", &lib.replace("list[0]", taken))], &["x.inspect", "x.direct"], &[]).unwrap_err();
         assert!(error.contains("`x.first`: a command run by an id made by an entry of the tutorial lists taken by"), "{taken}: {error}");
     }
-    // An index the code writes elsewhere and hands to the selection by a name picks one entry too.
-    for bound in ["let index = 0;", "let (index, _) = (0, 1);"] {
+    // An index the code writes elsewhere, or works out, and hands to the selection by a name picks one
+    // entry too.
+    for bound in ["let index = 0;", "let (index, _) = (0, 1);", "let index = 1_usize - 1;"] {
         let named =
             lib.replace("let list = learn::tutorials();", &format!("let list = learn::tutorials(); {bound}")).replace("list[0]", "list.get(index).unwrap()");
         let error = marks_in(&[("lib.rs", &named)], &["x.inspect", "x.direct"], &[]).unwrap_err();
@@ -718,6 +750,11 @@ mod learn { pub fn tutorials() -> Vec<(String, Value)> { vec![] } }
 "#;
     let error = marks_in(&[("lib.rs", runner)], &["x.inspect", "x.direct"], &[]).unwrap_err();
     assert!(error.contains("`x.step`: a command run by an id made by an entry of the tutorial lists taken by `.get(index)`"), "{error}");
+    // The step the session is at, as a method of the session hands it back, may be any step.
+    let session = SESSION.replace("    pub fn inspect", "    pub fn step(&self) -> usize { self.at }\n    pub fn inspect");
+    let at = runner.replace("let index = 0;", "let index = s.step();");
+    let marked = marks_in(&[("lib.rs", &at), ("session.rs", &session)], &["x.inspect", "x.direct"], &[]).unwrap();
+    assert_eq!(marked, set(&["x.direct", "x.step"]));
 }
 
 /// The handler `a::Tool::run`, beside a second definition of the name `Tool` whose `run` replaces.
@@ -782,6 +819,13 @@ fn applied(s: &mut Session, p: &Value) -> Result<Value> { pick(p).apply(s); ok()
     assert!(error.contains("`x.applied`: the session handed to `apply`, whose definitions this cannot choose between answer differently"), "{error}");
     let agreed = lib.replace("s: &mut Session) {} }", "s: &mut Session) { s.replace_project(got(), None); } }");
     assert_eq!(marks_of(&agreed).unwrap(), set(&["x.applied"]));
+    // A definition that takes the session shared may be the one called, and cannot replace it: its vote
+    // stands, unread. One that cannot take the session at all is no call the build compiles there.
+    let shared = lib.replace("impl Plan { pub fn apply(&self, s: &mut Session) {} }", "impl Plan { pub fn apply(&self, s: &Session) { s.inspect(); } }");
+    let error = marks_of(&shared).unwrap_err();
+    assert!(error.contains("`x.applied`: the session handed to `apply`, whose definitions this cannot choose between answer differently"), "{error}");
+    let never = lib.replace("impl Plan { pub fn apply(&self, s: &mut Session) {} }", "impl Plan { pub fn apply(&self, c: [f32; 3]) {} }");
+    assert_eq!(marks_of(&never).unwrap(), set(&["x.applied"]));
 }
 
 #[test]
@@ -830,6 +874,200 @@ macro_rules! one { ($run:expr, $id:literal) => { cmd!($id, "O", [], $run) }; }
 pub fn specs() -> Vec<CommandSpec> { vec![one!(|s: &mut Session, _: &Value| { s.replace_project(got(), None); ok() }, "x.one")] }
 "#;
     assert_eq!(marks_of(lib).unwrap(), set(&["x.one"]));
+}
+
+/// A loop runs its body again with what the last run left: an id assigned after the dispatch is the
+/// next run's id. A closure assigned for a later run to call is refused where it is assigned.
+#[test]
+fn a_loop_is_read_through_every_run_it_may_make() {
+    let lib = r#"
+pub fn specs() -> Vec<CommandSpec> {
+    vec![cmd!("x.direct", "D", [], direct), cmd!("x.carried", "C", [], carried), cmd!("x.waited", "W", [], waited), cmd!("x.same", "S", [], same)]
+}
+fn direct(s: &mut Session, _: &Value) -> Result<Value> { s.replace_project(got(), None); ok() }
+fn carried(s: &mut Session, p: &Value) -> Result<Value> { let mut id = text_of(p); for _ in 0..2 { s.execute(id, json!({}))?; id = "x.direct"; } ok() }
+fn waited(s: &mut Session, _: &Value) -> Result<Value> { let mut id = "x.inspect"; let mut n = 0; while n < 2 { s.execute(id, json!({}))?; id = "x.direct"; n += 1; } ok() }
+fn same(s: &mut Session, p: &Value) -> Result<Value> { let id = text_of(p); for _ in 0..2 { s.execute(id, json!({}))?; } ok() }
+"#;
+    assert_eq!(marks_of(lib).unwrap(), set(&["x.carried", "x.direct", "x.waited"]));
+    let called = r#"
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.called", "C", [], called)] }
+fn called(s: &mut Session, _: &Value) -> Result<Value> {
+    let mut run = |t: &mut Session| { t.inspect(); };
+    for _ in 0..2 { run(s); run = |t: &mut Session| { t.replace_project(got(), None); }; }
+    ok()
+}
+"#;
+    let error = marks_of(called).unwrap_err();
+    assert!(error.contains("`x.called`: a closure assigned to `run`, which a later run of the code around it may call"), "{error}");
+}
+
+/// A closure handed to a call is run there, as often as the callee likes; one no call is handed may run
+/// later or never, so what it assigns to a name it captured is refused, and changes nothing meanwhile. A
+/// `return` in a closure hands back the closure's result.
+#[test]
+fn a_closure_assigns_and_returns_only_where_it_runs() {
+    let lib = r#"
+pub fn specs() -> Vec<CommandSpec> {
+    vec![cmd!("x.direct", "D", [], direct), cmd!("x.unused", "U", [], unused), cmd!("x.each", "E", [], each), cmd!("x.chosen", "C", [], chosen), cmd!("x.early", "R", [], early)]
+}
+fn direct(s: &mut Session, _: &Value) -> Result<Value> { s.replace_project(got(), None); ok() }
+fn unused(s: &mut Session, _: &Value) -> Result<Value> { let mut id = "x.inspect"; let _unused = || { id = "x.direct"; }; s.execute(id, json!({}))?; ok() }
+fn each(s: &mut Session, _: &Value) -> Result<Value> { let mut id = "x.inspect"; items().iter().for_each(|_| { let _ = s.execute(id, json!({})); id = "x.direct"; }); ok() }
+fn chosen(s: &mut Session, p: &Value) -> Result<Value> { let choose = || { return "x.direct"; }; s.execute(if flag(p) { choose() } else { text_of(p) }, json!({}))?; ok() }
+fn early(s: &mut Session, p: &Value) -> Result<Value> { let choose = || { if flag(p) { return "x.direct"; } "x.inspect" }; s.execute(choose(), json!({}))?; ok() }
+"#;
+    assert_eq!(marks_of(lib).unwrap(), set(&["x.chosen", "x.direct", "x.each", "x.early"]));
+    let called = lib.replace("let _unused = || { id = \"x.direct\"; };", "let mut set = || { id = \"x.direct\"; }; set();");
+    let error = marks_of(&called).unwrap_err();
+    assert!(error.contains("`x.unused`: `id` assigned in a closure no call is handed, or an async block, which may run later or never"), "{error}");
+}
+
+/// A closure's argument holds nothing this can name, whoever calls the closure, so a command run by an id
+/// from one is refused; only the library adaptor the pin carries an id through hands it the items of what
+/// it is called on.
+#[test]
+fn a_closures_argument_holds_what_its_caller_hands_it_only_from_the_pins_adaptor() {
+    let lib = r#"
+pub fn specs() -> Vec<CommandSpec> {
+    vec![
+        cmd!("x.direct", "D", [], direct),
+        cmd!("x.helped", "H", [], helped),
+        cmd!("x.folded", "F", [], folded),
+        cmd!("x.called", "C", [], called),
+        cmd!("x.lines", "L", [], lines),
+    ]
+}
+fn direct(s: &mut Session, _: &Value) -> Result<Value> { s.replace_project(got(), None); ok() }
+fn helper(s: &mut Session, id: &str, f: impl Fn(&mut Session, &str)) { f(s, "x.inspect") }
+fn helped(s: &mut Session, _: &Value) -> Result<Value> { helper(s, "x.direct", |t, id| { let _ = t.execute(id, json!({})); }); ok() }
+fn folded(s: &mut Session, p: &Value) -> Result<Value> { text_of(p).lines().fold("x.direct", |id, _| { let _ = s.execute(id, json!({})); id }); ok() }
+fn lines(s: &mut Session, p: &Value) -> Result<Value> { for id in text_of(p).lines().map(|l| l.trim()).filter(|l| !l.is_empty()) { s.execute(id, json!({}))?; } ok() }
+fn called(s: &mut Session, _: &Value) -> Result<Value> { let run = |t: &mut Session, id: &str| t.execute(id, json!({})); run(s, "x.direct")?; ok() }
+"#;
+    let error = marks_of(lib).unwrap_err();
+    for refused in ["x.helped", "x.folded", "x.called"] {
+        assert!(
+            error.contains(&format!("`{refused}`: a command run by an id made by a closure's argument, which the call that runs it hands over")),
+            "{error}"
+        );
+    }
+    assert!(!error.contains("x.lines"), "a script's own lines are its caller's question: {error}");
+}
+
+/// A future runs where it is polled, which this does not follow, and a `break` hands its value to a
+/// place this does not carry it: each is refused where it acts or carries an id.
+#[test]
+fn an_async_block_or_a_break_with_a_value_is_refused_where_it_matters() {
+    let lib = r#"
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.direct", "D", [], direct), cmd!("x.pending", "P", [], pending), cmd!("x.idle", "I", [], idle), cmd!("x.broken", "B", [], broken)] }
+fn direct(s: &mut Session, _: &Value) -> Result<Value> { s.replace_project(got(), None); ok() }
+fn pending(s: &mut Session, _: &Value) -> Result<Value> { let _pending = async { s.replace_project(got(), None); }; ok() }
+fn idle(s: &mut Session, _: &Value) -> Result<Value> { let _pending = async { 1 }; s.inspect(); ok() }
+fn broken(s: &mut Session, p: &Value) -> Result<Value> { let id = 'pick: { if flag(p) { break 'pick "x.direct"; } "x.inspect" }; s.execute(id, json!({}))?; ok() }
+"#;
+    let error = marks_of(lib).unwrap_err();
+    assert!(error.contains("`x.pending`: an async block that acts on the session, which runs only where it is polled"), "{error}");
+    assert!(error.contains("`x.broken`: a `break` with a value, `break 'pick \"x.direct\"`"), "{error}");
+    assert!(!error.contains("x.idle"), "{error}");
+}
+
+/// Run `lib`'s marks on a thread of their own, failing by name if they have not ended within the time
+/// the slowest stand-in engine takes many times over.
+fn marks_ending(lib: String) -> Result<BTreeSet<String>, String> {
+    let (send, answer) = std::sync::mpsc::channel();
+    std::thread::spawn(move || send.send(marks_of(&lib)));
+    answer.recv_timeout(std::time::Duration::from_secs(20)).expect("the walk did not settle")
+}
+
+/// A selection that clears what its receiver came from, on a value that receives it back through its
+/// own argument on the next pass, settles: the rule weighs the receiver alone, and every pass only joins.
+#[test]
+fn a_return_that_flips_between_passes_still_settles() {
+    let lib = r#"
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.direct", "D", [], direct), cmd!("x.listed", "L", [], listed)] }
+fn direct(s: &mut Session, _: &Value) -> Result<Value> { s.replace_project(got(), None); ok() }
+fn choose(more: bool) -> Option<Vec<(String, Value)>> { if more { choose(false).or(Some(learn::tutorials())) } else { None } }
+fn listed(s: &mut Session, _: &Value) -> Result<Value> { s.inspect(); ok() }
+mod learn { pub fn tutorials() -> Vec<(String, Value)> { vec![] } }
+"#;
+    assert_eq!(marks_ending(lib.to_string()).unwrap(), set(&["x.direct"]));
+    let run = lib.replace("{ s.inspect(); ok() }", "{ for (id, params) in choose(true).unwrap_or_default() { s.execute(&id, params)?; } ok() }");
+    let error = marks_ending(run).unwrap_err();
+    assert!(error.contains("`x.listed`: a command run by an id made by an entry of the tutorial lists taken by `.or("), "{error}");
+}
+
+/// What the crate's functions return is read for a bounded number of passes, and a loop or a closure a
+/// call runs for a bounded number of runs; past either bound the answer is refused by name.
+#[test]
+fn a_fixpoint_that_outgrows_its_bound_is_refused() {
+    let chain: String = (0..66).map(|at| format!("fn r{at}() -> &'static str {{ r{}() }}\n", at + 1)).collect();
+    let lib = format!(
+        "pub fn specs() -> Vec<CommandSpec> {{ vec![cmd!(\"x.far\", \"F\", [], far)] }}\nfn far(s: &mut Session, _: &Value) -> Result<Value> {{ s.execute(r0(), json!({{}}))?; ok() }}\n{chain}fn r66() -> &'static str {{ \"x.direct\" }}\n"
+    );
+    let error = marks_of(&lib).unwrap_err();
+    assert!(error.contains("what the engine's functions return still grows after 64 passes"), "{error}");
+    let names: String = (0..17).map(|at| format!("let mut a{at} = \"x.inspect\"; ")).collect();
+    let steps: String = (0..16).map(|at| format!("a{at} = a{}; ", at + 1)).collect();
+    let lib = format!(
+        "pub fn specs() -> Vec<CommandSpec> {{ vec![cmd!(\"x.long\", \"L\", [], long)] }}\nfn long(s: &mut Session, _: &Value) -> Result<Value> {{ {names}loop {{ {steps}a16 = \"x.direct\"; }} s.execute(a0, json!({{}}))?; ok() }}\n"
+    );
+    let error = marks_of(&lib).unwrap_err();
+    assert!(error.contains("`x.long`: a loop or a closure a call runs, whose names still change after 16 runs"), "{error}");
+}
+
+/// Code a refusal leaves unread may be what a function returns, so what it returns names the refusal.
+#[test]
+fn a_function_whose_return_was_read_with_a_refusal_returns_that_refusal() {
+    let lib = r#"
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.direct", "D", [], direct), cmd!("x.next", "N", [], next_one)] }
+fn direct(s: &mut Session, _: &Value) -> Result<Value> { s.replace_project(got(), None); ok() }
+fn next() -> &'static str { #[cfg(feature = "extra")] return "x.direct"; "x.inspect" }
+fn next_one(s: &mut Session, _: &Value) -> Result<Value> { s.execute(next(), json!({}))?; ok() }
+"#;
+    let error = marks_of(lib).unwrap_err();
+    assert!(error.contains("`x.next`: a command run by an id made by code under `cfg (feature = \"extra\")`"), "{error}");
+}
+
+/// An operator's left side runs first, so a `let` chain's binding is what its right side reads.
+#[test]
+fn a_let_chain_binds_before_what_follows_it_reads() {
+    let lib = r#"
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.direct", "D", [], direct), cmd!("x.chained", "C", [], chained)] }
+fn direct(s: &mut Session, _: &Value) -> Result<Value> { s.replace_project(got(), None); ok() }
+fn chained(s: &mut Session, _: &Value) -> Result<Value> { let id = "x.inspect"; if let Some(id) = Some("x.direct") && s.execute(id, json!({})).is_ok() {} ok() }
+"#;
+    assert_eq!(marks_of(lib).unwrap(), set(&["x.chained", "x.direct"]));
+}
+
+/// The sources are the pin's own: a replacement ref in the database never hands back another commit's.
+#[test]
+fn the_sources_are_read_at_the_pins_own_commit_whatever_replaces_it() {
+    let database = crate::tests::temp("replaced");
+    let _ = std::fs::remove_dir_all(&database);
+    let git = |args: &[&str], input: &str| -> String {
+        let mut command = source::git(&database);
+        command.args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"]).args(args);
+        command.env("GIT_CONFIG_GLOBAL", "/dev/null").env("GIT_CONFIG_NOSYSTEM", "1").env("GIT_INDEX_FILE", database.join("index"));
+        let mut child = command.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).spawn().unwrap();
+        std::io::Write::write_all(&mut child.stdin.take().unwrap(), input.as_bytes()).unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success(), "git {args:?}");
+        String::from_utf8(out.stdout).unwrap().trim().to_string()
+    };
+    git(&["init", "--bare", "-q"], "");
+    let commit = |text: &str| {
+        let blob = git(&["hash-object", "-w", "--stdin"], text);
+        git(&["update-index", "--add", "--cacheinfo", &format!("100644,{blob},crates/engine/src/lib.rs")], "");
+        let tree = git(&["write-tree"], "");
+        git(&["commit-tree", &tree], "commit")
+    };
+    let pin = commit("pub fn pinned() {}\n");
+    let other = commit("pub fn other() {}\n");
+    git(&["replace", &pin, &other], "");
+    let files = source::files_at(&database, &pin);
+    std::fs::remove_dir_all(&database).unwrap();
+    assert_eq!(files.unwrap().get("lib.rs").map(String::as_str), Some("pub fn pinned() {}\n"));
 }
 
 #[test]
