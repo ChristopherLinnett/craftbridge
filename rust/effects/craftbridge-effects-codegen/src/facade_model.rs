@@ -7,10 +7,10 @@
 //! [`crate::facade::plan`] decides at the pinned revision — every namespace and the names it gives, every
 //! method and parameter with its type, enum and words, and every sentence the facades write — with what
 //! [`crate::facade`] fixes for every facade alike, the type the SDK defines for a key and the member a
-//! namespace's type keeps its engine by, plus what the surface marks each command: `journal`. What the
-//! Swift and Kotlin emitters are given and what this file holds are one decision of
-//! [`crate::facade::plan`], so they cannot disagree; a test weighs the file against that same plan and
-//! against what the emitters write.
+//! namespace's type keeps its engine by, plus what the surface marks each command: `journal` and
+//! `replacesProject`. What the Swift and Kotlin emitters are given and what this file holds are one
+//! decision of [`crate::facade::plan`], so they cannot disagree; a test weighs the file against that
+//! same plan and against what the emitters write.
 //!
 //! The shape is the one `plan/contracts/facade-model.schema.json` describes, written in code here and
 //! nowhere else, as [`crate::model`] does for the surface file: what the schema requires is required of
@@ -37,8 +37,9 @@ pub(crate) const FILE: &str = "facade-model.json";
 
 /// The shape the file is written in, which the schema fixes. A change a reader of the file would read
 /// otherwise — a key added, renamed or dropped, or one coming to mean something else — raises it, here
-/// and in the schema, so a reader built for an earlier shape refuses the file by this number.
-pub(crate) const SCHEMA_VERSION: u32 = 1;
+/// and in the schema, so a reader built for an earlier shape refuses the file by this number. Version 2
+/// gave every method its `replacesProject`.
+pub(crate) const SCHEMA_VERSION: u32 = 2;
 
 /// The model's text: `namespaces`, the plan of `surface`'s commands, in the shape the schema describes —
 /// pretty-printed, objects with their keys in sorted order, ending in one newline, exactly as
@@ -90,8 +91,10 @@ struct ModelNamespace {
 }
 
 /// One command, as [`Method`] decides it. `journal` is the surface's mark of whether the engine records
-/// the command in its journal, the steps it writes out as a replay script; the model writes it because a
-/// generated facade of another language has no other way to say which commands the engine journals.
+/// the command in its journal, the steps it writes out as a replay script, and `replacesProject` its
+/// mark of whether running the command ends in the replacement of the session's project, so the caller
+/// holds a different one afterwards; the model writes both because a generated facade of another
+/// language has no other way to say either without reading the engine.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 struct ModelMethod {
     id: String,
@@ -99,6 +102,8 @@ struct ModelMethod {
     summary: String,
     detail: String,
     journal: bool,
+    #[serde(rename = "replacesProject")]
+    replaces_project: bool,
     params: Vec<ModelParam>,
 }
 
@@ -179,6 +184,7 @@ impl ModelMethod {
             summary: method.summary.clone(),
             detail: method.detail.clone(),
             journal: method.journal,
+            replaces_project: method.replaces_project,
             params: method.params.iter().map(ModelParam::of).collect(),
         }
     }
@@ -222,8 +228,8 @@ mod tests {
     use serde_json::Value;
     use std::collections::BTreeSet;
 
-    /// A surface with one enum key, one reference, a namespace below another, and both marks of
-    /// journalling, which is what these tests weigh the file against.
+    /// A surface with one enum key, one reference, a namespace below another, and the marks of
+    /// journalling and of replacing the project, which is what these tests weigh the file against.
     fn fixture() -> Surface {
         let motion_blur = Command::of(
             "layer.mask.motionBlur",
@@ -237,7 +243,7 @@ mod tests {
                     "New Text.",
                     vec![Key::typed("text", true, &KeyType::Str, "The text."), Key::typed("effect", false, &KeyType::Ref, "")],
                 ),
-                Command { journal: false, ..motion_blur },
+                Command { journal: false, replaces_project: true, ..motion_blur },
             ],
             vec![],
         )
@@ -276,7 +282,7 @@ mod tests {
             &[],
         ),
         (&["namespaces", "0"], &["path", "typeName", "name", "doc", "methods", "enums"], &["parent"]),
-        (&["namespaces", "0", "methods", "0"], &["id", "name", "summary", "detail", "journal", "params"], &[]),
+        (&["namespaces", "0", "methods", "0"], &["id", "name", "summary", "detail", "journal", "replacesProject", "params"], &[]),
         (&["namespaces", "0", "methods", "0", "params", "0"], &["key", "name", "required", "type", "doc"], &["enumName"]),
         (&["namespaces", "0", "enums", "0"], &["name", "command", "key", "doc", "cases"], &[]),
         (&["namespaces", "0", "enums", "0", "cases", "0"], &["name", "value", "doc"], &[]),
@@ -301,7 +307,7 @@ mod tests {
     /// version such a change raises.
     #[test]
     fn the_file_holds_exactly_the_shape_its_schema_version_names() {
-        assert_eq!(SCHEMA_VERSION, 1, "SHAPE is the shape of version 1: a change of shape raises the version, here and in the schema");
+        assert_eq!(SCHEMA_VERSION, 2, "SHAPE is the shape of version 2: a change of shape raises the version, here and in the schema");
         let surface = fixture();
         let value: Value = serde_json::from_str(&render(&surface, &crate::facade::plan(&surface.commands).unwrap()).unwrap()).unwrap();
         for (path, required, optional) in SHAPE {
@@ -319,7 +325,13 @@ mod tests {
         let text = render(&surface, &namespaces).unwrap();
         assert!(text.starts_with("{\n  \"app\": \"effectcraft\",\n  \"engine\": \"engine\",\n  \"engineVersion\""), "{text}");
         assert!(text.ends_with("}\n") && !text.ends_with("\n\n"));
-        for (before, after) in [("\"detail\"", "\"id\""), ("\"id\"", "\"journal\""), ("\"journal\"", "\"params\""), ("\"params\"", "\"summary\"")] {
+        for (before, after) in [
+            ("\"detail\"", "\"id\""),
+            ("\"id\"", "\"journal\""),
+            ("\"journal\"", "\"params\""),
+            ("\"params\"", "\"replacesProject\""),
+            ("\"replacesProject\"", "\"summary\""),
+        ] {
             assert!(text.find(before) < text.find(after), "{before} sorts before {after}: {text}");
         }
         assert!(!text.contains(": null"), "a key a namespace or parameter has not is absent, not null: {text}");
@@ -399,8 +411,8 @@ mod tests {
         assert_eq!(mask["parent"], "LayerCommands", "a namespace below another says which");
         let method = mask["methods"].as_array().unwrap().first().unwrap();
         assert_eq!(
-            (method["id"].as_str(), method["name"].as_str(), method["journal"].as_bool()),
-            (Some("layer.mask.motionBlur"), Some("motionBlur"), Some(false))
+            (method["id"].as_str(), method["name"].as_str(), method["journal"].as_bool(), method["replacesProject"].as_bool()),
+            (Some("layer.mask.motionBlur"), Some("motionBlur"), Some(false), Some(true))
         );
         assert!(method.get("summary").is_some() && method.get("detail").is_some(), "every method is documented: {text}");
         let param = method["params"].as_array().unwrap().first().unwrap();
@@ -426,8 +438,8 @@ mod tests {
     /// without it.
     #[test]
     fn what_the_schema_requires_is_required_and_what_it_leaves_optional_defaults() {
-        let minimal = r#"{"schemaVersion":1,"app":"effectcraft","engineVersion":"1","pin":"0123abcd","engine":"engine","extra":"extra","extraDoc":"d","returnsDoc":"d","throwsDoc":"d","wordDoc":"d","fromWordDoc":"d","sdkTypes":{},
-"namespaces":[{"path":"layer","typeName":"LayerCommands","name":"layer","doc":"d","methods":[{"id":"l.n","name":"newText","summary":"s","detail":"d","journal":true,
+        let minimal = r#"{"schemaVersion":2,"app":"effectcraft","engineVersion":"1","pin":"0123abcd","engine":"engine","extra":"extra","extraDoc":"d","returnsDoc":"d","throwsDoc":"d","wordDoc":"d","fromWordDoc":"d","sdkTypes":{},
+"namespaces":[{"path":"layer","typeName":"LayerCommands","name":"layer","doc":"d","methods":[{"id":"l.n","name":"newText","summary":"s","detail":"d","journal":true,"replacesProject":true,
 "params":[{"key":"k","name":"k","required":false,"type":"bool","doc":""}]}],
 "enums":[{"name":"E","command":"l.n","key":"k","doc":"d","cases":[{"name":"on","value":"on","doc":""}]}]}]}"#;
         let read: FacadeModel = serde_json::from_str(minimal).unwrap();
@@ -491,9 +503,10 @@ mod tests {
                         written_method.name.as_str(),
                         written_method.summary.as_str(),
                         written_method.detail.as_str(),
-                        written_method.journal
+                        written_method.journal,
+                        written_method.replaces_project
                     ),
-                    (method.id.as_str(), method.name.as_str(), method.summary.as_str(), method.detail.as_str(), method.journal),
+                    (method.id.as_str(), method.name.as_str(), method.summary.as_str(), method.detail.as_str(), method.journal, method.replaces_project),
                     "method `{}`",
                     method.id
                 );
@@ -546,11 +559,16 @@ mod tests {
         );
     }
 
-    #[test]
-    fn every_method_in_the_model_says_what_the_surface_says_about_journalling() {
-        let surface = crate::surface::build(crate::surface::TEST_PIN).unwrap();
-        let model = read(&render(&surface, &crate::facade::plan(&surface.commands).unwrap()).unwrap());
-        let mut journalled = 0;
+    /// Count, beside the total, the model's methods on which what `of` reads from the model and
+    /// what it reads from the surface agree, naming the first method they differ on. Every flag
+    /// the model copies from the surface is weighed through this one walk.
+    fn counted_in_agreement(
+        surface: &Surface,
+        model: &FacadeModel,
+        words: &str,
+        of: impl Fn(&ModelMethod, &crate::model::Command) -> (bool, bool),
+    ) -> (usize, usize) {
+        let mut agreed = 0;
         let mut methods = 0;
         for namespace in &model.namespaces {
             for method in &namespace.methods {
@@ -560,15 +578,39 @@ mod tests {
                     .iter()
                     .find(|command| command.id == method.id)
                     .unwrap_or_else(|| panic!("`{}` is in the model but no command of the surface", method.id));
-                assert_eq!(method.journal, command.journal, "`{}` is journalled differently by the model and the surface", method.id);
-                if method.journal {
-                    journalled += 1;
+                let (as_model, as_surface) = of(method, command);
+                if as_model != as_surface {
+                    panic!("`{}` is treated as {words} differently by the model and the surface", method.id);
+                }
+                if as_model {
+                    agreed += 1;
                 }
             }
         }
+        (agreed, methods)
+    }
+
+    #[test]
+    fn every_method_in_the_model_says_what_the_surface_says_about_journalling() {
+        let surface = crate::surface::build(crate::surface::TEST_PIN).unwrap();
+        let model = read(&render(&surface, &crate::facade::plan(&surface.commands).unwrap()).unwrap());
+        let (journalled, methods) = counted_in_agreement(&surface, &model, "journalled", |method, command| (method.journal, command.journal));
         assert!(
             journalled > 0 && journalled < methods,
             "the surface at the pin marks some commands journalled and some not, or this test weighs nothing: {journalled} of {methods}"
+        );
+    }
+
+    #[test]
+    fn every_method_in_the_model_says_what_the_surface_says_about_replacing_the_project() {
+        let pin = crate::surface::workspace_pin().unwrap();
+        let surface = crate::surface::build_marked(&pin).unwrap();
+        let model = read(&render(&surface, &crate::facade::plan(&surface.commands).unwrap()).unwrap());
+        let (replacing, methods) =
+            counted_in_agreement(&surface, &model, "marked `replacesProject`", |method, command| (method.replaces_project, command.replaces_project));
+        assert!(
+            replacing > 0 && replacing < methods,
+            "the surface at the pin marks some commands replacing and some not, or this test weighs nothing: {replacing} of {methods}"
         );
     }
 

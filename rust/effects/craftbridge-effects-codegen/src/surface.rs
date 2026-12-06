@@ -9,9 +9,13 @@
 //! way — through the refusal itself, which EffectCraft answers publicly for a command or a tool it
 //! withholds while confined — never from a list of refused names, which EffectCraft keeps private; and
 //! the plugin's mark is its door's own answer (`craftbridge_effects::withheld_outright`), never a list
-//! kept here. The door withholds no tool by name: it reads the commands a tool call runs. The output is
-//! a pure function of the pinned engine, the plugin and the pin, so a regeneration is byte for byte the
-//! file that was committed.
+//! kept here. The door withholds no tool by name: it reads the commands a tool call runs. The one mark
+//! not read this way is `replacesProject`: which command replaces its session's project lives in what
+//! handlers do, which no registry answer reaches, so [`crate::replacing`] reads that mark from the
+//! pinned crate's sources — a read of sources where everything else is a read of the registry — and
+//! answers it afresh at every pin rather than from a list kept here. The output is a pure function of
+//! the pinned engine, the plugin and the pin, so a regeneration is byte for byte the file that was
+//! committed.
 
 use crate::model::{Command, Key, Surface, Tool};
 use crate::types::type_key;
@@ -39,6 +43,31 @@ pub(crate) const ENGINE_VERSION: &str = effectcraft_engine::project::APP_VERSION
 pub(crate) fn build(pin: &str) -> Result<Surface, String> {
     check_pin(pin)?;
     surface_of(pin, ENGINE_VERSION, command_specs(), tools::catalogue())
+}
+
+/// The surface as the file holds it: [`build`]'s with every command marked `replacesProject` by
+/// [`crate::replacing`], which follows what each handler and every command it runs does with the
+/// caller's session.
+pub(crate) fn build_marked(pin: &str) -> Result<Surface, String> {
+    let mut surface = build(pin)?;
+    crate::replacing::apply(&mut surface, pin)?;
+    Ok(surface)
+}
+
+/// The commit the workspace pins EffectCraft at, read from the manifest line that names it — the one
+/// place the pin is written — so a regeneration can be asked for the pin the checkout actually holds.
+#[cfg(test)]
+pub(crate) fn workspace_pin() -> Result<String, String> {
+    let manifest = concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.toml");
+    let text = std::fs::read_to_string(manifest).map_err(|error| format!("cannot read {manifest}: {error}"))?;
+    let rev = text
+        .lines()
+        .filter(|line| line.trim_start().starts_with("effectcraft-engine"))
+        .find_map(|line| line.split("rev = \"").nth(1).and_then(|tail| tail.split('"').next()))
+        .map(str::to_string)
+        .ok_or(format!("{manifest}: no `{}` line names a `rev`", "effectcraft-engine"))?;
+    check_pin(&rev)?;
+    Ok(rev)
 }
 
 /// Every command of the pinned engine, by id: the one reading of the registry that the surface file and
@@ -87,6 +116,9 @@ fn command_of(spec: &CommandSpec, confinement: &Confinement) -> Command {
         journal: spec.journal,
         refused_under_confinement: crate::refused::command_refused(confinement, spec.id),
         withheld_by_plugin: craftbridge_effects::withheld_outright(spec.id),
+        // No mark from the registry: what a command does with the session it runs on is not what the
+        // registry says of it — `build_marked` carries the answer, read from the engine's sources.
+        replaces_project: false,
         keys: keys_of(spec),
     }
 }
@@ -143,6 +175,26 @@ mod tests {
 
     fn key<'a>(surface: &'a Surface, id: &str, name: &str) -> &'a Key {
         command(surface, id).keys.iter().find(|key| key.name == name).unwrap()
+    }
+
+    /// The engine at the pin, as [`crate::replacing`] reads it through this file's marks: the commands
+    /// whose run ends in the replacement of the caller's session are exactly these, and none of the
+    /// neighbours that read like them and are not — the purge that empties a history, the batch and the
+    /// script that run only what a caller hands them, the watch folder and the thumbnail that replace
+    /// sessions they made themselves, the template they save into — is one.
+    #[test]
+    fn the_surface_marks_exactly_the_commands_that_replace_the_project() {
+        let pin = workspace_pin().unwrap();
+        let surface = build_marked(&pin).unwrap();
+        let marked: Vec<&str> = surface.commands.iter().filter(|c| c.replaces_project).map(|c| c.id.as_str()).collect();
+        assert_eq!(
+            marked,
+            ["file.closeProject", "file.newProject", "file.open", "file.openDemoProject", "file.openRecent", "file.revert", "learn.step", "templates.create"],
+            "every marked command reaches the replacement and no unmarked one does"
+        );
+        for not in ["edit.purgeUndo", "engine.batch", "file.runScript", "file.watchFolder", "file.watchFolder.poll", "templates.thumbnail", "templates.saveAs", "file.runShutdownScripts"] {
+            assert!(!command(&surface, not).replaces_project, "`{not}` does not replace the caller's project");
+        }
     }
 
     #[test]

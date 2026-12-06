@@ -443,6 +443,7 @@ A failed step of `run` names its step whichever row it maps onto: `CommandFailed
           "journal": { "type": "boolean" },
           "refusedUnderConfinement": { "type": "boolean" },
           "withheldByPlugin": { "type": "boolean" },
+          "replacesProject": { "type": "boolean" },
           "keys": {
             "type": "array",
             "items": {
@@ -477,7 +478,7 @@ A failed step of `run` names its step whichever row it maps onto: `CommandFailed
 }
 ```
 
-**The facade model** (`facade-model.json`, written by the generator beside the surface, at `rust/effects/craftbridge-effects-codegen/generated/facade-model.json`, the path a generator in another language reads it at, §21): what a facade of a language the codegen holds no emitter of is planned from — the namespaces, names, parameters and enums `facade::plan` decides, each command's `journal` mark as the surface words it, the type the SDK defines for each key type it defines one for (`sdkTypes`: a `bool`, `number` or `string` key is passed as the language's own type, and an `enum` key as its `enumName`), and the member a namespace's type keeps its engine by (`engine`). A method takes its `params` in their order, each optional unless `required`, then the optional `extra`, a map of key names to values of the `json` type, and answers the `json` type; a namespace is the property `name` of its `parent`'s type, or of the engine's when it has no `parent`. `schemaVersion` names the shape and a change of shape raises it, so a reader built in another repository for another shape refuses the file by that number rather than read it wrong; the surface file names none, since the codegen reads every surface it is given, an earlier pin's too, through the defaults of the keys a file lacks.
+**The facade model** (`facade-model.json`, written by the generator beside the surface, at `rust/effects/craftbridge-effects-codegen/generated/facade-model.json`, the path a generator in another language reads it at, §21): what a facade of a language the codegen holds no emitter of is planned from — the namespaces, names, parameters and enums `facade::plan` decides, each command's `journal` and `replacesProject` marks as the surface words them, the type the SDK defines for each key type it defines one for (`sdkTypes`: a `bool`, `number` or `string` key is passed as the language's own type, and an `enum` key as its `enumName`), and the member a namespace's type keeps its engine by (`engine`). A method takes its `params` in their order, each optional unless `required`, then the optional `extra`, a map of key names to values of the `json` type, and answers the `json` type; a namespace is the property `name` of its `parent`'s type, or of the engine's when it has no `parent`. `schemaVersion` names the shape and a change of shape raises it, so a reader built in another repository for another shape refuses the file by that number rather than read it wrong; the surface file names none, since the codegen reads every surface it is given, an earlier pin's too, through the defaults of the keys a file lacks.
 
 <!-- @code contracts/facade-model.schema.json -->
 ```json
@@ -487,7 +488,7 @@ A failed step of `run` names its step whichever row it maps onto: `CommandFailed
   "type": "object",
   "required": ["schemaVersion", "app", "engineVersion", "pin", "engine", "extra", "extraDoc", "returnsDoc", "throwsDoc", "wordDoc", "fromWordDoc", "sdkTypes", "namespaces"],
   "properties": {
-    "schemaVersion": { "const": 1 },
+    "schemaVersion": { "const": 2 },
     "app": { "const": "effectcraft" },
     "engineVersion": { "type": "string" },
     "pin": { "type": "string", "pattern": "^[0-9a-f]{8,40}$" },
@@ -514,13 +515,14 @@ A failed step of `run` names its step whichever row it maps onto: `CommandFailed
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["id", "name", "summary", "detail", "journal", "params"],
+              "required": ["id", "name", "summary", "detail", "journal", "replacesProject", "params"],
               "properties": {
                 "id": { "type": "string" },
                 "name": { "type": "string" },
                 "summary": { "type": "string" },
                 "detail": { "type": "string" },
                 "journal": { "type": "boolean" },
+                "replacesProject": { "type": "boolean" },
                 "params": {
                   "type": "array",
                   "items": {

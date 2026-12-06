@@ -40,6 +40,7 @@
           "journal": true,
           "name": "addKeyframe",
           "params": [],
+          "replacesProject": false,
           "summary": "Add Keyframe."
         },
         {
@@ -63,6 +64,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Apply Built-in Animation Preset."
         },
         {
@@ -93,6 +95,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Apply Animation Preset."
         },
         {
@@ -123,6 +126,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Recent Animation Presets."
         },
         {
@@ -131,6 +135,7 @@
           "journal": true,
           "name": "browsePresets",
           "params": [],
+          "replacesProject": false,
           "summary": "Browse Presets."
         },
         {
@@ -147,6 +152,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Built-in Animation Presets."
         },
         {
@@ -155,6 +161,7 @@
           "journal": true,
           "name": "clearRecentPresets",
           "params": [],
+          "replacesProject": false,
           "summary": "Clear Recent Presets."
         },
         {
@@ -172,6 +179,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Reveal Properties."
         },
         {
@@ -195,6 +203,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Save Animation Preset."
         }
       ],
@@ -254,6 +263,7 @@
           "journal": true,
           "name": "about",
           "params": [],
+          "replacesProject": false,
           "summary": "About EffectCraft."
         },
         {
@@ -262,6 +272,7 @@
           "journal": false,
           "name": "capabilities",
           "params": [],
+          "replacesProject": false,
           "summary": "App Capabilities."
         },
         {
@@ -278,6 +289,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Quick Apply."
         },
         {
@@ -302,6 +314,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Find."
         },
         {
@@ -310,6 +323,7 @@
           "journal": true,
           "name": "gpuInfo",
           "params": [],
+          "replacesProject": false,
           "summary": "GPU Information."
         },
         {
@@ -318,6 +332,7 @@
           "journal": true,
           "name": "hide",
           "params": [],
+          "replacesProject": false,
           "summary": "Hide EffectCraft."
         },
         {
@@ -326,6 +341,7 @@
           "journal": true,
           "name": "hideOthers",
           "params": [],
+          "replacesProject": false,
           "summary": "Hide Others."
         },
         {
@@ -334,6 +350,7 @@
           "journal": true,
           "name": "keyboardShortcuts",
           "params": [],
+          "replacesProject": false,
           "summary": "Keyboard Shortcuts."
         },
         {
@@ -342,6 +359,7 @@
           "journal": true,
           "name": "quit",
           "params": [],
+          "replacesProject": false,
           "summary": "Quit EffectCraft."
         },
         {
@@ -358,6 +376,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Settings."
         },
         {
@@ -366,6 +385,7 @@
           "journal": true,
           "name": "showAll",
           "params": [],
+          "replacesProject": false,
           "summary": "Show All."
         },
         {
@@ -383,6 +403,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Templates."
         }
       ],
@@ -400,6 +421,7 @@
           "journal": false,
           "name": "diskStats",
           "params": [],
+          "replacesProject": false,
           "summary": "Disk Cache Statistics."
         }
       ],
@@ -481,6 +503,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Analyze."
         },
         {
@@ -489,6 +512,7 @@
           "journal": true,
           "name": "cancel",
           "params": [],
+          "replacesProject": false,
           "summary": "Cancel."
         },
         {
@@ -512,6 +536,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Create Camera."
         },
         {
@@ -563,6 +588,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Create from Camera Solve."
         },
         {
@@ -600,6 +626,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Delete Selected Points."
         },
         {
@@ -630,6 +657,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Dolly Camera."
         },
         {
@@ -695,6 +723,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Export Scene to Blender."
         },
         {
@@ -718,6 +747,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Create Cameras from 3D Model."
         },
         {
@@ -734,6 +764,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Create Camera from 3D View."
         },
         {
@@ -764,6 +795,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Link Focus Distance to Layer."
         },
         {
@@ -787,6 +819,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Link Focus Distance to Point of Interest."
         },
         {
@@ -838,6 +871,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Orbit Camera."
         },
         {
@@ -861,6 +895,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Create Orbit Null."
         },
         {
@@ -898,6 +933,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Pan Camera."
         },
         {
@@ -928,6 +964,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "3D Camera Tracker Points."
         },
         {
@@ -958,6 +995,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Select Track Points."
         },
         {
@@ -988,6 +1026,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Set Focus Distance to Layer."
         },
         {
@@ -1018,6 +1057,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Set Ground Plane and Origin."
         },
         {
@@ -1041,6 +1081,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "3D Camera Tracker Status."
         },
         {
@@ -1101,6 +1142,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Create Stereo 3D Rig."
         }
       ],
@@ -1126,6 +1168,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Describe Command."
         },
         {
@@ -1156,6 +1199,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "List Commands."
         }
       ],
@@ -1305,6 +1349,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Activate Most Recent Composition in Hierarchy."
         },
         {
@@ -1328,6 +1373,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Add Marker."
         },
         {
@@ -1344,6 +1390,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Close Composition."
         },
         {
@@ -1374,6 +1421,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Copy Frame to Clipboard."
         },
         {
@@ -1390,6 +1438,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Crop Comp to Selected Layer(s) Bounds."
         },
         {
@@ -1406,6 +1455,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Crop Comp to Region of Interest."
         },
         {
@@ -1422,6 +1472,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Delete All Markers."
         },
         {
@@ -1438,6 +1489,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Delete Composition Preset."
         },
         {
@@ -1446,6 +1498,7 @@
           "journal": true,
           "name": "flowchart",
           "params": [],
+          "replacesProject": false,
           "summary": "Composition Flowchart."
         },
         {
@@ -1462,6 +1515,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Composition Info."
         },
         {
@@ -1470,6 +1524,7 @@
           "journal": true,
           "name": "miniFlowchart",
           "params": [],
+          "replacesProject": false,
           "summary": "Composition Mini-Flowchart."
         },
         {
@@ -1606,6 +1661,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "New Composition."
         },
         {
@@ -1622,6 +1678,7 @@
               "type": "ref"
             }
           ],
+          "replacesProject": false,
           "summary": "Open Composition."
         },
         {
@@ -1638,6 +1695,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Open in Essential Graphics."
         },
         {
@@ -1646,6 +1704,7 @@
           "journal": false,
           "name": "presets",
           "params": [],
+          "replacesProject": false,
           "summary": "Composition Presets."
         },
         {
@@ -1670,6 +1729,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Renderer."
         },
         {
@@ -1687,6 +1747,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Responsive Design — Time."
         },
         {
@@ -1703,6 +1764,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Reveal Composition in Project."
         },
         {
@@ -1747,6 +1809,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "File."
         },
         {
@@ -1784,6 +1847,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "ProEXR."
         },
         {
@@ -1821,6 +1885,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Photoshop Layers."
         },
         {
@@ -1865,6 +1930,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Save Composition Preset."
         },
         {
@@ -1902,6 +1968,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Scale Composition."
         },
         {
@@ -1910,6 +1977,7 @@
           "journal": true,
           "name": "setPosterTime",
           "params": [],
+          "replacesProject": false,
           "summary": "Set Poster Time."
         },
         {
@@ -1934,6 +2002,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Composition Switch."
         },
         {
@@ -2070,6 +2139,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Composition Settings."
         },
         {
@@ -2086,6 +2156,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Trim Comp to Work Area."
         },
         {
@@ -2117,6 +2188,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Set Work Area."
         },
         {
@@ -2140,6 +2212,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Set Work Area to Selected Layers."
         }
       ],
@@ -2179,6 +2252,7 @@
               "type": "vec3"
             }
           ],
+          "replacesProject": false,
           "summary": "Create VR Environment."
         },
         {
@@ -2187,6 +2261,7 @@
           "journal": false,
           "name": "environments",
           "params": [],
+          "replacesProject": false,
           "summary": "VR Environments."
         },
         {
@@ -2210,6 +2285,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Extract Cubemap."
         },
         {
@@ -2254,6 +2330,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "VR View Orientation."
         }
       ],
@@ -2388,6 +2465,7 @@
               "type": "number"
             }
           ],
+          "replacesProject": false,
           "summary": "Content-Aware Fill Settings."
         }
       ],
@@ -2413,6 +2491,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Clear."
         },
         {
@@ -2429,6 +2508,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Copy."
         },
         {
@@ -2437,6 +2517,7 @@
           "journal": true,
           "name": "copyExpressionOnly",
           "params": [],
+          "replacesProject": false,
           "summary": "Copy Expression Only."
         },
         {
@@ -2453,6 +2534,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Copy with Property Links."
         },
         {
@@ -2469,6 +2551,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Copy with Relative Property Links."
         },
         {
@@ -2485,6 +2568,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Cut."
         },
         {
@@ -2493,6 +2577,7 @@
           "journal": true,
           "name": "deselectAll",
           "params": [],
+          "replacesProject": false,
           "summary": "Deselect All."
         },
         {
@@ -2516,6 +2601,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Duplicate."
         },
         {
@@ -2532,6 +2618,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Extract Work Area."
         },
         {
@@ -2555,6 +2642,7 @@
               "type": "number"
             }
           ],
+          "replacesProject": false,
           "summary": "History."
         },
         {
@@ -2592,6 +2680,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Label."
         },
         {
@@ -2608,6 +2697,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Lift Work Area."
         },
         {
@@ -2616,6 +2706,7 @@
           "journal": true,
           "name": "paste",
           "params": [],
+          "replacesProject": false,
           "summary": "Paste."
         },
         {
@@ -2653,6 +2744,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Paste Reversed Keyframes."
         },
         {
@@ -2683,6 +2775,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Paste SVG as Shapes."
         },
         {
@@ -2699,6 +2792,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Paste Text Formatting Only."
         },
         {
@@ -2715,6 +2809,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Paste Text and Match Formatting."
         },
         {
@@ -2731,6 +2826,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Purge."
         },
         {
@@ -2739,6 +2835,7 @@
           "journal": true,
           "name": "purgeUndo",
           "params": [],
+          "replacesProject": false,
           "summary": "Undo."
         },
         {
@@ -2747,6 +2844,7 @@
           "journal": true,
           "name": "redo",
           "params": [],
+          "replacesProject": false,
           "summary": "Redo."
         },
         {
@@ -2755,6 +2853,7 @@
           "journal": true,
           "name": "selectAll",
           "params": [],
+          "replacesProject": false,
           "summary": "Select All."
         },
         {
@@ -2763,6 +2862,7 @@
           "journal": true,
           "name": "selectLabelGroup",
           "params": [],
+          "replacesProject": false,
           "summary": "Select Label Group."
         },
         {
@@ -2779,6 +2879,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Split Layer."
         },
         {
@@ -2787,6 +2888,7 @@
           "journal": true,
           "name": "undo",
           "params": [],
+          "replacesProject": false,
           "summary": "Undo."
         }
       ],
@@ -2826,6 +2928,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Go to History State."
         },
         {
@@ -2834,6 +2937,7 @@
           "journal": false,
           "name": "list",
           "params": [],
+          "replacesProject": false,
           "summary": "History."
         }
       ],
@@ -2852,6 +2956,7 @@
           "journal": false,
           "name": "state",
           "params": [],
+          "replacesProject": false,
           "summary": "Editor State."
         }
       ],
@@ -2908,6 +3013,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Apply Effect."
         },
         {
@@ -2924,6 +3030,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Last Effect."
         },
         {
@@ -2954,6 +3061,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Copy Effects."
         },
         {
@@ -3012,6 +3120,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Cryptomatte At."
         },
         {
@@ -3035,6 +3144,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Duplicate Effect."
         },
         {
@@ -3072,6 +3182,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Edit Dropdown Menu."
         },
         {
@@ -3088,6 +3199,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "List Effects."
         },
         {
@@ -3096,6 +3208,7 @@
           "journal": true,
           "name": "manage",
           "params": [],
+          "replacesProject": false,
           "summary": "Manage Effects."
         },
         {
@@ -3112,6 +3225,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Paste Effects."
         },
         {
@@ -3170,6 +3284,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Pick Effect Colour."
         },
         {
@@ -3236,6 +3351,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Pick Cryptomatte."
         },
         {
@@ -3259,6 +3375,7 @@
               "type": "ref"
             }
           ],
+          "replacesProject": false,
           "summary": "Remove Effect."
         },
         {
@@ -3275,6 +3392,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Remove All."
         },
         {
@@ -3305,6 +3423,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Reorder Effect."
         },
         {
@@ -3328,6 +3447,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Reset Effect."
         },
         {
@@ -3358,6 +3478,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Effect Label."
         },
         {
@@ -3388,6 +3509,7 @@
               "type": "ref"
             }
           ],
+          "replacesProject": false,
           "summary": "Swap Tint Colors."
         },
         {
@@ -3418,6 +3540,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Toggle Effect."
         },
         {
@@ -3448,6 +3571,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Effect Warning."
         }
       ],
@@ -3465,6 +3589,7 @@
           "journal": false,
           "name": "list",
           "params": [],
+          "replacesProject": false,
           "summary": "List Effect Helpers."
         }
       ],
@@ -3483,6 +3608,7 @@
           "journal": false,
           "name": "list",
           "params": [],
+          "replacesProject": false,
           "summary": "List Effect Plug-ins."
         },
         {
@@ -3506,6 +3632,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Load Effect Plug-in."
         }
       ],
@@ -3524,6 +3651,7 @@
           "journal": true,
           "name": "copyPresetsFolderPath",
           "params": [],
+          "replacesProject": false,
           "summary": "Copy Presets Folder Path."
         }
       ],
@@ -3563,6 +3691,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Run Commands (Batch)."
         }
       ],
@@ -3602,6 +3731,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Add Comment."
         },
         {
@@ -3632,6 +3762,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Add Group."
         },
         {
@@ -3662,6 +3793,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Add Media Replacement."
         },
         {
@@ -3706,6 +3838,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Add Mirror."
         },
         {
@@ -3778,6 +3911,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Add Property to Essential Graphics."
         },
         {
@@ -3815,6 +3949,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Can Add Property to Essential Graphics."
         },
         {
@@ -3845,6 +3980,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Essential Graphics Template."
         },
         {
@@ -3875,6 +4011,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Essential Graphics Template."
         },
         {
@@ -3891,6 +4028,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Essential Properties of a precomp layer."
         },
         {
@@ -3935,6 +4073,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Link Property to Control."
         },
         {
@@ -3958,6 +4097,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Essential Graphics controls."
         },
         {
@@ -3995,6 +4135,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Move Control."
         },
         {
@@ -4018,6 +4159,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Push Override Values to Source."
         },
         {
@@ -4041,6 +4183,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Remove Control."
         },
         {
@@ -4071,6 +4214,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Rename Control."
         },
         {
@@ -4094,6 +4238,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Revert."
         },
         {
@@ -4131,6 +4276,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Set Essential Property."
         },
         {
@@ -4154,6 +4300,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Essential Graphics Name."
         },
         {
@@ -4170,6 +4317,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Primary Composition."
         },
         {
@@ -4186,6 +4334,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Solo Supported Properties."
         },
         {
@@ -4202,6 +4351,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Read a template's manifest."
         },
         {
@@ -4246,6 +4396,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Unlink Property."
         }
       ],
@@ -4278,6 +4429,7 @@
               "type": "number"
             }
           ],
+          "replacesProject": false,
           "summary": "Expression errors (the error bar)."
         },
         {
@@ -4286,6 +4438,7 @@
           "journal": false,
           "name": "languageMenu",
           "params": [],
+          "replacesProject": false,
           "summary": "Expression Language menu."
         }
       ],
@@ -4303,6 +4456,7 @@
           "journal": false,
           "name": "models",
           "params": [],
+          "replacesProject": false,
           "summary": "Face Tracking Models."
         }
       ],
@@ -4342,6 +4496,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Install Face Tracking Model."
         },
         {
@@ -4358,6 +4513,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Remove Face Tracking Model."
         },
         {
@@ -4381,6 +4537,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Use Face Tracking Model."
         }
       ],
@@ -4848,6 +5005,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Apply Interpretation."
         },
         {
@@ -4864,6 +5022,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Check Output File."
         },
         {
@@ -4872,6 +5031,7 @@
           "journal": true,
           "name": "clearRecent",
           "params": [],
+          "replacesProject": false,
           "summary": "Clear Recent Projects."
         },
         {
@@ -4880,6 +5040,7 @@
           "journal": true,
           "name": "clearRecentFootage",
           "params": [],
+          "replacesProject": false,
           "summary": "Clear Recent Footage."
         },
         {
@@ -4896,6 +5057,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Close."
         },
         {
@@ -4904,6 +5066,7 @@
           "journal": true,
           "name": "closeProject",
           "params": [],
+          "replacesProject": true,
           "summary": "Close Project."
         },
         {
@@ -4920,6 +5083,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Collect Files."
         },
         {
@@ -4928,6 +5092,7 @@
           "journal": true,
           "name": "consolidateFootage",
           "params": [],
+          "replacesProject": false,
           "summary": "Consolidate All Footage."
         },
         {
@@ -4980,6 +5145,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Create Proxy."
         },
         {
@@ -4988,6 +5154,7 @@
           "journal": true,
           "name": "cycleBitDepth",
           "params": [],
+          "replacesProject": false,
           "summary": "Cycle Project Bit Depth."
         },
         {
@@ -5018,6 +5185,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Adobe After Effects Project."
         },
         {
@@ -5055,6 +5223,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Lottie JSON."
         },
         {
@@ -5109,6 +5278,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Adobe Premiere Pro Project."
         },
         {
@@ -5126,6 +5296,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Find Missing."
         },
         {
@@ -5213,6 +5384,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "File."
         },
         {
@@ -5250,6 +5422,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Adobe After Effects Project."
         },
         {
@@ -5266,6 +5439,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Lottie."
         },
         {
@@ -5282,6 +5456,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Multiple Files."
         },
         {
@@ -5326,6 +5501,7 @@
               "type": "number"
             }
           ],
+          "replacesProject": false,
           "summary": "Placeholder."
         },
         {
@@ -5342,6 +5518,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "EffectCraft Project."
         },
         {
@@ -5365,6 +5542,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Import Recent Footage."
         },
         {
@@ -5402,6 +5580,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Solid."
         },
         {
@@ -5433,6 +5612,7 @@
               "type": "number"
             }
           ],
+          "replacesProject": false,
           "summary": "Adobe Premiere Pro Project."
         },
         {
@@ -5441,6 +5621,7 @@
           "journal": true,
           "name": "importVanishingPoint",
           "params": [],
+          "replacesProject": false,
           "summary": "Vanishing Point (.vpe)."
         },
         {
@@ -5449,6 +5630,7 @@
           "journal": true,
           "name": "incrementAndSave",
           "params": [],
+          "replacesProject": false,
           "summary": "Increment and Save."
         },
         {
@@ -5636,6 +5818,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Main."
         },
         {
@@ -5820,6 +6003,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Proxy."
         },
         {
@@ -5886,6 +6070,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "New Comp from Selection."
         },
         {
@@ -5894,6 +6079,7 @@
           "journal": true,
           "name": "newFromTemplate",
           "params": [],
+          "replacesProject": false,
           "summary": "New Project from Template."
         },
         {
@@ -5902,6 +6088,7 @@
           "journal": true,
           "name": "newProject",
           "params": [],
+          "replacesProject": true,
           "summary": "New Project."
         },
         {
@@ -5918,6 +6105,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": true,
           "summary": "Open Project."
         },
         {
@@ -5926,6 +6114,7 @@
           "journal": true,
           "name": "openDemoProject",
           "params": [],
+          "replacesProject": true,
           "summary": "Open Demo Project."
         },
         {
@@ -5949,6 +6138,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": true,
           "summary": "Open Recent."
         },
         {
@@ -6040,6 +6230,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Project Settings."
         },
         {
@@ -6048,6 +6239,7 @@
           "journal": false,
           "name": "recoveryInfo",
           "params": [],
+          "replacesProject": false,
           "summary": "Auto-Save Status."
         },
         {
@@ -6056,6 +6248,7 @@
           "journal": true,
           "name": "reduceProject",
           "params": [],
+          "replacesProject": false,
           "summary": "Reduce Project."
         },
         {
@@ -6086,6 +6279,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Relink Missing Footage."
         },
         {
@@ -6109,6 +6303,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Reload Footage."
         },
         {
@@ -6125,6 +6320,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Remember Interpretation."
         },
         {
@@ -6133,6 +6329,7 @@
           "journal": true,
           "name": "removeUnusedFootage",
           "params": [],
+          "replacesProject": false,
           "summary": "Remove Unused Footage."
         },
         {
@@ -6170,6 +6367,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "File."
         },
         {
@@ -6186,6 +6384,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "With Layered Comp."
         },
         {
@@ -6230,6 +6429,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Placeholder."
         },
         {
@@ -6246,6 +6446,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Replace with Precomposition."
         },
         {
@@ -6283,6 +6484,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Solid."
         },
         {
@@ -6291,6 +6493,7 @@
           "journal": true,
           "name": "revert",
           "params": [],
+          "replacesProject": true,
           "summary": "Revert."
         },
         {
@@ -6307,6 +6510,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Save."
         },
         {
@@ -6323,6 +6527,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Save As."
         },
         {
@@ -6339,6 +6544,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Save a Copy."
         },
         {
@@ -6355,6 +6561,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Save a Copy As XML."
         },
         {
@@ -6385,6 +6592,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "File."
         },
         {
@@ -6408,6 +6616,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "None."
         },
         {
@@ -6416,6 +6625,7 @@
           "journal": true,
           "name": "timelineFormats",
           "params": [],
+          "replacesProject": false,
           "summary": "Timeline Interchange Formats."
         },
         {
@@ -6446,6 +6656,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Use Proxy."
         }
       ],
@@ -6463,6 +6674,7 @@
           "journal": false,
           "name": "list",
           "params": [],
+          "replacesProject": false,
           "summary": "List Scripts."
         }
       ],
@@ -6496,6 +6708,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Check Footage."
         },
         {
@@ -6504,6 +6717,7 @@
           "journal": true,
           "name": "clearInOut",
           "params": [],
+          "replacesProject": false,
           "summary": "Clear In and Out."
         },
         {
@@ -6512,6 +6726,7 @@
           "journal": false,
           "name": "info",
           "params": [],
+          "replacesProject": false,
           "summary": "Footage Panel State."
         },
         {
@@ -6520,6 +6735,7 @@
           "journal": false,
           "name": "missing",
           "params": [],
+          "replacesProject": false,
           "summary": "Missing Footage."
         },
         {
@@ -6536,6 +6752,7 @@
               "type": "ref"
             }
           ],
+          "replacesProject": false,
           "summary": "Open in Footage Panel."
         },
         {
@@ -6580,6 +6797,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Overlay Edit."
         },
         {
@@ -6603,6 +6821,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Relink Footage."
         },
         {
@@ -6611,6 +6830,7 @@
           "journal": true,
           "name": "reloadChanged",
           "params": [],
+          "replacesProject": false,
           "summary": "Reload Changed Footage."
         },
         {
@@ -6655,6 +6875,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Ripple Insert Edit."
         },
         {
@@ -6678,6 +6899,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Set In Point."
         },
         {
@@ -6701,6 +6923,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Set Out Point."
         },
         {
@@ -6724,6 +6947,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Footage Panel Time."
         }
       ],
@@ -6831,6 +7055,7 @@
           "journal": true,
           "name": "appPage",
           "params": [],
+          "replacesProject": false,
           "summary": "EffectCraft Home Page."
         },
         {
@@ -6839,6 +7064,7 @@
           "journal": true,
           "name": "discord",
           "params": [],
+          "replacesProject": false,
           "summary": "Join the ArtCraft Discord."
         },
         {
@@ -6856,6 +7082,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "EffectCraft Help."
         },
         {
@@ -6872,6 +7099,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Enable Logging."
         },
         {
@@ -6888,6 +7116,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Save Bug Repro."
         },
         {
@@ -6896,6 +7125,7 @@
           "journal": true,
           "name": "github",
           "params": [],
+          "replacesProject": false,
           "summary": "EffectCraft on GitHub."
         },
         {
@@ -6904,6 +7134,7 @@
           "journal": true,
           "name": "inAppTutorials",
           "params": [],
+          "replacesProject": false,
           "summary": "In-App Tutorials."
         },
         {
@@ -6912,6 +7143,7 @@
           "journal": true,
           "name": "onlineTutorials",
           "params": [],
+          "replacesProject": false,
           "summary": "Online Tutorials."
         },
         {
@@ -6920,6 +7152,7 @@
           "journal": true,
           "name": "reportIssue",
           "params": [],
+          "replacesProject": false,
           "summary": "Provide Feedback."
         },
         {
@@ -6945,6 +7178,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Other ArtCraft Apps."
         },
         {
@@ -6953,6 +7187,7 @@
           "journal": false,
           "name": "systemInfo",
           "params": [],
+          "replacesProject": false,
           "summary": "System Information."
         },
         {
@@ -6969,6 +7204,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "System Compatibility Report."
         },
         {
@@ -6977,6 +7213,7 @@
           "journal": true,
           "name": "website",
           "params": [],
+          "replacesProject": false,
           "summary": "ArtCraft Website."
         }
       ],
@@ -7002,6 +7239,7 @@
               "type": "ref"
             }
           ],
+          "replacesProject": false,
           "summary": "Metadata."
         }
       ],
@@ -7027,6 +7265,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Cancel Job."
         },
         {
@@ -7035,6 +7274,7 @@
           "journal": false,
           "name": "list",
           "params": [],
+          "replacesProject": false,
           "summary": "Background Jobs."
         },
         {
@@ -7043,6 +7283,7 @@
           "journal": false,
           "name": "wait",
           "params": [],
+          "replacesProject": false,
           "summary": "Wait for Background Jobs."
         }
       ],
@@ -7068,6 +7309,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Export Command Journal."
         }
       ],
@@ -7319,6 +7561,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Convert Audio to Keyframes."
         },
         {
@@ -7327,6 +7570,7 @@
           "journal": true,
           "name": "copy",
           "params": [],
+          "replacesProject": false,
           "summary": "Copy Keyframes."
         },
         {
@@ -7335,6 +7579,7 @@
           "journal": true,
           "name": "delete",
           "params": [],
+          "replacesProject": false,
           "summary": "Delete Keyframes."
         },
         {
@@ -7343,6 +7588,7 @@
           "journal": true,
           "name": "deselectAll",
           "params": [],
+          "replacesProject": false,
           "summary": "Deselect All Keyframes and Properties."
         },
         {
@@ -7360,6 +7606,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Easy Ease."
         },
         {
@@ -7368,6 +7615,7 @@
           "journal": true,
           "name": "easyEaseIn",
           "params": [],
+          "replacesProject": false,
           "summary": "Easy Ease In."
         },
         {
@@ -7376,6 +7624,7 @@
           "journal": true,
           "name": "easyEaseOut",
           "params": [],
+          "replacesProject": false,
           "summary": "Easy Ease Out."
         },
         {
@@ -7384,6 +7633,7 @@
           "journal": true,
           "name": "exponentialScale",
           "params": [],
+          "replacesProject": false,
           "summary": "Exponential Scale."
         },
         {
@@ -7400,6 +7650,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Keyframe Info."
         },
         {
@@ -7460,6 +7711,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Keyframe Interpolation."
         },
         {
@@ -7483,6 +7735,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Move Keyframes."
         },
         {
@@ -7506,6 +7759,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Nudge Keyframes."
         },
         {
@@ -7514,6 +7768,7 @@
           "journal": true,
           "name": "nudgeBackward",
           "params": [],
+          "replacesProject": false,
           "summary": "Move Keyframes 1 Frame Earlier."
         },
         {
@@ -7522,6 +7777,7 @@
           "journal": true,
           "name": "nudgeBackward10",
           "params": [],
+          "replacesProject": false,
           "summary": "Move Keyframes 10 Frames Earlier."
         },
         {
@@ -7530,6 +7786,7 @@
           "journal": true,
           "name": "nudgeForward",
           "params": [],
+          "replacesProject": false,
           "summary": "Move Keyframes 1 Frame Later."
         },
         {
@@ -7538,6 +7795,7 @@
           "journal": true,
           "name": "nudgeForward10",
           "params": [],
+          "replacesProject": false,
           "summary": "Move Keyframes 10 Frames Later."
         },
         {
@@ -7575,6 +7833,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Paste Keyframes."
         },
         {
@@ -7605,6 +7864,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Quick Offset Keyframes."
         },
         {
@@ -7628,6 +7888,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "RPF Camera Import."
         },
         {
@@ -7673,6 +7934,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Select Keyframes."
         },
         {
@@ -7696,6 +7958,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Select All Keyframes."
         },
         {
@@ -7704,6 +7967,7 @@
           "journal": true,
           "name": "selectEqual",
           "params": [],
+          "replacesProject": false,
           "summary": "Select Equal Keyframes."
         },
         {
@@ -7712,6 +7976,7 @@
           "journal": true,
           "name": "selectFollowing",
           "params": [],
+          "replacesProject": false,
           "summary": "Select Following Keyframes."
         },
         {
@@ -7736,6 +8001,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Select Keyframe Label Group."
         },
         {
@@ -7744,6 +8010,7 @@
           "journal": true,
           "name": "selectPrevious",
           "params": [],
+          "replacesProject": false,
           "summary": "Select Previous Keyframes."
         },
         {
@@ -7810,6 +8077,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Edit Keyframe."
         },
         {
@@ -7883,6 +8151,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Set Keyframe Ease."
         },
         {
@@ -7899,6 +8168,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Keyframe Label."
         },
         {
@@ -7915,6 +8185,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Mute Keyframes."
         },
         {
@@ -7980,6 +8251,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Edit Spatial Tangents."
         },
         {
@@ -7996,6 +8268,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Smoother."
         },
         {
@@ -8004,6 +8277,7 @@
           "journal": true,
           "name": "timeReverse",
           "params": [],
+          "replacesProject": false,
           "summary": "Time-Reverse Keyframes."
         },
         {
@@ -8012,6 +8286,7 @@
           "journal": true,
           "name": "toggleHold",
           "params": [],
+          "replacesProject": false,
           "summary": "Toggle Hold Keyframe."
         },
         {
@@ -8035,6 +8310,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Add or Remove Transform Keyframe."
         },
         {
@@ -8114,6 +8390,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Transform Keyframes."
         },
         {
@@ -8158,6 +8435,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Keyframe Velocity."
         },
         {
@@ -8219,6 +8497,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Wiggler."
         }
       ],
@@ -9440,6 +9719,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Add Footage to Comp."
         },
         {
@@ -9470,6 +9750,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Add Marker."
         },
         {
@@ -9515,6 +9796,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "New Mask."
         },
         {
@@ -9545,6 +9827,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Add (Shape)."
         },
         {
@@ -9575,6 +9858,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Animate Text."
         },
         {
@@ -9605,6 +9889,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Add Property."
         },
         {
@@ -9636,6 +9921,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Add Text Selector."
         },
         {
@@ -9668,6 +9954,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Align Layers."
         },
         {
@@ -9712,6 +9999,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Align Video to Data."
         },
         {
@@ -9736,6 +10024,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Apply Text Animation Preset."
         },
         {
@@ -9774,6 +10063,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Arrange."
         },
         {
@@ -9798,6 +10088,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Auto-Orient."
         },
         {
@@ -9879,6 +10170,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Auto-trace."
         },
         {
@@ -9986,6 +10278,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Camera Settings."
         },
         {
@@ -10009,6 +10302,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Casts Shadows."
         },
         {
@@ -10025,6 +10319,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Center Anchor Point in Layer Content."
         },
         {
@@ -10041,6 +10336,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Layer Channels."
         },
         {
@@ -10065,6 +10361,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Create."
         },
         {
@@ -10081,6 +10378,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Delete All Markers."
         },
         {
@@ -10105,6 +10403,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Distribute Layers."
         },
         {
@@ -10135,6 +10434,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Enable Per-character 3D."
         },
         {
@@ -10158,6 +10458,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Enable Time Remapping."
         },
         {
@@ -10181,6 +10482,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Environment Layer."
         },
         {
@@ -10204,6 +10506,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Enable/Disable Expressions."
         },
         {
@@ -10212,6 +10515,7 @@
           "journal": true,
           "name": "extendSelectionNext",
           "params": [],
+          "replacesProject": false,
           "summary": "Extend Selection to Next Layer."
         },
         {
@@ -10220,6 +10524,7 @@
           "journal": true,
           "name": "extendSelectionPrevious",
           "params": [],
+          "replacesProject": false,
           "summary": "Extend Selection to Previous Layer."
         },
         {
@@ -10244,6 +10549,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Frame Blending."
         },
         {
@@ -10260,6 +10566,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Freeze Frame."
         },
         {
@@ -10276,6 +10583,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Freeze On Last Frame."
         },
         {
@@ -10292,6 +10600,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Hide Other Video."
         },
         {
@@ -10407,6 +10716,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Light Settings."
         },
         {
@@ -10430,6 +10740,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Lock Markers."
         },
         {
@@ -10446,6 +10757,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Move Layers 1 Frame Earlier."
         },
         {
@@ -10462,6 +10774,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Move Layers 10 Frames Earlier."
         },
         {
@@ -10478,6 +10791,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Move Layer In Point to Beginning of Comp."
         },
         {
@@ -10494,6 +10808,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Move Layers 1 Frame Later."
         },
         {
@@ -10510,6 +10825,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Move Layers 10 Frames Later."
         },
         {
@@ -10526,6 +10842,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Move Layer Out Point to End of Comp."
         },
         {
@@ -10655,6 +10972,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "3D Primitive."
         },
         {
@@ -10671,6 +10989,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Adjustment Layer."
         },
         {
@@ -10779,6 +11098,7 @@
               "type": "vec3"
             }
           ],
+          "replacesProject": false,
           "summary": "Camera."
         },
         {
@@ -10887,6 +11207,7 @@
               "type": "vec3"
             }
           ],
+          "replacesProject": false,
           "summary": "Light."
         },
         {
@@ -10938,6 +11259,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "3D Model Layer."
         },
         {
@@ -10954,6 +11276,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Null Object."
         },
         {
@@ -11083,6 +11406,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "New 3D Primitive."
         },
         {
@@ -11184,6 +11508,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Shape Layer."
         },
         {
@@ -11228,6 +11553,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Solid."
         },
         {
@@ -11517,6 +11843,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Text."
         },
         {
@@ -11554,6 +11881,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Nudge Layers."
         },
         {
@@ -11570,6 +11898,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Open Layer."
         },
         {
@@ -11615,6 +11944,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Pre-compose."
         },
         {
@@ -11639,6 +11969,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Quality."
         },
         {
@@ -11676,6 +12007,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Quick Offset."
         },
         {
@@ -11700,6 +12032,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Quick Set Anchor."
         },
         {
@@ -11723,6 +12056,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Rename."
         },
         {
@@ -11767,6 +12101,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Replace Layer Source."
         },
         {
@@ -11783,6 +12118,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Reveal Expression Errors."
         },
         {
@@ -11799,6 +12135,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Reveal in Finder."
         },
         {
@@ -11815,6 +12152,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Reveal Layer Source in Project."
         },
         {
@@ -11846,6 +12184,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Sampling."
         },
         {
@@ -11884,6 +12223,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Scene Edit Detection."
         },
         {
@@ -11914,6 +12254,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Select Layers."
         },
         {
@@ -11930,6 +12271,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Select Next Layer."
         },
         {
@@ -11946,6 +12288,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Select Previous Layer."
         },
         {
@@ -11984,6 +12327,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Sequence Layers."
         },
         {
@@ -12014,6 +12358,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Blending Mode."
         },
         {
@@ -12037,6 +12382,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Layer Comment."
         },
         {
@@ -12074,6 +12420,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Mask Mode."
         },
         {
@@ -12104,6 +12451,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Parent."
         },
         {
@@ -12149,6 +12497,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Layer Switch."
         },
         {
@@ -12669,6 +13018,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Edit Text."
         },
         {
@@ -12707,6 +13057,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Track Matte."
         },
         {
@@ -12737,6 +13088,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Transform Value."
         },
         {
@@ -12795,6 +13147,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Layer Settings."
         },
         {
@@ -12811,6 +13164,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Show All Video."
         },
         {
@@ -12848,6 +13202,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Slip Edit."
         },
         {
@@ -12864,6 +13219,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Slip Edit 1 Frame Earlier."
         },
         {
@@ -12880,6 +13236,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Slip Edit 1 Frame Later."
         },
         {
@@ -12896,6 +13253,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Stretch Layer In Point to Current Time."
         },
         {
@@ -12912,6 +13270,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Stretch Layer Out Point to Current Time."
         },
         {
@@ -12928,6 +13287,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Time-Reverse Layer."
         },
         {
@@ -12973,6 +13333,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Time Stretch."
         },
         {
@@ -13046,6 +13407,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Layer Timing."
         },
         {
@@ -13070,6 +13432,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Track Matte."
         },
         {
@@ -13094,6 +13457,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Transform."
         },
         {
@@ -13131,6 +13495,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Layer Property Tree."
         },
         {
@@ -13147,6 +13512,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Unlock All Layers."
         },
         {
@@ -13177,6 +13543,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Un-precompose."
         },
         {
@@ -13193,6 +13560,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Update Markers From Source."
         }
       ],
@@ -13359,6 +13727,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Feather Falloff."
         },
         {
@@ -13375,6 +13744,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Hide Locked Masks."
         },
         {
@@ -13405,6 +13775,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Inverted."
         },
         {
@@ -13435,6 +13806,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Locked."
         },
         {
@@ -13458,6 +13830,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Lock Other Masks."
         },
         {
@@ -13489,6 +13862,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Mask Mode."
         },
         {
@@ -13520,6 +13894,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Motion Blur."
         },
         {
@@ -13543,6 +13918,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Remove Mask."
         },
         {
@@ -13559,6 +13935,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Remove All Masks."
         },
         {
@@ -13582,6 +13959,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Reset Mask."
         },
         {
@@ -13598,6 +13976,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Select Next Mask."
         },
         {
@@ -13614,6 +13993,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Select Previous Mask."
         },
         {
@@ -13652,6 +14032,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Mask Settings."
         },
         {
@@ -13690,6 +14071,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Mask Shape."
         },
         {
@@ -13706,6 +14088,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Unlock All Masks."
         }
       ],
@@ -13753,6 +14136,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Add Layer Style."
         },
         {
@@ -13769,6 +14153,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Bevel and Emboss."
         },
         {
@@ -13785,6 +14170,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Color Overlay."
         },
         {
@@ -13801,6 +14187,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Convert to Editable Styles."
         },
         {
@@ -13817,6 +14204,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Drop Shadow."
         },
         {
@@ -13854,6 +14242,7 @@
               "type": "number"
             }
           ],
+          "replacesProject": false,
           "summary": "Global Light."
         },
         {
@@ -13870,6 +14259,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Gradient Overlay."
         },
         {
@@ -13886,6 +14276,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Inner Glow."
         },
         {
@@ -13902,6 +14293,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Inner Shadow."
         },
         {
@@ -13918,6 +14310,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "List Layer Styles."
         },
         {
@@ -13941,6 +14334,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Layer Style Options."
         },
         {
@@ -13957,6 +14351,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Outer Glow."
         },
         {
@@ -13980,6 +14375,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Remove Layer Style."
         },
         {
@@ -13996,6 +14392,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Remove All."
         },
         {
@@ -14012,6 +14409,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Satin."
         },
         {
@@ -14028,6 +14426,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Show All."
         },
         {
@@ -14044,6 +14443,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Stroke."
         },
         {
@@ -14074,6 +14474,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Toggle Layer Style."
         }
       ],
@@ -14121,6 +14522,7 @@
           "journal": false,
           "name": "list",
           "params": [],
+          "replacesProject": false,
           "summary": "Learn Tutorials."
         },
         {
@@ -14137,6 +14539,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Start Tutorial."
         },
         {
@@ -14145,6 +14548,7 @@
           "journal": false,
           "name": "state",
           "params": [],
+          "replacesProject": false,
           "summary": "Tutorial State."
         },
         {
@@ -14169,6 +14573,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": true,
           "summary": "Tutorial Step."
         },
         {
@@ -14177,6 +14582,7 @@
           "journal": true,
           "name": "stop",
           "params": [],
+          "replacesProject": false,
           "summary": "Close Tutorial."
         }
       ],
@@ -14216,6 +14622,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Plug-in Library."
         },
         {
@@ -14224,6 +14631,7 @@
           "journal": false,
           "name": "missing",
           "params": [],
+          "replacesProject": false,
           "summary": "Missing Effects in the Plug-in Library."
         }
       ],
@@ -14270,6 +14678,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Control Light with Camera."
         },
         {
@@ -14293,6 +14702,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Create Environment Light Background Layer."
         },
         {
@@ -14316,6 +14726,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Create Lights from 3D Model."
         }
       ],
@@ -14417,6 +14828,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Clear Liquify Mesh."
         },
         {
@@ -14497,6 +14909,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Liquify Stroke."
         }
       ],
@@ -14543,6 +14956,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Convert Marker."
         },
         {
@@ -14573,6 +14987,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Delete Marker."
         },
         {
@@ -14589,6 +15004,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "List Markers."
         },
         {
@@ -14612,6 +15028,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Nested Comp Markers."
         },
         {
@@ -14712,6 +15129,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Marker Settings."
         }
       ],
@@ -14865,6 +15283,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Add Mask Vertex."
         },
         {
@@ -14902,6 +15321,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Convert Vertex."
         },
         {
@@ -14918,6 +15338,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Delete Mask Vertices."
         },
         {
@@ -14955,6 +15376,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Add Vertex."
         },
         {
@@ -15057,6 +15479,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Apply Mask Interpolation."
         },
         {
@@ -15138,6 +15561,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Mask Interpolation Options."
         },
         {
@@ -15168,6 +15592,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Move Mask Vertices."
         },
         {
@@ -15219,6 +15644,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "New Mask from Points."
         },
         {
@@ -15242,6 +15668,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Remove Mask."
         },
         {
@@ -15258,6 +15685,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Remove All Masks."
         },
         {
@@ -15288,6 +15716,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Select Mask Vertices."
         },
         {
@@ -15318,6 +15747,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Closed."
         },
         {
@@ -15348,6 +15778,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Set Mask Roundness."
         },
         {
@@ -15406,6 +15837,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Set Mask Vertex."
         }
       ],
@@ -15473,6 +15905,7 @@
               "type": "number"
             }
           ],
+          "replacesProject": false,
           "summary": "Add Mask Feather Point."
         },
         {
@@ -15496,6 +15929,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Mask Feather Points."
         },
         {
@@ -15533,6 +15967,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Delete Mask Feather Point."
         },
         {
@@ -15612,6 +16047,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Move Mask Feather Point."
         }
       ],
@@ -15685,6 +16121,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Duplicate and Assign Material."
         },
         {
@@ -15701,6 +16138,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Reset Material."
         },
         {
@@ -15717,6 +16155,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Reveal Material Source in Project."
         },
         {
@@ -15840,6 +16279,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Material Options."
         }
       ],
@@ -15865,6 +16305,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Media Browser Action."
         },
         {
@@ -15881,6 +16322,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Add to Favorites."
         },
         {
@@ -15897,6 +16339,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "File Info."
         },
         {
@@ -15920,6 +16363,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Go to Folder."
         },
         {
@@ -15971,6 +16415,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Import."
         },
         {
@@ -15994,6 +16439,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "List Folder."
         },
         {
@@ -16010,6 +16456,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Remove from Favorites."
         }
       ],
@@ -16063,6 +16510,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Motion Sketch."
         }
       ],
@@ -16161,6 +16609,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Object Matte."
         },
         {
@@ -16191,6 +16640,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Freeze Object Matte."
         },
         {
@@ -16229,6 +16679,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Track Object Matte."
         },
         {
@@ -16252,6 +16703,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Object Matte Status."
         },
         {
@@ -16275,6 +16727,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Unfreeze Object Matte."
         }
       ],
@@ -16398,6 +16851,7 @@
               "type": "ref"
             }
           ],
+          "replacesProject": false,
           "summary": "Brush Preset."
         },
         {
@@ -16624,6 +17078,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Paint Options."
         },
         {
@@ -16632,6 +17087,7 @@
           "journal": false,
           "name": "presets",
           "params": [],
+          "replacesProject": false,
           "summary": "Brush Presets."
         },
         {
@@ -16655,6 +17111,7 @@
               "type": "ref"
             }
           ],
+          "replacesProject": false,
           "summary": "Delete Paint Stroke."
         },
         {
@@ -16678,6 +17135,7 @@
               "type": "vec2"
             }
           ],
+          "replacesProject": false,
           "summary": "Set Clone Source."
         },
         {
@@ -16887,6 +17345,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Paint Stroke."
         }
       ],
@@ -16919,6 +17378,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Convert To Bezier Path."
         },
         {
@@ -16977,6 +17437,7 @@
               "type": "string"
             }
           ],
+          "replacesProject": false,
           "summary": "Free Transform Points."
         },
         {
@@ -17000,6 +17461,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Group Shapes."
         },
         {
@@ -17030,6 +17492,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "RotoBezier."
         },
         {
@@ -17060,6 +17523,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Set First Vertex."
         },
         {
@@ -17068,6 +17532,7 @@
           "journal": true,
           "name": "toggleClosed",
           "params": [],
+          "replacesProject": false,
           "summary": "Closed."
         },
         {
@@ -17091,6 +17556,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Ungroup Shapes."
         }
       ],
@@ -17137,6 +17603,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Nulls Follow Points."
         },
         {
@@ -17174,6 +17641,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Points Follow Nulls."
         },
         {
@@ -17211,6 +17679,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Trace Path."
         }
       ],
@@ -17270,6 +17739,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Audio."
         },
         {
@@ -17286,6 +17756,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Cache Frames When Idle."
         },
         {
@@ -17302,6 +17773,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Scrub Audio."
         },
         {
@@ -17319,6 +17791,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Play Current Preview."
         }
       ],
@@ -17463,6 +17936,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Preview Settings."
         },
         {
@@ -17622,6 +18096,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Change Preview Settings."
         }
       ],
@@ -17648,6 +18123,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Get Setting."
         },
         {
@@ -17664,6 +18140,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Open Settings."
         },
         {
@@ -17672,6 +18149,7 @@
           "journal": false,
           "name": "pages",
           "params": [],
+          "replacesProject": false,
           "summary": "Settings Pages."
         },
         {
@@ -17688,6 +18166,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Reset Settings."
         },
         {
@@ -17718,6 +18197,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Change Setting."
         }
       ],
@@ -17743,6 +18223,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Delete Project Items."
         },
         {
@@ -17751,6 +18232,7 @@
           "journal": true,
           "name": "deleteWithoutConfirmation",
           "params": [],
+          "replacesProject": false,
           "summary": "Delete Project Items Without Confirmation."
         },
         {
@@ -17767,6 +18249,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Duplicate Project Items."
         },
         {
@@ -17790,6 +18273,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Move to Folder."
         },
         {
@@ -17820,6 +18304,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "New Folder."
         },
         {
@@ -17843,6 +18328,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Rename Item."
         },
         {
@@ -17866,6 +18352,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Select Project Items."
         },
         {
@@ -17889,6 +18376,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Item Comment."
         },
         {
@@ -17912,6 +18400,7 @@
               "type": "ref"
             }
           ],
+          "replacesProject": false,
           "summary": "Item Label."
         },
         {
@@ -17928,6 +18417,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Project Comment."
         },
         {
@@ -17936,6 +18426,7 @@
           "journal": false,
           "name": "summary",
           "params": [],
+          "replacesProject": false,
           "summary": "Project Summary."
         },
         {
@@ -17952,6 +18443,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Project Item Usage."
         },
         {
@@ -17968,6 +18460,7 @@
               "type": "ref"
             }
           ],
+          "replacesProject": false,
           "summary": "Project Item Used In."
         }
       ],
@@ -18066,6 +18559,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Add Keyframe."
         },
         {
@@ -18096,6 +18590,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Convert Expression to Keyframes."
         },
         {
@@ -18126,6 +18621,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Deselect Property."
         },
         {
@@ -18149,6 +18645,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Duplicate Property Group."
         },
         {
@@ -18186,6 +18683,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Edit Gradient."
         },
         {
@@ -18223,6 +18721,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Get Property."
         },
         {
@@ -18253,6 +18752,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Reorder Property Group."
         },
         {
@@ -18311,6 +18811,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Pick Whip (Link Property)."
         },
         {
@@ -18334,6 +18835,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Delete Property Group."
         },
         {
@@ -18364,6 +18866,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Rename Property Group."
         },
         {
@@ -18401,6 +18904,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Reset Property."
         },
         {
@@ -18445,6 +18949,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Select Property."
         },
         {
@@ -18468,6 +18973,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Separate Dimensions."
         },
         {
@@ -18576,6 +19082,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Set Property Value."
         },
         {
@@ -18620,6 +19127,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Add Expression."
         },
         {
@@ -18650,6 +19158,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Enable Property Group."
         },
         {
@@ -18701,6 +19210,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Toggle Stopwatch."
         },
         {
@@ -18738,6 +19248,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Add or Remove Keyframe at Current Time."
         }
       ],
@@ -18861,6 +19372,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Add Puppet Pin."
         },
         {
@@ -18912,6 +19424,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Follow-Through."
         },
         {
@@ -18942,6 +19455,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Puppet Mesh Info."
         },
         {
@@ -19007,6 +19521,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Puppet Mesh Options."
         },
         {
@@ -19058,6 +19573,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Move Puppet Pin."
         },
         {
@@ -19095,6 +19611,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Record Options."
         },
         {
@@ -19153,6 +19670,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Record Puppet Pin."
         },
         {
@@ -19183,6 +19701,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Delete Puppet Pin."
         },
         {
@@ -19220,6 +19739,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Select Puppet Pins."
         },
         {
@@ -19306,6 +19826,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Edit Puppet Pin."
         }
       ],
@@ -19420,6 +19941,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Add Output Module."
         },
         {
@@ -19437,6 +19959,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Video Rendering and Effects."
         },
         {
@@ -19467,6 +19990,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Pre-render."
         }
       ],
@@ -20616,6 +21140,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Add to Render Queue."
         },
         {
@@ -20660,6 +21185,7 @@
               "type": "number"
             }
           ],
+          "replacesProject": false,
           "summary": "Apply Template."
         },
         {
@@ -20684,6 +21210,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Delete Template."
         },
         {
@@ -20707,6 +21234,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Duplicate Render Item."
         },
         {
@@ -20715,6 +21243,7 @@
           "journal": false,
           "name": "formats",
           "params": [],
+          "replacesProject": false,
           "summary": "Output Formats."
         },
         {
@@ -20723,6 +21252,7 @@
           "journal": false,
           "name": "list",
           "params": [],
+          "replacesProject": false,
           "summary": "Render Queue Items."
         },
         {
@@ -20753,6 +21283,7 @@
               "type": "number"
             }
           ],
+          "replacesProject": false,
           "summary": "Move in Render Queue."
         },
         {
@@ -20776,6 +21307,7 @@
               "type": "number"
             }
           ],
+          "replacesProject": false,
           "summary": "Remove from Render Queue."
         },
         {
@@ -20835,6 +21367,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Save Template."
         },
         {
@@ -20866,6 +21399,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Render Queue: Log."
         },
         {
@@ -20882,6 +21416,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Notify When Done."
         },
         {
@@ -20919,6 +21454,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Output To."
         },
         {
@@ -21191,6 +21727,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Output Module Settings."
         },
         {
@@ -21207,6 +21744,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Storage Overflow Folders."
         },
         {
@@ -21237,6 +21775,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Render Queue: Render Checkbox."
         },
         {
@@ -21402,6 +21941,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Render Settings."
         },
         {
@@ -21434,6 +21974,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Set Template Default."
         },
         {
@@ -21442,6 +21983,7 @@
           "journal": true,
           "name": "stop",
           "params": [],
+          "replacesProject": false,
           "summary": "Stop Rendering."
         },
         {
@@ -21450,6 +21992,7 @@
           "journal": false,
           "name": "templates",
           "params": [],
+          "replacesProject": false,
           "summary": "Render Templates."
         }
       ],
@@ -21547,6 +22090,7 @@
           "journal": true,
           "name": "cancel",
           "params": [],
+          "replacesProject": false,
           "summary": "Stop Roto Brush."
         },
         {
@@ -21591,6 +22135,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Remove Roto Brush Strokes."
         },
         {
@@ -21621,6 +22166,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Freeze."
         },
         {
@@ -21629,6 +22175,7 @@
           "journal": false,
           "name": "models",
           "params": [],
+          "replacesProject": false,
           "summary": "Roto Brush Models."
         },
         {
@@ -21695,6 +22242,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Roto Brush Options."
         },
         {
@@ -21740,6 +22288,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Propagate Roto Brush."
         },
         {
@@ -21777,6 +22326,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Set Segmentation Span."
         },
         {
@@ -21828,6 +22378,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Roto Brush Status."
         },
         {
@@ -21887,6 +22438,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Roto Brush Stroke."
         },
         {
@@ -21910,6 +22462,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Unfreeze."
         }
       ],
@@ -21949,6 +22502,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Install Roto Brush Model."
         },
         {
@@ -21965,6 +22519,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Remove Roto Brush Model."
         },
         {
@@ -21988,6 +22543,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Use Roto Brush Model."
         }
       ],
@@ -22137,6 +22693,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Video Scopes."
         }
       ],
@@ -22177,6 +22734,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Get Script Setting."
         },
         {
@@ -22207,6 +22765,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Save Script Setting."
         }
       ],
@@ -22233,6 +22792,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Script Window Controls."
         },
         {
@@ -22241,6 +22801,7 @@
           "journal": false,
           "name": "list",
           "params": [],
+          "replacesProject": false,
           "summary": "List Script Windows."
         },
         {
@@ -22264,6 +22825,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Resize Script Window."
         }
       ],
@@ -22458,6 +23020,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Fill and Stroke."
         },
         {
@@ -22580,6 +23143,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Pen Tool (Shape Path)."
         },
         {
@@ -22696,6 +23260,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Shape Tool."
         },
         {
@@ -22783,6 +23348,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Shape Tool Options."
         }
       ],
@@ -22815,6 +23381,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Add Dash or Gap."
         },
         {
@@ -22838,6 +23405,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Remove Dash or Gap."
         }
       ],
@@ -22958,6 +23526,7 @@
               "type": "number"
             }
           ],
+          "replacesProject": false,
           "summary": "Stroke Taper."
         },
         {
@@ -23017,6 +23586,7 @@
               "type": "number"
             }
           ],
+          "replacesProject": false,
           "summary": "Stroke Wave."
         }
       ],
@@ -23069,6 +23639,7 @@
           "journal": false,
           "name": "conflicts",
           "params": [],
+          "replacesProject": false,
           "summary": "Keyboard Shortcut Conflicts."
         },
         {
@@ -23092,6 +23663,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Export Keyboard Shortcuts."
         },
         {
@@ -23122,6 +23694,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Import Keyboard Shortcuts."
         },
         {
@@ -23152,6 +23725,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "List Keyboard Shortcuts."
         },
         {
@@ -23190,6 +23764,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Keyboard Shortcut Preset."
         },
         {
@@ -23213,6 +23788,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Reset Keyboard Shortcuts."
         },
         {
@@ -23243,6 +23819,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Set Keyboard Shortcut."
         }
       ],
@@ -23303,6 +23880,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Clear Browser Storage."
         },
         {
@@ -23311,6 +23889,7 @@
           "journal": false,
           "name": "info",
           "params": [],
+          "replacesProject": false,
           "summary": "Browser Storage."
         },
         {
@@ -23319,6 +23898,7 @@
           "journal": true,
           "name": "persist",
           "params": [],
+          "replacesProject": false,
           "summary": "Request Persistent Storage."
         }
       ],
@@ -23365,6 +23945,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": true,
           "summary": "New Project from Template."
         },
         {
@@ -23381,6 +23962,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Delete Template."
         },
         {
@@ -23397,6 +23979,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Project Templates."
         },
         {
@@ -23448,6 +24031,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Save as Template."
         },
         {
@@ -23464,6 +24048,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Template Thumbnail."
         }
       ],
@@ -23614,6 +24199,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Add Text Selector."
         },
         {
@@ -23644,6 +24230,7 @@
               "type": "ref"
             }
           ],
+          "replacesProject": false,
           "summary": "Variable Font Axes."
         },
         {
@@ -23652,6 +24239,7 @@
           "journal": false,
           "name": "animatorProperties",
           "params": [],
+          "replacesProject": false,
           "summary": "Text Animator Properties."
         },
         {
@@ -23697,6 +24285,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Delete Text."
         },
         {
@@ -23741,6 +24330,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Delete Text Around Selection."
         },
         {
@@ -23778,6 +24368,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Edit Text."
         },
         {
@@ -23786,6 +24377,7 @@
           "journal": true,
           "name": "endEdit",
           "params": [],
+          "replacesProject": false,
           "summary": "Exit Text Editing."
         },
         {
@@ -23816,6 +24408,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "OpenType Features."
         },
         {
@@ -23846,6 +24439,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "List Fonts."
         },
         {
@@ -23883,6 +24477,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Type Text."
         },
         {
@@ -23907,6 +24502,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Move Text Caret."
         },
         {
@@ -23915,6 +24511,7 @@
           "journal": false,
           "name": "presets",
           "params": [],
+          "replacesProject": false,
           "summary": "Text Animation Presets."
         },
         {
@@ -23931,6 +24528,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Remove All Text Animators."
         },
         {
@@ -23961,6 +24559,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Set Text Selection."
         }
       ],
@@ -24037,6 +24636,7 @@
           "journal": true,
           "name": "back10",
           "params": [],
+          "replacesProject": false,
           "summary": "Back 10 Frames."
         },
         {
@@ -24045,6 +24645,7 @@
           "journal": true,
           "name": "end",
           "params": [],
+          "replacesProject": false,
           "summary": "Go to End."
         },
         {
@@ -24053,6 +24654,7 @@
           "journal": true,
           "name": "forward10",
           "params": [],
+          "replacesProject": false,
           "summary": "Forward 10 Frames."
         },
         {
@@ -24084,6 +24686,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Go To."
         },
         {
@@ -24092,6 +24695,7 @@
           "journal": true,
           "name": "layerIn",
           "params": [],
+          "replacesProject": false,
           "summary": "Go to Layer In Point."
         },
         {
@@ -24100,6 +24704,7 @@
           "journal": true,
           "name": "layerOut",
           "params": [],
+          "replacesProject": false,
           "summary": "Go to Layer Out Point."
         },
         {
@@ -24108,6 +24713,7 @@
           "journal": true,
           "name": "nextFrame",
           "params": [],
+          "replacesProject": false,
           "summary": "Next Frame."
         },
         {
@@ -24116,6 +24722,7 @@
           "journal": true,
           "name": "nextInOut",
           "params": [],
+          "replacesProject": false,
           "summary": "Go to Next In or Out Point."
         },
         {
@@ -24132,6 +24739,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Go to Next Keyframe or Marker."
         },
         {
@@ -24140,6 +24748,7 @@
           "journal": true,
           "name": "previousFrame",
           "params": [],
+          "replacesProject": false,
           "summary": "Previous Frame."
         },
         {
@@ -24148,6 +24757,7 @@
           "journal": true,
           "name": "previousInOut",
           "params": [],
+          "replacesProject": false,
           "summary": "Go to Previous In or Out Point."
         },
         {
@@ -24164,6 +24774,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Go to Previous Keyframe or Marker."
         },
         {
@@ -24194,6 +24805,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Go to Time."
         },
         {
@@ -24202,6 +24814,7 @@
           "journal": true,
           "name": "start",
           "params": [],
+          "replacesProject": false,
           "summary": "Go to Start."
         },
         {
@@ -24218,6 +24831,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Step Frames."
         },
         {
@@ -24226,6 +24840,7 @@
           "journal": true,
           "name": "workAreaEnd",
           "params": [],
+          "replacesProject": false,
           "summary": "Go to Work Area End."
         },
         {
@@ -24234,6 +24849,7 @@
           "journal": true,
           "name": "workAreaStart",
           "params": [],
+          "replacesProject": false,
           "summary": "Go to Work Area Start."
         }
       ],
@@ -24280,6 +24896,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Reveal Created Mask."
         }
       ],
@@ -24675,6 +25292,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Analyze."
         },
         {
@@ -24706,6 +25324,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Apply."
         },
         {
@@ -24773,6 +25392,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Track Camera."
         },
         {
@@ -24796,6 +25416,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Delete Tracker."
         },
         {
@@ -24804,6 +25425,7 @@
           "journal": true,
           "name": "editTargetDialog",
           "params": [],
+          "replacesProject": false,
           "summary": "Edit Target."
         },
         {
@@ -24820,6 +25442,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Extract & Copy Face Measurements."
         },
         {
@@ -24880,6 +25503,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Track Mask."
         },
         {
@@ -24897,6 +25521,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Mask Tracking Method."
         },
         {
@@ -24913,6 +25538,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Track Motion."
         },
         {
@@ -24965,6 +25591,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "New Tracker."
         },
         {
@@ -25053,6 +25680,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Motion Tracker Options."
         },
         {
@@ -25061,6 +25689,7 @@
           "journal": true,
           "name": "optionsDialog",
           "params": [],
+          "replacesProject": false,
           "summary": "Options."
         },
         {
@@ -25084,6 +25713,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Track this Property."
         },
         {
@@ -25107,6 +25737,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Reset."
         },
         {
@@ -25130,6 +25761,7 @@
               "type": "ref"
             }
           ],
+          "replacesProject": false,
           "summary": "Current Track."
         },
         {
@@ -25209,6 +25841,7 @@
               "type": "number"
             }
           ],
+          "replacesProject": false,
           "summary": "Move Track Point."
         },
         {
@@ -25239,6 +25872,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Edit Target."
         },
         {
@@ -25291,6 +25925,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Track Type."
         },
         {
@@ -25307,6 +25942,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Stabilize Motion."
         },
         {
@@ -25330,6 +25966,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Tracker Status."
         },
         {
@@ -25338,6 +25975,7 @@
           "journal": true,
           "name": "stop",
           "params": [],
+          "replacesProject": false,
           "summary": "Stop Analysis."
         },
         {
@@ -25361,6 +25999,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Warp Stabilizer VFX."
         }
       ],
@@ -25739,6 +26378,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Add Guide."
         },
         {
@@ -25763,6 +26403,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Add Percentage Guide."
         },
         {
@@ -25787,6 +26428,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Assign Shortcut to 3D View."
         },
         {
@@ -25818,6 +26460,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Show Channel."
         },
         {
@@ -25834,6 +26477,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Clear Guides."
         },
         {
@@ -25842,6 +26486,7 @@
           "journal": true,
           "name": "closeLockedViewer",
           "params": [],
+          "replacesProject": false,
           "summary": "Close Locked Viewer."
         },
         {
@@ -25873,6 +26518,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Convert Guides to Percentage."
         },
         {
@@ -25952,6 +26598,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "My Custom RGB."
         },
         {
@@ -25960,6 +26607,7 @@
           "journal": false,
           "name": "displayColor",
           "params": [],
+          "replacesProject": false,
           "summary": "Viewer Color State."
         },
         {
@@ -25976,6 +26624,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Use Display Color Management."
         },
         {
@@ -25992,6 +26641,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Export Guides."
         },
         {
@@ -26015,6 +26665,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Adjust Exposure."
         },
         {
@@ -26031,6 +26682,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Extended Viewer."
         },
         {
@@ -26048,6 +26700,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Fast Previews."
         },
         {
@@ -26056,6 +26709,7 @@
           "journal": true,
           "name": "fullScreen",
           "params": [],
+          "replacesProject": false,
           "summary": "Enter Full Screen."
         },
         {
@@ -26072,6 +26726,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "3D View State."
         },
         {
@@ -26088,6 +26743,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Show Grid."
         },
         {
@@ -26104,6 +26760,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Show Guides."
         },
         {
@@ -26120,6 +26777,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Import Guides."
         },
         {
@@ -26136,6 +26794,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Show Layer Controls."
         },
         {
@@ -26152,6 +26811,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Switch View Layout."
         },
         {
@@ -26168,6 +26828,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Lock Guides."
         },
         {
@@ -26184,6 +26845,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Look at All Layers."
         },
         {
@@ -26207,6 +26869,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Look at Selected Layers."
         },
         {
@@ -26244,6 +26907,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Move Guide."
         },
         {
@@ -26252,6 +26916,7 @@
           "journal": true,
           "name": "newViewer",
           "params": [],
+          "replacesProject": false,
           "summary": "New Viewer."
         },
         {
@@ -26260,6 +26925,7 @@
           "journal": true,
           "name": "options",
           "params": [],
+          "replacesProject": false,
           "summary": "View Options."
         },
         {
@@ -26283,6 +26949,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Panel Background Color."
         },
         {
@@ -26306,6 +26973,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Remove Guide."
         },
         {
@@ -26322,6 +26990,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Reset 3D View."
         },
         {
@@ -26330,6 +26999,7 @@
           "journal": true,
           "name": "resetExposure",
           "params": [],
+          "replacesProject": false,
           "summary": "Reset Exposure."
         },
         {
@@ -26346,6 +27016,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Show Rulers."
         },
         {
@@ -26370,6 +27041,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Switch 3D View."
         },
         {
@@ -26407,6 +27079,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Set 3D View Camera."
         },
         {
@@ -26438,6 +27111,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Set View of Pane."
         },
         {
@@ -26454,6 +27128,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Region of Interest."
         },
         {
@@ -26470,6 +27145,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Share View Options."
         },
         {
@@ -26486,6 +27162,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Show Snapshot."
         },
         {
@@ -26517,6 +27194,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Simulate Output."
         },
         {
@@ -26533,6 +27211,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Snap to Grid."
         },
         {
@@ -26549,6 +27228,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Snap to Guides."
         },
         {
@@ -26565,6 +27245,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Snapping."
         },
         {
@@ -26595,6 +27276,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Snapping Options."
         },
         {
@@ -26618,6 +27300,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Split with New Locked Viewer."
         },
         {
@@ -26641,6 +27324,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Take Snapshot."
         },
         {
@@ -26649,6 +27333,7 @@
           "journal": true,
           "name": "zoomIn",
           "params": [],
+          "replacesProject": false,
           "summary": "Zoom In."
         },
         {
@@ -26657,6 +27342,7 @@
           "journal": true,
           "name": "zoomOut",
           "params": [],
+          "replacesProject": false,
           "summary": "Zoom Out."
         }
       ],
@@ -26682,6 +27368,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Active Camera."
         },
         {
@@ -26698,6 +27385,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Back."
         },
         {
@@ -26714,6 +27402,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Bottom."
         },
         {
@@ -26730,6 +27419,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Custom View 1."
         },
         {
@@ -26746,6 +27436,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Custom View 2."
         },
         {
@@ -26762,6 +27453,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Custom View 3."
         },
         {
@@ -26778,6 +27470,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Default."
         },
         {
@@ -26794,6 +27487,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Front."
         },
         {
@@ -26810,6 +27504,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Switch to Last 3D View."
         },
         {
@@ -26826,6 +27521,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Left."
         },
         {
@@ -26842,6 +27538,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Right."
         },
         {
@@ -26858,6 +27555,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Top."
         }
       ],
@@ -26876,6 +27574,7 @@
           "journal": true,
           "name": "alpha",
           "params": [],
+          "replacesProject": false,
           "summary": "Show Channel: Alpha."
         },
         {
@@ -26884,6 +27583,7 @@
           "journal": true,
           "name": "blue",
           "params": [],
+          "replacesProject": false,
           "summary": "Show Channel: Blue."
         },
         {
@@ -26892,6 +27592,7 @@
           "journal": true,
           "name": "blueColorized",
           "params": [],
+          "replacesProject": false,
           "summary": "Show Channel: Blue, Colorized."
         },
         {
@@ -26900,6 +27601,7 @@
           "journal": true,
           "name": "green",
           "params": [],
+          "replacesProject": false,
           "summary": "Show Channel: Green."
         },
         {
@@ -26908,6 +27610,7 @@
           "journal": true,
           "name": "greenColorized",
           "params": [],
+          "replacesProject": false,
           "summary": "Show Channel: Green, Colorized."
         },
         {
@@ -26916,6 +27619,7 @@
           "journal": true,
           "name": "red",
           "params": [],
+          "replacesProject": false,
           "summary": "Show Channel: Red."
         },
         {
@@ -26924,6 +27628,7 @@
           "journal": true,
           "name": "redColorized",
           "params": [],
+          "replacesProject": false,
           "summary": "Show Channel: Red, Colorized."
         },
         {
@@ -26932,6 +27637,7 @@
           "journal": true,
           "name": "rgbStraight",
           "params": [],
+          "replacesProject": false,
           "summary": "Show Channel: RGB Straight."
         }
       ],
@@ -26950,6 +27656,7 @@
           "journal": true,
           "name": "adaptive",
           "params": [],
+          "replacesProject": false,
           "summary": "Fast Previews: Adaptive Resolution."
         },
         {
@@ -26958,6 +27665,7 @@
           "journal": true,
           "name": "draft",
           "params": [],
+          "replacesProject": false,
           "summary": "Fast Previews: Draft."
         },
         {
@@ -26966,6 +27674,7 @@
           "journal": true,
           "name": "fastDraft",
           "params": [],
+          "replacesProject": false,
           "summary": "Fast Previews: Fast Draft."
         },
         {
@@ -26974,6 +27683,7 @@
           "journal": true,
           "name": "off",
           "params": [],
+          "replacesProject": false,
           "summary": "Fast Previews: Off (Final Quality)."
         },
         {
@@ -26982,6 +27692,7 @@
           "journal": true,
           "name": "wireframe",
           "params": [],
+          "replacesProject": false,
           "summary": "Fast Previews: Wireframe."
         }
       ],
@@ -27008,6 +27719,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Resolution: Auto."
         },
         {
@@ -27031,6 +27743,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Custom."
         },
         {
@@ -27047,6 +27760,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Full."
         },
         {
@@ -27063,6 +27777,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Half."
         },
         {
@@ -27079,6 +27794,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Quarter."
         },
         {
@@ -27095,6 +27811,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Third."
         }
       ],
@@ -27135,6 +27852,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Analyze."
         },
         {
@@ -27143,6 +27861,7 @@
           "journal": true,
           "name": "cancel",
           "params": [],
+          "replacesProject": false,
           "summary": "Cancel."
         },
         {
@@ -27166,6 +27885,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Warp Stabilizer Status."
         }
       ],
@@ -27367,6 +28087,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Assign Shortcut to Workspace."
         },
         {
@@ -27397,6 +28118,7 @@
               "type": "bool"
             }
           ],
+          "replacesProject": false,
           "summary": "Edit Workspaces."
         },
         {
@@ -27414,6 +28136,7 @@
               "type": "enum"
             }
           ],
+          "replacesProject": false,
           "summary": "Show Panel."
         },
         {
@@ -27422,6 +28145,7 @@
           "journal": true,
           "name": "resetWorkspace",
           "params": [],
+          "replacesProject": false,
           "summary": "Reset to Saved Layout."
         },
         {
@@ -27430,6 +28154,7 @@
           "journal": true,
           "name": "saveWorkspace",
           "params": [],
+          "replacesProject": false,
           "summary": "Save Changes to this Workspace."
         },
         {
@@ -27446,6 +28171,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Save as New Workspace."
         },
         {
@@ -27462,6 +28188,7 @@
               "type": "json"
             }
           ],
+          "replacesProject": false,
           "summary": "Workspace."
         }
       ],
@@ -27472,7 +28199,7 @@
   ],
   "pin": "665bfac0b33904b1dcda6de889f43f43a94ad3f8",
   "returnsDoc": "The engine's reply.",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "sdkTypes": {
     "color": "CraftColor",
     "json": "JSONValue",

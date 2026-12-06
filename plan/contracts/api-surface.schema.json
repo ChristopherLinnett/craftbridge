@@ -19,6 +19,7 @@
           "journal": { "type": "boolean" },
           "refusedUnderConfinement": { "type": "boolean" },
           "withheldByPlugin": { "type": "boolean" },
+          "replacesProject": { "type": "boolean" },
           "keys": {
             "type": "array",
             "items": {

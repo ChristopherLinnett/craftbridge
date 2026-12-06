@@ -103,6 +103,11 @@ pub(crate) struct Method {
     /// journalled. No emitter types anything from it; the facade model writes it, so a facade generated
     /// in another language can say which commands the engine journals without reading the registry.
     pub(crate) journal: bool,
+    /// Whether running the command replaces the session's project, so the caller holds a different one
+    /// afterwards, as the surface words it ([`crate::replacing`]). No emitter types anything from it;
+    /// the facade model writes it, so a facade generated in another language can say which commands
+    /// move the project out from under a caller without reading the engine's sources.
+    pub(crate) replaces_project: bool,
     pub(crate) params: Vec<Param>,
 }
 
@@ -195,10 +200,11 @@ fn namespace_of(path: &[&str]) -> Result<Namespace, String> {
 
 fn method_of(command: &Command, last: &str, namespace: &str) -> Result<Method, String> {
     // Read whole, so a field the surface gains stops this build until the facade says what it does with
-    // it, as the diff must; `journal` changes nothing a call is typed by — the emitters write nothing of
-    // it, and only the facade model repeats it as the surface words it — and the refusal marks were read
-    // by `plan`, which makes no method of a command they keep from apps.
-    let Command { id, label, params, journal, refused_under_confinement: _, withheld_by_plugin: _, keys } = command;
+    // it, as the diff must; `journal` and `replacesProject` change nothing a call is typed by — the
+    // emitters write nothing of either, and only the facade model repeats them as the surface words
+    // them — and the refusal marks were read by `plan`, which makes no method of a command they keep
+    // from apps.
+    let Command { id, label, params, journal, refused_under_confinement: _, withheld_by_plugin: _, replaces_project, keys } = command;
     let name = member_name(last, namespace).map_err(|error| format!("command `{id}`: {error}"))?;
     let typed = keys.iter().map(|key| param_of(id, &name, key)).collect::<Result<Vec<_>, _>>()?;
     let mut seen = BTreeSet::new();
@@ -213,6 +219,7 @@ fn method_of(command: &Command, last: &str, namespace: &str) -> Result<Method, S
         summary: format!("{}.", one_line(label).trim_end_matches('.')),
         detail: format!("The engine describes its parameters as: {}", one_line(params)),
         journal: *journal,
+        replaces_project: *replaces_project,
         params: typed,
     })
 }

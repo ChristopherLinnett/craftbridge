@@ -31,6 +31,7 @@ mod facade_model;
 mod kotlin;
 mod model;
 mod refused;
+mod replacing;
 mod surface;
 mod swift;
 mod types;
@@ -140,9 +141,10 @@ fn write_into(out_dir: &Path, name: &str, text: &str) -> Result<PathBuf, String>
     Ok(file)
 }
 
-/// Build the surface at `pin` and write it into `out_dir`, saying what it holds.
+/// Build the surface at `pin`, mark each command that replaces its session's project, and write it
+/// into `out_dir`, saying what it holds.
 fn write_surface(pin: &str, out_dir: &Path) -> Result<String, String> {
-    let surface = surface::build(pin)?;
+    let surface = surface::build_marked(pin)?;
     let file = write_into(out_dir, surface::FILE, &surface.render()?)?;
     let counts = surface::type_counts(&surface).into_iter().map(|(name, count)| format!("{count} {name}")).collect::<Vec<_>>().join(", ");
     Ok(format!("{} holds {} commands and {} tools; keys typed {counts}", file.display(), surface.commands.len(), surface.tools.len()))
@@ -210,11 +212,12 @@ mod tests {
     fn the_surface_is_written_where_asked() {
         let out = temp("written");
         let _ = std::fs::remove_dir_all(&out);
-        let done = write_surface(surface::TEST_PIN, &out).unwrap();
+        let pin = surface::workspace_pin().unwrap();
+        let done = write_surface(&pin, &out).unwrap();
         assert!(done.contains("commands") && done.contains("tools"), "{done}");
         let text = std::fs::read_to_string(out.join(surface::FILE)).unwrap();
         assert!(text.starts_with("{\n") && text.ends_with("}\n"));
-        assert_eq!(text, surface::build(surface::TEST_PIN).unwrap().render().unwrap());
+        assert_eq!(text, surface::build_marked(&pin).unwrap().render().unwrap());
         let _ = std::fs::remove_dir_all(&out);
     }
 
@@ -296,7 +299,8 @@ mod tests {
         let out = temp("line");
         let _ = std::fs::remove_dir_all(&out);
         let line = |args: &[&[u8]]| args.iter().map(|arg| OsString::from_vec(arg.to_vec())).collect::<Vec<_>>();
-        let pin = surface::TEST_PIN.as_bytes();
+        let pin = surface::workspace_pin().unwrap();
+        let pin = pin.as_bytes();
         let folder = out.as_os_str().as_bytes();
         assert!(run(&line(&[b"surface", b"--pin", pin, folder])) == ExitCode::SUCCESS);
         assert!(out.join(surface::FILE).is_file());
@@ -406,9 +410,10 @@ mod tests {
     #[test]
     fn a_diff_that_only_adds_or_loosens_exits_0() {
         type Edit = fn(&mut model::Surface);
-        let compatible: [(&str, Edit); 9] = [
+        let compatible: [(&str, Edit); 10] = [
             ("nothing", |_| {}),
             ("new-command", |s| s.commands.push(model::Command { journal: false, ..model::Command::of("c.new", "", vec![]) })),
+            ("new-replaces-mark", |s| first_command(s).replaces_project = true),
             ("new-optional-key-last", |s| first_command(s).keys.push(model::Key::raw("fresh", false, "bool", None))),
             ("new-optional-key-first", |s| first_command(s).keys.insert(0, model::Key::raw("fresh", false, "bool", None))),
             ("bridge-only-tool-removed", |s| s.tools.retain(|tool| !tool.bridge_only)),

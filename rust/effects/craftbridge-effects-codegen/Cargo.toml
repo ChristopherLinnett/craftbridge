@@ -16,6 +16,12 @@ effectcraft-automation.workspace = true
 craftbridge-effects.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# The surface marks each command that replaces its session's project by reading the pinned engine's
+# own sources as the language holds them, so no second list of which commands do is kept here.
+syn = { workspace = true, features = ["clone-impls"] }
+# The engine registers some commands through macros of its own that define their handlers; those
+# invocations are expanded to source this reads, which means holding and comparing raw token trees.
+proc-macro2.workspace = true
 
 [lints]
 workspace = true

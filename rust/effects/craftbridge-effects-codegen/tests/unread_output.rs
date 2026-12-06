@@ -27,6 +27,16 @@ fn exit_unread(args: &[&OsStr]) -> std::io::Result<Option<i32>> {
     exit_with(args, Stdio::from(writer.try_clone()?), Stdio::from(writer))
 }
 
+/// The commit the workspace pins EffectCraft at: writing a surface walks the engine's source at
+/// that pin for the commands that replace the project, so no other commit's id writes one.
+fn workspace_pin() -> String {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Cargo.toml");
+    let text = std::fs::read_to_string(&manifest).expect("the workspace manifest is where the crate says");
+    let (_, rest) = text.split_once("rev = \"").expect("the workspace pins EffectCraft by rev");
+    let (pin, _) = rest.split_once('"').expect("the rev is a quoted id");
+    pin.to_string()
+}
+
 #[test]
 fn output_no_one_reads_ends_in_an_exit_code_not_a_panic() -> std::io::Result<()> {
     let arg = OsStr::new;
@@ -38,7 +48,9 @@ fn output_no_one_reads_ends_in_an_exit_code_not_a_panic() -> std::io::Result<()>
     std::fs::create_dir_all(&out)?;
     std::fs::write(&was, ONE_COMMAND)?;
     std::fs::write(&gone, ONE_COMMAND_LESS)?;
+    let pin = workspace_pin();
     let (surface, missing, folder) = (surface.as_os_str(), missing.as_os_str(), out.as_os_str());
+    let pin = pin.as_str();
     let (was, gone) = (was.as_os_str(), gone.as_os_str());
     assert_eq!(exit_unread(&[arg("diff"), surface, surface])?, Some(1), "a report no one can read is a diff that failed");
     // A breaking change is exit 2 because the report named it; with no one to read the report the run
@@ -47,7 +59,7 @@ fn output_no_one_reads_ends_in_an_exit_code_not_a_panic() -> std::io::Result<()>
     assert_eq!(exit_with(&[arg("diff"), was, gone], Stdio::null(), Stdio::null())?, Some(2), "the same two files, read by someone, are a breaking change");
     assert_eq!(exit_unread(&[arg("diff"), surface, missing])?, Some(1), "a file that cannot be read");
     assert_eq!(exit_unread(&[arg("no-such-command")])?, Some(1), "a command line that is no command");
-    assert_eq!(exit_unread(&[arg("surface"), arg("--pin"), arg("0123abcd"), folder])?, Some(0), "the surface is written; only the word saying so is lost");
+    assert_eq!(exit_unread(&[arg("surface"), arg("--pin"), arg(pin), folder])?, Some(0), "the surface is written; only the word saying so is lost");
     assert!(out.join("api-surface.json").is_file());
     assert_eq!(
         exit_unread(&[arg("facade-model"), surface, folder])?,

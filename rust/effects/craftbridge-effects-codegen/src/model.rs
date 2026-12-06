@@ -38,6 +38,13 @@ pub(crate) struct Command {
     /// before the engine, so every call of a withheld command is refused there ([`Command::callable`]).
     #[serde(rename = "withheldByPlugin", default)]
     pub(crate) withheld_by_plugin: bool,
+    /// Whether running this command ends in the replacement of the session it ran on, so the caller
+    /// holds a different project afterwards — as [`crate::replacing`] reads it from the engine's own
+    /// sources, following what the handler and every command it runs do with the caller's session.
+    /// Only a callable command ever carries the mark: no app can call the others, and a mark on an
+    /// entry no facade gives would name a replacement no caller can cause.
+    #[serde(rename = "replacesProject", default)]
+    pub(crate) replaces_project: bool,
     /// In the order the `params` text lists them, which a typed method keeps for its parameters.
     pub(crate) keys: Vec<Key>,
 }
@@ -159,6 +166,7 @@ impl Command {
             journal: true,
             refused_under_confinement: false,
             withheld_by_plugin: false,
+            replaces_project: false,
             keys,
         }
     }
