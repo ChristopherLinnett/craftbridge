@@ -40,10 +40,24 @@ use syn::punctuated::Punctuated;
 use syn::visit::Visit;
 use syn::{Expr, Pat, Token};
 
-/// The methods by which the runner of the tutorial lists takes an entry, each keyed by data where the
-/// runner uses it: iterating them, by a predicate, by an index that is not written, by unwrapping what
-/// it found.
-const LIST_SELECTIONS: [&str; 4] = ["into_iter", "find", "get", "ok_or_else"];
+/// The selections an entry of the tutorial lists keeps its origin through: the exact ones `learn.step`
+/// makes at the pin, named there with the pin's code, and nothing else, so any other selection is refused
+/// by name where it is met rather than read as any entry of the lists. At the pin, `home/learn.rs:306`
+/// takes the tutorial the caller names, `tutorials().into_iter().find(|t| t.id == id)`; `home/learn.rs:423`
+/// takes the step the session is at and runs what that step shows, `t.steps.get(i).ok_or_else(|| ..)?`
+/// above the `for (c, params) in &st.show` that follows, a `for` loop over the entries, which keeps what
+/// it is given. Each keeps the entry because it may take *any* of them: the lists iterated; one taken by a
+/// predicate over them; one taken by an index the code does not write — an index written at the call, or
+/// held in a name bound to one, picks a single entry, and which command that one runs is the question this
+/// is being asked; and the error of what such a selection did not find.
+fn keeps_the_entry(method: &str, args: &[Val]) -> bool {
+    match method {
+        "into_iter" => args.is_empty(),
+        "find" | "ok_or_else" => args.len() == 1,
+        "get" => args.len() == 1 && !args.first().is_some_and(|index| index.written),
+        _ => false,
+    }
+}
 
 /// Where a value came from, as an id a command may be run by: the arguments of the function read it
 /// may be, the ids written in the code it may be, whether it may be an entry the runner of the
@@ -155,6 +169,11 @@ enum Kind {
     Session,
     /// One of the closures this reading met, by their numbers, as branches leave it.
     Closures(BTreeSet<usize>),
+    /// Those closures and, maybe, a callable this cannot name: a value that may be one of these closures
+    /// and may be an argument's function, what the session holds, or a spec's handler. A call of it runs
+    /// one or the other, and what the one this cannot name runs is no proof, so such a call is refused
+    /// where it is made rather than answered with the closures alone.
+    ClosuresOrFn(BTreeSet<usize>),
     /// The function's own argument at that place, which may hold a function the caller handed in.
     Param(usize),
     /// What the session holds, in its own fields or in what a call makes of them: a function there
@@ -173,6 +192,9 @@ struct Val {
     origin: Origin,
     literal: Option<String>,
     path: Option<syn::Path>,
+    /// The code writes this value out: a literal, a constant, or a name bound to one. A list taken by a
+    /// value the code writes takes one entry, which is not the any-entry selection the runner makes.
+    written: bool,
 }
 
 impl Val {
@@ -203,13 +225,10 @@ impl Val {
         }
         let mut origin = left.origin;
         origin.join(&right.origin);
+        let written = left.written && right.written;
         let kind = match (left.kind, &right.kind) {
             (Kind::Session, _) | (_, Kind::Session) => Kind::Session,
-            (Kind::Closures(mut mine), Kind::Closures(theirs)) => {
-                mine.extend(theirs.iter().copied());
-                Kind::Closures(mine)
-            }
-            _ => Kind::Data,
+            (mine, theirs) => Kind::joined(&mine, theirs),
         };
         let literal = if left.literal == right.literal {
             left.literal
@@ -217,7 +236,42 @@ impl Val {
             origin.written.extend(left.literal.into_iter().chain(right.literal.clone()));
             None
         };
-        Val { kind, literal, ..Val::of(origin) }
+        Val { kind, literal, written, ..Val::of(origin) }
+    }
+}
+
+impl Kind {
+    /// What this value may be called as: the closures it may be, and whether it may be a callable no
+    /// closure this read — an argument of the function, what the session holds, or a spec's handler.
+    /// Plain data is not callable at all, which is why a closure beside it is all a call can run.
+    fn callable(&self) -> (BTreeSet<usize>, bool) {
+        match self {
+            Kind::Closures(closures) => (closures.clone(), false),
+            Kind::ClosuresOrFn(closures) => (closures.clone(), true),
+            Kind::Param(_) | Kind::Held | Kind::Handler(_) => (BTreeSet::new(), true),
+            _ => (BTreeSet::new(), false),
+        }
+    }
+
+    /// What the join of two values may be called as: the closures either may be, beside whether it may
+    /// also be a callable this cannot name. Where both sides may be such a callable, nothing is known
+    /// about what a call of the join runs, which is what `Data` already says.
+    fn joined(left: &Kind, right: &Kind) -> Kind {
+        let (mut closures, mine_fn) = left.callable();
+        let (theirs, theirs_fn) = right.callable();
+        closures.extend(theirs);
+        if closures.is_empty() {
+            return Kind::Data;
+        }
+        if mine_fn || theirs_fn { Kind::ClosuresOrFn(closures) } else { Kind::Closures(closures) }
+    }
+
+    /// The closures this value may be, however it may be called.
+    fn closures(&self) -> Option<&BTreeSet<usize>> {
+        match self {
+            Kind::Closures(closures) | Kind::ClosuresOrFn(closures) => Some(closures),
+            _ => None,
+        }
     }
 }
 
@@ -227,6 +281,8 @@ enum Target {
     /// A path naming a function of the crate this cannot place, and why.
     Unplaced(String),
     Closures(BTreeSet<usize>),
+    /// One of these closures, or a callable this cannot name: a call of it is refused.
+    ClosuresOrFn(BTreeSet<usize>),
     Param(usize),
     Hook,
     Handler(Option<String>),
@@ -237,6 +293,7 @@ impl Target {
     fn of(kind: &Kind) -> Target {
         match kind {
             Kind::Closures(closures) => Target::Closures(closures.clone()),
+            Kind::ClosuresOrFn(closures) => Target::ClosuresOrFn(closures.clone()),
             Kind::Param(param) => Target::Param(*param),
             Kind::Held => Target::Hook,
             Kind::Handler(id) => Target::Handler(id.clone()),
@@ -419,9 +476,7 @@ impl Eval<'_> {
 
     /// A closure that acts on the session, gone where this does not follow it.
     fn escapes(&mut self, kind: &Kind, shape: &str) {
-        if let Kind::Closures(closures) = kind
-            && closures.iter().any(|at| self.captured.get(*at).is_some_and(Reading::acts))
-        {
+        if kind.closures().is_some_and(|closures| closures.iter().any(|at| self.captured.get(*at).is_some_and(Reading::acts))) {
             self.refuse(&format!("a closure that acts on the session, in {shape}"));
         }
     }
@@ -437,7 +492,7 @@ impl Eval<'_> {
 
     /// What each closure a value may be does as written, where it may run.
     fn ran(&mut self, kind: &Kind) {
-        let Kind::Closures(closures) = kind else { return };
+        let Some(closures) = kind.closures() else { return };
         for captured in closures.iter().filter_map(|at| self.captured.get(*at).cloned()) {
             self.reading.runs.extend(captured.runs);
             self.reading.dispatches.extend(captured.dispatches);
@@ -448,12 +503,17 @@ impl Eval<'_> {
     }
 
     fn all<'e>(&mut self, exprs: impl IntoIterator<Item = &'e Expr>, shape: &str) -> Val {
-        let mut origin = Origin::default();
+        let mut values: Vec<Val> = Vec::new();
         for expr in exprs {
-            let value = self.expr(expr);
+            values.push(self.expr(expr));
+        }
+        // What the code writes out stays written when a tuple, an array or a struct puts it beside others.
+        let written = !values.is_empty() && values.iter().all(|value| value.written);
+        let mut origin = Origin::default();
+        for value in values {
             origin.join(&self.plain(value, shape).origin);
         }
-        Val::of(origin)
+        Val { written, ..Val::of(origin) }
     }
 
     fn block(&mut self, block: &syn::Block) -> Val {
@@ -514,7 +574,7 @@ impl Eval<'_> {
                 // What the session holds stays held when a pattern takes it apart (`if let Some(f) = ..`).
                 let kind = if value.kind == Kind::Held { Kind::Held } else { Kind::Data };
                 for name in bound {
-                    self.bind_name(&name, Val { kind: kind.clone(), ..Val::of(value.origin.clone()) });
+                    self.bind_name(&name, Val { kind: kind.clone(), written: value.written, ..Val::of(value.origin.clone()) });
                 }
             }
         }
@@ -682,8 +742,10 @@ impl Eval<'_> {
             Expr::Continue(_) => never,
             Expr::Yield(node) => self.all(node.expr.as_deref(), "a yield"),
             Expr::RawAddr(node) => self.all([&*node.expr], "a raw pointer"),
-            Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(text), .. }) => Val { literal: Some(text.value()), ..Val::default() },
-            Expr::Lit(_) | Expr::Infer(_) => Val::default(),
+            // What the code writes out is what a fixed selection is made of.
+            Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(text), .. }) => Val { literal: Some(text.value()), written: true, ..Val::default() },
+            Expr::Lit(_) => Val { written: true, ..Val::default() },
+            Expr::Infer(_) => Val::default(),
             Expr::Verbatim(tokens) => {
                 self.tokens(tokens.clone());
                 Val::of(Origin::made("tokens this cannot read".to_string()))
@@ -704,7 +766,7 @@ impl Eval<'_> {
             self.refuse(&why);
             None
         });
-        Val { literal, path: Some(path.clone()), ..Val::default() }
+        Val { literal, path: Some(path.clone()), written: true, ..Val::default() }
     }
 
     fn matched(&mut self, node: &syn::ExprMatch) -> Val {
@@ -880,8 +942,9 @@ impl Eval<'_> {
             // crate of that name may be the one called, and one makes an id of its own.
             origin.join(&Origin::made(format!("`.{method}(..)` on a value whose type this cannot tell")));
         }
-        let written_index = matches!(node.args.first().map(peel), Some(Expr::Lit(_)));
-        if receiver.origin.listed && !(LIST_SELECTIONS.contains(&method.as_str()) && !(method == "get" && written_index)) {
+        // An entry of the tutorial lists keeps that origin only through the selections the pin's runner
+        // makes, which `keeps_the_entry` names one by one; every other selection is refused by name.
+        if receiver.origin.listed && !keeps_the_entry(&method, &args) {
             origin.listed = false;
             origin.join(&Origin::made(format!("an entry of the tutorial lists taken by `.{method}({})`", text_of(&node.args))));
         }
@@ -922,8 +985,16 @@ impl Eval<'_> {
                 Target::of(&value.kind)
             }
         };
-        if let Target::Closures(closures) = &target {
-            self.ran(&Kind::Closures(closures.clone()));
+        match &target {
+            Target::Closures(closures) | Target::ClosuresOrFn(closures) => self.ran(&Kind::Closures(closures.clone())),
+            _ => {}
+        }
+        // A call of a value that may be a function besides these closures runs what this cannot name as
+        // well as what it can, and what it cannot name is no proof: refused where it is called, never
+        // answered with the closures alone, which would leave a replacement of the other side unwitnessed.
+        if matches!(target, Target::ClosuresOrFn(_)) {
+            self.refuse(&format!("a call of `{}`, which may be a function this cannot name besides these closures", text_of(&node.func)));
+            return Val::default();
         }
         let mut origin = match &target {
             // The engine's reader of its lists hands back the lists, whatever they hold.
@@ -956,7 +1027,7 @@ impl Eval<'_> {
                     self.hand(items.iter().copied().map(Callee::Item).collect(), at, &args);
                 }
             }
-            Target::Closures(closures) => {
+            Target::Closures(closures) | Target::ClosuresOrFn(closures) => {
                 for at in carried {
                     self.hand(closures.iter().copied().map(Callee::Closure).collect(), at, &args);
                 }

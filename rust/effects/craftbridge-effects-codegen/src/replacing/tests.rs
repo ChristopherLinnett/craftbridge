@@ -508,6 +508,37 @@ fn called(s: &mut Session, p: &Value) -> Result<Value> { let swap = match flag(p
     assert_eq!(marks_of(lib).unwrap(), set(&["x.called"]));
 }
 
+/// A closure joined with a value that is no closure is still that closure: plain data cannot be called,
+/// so the closure is all the call of the joined value can run — whether the join is a branch that calls a
+/// function that never returns, or a binding made in one block and filled in another.
+#[test]
+fn a_closure_joined_with_a_value_that_is_not_a_closure_still_runs() {
+    let lib = r#"
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.blocked", "B", [], blocked), cmd!("x.diverging", "D", [], diverging)] }
+fn blocked(s: &mut Session, _: &Value) -> Result<Value> { let mut swap; { swap = || s.replace_project(got(), None); } swap(); ok() }
+fn stop() -> ! { loop {} }
+fn diverging(s: &mut Session, p: &Value) -> Result<Value> { let mut swap = if flag(p) { || s.replace_project(got(), None) } else { stop() }; swap(); ok() }
+"#;
+    assert_eq!(marks_of(lib).unwrap(), set(&["x.blocked", "x.diverging"]));
+}
+
+/// Where the other side of the join may itself be callable and no closure this read — here a function
+/// handed in — a call of the joined value could run that instead, which is no proof: the call is refused
+/// by name, never answered with the closures alone.
+#[test]
+fn a_closure_joined_with_a_function_it_cannot_name_refuses_the_call() {
+    let lib = r#"
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.either", "E", [], either)] }
+fn either(s: &mut Session, p: &Value, other: fn(&mut Session)) -> Result<Value> {
+    let mut swap = if flag(p) { || s.inspect() } else { other };
+    swap(s);
+    ok()
+}
+"#;
+    let error = marks_of(lib).unwrap_err();
+    assert!(error.contains("`x.either`: a call of `swap`, which may be a function this cannot name besides these closures"), "{error}");
+}
+
 #[test]
 fn a_replacement_under_a_gate_this_cannot_evaluate_is_no_proof() {
     let session = SESSION.replace("    pub fn replace_project", "    #[cfg(feature = \"extra\")]\n    pub fn replace_project");
@@ -646,7 +677,8 @@ mod commands { pub fn find(id: &str) -> Option<&'static CommandSpec> { None } }
     assert!(error.contains("`x.made`: the session handed to `(spec . run)`, a function value this cannot name"), "{other}: {error}");
 }
 
-/// An entry the lists hold, taken by a selection that picks one fixed entry, is no runner's any entry.
+/// An entry the lists hold, taken by a selection that picks one fixed entry — the number written at the
+/// call, or held in a name the code bound to it — is no runner's any entry.
 #[test]
 fn an_entry_of_the_lists_taken_by_a_fixed_selection_is_refused() {
     let lib = r#"
@@ -659,6 +691,33 @@ mod learn { pub fn tutorials() -> Vec<(String, Value)> { vec![] } }
         let error = marks_in(&[("lib.rs", &lib.replace("list[0]", taken))], &["x.inspect", "x.direct"], &[]).unwrap_err();
         assert!(error.contains("`x.first`: a command run by an id made by an entry of the tutorial lists taken by"), "{taken}: {error}");
     }
+    // An index the code writes elsewhere and hands to the selection by a name picks one entry too.
+    for bound in ["let index = 0;", "let (index, _) = (0, 1);"] {
+        let named =
+            lib.replace("let list = learn::tutorials();", &format!("let list = learn::tutorials(); {bound}")).replace("list[0]", "list.get(index).unwrap()");
+        let error = marks_in(&[("lib.rs", &named)], &["x.inspect", "x.direct"], &[]).unwrap_err();
+        assert!(error.contains("taken by `.get(index)`"), "{bound}: {error}");
+    }
+    // The review's own example: the index in a name, the entry's pair taken apart by an `if let`.
+    let held = lib.replace("s.execute(&list[0].0, json!({}))?;", "let index = 0; if let Some((id, _)) = list.get(index) { s.execute(id, json!({}))?; }");
+    let error = marks_in(&[("lib.rs", &held)], &["x.inspect", "x.direct"], &[]).unwrap_err();
+    assert!(error.contains("`x.first`: a command run by an id made by an entry of the tutorial lists taken by `.get(index)`"), "{held}: {error}");
+    // The same through the selections the pin's own runner makes, with the entry taken by a written
+    // index: every entry's commands are then one command's, and which one replaces is the question.
+    let runner = r#"
+pub fn specs() -> Vec<CommandSpec> { vec![cmd!("x.direct", "D", [], direct), cmd!("x.step", "S", [], step)] }
+fn direct(s: &mut Session, _: &Value) -> Result<Value> { s.replace_project(got(), None); ok() }
+fn step(s: &mut Session, _: &Value) -> Result<Value> {
+    let index = 0;
+    let list = learn::tutorials();
+    for (id, params) in list.get(index).ok_or_else(|| nothing())? { s.execute(id, params.clone())?; }
+    ok()
+}
+fn nothing() -> String { String::new() }
+mod learn { pub fn tutorials() -> Vec<(String, Value)> { vec![] } }
+"#;
+    let error = marks_in(&[("lib.rs", runner)], &["x.inspect", "x.direct"], &[]).unwrap_err();
+    assert!(error.contains("`x.step`: a command run by an id made by an entry of the tutorial lists taken by `.get(index)`"), "{error}");
 }
 
 /// The handler `a::Tool::run`, beside a second definition of the name `Tool` whose `run` replaces.

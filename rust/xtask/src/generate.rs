@@ -30,7 +30,9 @@ pub(crate) struct Generator {
     pub(crate) generate: GenerateFn,
 }
 
-/// The registry. Add a generator here when its files start being generated.
+/// The registry. Add a generator here when its files start being generated. The order is what a write
+/// reads, and a write ends at its first failure: the surface and its facade model come first, since the
+/// facades, the command reference and the version constants are all written from them.
 pub(crate) fn generators() -> Vec<Generator> {
     vec![
         Generator { name: "effects-api-surface", output_dir: crate::effects_api::OUTPUT_DIR, generate: crate::effects_api::generate },
@@ -101,9 +103,11 @@ fn registry_problems(registry: &[Generator]) -> Vec<String> {
 
 /// Write every generator into the directory it owns: into a scratch folder first, and over the committed
 /// directory only once the generator succeeded, so a generator that fails leaves the committed files as
-/// they were rather than deleted.
+/// they were rather than deleted. The run goes in the registry's order and ends at the first failure,
+/// because a generator writes from what the ones before it wrote: the facades, the command reference and
+/// the version constants all read the surface and the facade model the first generator writes, so a run
+/// that carried on would leave those files beside the surface they were made from, out of step with it.
 fn write_registry(root: &Path, registry: &[Generator]) -> ExitCode {
-    let mut failed = false;
     for generator in registry {
         let written = crate::scratch::create("generate-write").and_then(|scratch| {
             let fresh = scratch.join("out");
@@ -111,15 +115,13 @@ fn write_registry(root: &Path, registry: &[Generator]) -> ExitCode {
             let _ = fs::remove_dir_all(&scratch);
             result
         });
-        match written {
-            Ok(()) => println!("generate: {} wrote {}", generator.name, generator.output_dir),
-            Err(error) => {
-                failed = true;
-                println!("generate: {}: {error}", generator.name);
-            }
+        if let Err(error) = written {
+            println!("generate: {}: {error}", generator.name);
+            return ExitCode::from(1);
         }
+        println!("generate: {} wrote {}", generator.name, generator.output_dir);
     }
-    if failed { ExitCode::from(1) } else { ExitCode::SUCCESS }
+    ExitCode::SUCCESS
 }
 
 /// Replace the tree at `to` with a copy of the tree at `from`.
@@ -424,6 +426,26 @@ mod tests {
         assert_eq!(code(write_registry(&root.0, &registry)), 1);
     }
 
+    /// The write ends where a generator fails. What comes after it is written from what it writes — the
+    /// facades, the command reference and the version constants from the surface and its facade model — so
+    /// a generator that ran on after the surface's failure would write its new files beside an old surface.
+    #[test]
+    fn a_write_ends_at_the_generator_that_fails() {
+        fn failing(_out_dir: &Path) -> Result<(), String> {
+            Err("the engine's registry could not be read".to_string())
+        }
+        let root = Scratch::new("write-stops");
+        let registry = vec![
+            Generator { name: "effects-api-surface", output_dir: "rust/x/generated", generate: failing },
+            Generator { name: "docs-commands", output_dir: "docs/generated", generate: fake_generator },
+            Generator { name: "boundary-surface", output_dir: "ios/sdk/Sources/CraftBridgeFFI/Generated", generate: fake_generator },
+        ];
+        assert_eq!(code(write_registry(&root.0, &registry)), 1);
+        assert!(!root.0.join("rust").exists(), "the generator that failed wrote anyway");
+        assert!(!root.0.join("docs").exists(), "a generator after the one that failed wrote anyway");
+        assert!(!root.0.join("ios").exists(), "no generator of the run writes once it has ended");
+    }
+
     #[test]
     fn an_output_directory_that_is_not_a_generated_one_is_refused() {
         let generator = |name: &'static str, output_dir: &'static str| Generator { name, output_dir, generate: fake_generator };
@@ -461,6 +483,7 @@ mod tests {
         let (surface, reference) = (place("effects-api-surface"), place("docs-commands"));
         assert!(surface.is_some() && reference.is_some(), "both generators are in the registry");
         assert!(surface < reference, "the reference reads the file the surface generator writes");
+        assert_eq!(surface, Some(0), "a write ends at its first failure, so what the rest read is written first");
         let docs = registry.iter().find(|generator| generator.name == "docs-commands").unwrap();
         assert_eq!(docs.output_dir, "docs/generated");
         assert!(registry_problems(&registry).is_empty(), "{:?}", registry_problems(&registry));
