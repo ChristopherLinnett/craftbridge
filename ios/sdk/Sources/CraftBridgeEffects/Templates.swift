@@ -12,7 +12,8 @@ extension EffectsEngine.TemplatesCommands {
     /// through the engine's `template.open`. `values` sets controls as the instance is made, the same
     /// values `template.open` takes; ``TemplateInstance/set(_:_:)`` and
     /// ``TemplateInstance/set(_:media:)`` set them after the open. The answer carries the wrapper
-    /// composition the instance plays in and the warnings of the fonts the phone lacks.
+    /// composition the instance plays in, the wrapper's layer that holds the template, which the settings
+    /// after the open name, and the warnings of the fonts the phone lacks.
     public func open(_ template: URL, values: [String: JSONValue] = [:]) async throws -> TemplateInstance {
         let reply = try await engine.request(
             "template.open",
@@ -23,14 +24,8 @@ extension EffectsEngine.TemplatesCommands {
             throw CraftError.Internal(detail: "`template.open`: the answer named no composition")
         }
         let comp = ItemReference.number(id)
-        // `essential.set` names the layer a control sits on, and `template.open` answers only the
-        // wrapper; the wrapper is the template's duplicate emptied of layers and holds exactly one,
-        // the instance, so the wrapper's one layer is the instance's.
-        let wrapper = fields(of: try await engine.comp.info(comp: comp.jsonValue))
-        guard case .array(let layers)? = wrapper["layers"], case .object(let layer)? = layers.first,
-            let instance = layer["id"]
-        else {
-            throw CraftError.Internal(detail: "`template.open`: the wrapper composition holds no instance")
+        guard let instance = answer["instance"], case .number = instance else {
+            throw CraftError.Internal(detail: "`template.open`: the answer named no instance")
         }
         var warnings: [JSONValue] = []
         if case .array(let items)? = answer["warnings"] {
@@ -74,7 +69,7 @@ extension EffectsEngine.TemplatesCommands {
 public final class TemplateInstance: Sendable {
     private let engine: EffectsEngine
 
-    /// The layer of the wrapper that holds the template, as `template.open` made it.
+    /// The layer of the wrapper that holds the template, as `template.open` answered it.
     private let instance: JSONValue
 
     /// The wrapper composition the instance plays in: what a preview or ``EffectsEngine/export(_:to:format:progress:extra:)``
@@ -97,27 +92,17 @@ public final class TemplateInstance: Sendable {
         _ = try await engine.essential.set(layer: instance, control: .name(control), value: value, extra: place)
     }
 
-    /// Sets the media control `control` to the file at `media`: the engine imports the file and points
-    /// the control at what it imported, the way a media value given to `template.open` is applied.
+    /// Sets the media control `control` to the file at `media` through the engine's `template.setMedia`,
+    /// which imports the file and points the control at it as a media value given to `template.open` is
+    /// applied, and throws its refusal as the engine words it.
     public func set(_ control: String, media: URL) async throws {
-        let path = media.path(percentEncoded: false)
-        let reply = fields(of: try await engine.file.`import`(paths: [.string(path)]))
-        if case .array(let errors)? = reply["errors"], let error = errors.first {
-            let words = (try? error.jsonText()) ?? "the import's own refusal"
-            throw CraftError.CommandFailed(
-                command: "file.import",
-                detail: "control `\(control)`: cannot import \(path): \(words)",
-                step: nil
+        _ = try await engine.request(
+            "template.setMedia",
+            given(
+                ["layer": instance, "control": .string(control), "path": .string(media.path(percentEncoded: false))],
+                over: place
             )
-        }
-        guard case .array(let items)? = reply["items"], let item = items.first else {
-            throw CraftError.CommandFailed(
-                command: "file.import",
-                detail: "control `\(control)`: \(path) did not import as footage",
-                step: nil
-            )
-        }
-        _ = try await engine.essential.set(layer: instance, control: .name(control), item: item, extra: place)
+        )
     }
 
     /// The composition the instance's layer is named in. A layer is named within a composition, and one
