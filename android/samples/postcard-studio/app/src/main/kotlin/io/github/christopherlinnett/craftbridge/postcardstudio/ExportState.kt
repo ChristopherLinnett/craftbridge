@@ -24,7 +24,7 @@ sealed interface ExportState {
     /** The export was stopped, by the user or by the system's own time limit, and left no movie. */
     data object Stopped : ExportState
 
-    /** The export failed for [reason], in the SDK's own words. */
+    /** The export failed for [reason], in the SDK's own words, or in Android's when it refused the export's service. */
     data class Failed(
         val reason: String,
     ) : ExportState

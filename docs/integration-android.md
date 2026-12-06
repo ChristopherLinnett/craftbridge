@@ -210,10 +210,10 @@ Everything the engine can refuse you with is a `CraftException`: bad parameters 
 
 ```kotlin
 } catch (stopped: CancellationException) {
-    studio.exportIs(ExportState.Stopped)
+    host.exportIs(ExportState.Stopped)
     throw stopped
 } catch (failure: CraftException) {
-    studio.exportIs(ExportState.Failed(failure.message.orEmpty()))
+    host.exportIs(ExportState.Failed(failure.message.orEmpty()))
 ```
 
 ## When the app leaves the foreground
