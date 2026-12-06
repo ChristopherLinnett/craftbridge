@@ -6,6 +6,7 @@ import android.graphics.Bitmap
 import android.hardware.HardwareBuffer
 import android.view.Surface
 import io.github.christopherlinnett.craftbridge.ffi.core.FrameBytes
+import io.github.christopherlinnett.craftbridge.ffi.core.NativeReply
 import io.github.christopherlinnett.craftbridge.ffi.core.PixelFormat
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewAlpha
 import io.github.christopherlinnett.craftbridge.ffi.core.Recovery
@@ -29,15 +30,16 @@ import io.github.christopherlinnett.craftbridge.ffi.core.Engine as BoundaryEngin
 import io.github.christopherlinnett.craftbridge.ffi.core.Folders as BoundaryFolders
 
 /**
- * One engine, called as Kotlin coroutines: [request] for the calls that answer at once,
- * [requestWithProgress] for the long ones that report how far they have got, [shutDown] to end it.
+ * One engine, called as Kotlin coroutines: [request] for the calls that answer at once, [requestToNative]
+ * for one whose reply is wanted in native memory, [requestWithProgress] for the long ones that report how
+ * far they have got, [shutDown] to end it.
  *
  * Every call fails with a [CraftException] and with nothing else, so an app handles a refusal by
  * catching one of the plan's rows and never by guessing what a foreign exception type holds
  * (AGENTS.md §3). Every call can be cancelled as a coroutine, and ends as a cancelled coroutine does,
  * with a `CancellationException`; what the cancel stops differs: a [requestWithProgress] is stopped in
- * the engine itself, as the app would stop it with its own hand, while a [request] the engine has taken
- * runs to its end there and only the wait for its answer stops.
+ * the engine itself, as the app would stop it with its own hand, while a [request] or a [requestToNative]
+ * the engine has taken runs to its end there and only the wait for its answer stops.
  *
  * The preview and the frames are here too: [attachPreview] and [present] draw into a [Surface] the app
  * holds, [frameBitmap] and [frameHardwareBuffer] answer a rendered frame as the pictures Android draws
@@ -86,6 +88,23 @@ public class Engine internal constructor(
         method: String,
         params: String = "{}",
     ): String = mapped { boundary.request(method, params) }
+
+    /**
+     * Ask the engine for one method and answer its reply's UTF-8 in native memory, as a [NativeReply]:
+     * the same [method] and [params] [request] takes, and the reply's bytes, [NativeReply.size] of them
+     * from [NativeReply.address], read where they lie instead of as text. Ask it only when the reply is
+     * carried onward as native memory: nothing about it is a Kotlin string until one is made, and
+     * making one defeats the door.
+     *
+     * Who frees the reply, and how, on every path, is one rule, stated in the Android guide's "Big replies".
+     *
+     * @throws CraftException as [request] throws one, [InvalidParamsException] among them for a reply
+     * larger than one `ByteBuffer` holds.
+     */
+    public suspend fun requestToNative(
+        method: String,
+        params: String = "{}",
+    ): NativeReply = answeredInto(NativeReply()) { reply -> boundary.requestToNative(method, params, reply) }
 
     /**
      * Ask the engine for a method that reports progress: `export` is one, and methods that report
@@ -426,6 +445,25 @@ internal inline fun attachingWindow(
     } finally {
         release(window)
     }
+}
+
+/**
+ * Make [call], which answers into [reply], and hand [reply] over once it has; when the call throws, the
+ * engine's refusal or the caller's cancel, free [reply] before the failure goes on, since nobody else is
+ * handed it. A reply is a native object the call can have filled even on a cancel, so this is what frees
+ * it on every path where the caller never sees it.
+ */
+internal suspend fun answeredInto(
+    reply: NativeReply,
+    call: suspend (NativeReply) -> Unit,
+): NativeReply {
+    try {
+        mapped { call(reply) }
+    } catch (failed: Throwable) {
+        reply.close()
+        throw failed
+    }
+    return reply
 }
 
 /** What names no window: the id the native library hands out for a surface that is no live window, and

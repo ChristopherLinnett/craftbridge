@@ -834,6 +834,17 @@ public protocol EngineProtocol: AnyObject, Sendable {
     func request(method: String, params: String) async throws -> String
 
     /**
+     * Run one named request and answer it into `into`, a [`NativeReply`] the caller made for this call:
+     * the same bytes [`Engine::request`] answers as text, held in native memory `into` owns, so the
+     * reply crosses with no copy on the foreign side's heap. The call itself answers nothing: whatever
+     * the foreign side does with the call's future, the reply is `into`'s, and is given back when the
+     * caller's last handle to `into` goes, as `docs/integration-android.md` states for Android. A reply
+     * the boundary cannot carry is refused as [`Engine::request`] refuses it, before `into` holds it,
+     * and so is an `into` an earlier call already had.
+     */
+    func requestToNative(method: String, params: String, into: NativeReply) async throws
+
+    /**
      * Run one request that reports progress to `listener` and stops when `cancel` is set, and answer
      * with its result as JSON text. A `cancel` set while the request runs ends it `Cancelled` though
      * its work had finished, as it ends work it stopped; only a failure it came to of itself stands.
@@ -1099,6 +1110,32 @@ open class Engine: EngineProtocol, @unchecked Sendable {
     }
 
     /**
+     * Run one named request and answer it into `into`, a [`NativeReply`] the caller made for this call:
+     * the same bytes [`Engine::request`] answers as text, held in native memory `into` owns, so the
+     * reply crosses with no copy on the foreign side's heap. The call itself answers nothing: whatever
+     * the foreign side does with the call's future, the reply is `into`'s, and is given back when the
+     * caller's last handle to `into` goes, as `docs/integration-android.md` states for Android. A reply
+     * the boundary cannot carry is refused as [`Engine::request`] refuses it, before `into` holds it,
+     * and so is an `into` an earlier call already had.
+     */
+    open func requestToNative(method: String, params: String, into: NativeReply) async throws {
+        return
+            try await uniffiRustCallAsync(
+                rustFutureFunc: {
+                    uniffi_craftbridge_core_ffi_fn_method_engine_request_to_native(
+                        self.uniffiCloneHandle(), FfiConverterString.lower(method), FfiConverterString.lower(params),
+                        FfiConverterTypeNativeReply_lower(into)
+                    )
+                },
+                pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_void,
+                completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_void,
+                freeFunc: ffi_craftbridge_core_ffi_rust_future_free_void,
+                liftFunc: { $0 },
+                errorHandler: FfiConverterTypeCraftError_lift
+            )
+    }
+
+    /**
      * Run one request that reports progress to `listener` and stops when `cancel` is set, and answer
      * with its result as JSON text. A `cancel` set while the request runs ends it `Cancelled` though
      * its work had finished, as it ends work it stopped; only a failure it came to of itself stands.
@@ -1289,6 +1326,156 @@ public func FfiConverterTypeEngine_lift(_ handle: UInt64) throws -> Engine {
 #endif
 public func FfiConverterTypeEngine_lower(_ value: Engine) -> UInt64 {
     return FfiConverterTypeEngine.lower(value)
+}
+
+/// One reply's UTF-8 in native memory, as [`crate::Engine::request_to_native`] answers into it: `size`
+/// bytes beginning at `address`, the same bytes [`crate::Engine::request`] answers as text. It belongs
+/// to the caller that made it, and its memory is given back when the caller's last handle to it goes.
+public protocol NativeReplyProtocol: AnyObject, Sendable {
+
+    /**
+     * The address of the reply's first byte, or 0 while it holds no reply. The bytes stay there until
+     * the reply is freed, and never move.
+     */
+    func address() -> UInt64
+
+    /**
+     * How many bytes of UTF-8 the reply is, or 0 while it holds none.
+     */
+    func size() -> UInt64
+
+}
+/// One reply's UTF-8 in native memory, as [`crate::Engine::request_to_native`] answers into it: `size`
+/// bytes beginning at `address`, the same bytes [`crate::Engine::request`] answers as text. It belongs
+/// to the caller that made it, and its memory is given back when the caller's last handle to it goes.
+open class NativeReply: NativeReplyProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+    #if swift(>=5.8)
+        @_documentation(visibility: private)
+    #endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+    #if swift(>=5.8)
+        @_documentation(visibility: private)
+    #endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+    #if swift(>=5.8)
+        @_documentation(visibility: private)
+    #endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+    #if swift(>=5.8)
+        @_documentation(visibility: private)
+    #endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_craftbridge_core_ffi_fn_clone_nativereply(self.handle, $0) }
+    }
+    /**
+     * A reply that holds nothing yet, to hand to one call.
+     */
+    public convenience init() {
+        let handle =
+            try! rustCall {
+                uniffiCallStatus in
+                uniffi_craftbridge_core_ffi_fn_constructor_nativereply_new(
+                    uniffiCallStatus
+                )
+            }
+        self.init(unsafeFromHandle: handle)
+    }
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_craftbridge_core_ffi_fn_free_nativereply(handle, $0) }
+    }
+
+    /**
+     * The address of the reply's first byte, or 0 while it holds no reply. The bytes stay there until
+     * the reply is freed, and never move.
+     */
+    open func address() -> UInt64 {
+        return try! FfiConverterUInt64.lift(
+            try! rustCall {
+                uniffiCallStatus in
+                uniffi_craftbridge_core_ffi_fn_method_nativereply_address(
+                    self.uniffiCloneHandle(), uniffiCallStatus
+                )
+            })
+    }
+
+    /**
+     * How many bytes of UTF-8 the reply is, or 0 while it holds none.
+     */
+    open func size() -> UInt64 {
+        return try! FfiConverterUInt64.lift(
+            try! rustCall {
+                uniffiCallStatus in
+                uniffi_craftbridge_core_ffi_fn_method_nativereply_size(
+                    self.uniffiCloneHandle(), uniffiCallStatus
+                )
+            })
+    }
+
+}
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeNativeReply: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = NativeReply
+
+    public static func lift(_ handle: UInt64) throws -> NativeReply {
+        return NativeReply(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: NativeReply) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> NativeReply {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: NativeReply, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeReply_lift(_ handle: UInt64) throws -> NativeReply {
+    return try FfiConverterTypeNativeReply.lift(handle)
+}
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+public func FfiConverterTypeNativeReply_lower(_ value: NativeReply) -> UInt64 {
+    return FfiConverterTypeNativeReply.lower(value)
 }
 
 /// Told how far an export has got, on the engine's thread, once every progress interval. The
@@ -2546,6 +2733,9 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_method_engine_request() != 47503 {
         return InitializationResult.apiChecksumMismatch
     }
+    if uniffi_craftbridge_core_ffi_checksum_method_engine_request_to_native() != 39820 {
+        return InitializationResult.apiChecksumMismatch
+    }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_request_with_progress() != 8687 {
         return InitializationResult.apiChecksumMismatch
     }
@@ -2564,10 +2754,19 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_method_engine_attach_window_with_alpha() != 2435 {
         return InitializationResult.apiChecksumMismatch
     }
+    if uniffi_craftbridge_core_ffi_checksum_method_nativereply_address() != 60310 {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if uniffi_craftbridge_core_ffi_checksum_method_nativereply_size() != 25809 {
+        return InitializationResult.apiChecksumMismatch
+    }
     if uniffi_craftbridge_core_ffi_checksum_method_progresslistener_progress() != 54350 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_constructor_canceltoken_new() != 38661 {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if uniffi_craftbridge_core_ffi_checksum_constructor_nativereply_new() != 14791 {
         return InitializationResult.apiChecksumMismatch
     }
 

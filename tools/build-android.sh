@@ -25,7 +25,9 @@ regenerate="$(craftbridge_regenerates_bindings "$@")" || exit 64
 
 xtask_run="$(mktemp -d "${TMPDIR:-/tmp}/craftbridge-xtask.XXXXXX")"
 craftbridge_remove_on_exit "$xtask_run"
-craftbridge_xtask_build "$xtask_run"
+# Every cargo this script starts is guarded: a run of it that is ended ends its cargo with it,
+# as tools/env.sh says where the guard stands.
+craftbridge_guarded_run craftbridge_xtask_build_exec "$xtask_run"
 xtask="$xtask_run/debug/xtask"
 craftbridge_load_pins < <("$xtask" pins)
 craftbridge_android_env
@@ -57,7 +59,7 @@ fi
 
 # The folder is the library's alone: a library of a target no longer built would be packaged anyway.
 rm -rf "$jni_libs"
-craftbridge_cargo ndk "${targets[@]}" -o "../$jni_libs" build --release --locked -p "$package"
+craftbridge_guarded_run craftbridge_cargo_exec ndk "${targets[@]}" -o "../$jni_libs" build --release --locked -p "$package"
 
 # cargo-ndk copies every dynamic library the build reports, and a dependency (boa_engine) is built as one
 # too, which no app loads: the distribution library is the one native library of the AAR (AGENTS.md §2).

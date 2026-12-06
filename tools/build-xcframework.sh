@@ -31,7 +31,9 @@ regenerate="$(craftbridge_regenerates_bindings "$@")" || exit 64
 # shared binary this script is starting (tools/env.sh).
 work="$(mktemp -d "${TMPDIR:-/tmp}/craftbridge-xcframework.XXXXXX")"
 craftbridge_remove_on_exit "$work"
-craftbridge_xtask_build "$work"
+# The xtask this script builds is guarded: a run of it that is ended ends that build with it,
+# as tools/env.sh says where the guard stands.
+craftbridge_guarded_run craftbridge_xtask_build_exec "$work"
 xtask="$work/debug/xtask"
 
 if [ "$regenerate" = yes ]; then "$xtask" generate; fi

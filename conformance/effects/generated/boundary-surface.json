@@ -98,6 +98,12 @@
     },
     {
       "kind": "method",
+      "name": "request_to_native",
+      "namespace": "craftbridge_core_ffi",
+      "owner": "Engine"
+    },
+    {
+      "kind": "method",
       "name": "request_with_progress",
       "namespace": "craftbridge_core_ffi",
       "owner": "Engine"
@@ -119,6 +125,24 @@
       "name": "suspend_gpu",
       "namespace": "craftbridge_core_ffi",
       "owner": "Engine"
+    },
+    {
+      "kind": "constructor",
+      "name": "new",
+      "namespace": "craftbridge_core_ffi",
+      "owner": "NativeReply"
+    },
+    {
+      "kind": "method",
+      "name": "address",
+      "namespace": "craftbridge_core_ffi",
+      "owner": "NativeReply"
+    },
+    {
+      "kind": "method",
+      "name": "size",
+      "namespace": "craftbridge_core_ffi",
+      "owner": "NativeReply"
     },
     {
       "kind": "method",

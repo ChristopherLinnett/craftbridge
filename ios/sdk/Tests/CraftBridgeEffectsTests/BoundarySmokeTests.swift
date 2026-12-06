@@ -138,6 +138,22 @@ struct BoundarySmokeTests {
             )
         }
 
+        // The native reply, held to the plain door: a fresh one holds nothing, and a small request
+        // answered into it is as many bytes as the plain door's answer. Its bytes are read where they lie
+        // only under a `Platform/` folder, so this check reads its size.
+        let info = try await engine.request(method: "info", params: "{}")
+        let nativeReply = await calls.made("NativeReply.new") { NativeReply() }
+        let freshAddress = await calls.made("NativeReply.address") { nativeReply.address() }
+        let freshSize = await calls.made("NativeReply.size") { nativeReply.size() }
+        #expect(freshAddress == 0 && freshSize == 0, "a fresh native reply held \(freshSize) bytes at \(freshAddress)")
+        try await calls.made("Engine.request_to_native") {
+            try await engine.requestToNative(method: "info", params: "{}", into: nativeReply)
+        }
+        #expect(
+            nativeReply.size() == UInt64(info.utf8.count) && nativeReply.address() != 0,
+            "the native reply is \(nativeReply.size()) bytes, not the \(info.utf8.count) the plain door answered"
+        )
+
         // One frame, asked small: what the core says it answers is the frame scaled so its longer
         // side is the side asked for, in exactly the format the call asked for.
         let frame = try await calls.made("Engine.frame") {
@@ -256,6 +272,12 @@ struct BoundarySmokeTests {
             "a call after the end was not refused in the core's Internal \"engine is closed\""
         ) {
             try await engine.request(method: "info", params: "{}")
+        }
+        await #expect(
+            throws: CraftError.Internal(detail: "engine is closed"),
+            "the native door after the end was not refused in the core's Internal \"engine is closed\""
+        ) {
+            try await engine.requestToNative(method: "info", params: "{}", into: NativeReply())
         }
         #expect(
             try engine.recovery() == fresh, "recovery did not answer the same after the end as it answered at the start"

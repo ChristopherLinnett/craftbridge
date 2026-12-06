@@ -5,6 +5,7 @@ use crate::cancel::CancelToken;
 use crate::crossing::{Crossing, Limits, carry};
 use crate::error::CraftError;
 use crate::frames::{FrameBytes, PixelFormat};
+use crate::native_reply::NativeReply;
 use crate::progress::ProgressListener;
 use crate::recovery::Recovery;
 use craftbridge_core::SurfaceMaker;
@@ -52,6 +53,20 @@ impl Engine {
     pub async fn request(&self, method: String, params: String) -> Result<String, CraftError> {
         let answer = self.core.send_request(&method, parse(&params)?)?;
         self.carry_answer(answer.answered().await?)
+    }
+
+    /// Run one named request and answer it into `into`, a [`NativeReply`] the caller made for this call:
+    /// the same bytes [`Engine::request`] answers as text, held in native memory `into` owns, so the
+    /// reply crosses with no copy on the foreign side's heap. The call itself answers nothing: whatever
+    /// the foreign side does with the call's future, the reply is `into`'s, and is given back when the
+    /// caller's last handle to `into` goes, as `docs/integration-android.md` states for Android. A reply
+    /// the boundary cannot carry is refused as [`Engine::request`] refuses it, before `into` holds it,
+    /// and so is an `into` an earlier call already had.
+    pub async fn request_to_native(&self, method: String, params: String, into: Arc<NativeReply>) -> Result<(), CraftError> {
+        into.take_for_a_call()?;
+        let answer = self.core.send_request(&method, parse(&params)?)?;
+        into.hold(self.carry_answer(answer.answered().await?)?);
+        Ok(())
     }
 
     /// Run one request that reports progress to `listener` and stops when `cancel` is set, and answer
