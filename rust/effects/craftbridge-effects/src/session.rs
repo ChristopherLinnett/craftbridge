@@ -29,7 +29,11 @@ use crate::{fonts, plugins};
 /// they carry (`crates/media/src/probe.rs`:39-41,:46-53), so here the model and every file it names
 /// are read through `services` instead, each name resolved against the model's own folder by the
 /// engine's own rule for a stored path (`doc_path::resolve`, the `craft_docpath` resolution the media
-/// crate's reader makes) and handed to the same public model probe (:70). A file the confinement
+/// crate's reader makes) and handed to the same public model probe (:70). Every one of those reads
+/// is bounded: the length a service reports for a file must fit the cap before any byte of it is
+/// opened, and a model's side files share one budget spent as they are read, so a small model that
+/// names a huge file stops before it opens it ([`MediaImporter::read_bounded`],
+/// [`MODEL_FILE_MAX_BYTES`], [`MODEL_SIDES_MAX_BYTES`]). A file the confinement
 /// refuses answers nothing, as a file that is not there does: the model is then probed without it,
 /// or, when it cannot be, fails to probe and is left as it was saved. Every probe of the session
 /// passes here for its whole life — a footage check's, whichever call runs it, a relink's, the
@@ -39,6 +43,26 @@ struct MediaImporter {
     /// The session's file services: the one way this importer reads a file a model names.
     services: Arc<dyn Services>,
 }
+
+/// The most bytes this importer reads of one model's own file, or of one of the files that model
+/// names beside itself: 256 MiB. EffectCraft publishes no byte budget a loader could copy at the
+/// pin — the media crate reads every file whole (its reader is what AD25 routes past) — and what
+/// `effectcraft_model` publishes is a texture-pixel budget, not a byte one: `MAX_TEXTURE_PIXELS`
+/// is 1<<26 pixels (`crates/model/src/lib.rs`:71 at the pin). This figure is that budget read as
+/// bytes: the largest texture the pin budgets, held one byte per channel. No phone's own model or
+/// texture file comes near it, while a file that large is more than a phone means to hold open at
+/// once, so a probe weighs a file at the length its service reports for it and refuses it whole
+/// before a byte of it opens, rather than after some allocation has tried to hold it. One number
+/// stands here once; [`MODEL_SIDES_MAX_BYTES`] and every refusal quote this one.
+pub(crate) const MODEL_FILE_MAX_BYTES: u64 = 1 << 28;
+
+/// The budget across the one model's side files, charged the length each file reported for
+/// itself as it is read: as much as four files of [`MODEL_FILE_MAX_BYTES`] could charge. The
+/// loader holds what every side file it reads brought, so a per-file cap alone lets a model that
+/// names file after file pass whatever any single file stays under; a side file past what is
+/// left of this budget is a refused file, answered by nothing — the model is probed without it,
+/// exactly as it is for a file the confinement refuses or one that is not there.
+const MODEL_SIDES_MAX_BYTES: u64 = 4 * MODEL_FILE_MAX_BYTES;
 
 impl MediaImporter {
     /// The importer over the file services `session` holds now.
@@ -53,6 +77,25 @@ impl MediaImporter {
         let named = std::path::Path::new(path).extension().and_then(std::ffi::OsStr::to_str).unwrap_or("").to_ascii_lowercase();
         effectcraft_media::MODEL_EXTENSIONS.contains(&named.as_str())
     }
+
+    /// The bytes of `path`, asked for as a read bounded by `max` and weighed before any of it is
+    /// opened: the length the service reports for the file — `stamp`, metadata and no bytes, and
+    /// one a confinement confines like every other path — must fit `max`, and one that does not is
+    /// refused with an error naming the file and the bound in the trait's own words. The length
+    /// must be weighed at this layer because no layer below can be held to it: the session's
+    /// confined services override `read_file`, `stamp` and the rest at the pin but not
+    /// `read_file_bounded`, whose trait default reads the file whole through `read_file` first and
+    /// looks at the length only after it is in memory — the bound could not stop an allocation
+    /// there, only report one that stood (`crates/engine/src/services.rs`:10-15 and
+    /// `crates/automation/src/confine.rs`:571-597 at the pin; `FsServices::read_file_bounded`
+    /// checks the length before reserving, `crates/engine/src/services.rs`:79-97, and gets the
+    /// same read). A file the service cannot size falls through to the bounded read itself.
+    fn read_bounded(&self, path: &str, max: u64) -> std::io::Result<Vec<u8>> {
+        if self.services.stamp(path).is_some_and(|(size, _)| size > max) {
+            return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, format!("{path} is larger than the {max}-byte limit")));
+        }
+        self.services.read_file_bounded(path, max)
+    }
 }
 
 impl Importer for MediaImporter {
@@ -60,8 +103,23 @@ impl Importer for MediaImporter {
         if !Self::names_side_files(path) {
             return effectcraft_media::probe(path).map_err(|error| error.to_string());
         }
-        let bytes = self.services.read_file(path).map_err(|error| effectcraft_media::MediaError::Io(format!("{path}: {error}")).to_string())?;
-        let beside = |name: &str| doc_path::resolve(name, Some(path)).ok().and_then(|file| self.services.read_file(&file.to_string_lossy()).ok());
+        let bytes = self.read_bounded(path, MODEL_FILE_MAX_BYTES).map_err(|error| effectcraft_media::MediaError::Io(format!("{path}: {error}")).to_string())?;
+        let spent = std::cell::Cell::new(0u64);
+        let beside = |name: &str| {
+            let file = doc_path::resolve(name, Some(path)).ok()?;
+            let file = file.to_string_lossy();
+            // A side file is charged to the model's side budget the length the service reports for
+            // it, before it is read; one that no longer fits, as one too large for a single file,
+            // is answered by nothing — the refused-file rule, probed without it, never opened.
+            let left = MODEL_SIDES_MAX_BYTES.saturating_sub(spent.get());
+            let length = self.services.stamp(&file).map(|(size, _)| size);
+            if length.is_some_and(|size| size > left) {
+                return None;
+            }
+            let bytes = self.read_bounded(&file, MODEL_FILE_MAX_BYTES).ok()?;
+            spent.set(spent.get().saturating_add(length.unwrap_or(bytes.len() as u64)));
+            Some(bytes)
+        };
         effectcraft_media::probe_model(path, &bytes, &beside).map_err(|error| error.to_string())
     }
 
@@ -302,5 +360,184 @@ pub(crate) mod tests {
         assert_eq!(session.plugin_loader.is_some(), effectcraft_plugin::wasm_available());
         assert_eq!(session.plugin_previewer.is_some(), effectcraft_plugin::wasm_available());
         assert_eq!(session.plugins_dir.as_deref(), Some(plugins.as_path()));
+    }
+
+    /// A model's side file: three positions, the mesh a probe of the model cannot know without
+    /// reading the file the model names.
+    fn mesh_bytes() -> Vec<u8> {
+        [0.0f32, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0].iter().flat_map(|value| value.to_le_bytes()).collect()
+    }
+
+    /// A glTF naming `sides` as its buffers, one mesh per named file: a probe that reads a named
+    /// file adds that file's mesh, and one that does not has nothing to add for it.
+    fn model_naming(sides: &[&str]) -> String {
+        fn list(sides: &[&str], make: impl Fn(usize, &str) -> String) -> String {
+            sides.iter().enumerate().map(|(index, side)| make(index, side)).collect::<Vec<_>>().join(",")
+        }
+        format!(
+            "{{\"asset\":{{\"version\":\"2.0\"}},\"buffers\":[{}],\"bufferViews\":[{}],\"accessors\":[{}],\"meshes\":[{{\"primitives\":[{}]}}],\"nodes\":[{{\"mesh\":0}}],\"scenes\":[{{\"nodes\":[0]}}],\"scene\":0}}",
+            list(sides, |_, side| format!("{{\"uri\":\"{side}\",\"byteLength\":36}}")),
+            list(sides, |index, _| format!("{{\"buffer\":{index},\"byteOffset\":0,\"byteLength\":36}}")),
+            list(sides, |index, _| format!(
+                "{{\"bufferView\":{index},\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0.0,0.0,0.0],\"max\":[1.0,1.0,0.0]}}"
+            )),
+            list(sides, |index, _| format!("{{\"attributes\":{{\"POSITION\":{index}}}}}")),
+        )
+    }
+
+    /// Stand a model naming `sides`, each named file present with its mesh bytes, in a scratch
+    /// folder of the test's own, and hand back the folder, the model and the named files' paths.
+    /// The paths are the canonical ones, as a confinement reads them.
+    fn a_model_naming(sides: &[&str]) -> (tempfile::TempDir, std::path::PathBuf, Vec<std::path::PathBuf>) {
+        let scratch = tempfile::tempdir().expect("a scratch folder");
+        let root = scratch.path().canonicalize().expect("the scratch folder as the disk names it");
+        let model = root.join("scene.gltf");
+        std::fs::write(&model, model_naming(sides)).expect("a model file");
+        let named: Vec<std::path::PathBuf> = sides.iter().map(|side| root.join(side)).collect();
+        for file in &named {
+            std::fs::write(file, mesh_bytes()).expect("a side file");
+        }
+        (scratch, model, named)
+    }
+
+    /// The session's file services as a test sees what comes through them: every read noted with
+    /// the bound it was asked with, if any bound it; and per file a length the test claims, so a
+    /// file can stand too large for a probe without a large file being written anywhere — the
+    /// point is the refusing, not the disk. Reads go on to the real disk beneath, small files only.
+    #[derive(Default)]
+    struct ReadRecorder {
+        reads: std::sync::Mutex<Vec<(String, Option<u64>)>>,
+        claimed: std::sync::Mutex<Vec<(String, u64)>>,
+    }
+
+    impl ReadRecorder {
+        /// Tell the recorder `path` stands `size` bytes long, whatever the disk says of its real,
+        /// small file.
+        fn claim(&self, path: &std::path::Path, size: u64) {
+            self.claimed.lock().expect("the claims").push((path.display().to_string(), size));
+        }
+
+        /// The reads asked of the recorder, each with its bound.
+        fn reads(&self) -> Vec<(String, Option<u64>)> {
+            self.reads.lock().expect("the log").clone()
+        }
+
+        /// Whether any read of `path` was asked, however it was bound.
+        fn read(&self, path: &std::path::Path) -> bool {
+            let named = path.display().to_string();
+            self.reads.lock().expect("the log").iter().any(|(read, _)| *read == named)
+        }
+
+        /// The bound, if any, the recorder was asked for on `path`.
+        fn bound_of(&self, path: &std::path::Path) -> Option<Option<u64>> {
+            let named = path.display().to_string();
+            self.reads.lock().expect("the log").iter().find(|(read, _)| *read == named).map(|(_, bound)| *bound)
+        }
+    }
+
+    impl Services for ReadRecorder {
+        fn read_file(&self, path: &str) -> std::io::Result<Vec<u8>> {
+            self.reads.lock().expect("the log").push((path.to_string(), None));
+            std::fs::read(path)
+        }
+
+        fn read_file_bounded(&self, path: &str, max: u64) -> std::io::Result<Vec<u8>> {
+            self.reads.lock().expect("the log").push((path.to_string(), Some(max)));
+            std::fs::read(path)
+        }
+
+        fn write_file(&self, _: &str, _: &[u8]) -> std::io::Result<()> {
+            Err(std::io::Error::new(std::io::ErrorKind::PermissionDenied, "a recorder keeps nothing"))
+        }
+
+        fn stamp(&self, path: &str) -> Option<(u64, u128)> {
+            if let Some((_, size)) = self.claimed.lock().expect("the claims").iter().find(|(named, _)| *named == path) {
+                return Some((*size, 0));
+            }
+            std::fs::metadata(path).ok().map(|meta| (meta.len(), 0))
+        }
+    }
+
+    /// The whole services chain a session's probe really reads through: the recorder as the
+    /// session's own services, wrapped by `confined` the way the app confines a session, so the
+    /// confined services over the recorder carry the model and its side files, and the importer
+    /// installed is the one the confinement leaves in place.
+    fn confined_over(recorder: Arc<ReadRecorder>, root: &std::path::Path) -> Arc<dyn Importer> {
+        let confinement = Confinement::new(&[root.to_path_buf()], &[]).expect("a confinement over the scratch folder");
+        let mut session = build(Platform::current(), &folders(None), &HardwareChoice::default());
+        session.services = recorder;
+        let mut backend = confined(session, confinement);
+        backend.session().expect("the confined session").importer.clone().expect("the importer the confinement installs")
+    }
+
+    #[test]
+    fn a_model_probe_asks_every_read_bounded_to_the_model_cap() {
+        let (_scratch, model, sides) = a_model_naming(&["buffer.bin"]);
+        let recorder = Arc::new(ReadRecorder::default());
+        MediaImporter { services: recorder.clone() }.probe(&model.to_string_lossy()).expect("the model probes");
+        assert_eq!(
+            recorder.bound_of(&model),
+            Some(Some(MODEL_FILE_MAX_BYTES)),
+            "the model's own file is asked for as a bounded read at the cap, never whole: {:?}",
+            recorder.reads()
+        );
+        assert_eq!(
+            recorder.bound_of(&sides[0]),
+            Some(Some(MODEL_FILE_MAX_BYTES)),
+            "the file the model names is asked for as a bounded read at the cap, never whole: {:?}",
+            recorder.reads()
+        );
+    }
+
+    #[test]
+    fn an_oversized_model_file_is_refused_before_a_byte_of_it_is_read() {
+        let (scratch, model, _) = a_model_naming(&["buffer.bin"]);
+        let recorder = Arc::new(ReadRecorder::default());
+        recorder.claim(&model, MODEL_FILE_MAX_BYTES + 1);
+        let importer = confined_over(recorder.clone(), &scratch.path().canonicalize().expect("the scratch folder as the disk names it"));
+        let error = importer.probe(&model.to_string_lossy()).expect_err("a model whose length passes the cap does not probe");
+        assert!(error.contains("scene.gltf") && error.contains(&MODEL_FILE_MAX_BYTES.to_string()), "the refusal names the file and the cap it passed: {error}");
+        assert!(!recorder.read(&model), "the oversized model's bytes were never read: {:?}", recorder.reads());
+    }
+
+    #[test]
+    fn an_oversized_side_file_is_left_out_of_its_models_probe_without_being_read() {
+        let (scratch, model, sides) = a_model_naming(&["buffer.bin"]);
+        let recorder = Arc::new(ReadRecorder::default());
+        recorder.claim(&sides[0], MODEL_FILE_MAX_BYTES + 1);
+        let importer = confined_over(recorder.clone(), &scratch.path().canonicalize().expect("the scratch folder as the disk names it"));
+        // The refused side file is what a file that is not there is to this probe: the same
+        // failure the loader makes of the model without it, its bytes never opened.
+        let error =
+            importer.probe(&model.to_string_lossy()).expect_err("a model whose only buffer is too large to read fails as one whose buffer is absent does");
+        assert!(error.contains("buffer.bin"), "the refusal says which resource the model is missing: {error}");
+        assert!(
+            !recorder.read(&sides[0]),
+            "the oversized side file was refused as a refused file answers nothing, its bytes never opened: {:?}",
+            recorder.reads()
+        );
+    }
+
+    #[test]
+    fn a_model_stops_reading_side_files_when_the_side_budget_is_spent() {
+        // Five side files, each claiming nine-tenths of a single file's cap: four fit the model's
+        // budget, the fifth is past what the four left of it, and none of its bytes is opened.
+        let five = ["one.bin", "two.bin", "three.bin", "four.bin", "five.bin"];
+        let (scratch, model, named) = a_model_naming(&five);
+        let recorder = Arc::new(ReadRecorder::default());
+        for file in &named {
+            recorder.claim(file, MODEL_FILE_MAX_BYTES * 9 / 10);
+        }
+        let importer = confined_over(recorder.clone(), &scratch.path().canonicalize().expect("the scratch folder as the disk names it"));
+        let error = importer
+            .probe(&model.to_string_lossy())
+            .expect_err("the model is missing the side file its budget would not hold, as it would be with that file absent");
+        assert!(error.contains("missing resource"), "the refusal says which resource the model is missing: {error}");
+        let reads = recorder.reads();
+        let read_sides = named.iter().filter(|file| reads.iter().any(|(read, _)| *read == file.display().to_string())).count();
+        assert_eq!(
+            read_sides, 4,
+            "four of the five side files fit the model's budget and were read; the fifth was refused whole, and no side file beyond the budget was opened: {reads:?}"
+        );
     }
 }

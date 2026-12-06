@@ -209,6 +209,12 @@ fn resolved(path: &str) -> Result<String, String> {
     std::fs::canonicalize(path).map(|path| path.to_string_lossy().to_string()).map_err(|error| format!("`{path}` is a path on the disk: {error}"))
 }
 
+/// Whether the session stands at `file`, by the path `project.summary` answers it with, both read
+/// as the disk spells them.
+fn stands_at(summary: &Value, file: &Path) -> Result<bool, String> {
+    Ok(resolved(held(summary, "path").as_str().unwrap_or_default())? == resolved(&file.to_string_lossy())?)
+}
+
 /// One of the project's media, as its own `item.metadata` answers it, found by the file it names
 /// however the project spells it: `None` when no footage item names a file called `file`.
 fn medium_of(app: &mut EffectCraftApp, summary: &Value, file: &str) -> Result<Option<Value>, String> {
@@ -400,6 +406,86 @@ fn a_batch_that_opened_a_project_and_fails_leaves_the_restored_project_as_its_ow
         resolved(&moved.clip().to_string_lossy())?,
         "the found medium kept the path its own opening found"
     );
+    Ok(())
+}
+
+/// The text layer a call stands in the open project before a failing batch: the one thing the
+/// restored document holds that its saved file does not, so a recovery reads as keeping or losing
+/// it. The layer names itself by its text, which `props` reads it by.
+const EDIT: &str = "Restored by the rollback";
+
+/// Stand the rollback the guides speak of: open the moved project, edit it with nothing saved,
+/// then fail an atomic batch whose first step opened the neighbour and whose second rolled the
+/// whole call back. The restored document stands open with its unsaved edit, the session stands at
+/// the neighbour's file, the identity moved by one and the batch searched nothing — the state both
+/// recoveries are told to start from. The identity after the rollback comes back for the tests.
+fn a_rollback_that_restored_edits(app: &mut EffectCraftApp, moved: &Moved, neighbour: &Neighbour) -> Result<u64, String> {
+    call(app, "open", &json!({"path": moved.project()}))?;
+    let before = epoch(app)?;
+    call(app, "exec", &json!({"command": "layer.newText", "params": {"text": EDIT}}))?;
+    let failure = match app.request("exec", json!({"command": "engine.batch", "params": {"steps": [opening(&neighbour.project), a_batch_inside_a_batch()]} })) {
+        Ok(answer) => return Err(format!("the batch's second step is one a batch cannot run inside itself: {answer}")),
+        Err(error) => error.to_string(),
+    };
+    assert!(
+        failure.contains("step 2 (engine.batch)") && failure.contains("the batch was rolled back"),
+        "the batch failed at its second step and rolled back: {failure}"
+    );
+    let summary = query(app, "project.summary", &json!({}))?;
+    assert!(stands_at(&summary, &neighbour.project)?, "the rollback left the session at the file of the opening it rolled back: {summary}");
+    assert_eq!(held(&summary, "dirty"), &json!(true), "the restored project holds its edit unsaved: {summary}");
+    assert!(app.request("props", json!({"layer": EDIT})).is_ok(), "the open document holds the edit the rollback restored");
+    assert_eq!(epoch(app)?, before + 1, "the rolled-back opening moved the identity once, which the rollback does not count back");
+    assert_eq!(finished_checks(app)?, vec!["done".to_string()], "only the first project's own opening searched; the rolled-back batch ran none");
+    Ok(before + 1)
+}
+
+/// The recovery the guides told until this round: open the previous project again. It finds the
+/// project — and loses the rollback's restored edits, because it reloads the saved copy. This is
+/// why the guides now say to save the project back to its own file instead; the test keeps the
+/// wrong road demonstrated, since the corrected claim rests on it.
+#[test]
+fn opening_the_previous_project_after_a_rollback_loads_the_saved_copy_and_loses_the_restored_edits() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let neighbour = a_neighbour(&moved)?;
+    let mut app = moved.app()?;
+    a_rollback_that_restored_edits(&mut app, &moved, &neighbour)?;
+    call(&mut app, "exec", &json!({"command": "file.open", "params": {"path": moved.project().to_string_lossy()}}))?;
+    let summary = query(&mut app, "project.summary", &json!({}))?;
+    assert!(stands_at(&summary, &moved.project())?, "the reopened project stands at its own file again: {summary}");
+    assert_eq!(held(&summary, "dirty"), &json!(false), "the reopened document is the saved copy, nothing of it unsaved: {summary}");
+    assert!(app.request("props", json!({"layer": EDIT})).is_err(), "the reopened document never held the edit the rollback had restored: the saved copy won");
+    Ok(())
+}
+
+/// The recovery the guides now give for either case, clean or dirty: a save-as over the project's
+/// own file. The open document — the rollback's restored one, edit and all — is written where it
+/// came from, the session stands at that file again so a waited check searches its folder and
+/// names it, the identity the rollback left is kept, and a project with nothing unsaved loses
+/// nothing to the same one step, which only rewrites what its file already held.
+#[test]
+fn saving_the_restored_project_over_its_own_file_after_a_rollback_keeps_the_edits_and_stands_the_session_there() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let neighbour = a_neighbour(&moved)?;
+    let mut app = moved.app()?;
+    let restored = a_rollback_that_restored_edits(&mut app, &moved, &neighbour)?;
+    call(&mut app, "exec", &json!({"command": "file.saveAs", "params": {"path": moved.project().to_string_lossy()}}))?;
+    let summary = query(&mut app, "project.summary", &json!({}))?;
+    assert!(stands_at(&summary, &moved.project())?, "the save-as stood the session at the file its project came from: {summary}");
+    assert_eq!(held(&summary, "dirty"), &json!(false), "the open document is now the saved copy, edit included: {summary}");
+    assert!(
+        app.request("props", json!({"layer": EDIT})).is_ok(),
+        "the save-as wrote the restored edit into the project rather than losing it: the recovery kept what the rollback restored"
+    );
+    assert_eq!(epoch(&mut app)?, restored, "the save-as over its own file kept the project's identity");
+    let checked = query(&mut app, "footage.check", &json!({"wait": true}))?;
+    let searched = checked.get("projectPath").and_then(Value::as_str).ok_or_else(|| format!("the waited check names the file it stands at: {checked}"))?;
+    assert_eq!(
+        resolved(searched)?,
+        resolved(&moved.project().to_string_lossy())?,
+        "the waited check now searches the project's own folder, the one the guard would not search from the neighbour's file"
+    );
+    assert_eq!(checked.get("projectEpoch").and_then(Value::as_u64), Some(restored), "and it is answered as the same project the rollback restored: {checked}");
     Ok(())
 }
 
@@ -973,6 +1059,30 @@ fn a_waited_footage_check_of_a_project_never_saved_names_no_file() -> Result<(),
 fn epoch(app: &mut EffectCraftApp) -> Result<u64, String> {
     let reply = app.request("info", json!({})).map_err(|error| format!("`info` answers: {error}"))?;
     reply.get("projectEpoch").and_then(Value::as_u64).ok_or_else(|| format!("`info` answers no `projectEpoch`: {reply}"))
+}
+
+/// A check waited for inside a call that answers once for its steps is answered inside that
+/// call's own answer: the door reads the outer `engine.batch`, which is no check of its own, so the
+/// batch's row for the step carries the check's counts and neither of the identity names, while the
+/// same check as a whole `exec` call carries both. The guides and the changelog claim exactly this
+/// split, and this pins it.
+#[test]
+fn a_waited_check_that_is_a_step_of_a_batch_is_answered_inside_the_batch_and_names_no_project() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let mut app = moved.app()?;
+    call(&mut app, "open", &json!({"path": moved.project()}))?;
+    let whole = query(&mut app, "footage.check", &json!({"wait": true}))?;
+    assert!(
+        whole.get("projectEpoch").is_some_and(Value::is_number) && whole.get("projectPath").is_some(),
+        "the check that is the whole call answers the identity beside its counts: {whole}"
+    );
+    let batch = query(&mut app, "engine.batch", &json!({"steps": [{"command": "footage.check", "params": {"wait": true}}]}))?;
+    let row =
+        batch.get("results").and_then(Value::as_array).and_then(|rows| rows.first()).ok_or_else(|| format!("the batch answers its step's own row: {batch}"))?;
+    assert_eq!(held(row, "checked"), &json!(2), "the check ran as a step, over the project the session stands at: {row}");
+    assert!(row.get("projectEpoch").is_none(), "the check that is a step of a batch is answered inside the batch's own answer, which names no identity: {row}");
+    assert!(row.get("projectPath").is_none(), "and its row carries no file either: {row}");
+    Ok(())
 }
 
 /// The model's file name, as the project and its media folder both spell it.
