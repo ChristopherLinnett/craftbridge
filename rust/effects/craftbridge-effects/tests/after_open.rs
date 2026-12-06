@@ -360,13 +360,30 @@ fn a_batch_that_opened_a_project_and_fails_leaves_the_restored_project_as_its_ow
     let neighbour = a_neighbour(&moved)?;
     let mut app = moved.app()?;
     call(&mut app, "open", &json!({"path": moved.project()}))?;
+    let before = epoch(&mut app)?;
     let batch = json!({"command": "engine.batch", "params": {"steps": [
         {"command": "file.open", "params": {"path": neighbour.project.to_string_lossy()}},
         a_batch_inside_a_batch(),
     ]}});
-    if let Ok(answer) = app.request("exec", batch) {
-        return Err(format!("the batch's second step is one a batch cannot run inside itself: {answer}"));
-    }
+    let failure = match app.request("exec", batch) {
+        Ok(answer) => return Err(format!("the batch's second step is one a batch cannot run inside itself: {answer}")),
+        Err(error) => error.to_string(),
+    };
+    // The batch reached its rollback: its failure names its second step and the rollback, and the
+    // first step had opened the neighbour, since only that opening leaves the session at the
+    // neighbour's file with the identity moved by one, both of which the rollback keeps
+    // (`crates/engine/src/cmd/batch.rs`:102-109 at the pin).
+    assert!(
+        failure.contains("step 2 (engine.batch)") && failure.contains("the batch was rolled back"),
+        "the batch failed at its second step and rolled back: {failure}"
+    );
+    let summary = query(&mut app, "project.summary", &json!({}))?;
+    assert_eq!(
+        resolved(held(&summary, "path").as_str().unwrap_or_default())?,
+        resolved(&neighbour.project.to_string_lossy())?,
+        "the first step opened the neighbour, whose file the rollback leaves the session at: {summary}"
+    );
+    assert_eq!(epoch(&mut app)?, before + 1, "the first step replaced the project once, which the rollback does not count back");
     let checks = finished_checks(&mut app)?;
     assert_eq!(checks, vec!["done".to_string()], "only the opening of the first project checked; the rolled-back batch ran no search: {checks:?}");
     let summary = query(&mut app, "project.summary", &json!({}))?;
@@ -838,9 +855,10 @@ fn a_check_of_an_earlier_project_in_the_same_call_says_nothing_about_the_project
 /// message or number of the finished record comes with the counts. An opening that ran its own
 /// check answers its own command and keeps that answer for itself: the check's ending is not the
 /// call's. A check that fails answers an error where these counts stand, which no test can ask of
-/// a waited check from outside the call that waits: it runs on that very call. The one thing the
-/// door adds beside these counts is the identity of the project they describe, held by
-/// [`a_waited_footage_check_answers_which_project_it_checked`].
+/// a waited check from outside the call that waits: it runs on that very call. What the door adds
+/// beside these counts names the project they describe, held by
+/// [`a_waited_footage_check_answers_which_project_it_checked`] and
+/// [`a_waited_footage_check_names_the_file_whose_folder_it_searched`].
 #[test]
 fn a_waited_footage_check_answers_the_counts_it_found() -> Result<(), String> {
     let moved = a_moved_project()?;
@@ -849,13 +867,14 @@ fn a_waited_footage_check_answers_the_counts_it_found() -> Result<(), String> {
     // waited check is the first look at this project's media: the found medium is there to be
     // found again, and its count must stand in the answer.
     a_replay_expecting_the_opening_to_fail(&mut app, &moved, json!("cannot read"))?;
-    let (identity, counts) = counts_only(query(&mut app, "footage.check", &json!({"wait": true}))?)?;
-    assert!(identity.is_number(), "the door answers a waited check with the identity of the project it describes: {identity}");
+    let file = moved.project().to_string_lossy().to_string();
+    let (stamp, counts) = counts_only(query(&mut app, "footage.check", &json!({"wait": true}))?)?;
+    assert!(stamp.0.is_number() && stamp.1 == json!(file), "the door answers a waited check with the project it describes: {stamp:?}");
     assert_eq!(counts, json!({"checked": 2, "missing": 1, "probed": 0, "relinked": 1}), "the waited check answers the counts it found, and nothing else");
     // The second look finds the media where the first left them named: nothing is found again,
     // and the answer says so by naming no `relinked`.
-    let (identity, again) = counts_only(query(&mut app, "footage.check", &json!({"wait": true}))?)?;
-    assert!(identity.is_number(), "the door answers a waited check with the identity of the project it describes: {identity}");
+    let (stamp, again) = counts_only(query(&mut app, "footage.check", &json!({"wait": true}))?)?;
+    assert!(stamp.0.is_number() && stamp.1 == json!(file), "the door answers a waited check with the project it describes: {stamp:?}");
     assert_eq!(
         again,
         json!({"checked": 2, "missing": 1, "probed": 0}),
@@ -864,13 +883,14 @@ fn a_waited_footage_check_answers_the_counts_it_found() -> Result<(), String> {
     Ok(())
 }
 
-/// The counts a waited `footage.check` answered, with the identity of the project it describes
-/// taken out beside them: the counts are the check's own, the identity the door's (AD24), and
-/// [`a_waited_footage_check_answers_which_project_it_checked`] holds what the identity holds.
-fn counts_only(answer: Value) -> Result<(Value, Value), String> {
+/// The counts a waited `footage.check` answered, with what the door names the project they
+/// describe by taken out beside them, its identity and its file: the counts are the check's own,
+/// the two names the door's, and the two tests on what a waited check names hold what each holds.
+fn counts_only(answer: Value) -> Result<((Value, Value), Value), String> {
     let mut fields = answer.as_object().ok_or_else(|| format!("the waited check answers an object: {answer}"))?.clone();
     let identity = fields.remove("projectEpoch").ok_or_else(|| format!("the waited check answers which project it describes: {answer}"))?;
-    Ok((identity, Value::Object(fields)))
+    let file = fields.remove("projectPath").ok_or_else(|| format!("the waited check answers the file whose folder it searched: {answer}"))?;
+    Ok(((identity, file), Value::Object(fields)))
 }
 
 /// A waited `footage.check` counts the media of whatever project the session stands at when it
@@ -905,6 +925,50 @@ fn a_waited_footage_check_answers_which_project_it_checked() -> Result<(), Strin
     Ok(())
 }
 
+/// A save-as keeps the project's identity and gives it another file, and the check searches the
+/// folder of the file the session stands at for media that moved
+/// (`crates/engine/src/footage/footage_check.rs`:41,:62-70 at the pin). So a check waited for after
+/// a save-as into another folder finds media there, under the same identity as before: the
+/// identity alone cannot tell an app which folder the counts were found from, and the door answers
+/// the session's file beside it, the very file whose folder was searched.
+#[test]
+fn a_waited_footage_check_names_the_file_whose_folder_it_searched() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let mut app = moved.app()?;
+    call(&mut app, "open", &json!({"path": moved.project()}))?;
+    let opened = epoch(&mut app)?;
+    // Another folder holding a file where the tail of the deleted medium's saved path leads.
+    let elsewhere = moved.new.join("elsewhere");
+    let lookalike = elsewhere.join("media").join(GONE);
+    std::fs::create_dir_all(lookalike.parent().ok_or("the other folder's media")?).map_err(|error| format!("the other folder's media: {error}"))?;
+    std::fs::write(&lookalike, PIXEL).map_err(|error| format!("{}: {error}", lookalike.display()))?;
+    let copy = elsewhere.join("copy.ecproj");
+    call(&mut app, "exec", &json!({"command": "file.saveAs", "params": {"path": copy.to_string_lossy()}}))?;
+    let check = query(&mut app, "footage.check", &json!({"wait": true}))?;
+    assert_eq!(held(&check, "projectEpoch"), &json!(opened), "a save-as keeps the project's identity: {check}");
+    assert_eq!(held(&check, "relinked"), &json!(1), "the check found the deleted medium again under the save-as's folder: {check}");
+    let searched = held(&check, "projectPath").as_str().ok_or_else(|| format!("the waited check names the file whose folder it searched: {check}"))?;
+    assert_eq!(resolved(searched)?, resolved(&copy.to_string_lossy())?, "the folder searched is the save-as's: {check}");
+    Ok(())
+}
+
+/// A project never saved stands at no file, so the check has no folder to search: the door names
+/// none, answering `projectPath` null rather than leaving the key out or naming a file the project
+/// does not stand at.
+#[test]
+fn a_waited_footage_check_of_a_project_never_saved_names_no_file() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let mut app = moved.app()?;
+    call(&mut app, "exec", &json!({"command": "file.newProject", "params": {}}))?;
+    // The engine checks no empty project, so the new one is given a medium to check.
+    call(&mut app, "exec", &json!({"command": "file.import", "params": {"paths": [moved.clip().to_string_lossy()]}}))?;
+    let check = query(&mut app, "footage.check", &json!({"wait": true}))?;
+    assert_eq!(check.get("projectPath"), Some(&Value::Null), "a project never saved stands at no file: {check}");
+    assert_eq!(held(&check, "checked"), &json!(1), "the check looked at the new project's one medium: {check}");
+    assert!(check.get("projectEpoch").is_some_and(Value::is_number), "the identity stands beside it: {check}");
+    Ok(())
+}
+
 /// The identity the door answers a read of the session's state with, taken from `info`.
 fn epoch(app: &mut EffectCraftApp) -> Result<u64, String> {
     let reply = app.request("info", json!({})).map_err(|error| format!("`info` answers: {error}"))?;
@@ -914,9 +978,9 @@ fn epoch(app: &mut EffectCraftApp) -> Result<u64, String> {
 /// The model's file name, as the project and its media folder both spell it.
 const MODEL: &str = "scene.gltf";
 
-/// A glTF as a project's media can hold it: naming one buffer kept in a file beside itself, by a
-/// path that steps out of the model's folders to `side`, which stands wherever the test names it.
-/// The mesh it describes is the one a check would write back into the project if it read that file.
+/// A glTF as a project's media can hold it: naming one buffer kept in a file beside itself, by the
+/// path `side` from the model's own folder. The mesh it describes is the one a check writes into the
+/// project when it reads that file.
 fn model_naming(side: &str) -> String {
     format!(
         "{{\"asset\":{{\"version\":\"2.0\"}},\"buffers\":[{{\"uri\":\"{side}\",\"byteLength\":36}}],\
@@ -932,81 +996,86 @@ fn the_named_bytes() -> Vec<u8> {
     [0.0f32, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0].iter().flat_map(|value| value.to_le_bytes()).collect()
 }
 
-/// A project holding one 3D model, and the two files the model story turns on. The model's own
-/// file lies under the project's folder, inside every root an app on this container reads, and the
-/// file it names lies beside the container, which no root of the app reaches. The saved project
-/// holds the model as it was while it named nothing: metadata with no size either side of it, as
-/// every 3D model is saved, and the empty mesh count a probe of that plain file reads.
+/// What a project's model answers while no probe has read the file it names: the empty mesh count a
+/// probe of the plain model file reads, which is what the import wrote.
+const UNREAD: &str = "glTF (0 meshes, 0 triangles)";
+/// What a project's model answers once a probe has read the mesh out of the file it names.
+const READ: &str = "glTF (1 meshes, 1 triangles)";
+
+/// A project holding one 3D model whose own file lies under the project's folder, inside every root
+/// an app on this container reads, and the app to open it with. The saved project holds the model as
+/// it was while it named nothing: metadata with no size, as every 3D model is saved, and [`UNREAD`].
 struct Model {
     scratch: scratch::Scratch,
     project: PathBuf,
-    named: PathBuf,
 }
 
 impl Model {
-    /// An app on the container, as an app is on the container it was given.
-    fn app(&self) -> Result<EffectCraftApp, String> {
-        self.scratch.app().map_err(|error| format!("an app on the container: {error}"))
+    /// Stand the project, then rewrite the model on disk so it names its buffer at `side` from its
+    /// own folder, and write the buffer at `named`, given the scratch: the file a check reads to find
+    /// the mesh. Only a probe that reads that file can write the mesh into the project.
+    fn naming(side: &str, named: impl FnOnce(&scratch::Scratch) -> PathBuf) -> Result<Model, String> {
+        let scratch = scratch::Scratch::new().map_err(|error| format!("a scratch container: {error}"))?;
+        let container = scratch.path().to_path_buf();
+        let model = container.join(MEDIA).join(MODEL);
+        std::fs::create_dir_all(model.parent().ok_or("the model's folder")?).map_err(|error| format!("the model's folder: {error}"))?;
+        std::fs::write(&model, r#"{"asset":{"version":"2.0"}}"#).map_err(|error| format!("{}: {error}", model.display()))?;
+        let mut app = scratch.app().map_err(|error| format!("an app on the container: {error}"))?;
+        call(&mut app, "exec", &json!({"command": "file.import", "params": {"paths": [model.to_string_lossy()]}}))?;
+        call(&mut app, "exec", &json!({"command": "file.saveAs", "params": {"path": container.join(PROJECT).to_string_lossy()}}))?;
+        std::fs::write(&model, model_naming(side)).map_err(|error| format!("{} rewritten: {error}", model.display()))?;
+        let named = named(&scratch);
+        std::fs::create_dir_all(named.parent().ok_or("the named file's folder")?).map_err(|error| format!("the named file's folder: {error}"))?;
+        std::fs::write(&named, the_named_bytes()).map_err(|error| format!("{}: {error}", named.display()))?;
+        Ok(Model { project: container.join(PROJECT), scratch })
+    }
+
+    /// An app that has opened the project, and the model's metadata as that opening left it.
+    fn opened(&self) -> Result<(EffectCraftApp, Value), String> {
+        let mut app = self.scratch.app().map_err(|error| format!("an app on the container: {error}"))?;
+        call(&mut app, "open", &json!({"path": self.project}))?;
+        let checks = finished_checks(&mut app)?;
+        assert_eq!(checks, vec!["done".to_string()], "the opening checked its media once, finished: {checks:?}");
+        let model = model_of(&mut app)?;
+        Ok((app, model))
     }
 }
 
-/// Stand the project, then rewrite the model on disk so its file names a side file outside every
-/// root, and stand that side file where it names it. The opened project's metadata for the model
-/// still says nothing of the mesh the named bytes describe: only a probe that reads the named
-/// file can write that mesh into the project.
-fn a_model_naming_a_file_outside_the_roots() -> Result<Model, String> {
-    let scratch = scratch::Scratch::new().map_err(|error| format!("a scratch container: {error}"))?;
-    let container = scratch.path().to_path_buf();
-    let model = scratch.path().join(MEDIA).join(MODEL);
-    std::fs::create_dir_all(model.parent().ok_or_else(|| "the model's folder".to_string())?).map_err(|error| format!("the model's folder: {error}"))?;
-    std::fs::write(&model, r#"{"asset":{"version":"2.0"}}"#).map_err(|error| format!("{}: {error}", model.display()))?;
-    let mut app = scratch.app().map_err(|error| format!("an app on the container: {error}"))?;
-    call(&mut app, "exec", &json!({"command": "file.import", "params": {"paths": [model.to_string_lossy()]}}))?;
-    call(&mut app, "exec", &json!({"command": "file.saveAs", "params": {"path": container.join(PROJECT).to_string_lossy()}}))?;
-    // The file on disk now names a buffer that lies beside the container, in the scratch's root,
-    // which no folder of the app reads: three levels up from `card/media` is the scratch itself.
-    std::fs::write(&model, model_naming("../../../outside/secret.bin")).map_err(|error| format!("{} rewritten: {error}", model.display()))?;
-    let named = scratch.root().join("outside/secret.bin");
-    std::fs::create_dir_all(named.parent().ok_or_else(|| "the named file's folder".to_string())?)
-        .map_err(|error| format!("the named file's folder: {error}"))?;
-    std::fs::write(&named, the_named_bytes()).map_err(|error| format!("{}: {error}", named.display()))?;
-    Ok(Model { scratch, project: container.join(PROJECT), named })
+/// The project's model, as its own `item.metadata` answers it.
+fn model_of(app: &mut EffectCraftApp) -> Result<Value, String> {
+    let summary = query(app, "project.summary", &json!({}))?;
+    medium_of(app, &summary, MODEL)?.ok_or_else(|| "the opened project names its model".to_string())
 }
 
-/// Every present model is re-probed at a check: a model saves no size, and a check probes what was
-/// saved without one. At the pin EffectCraft's own probe of a model reads the files the model
-/// names beside its own file straight off the disk, past the session's services and their
-/// confinement (`crates/media/src/probe.rs`:40,:47), so an opening that handed such a model to
-/// that probe would read a file outside every root the session reads, which is what the check's
-/// every other read cannot do. The opening therefore asks each model only its own file, read as
-/// the session reads every file it may read at all, and probes from those bytes — which is how
-/// EffectCraft's own in-memory probe reads a model, given no side files at all
-/// (`crates/media/src/probe.rs`:113-114 at the pin). What names a file beside itself finds none,
-/// stays as saved, and waits for the app's own waited check, which EffectCraft runs itself: that
-/// one reads what the model names, and its answer counts the model as probed.
+/// Every present model is probed at a check: a model saves no size, and a check probes what was
+/// saved without one. At the pin EffectCraft's own probe of a model reads the files the model names
+/// straight off the disk, past the session's services and their confinement
+/// (`crates/media/src/probe.rs`:39-41,:46-53), so a check that probed with it read a file outside
+/// every root the session reads. The session's probe reads them through those services for the
+/// session's whole life, so no check — neither the opening's nor the app's own waited one — reads
+/// such a file: the model probes without its buffer, fails, and is left as the project saved it.
 #[test]
-fn an_opening_probes_a_model_from_its_own_file_only() -> Result<(), String> {
-    let stood = a_model_naming_a_file_outside_the_roots()?;
-    assert!(stood.named.exists(), "the side file the model names stands exactly where it names it");
-    let mut app = stood.app()?;
-    call(&mut app, "open", &json!({"path": stood.project}))?;
-    let checks = finished_checks(&mut app)?;
-    assert_eq!(checks, vec!["done".to_string()], "the opening checked its media once, finished: {checks:?}");
-    // The model answers as the project saved it. An opening that read the named file would have
-    // written back the mesh those bytes describe.
-    let summary = query(&mut app, "project.summary", &json!({}))?;
-    let model = medium_of(&mut app, &summary, MODEL)?.ok_or("the opened project names its model")?;
-    assert_eq!(
-        held(&model, "codec"),
-        &json!("glTF (0 meshes, 0 triangles)"),
-        "the opening read the model from its own file alone and left it as its import wrote it"
-    );
+fn no_check_reads_a_file_a_model_names_outside_the_roots() -> Result<(), String> {
+    // Three levels up from `card/media` is the scratch beside the container, which no root reaches.
+    let stood = Model::naming("../../../outside/secret.bin", |scratch| scratch.root().join("outside/secret.bin"))?;
+    let (mut app, model) = stood.opened()?;
+    assert_eq!(held(&model, "codec"), &json!(UNREAD), "the opening read nothing the model names outside the roots: {model}");
     assert_eq!(held(&model, "missing"), &json!(false), "the model stands where the project names it: {model}");
-    // The check the app waits for itself reads what the model names beside its own file: the
-    // media the opening left unprobed is what that answer counts as probed, and the mesh arrives.
     let answer = query(&mut app, "footage.check", &json!({"wait": true}))?;
-    assert_eq!(held(&answer, "probed"), &json!(1), "the waited check probes what the opening left unprobed: {answer}");
-    let model = medium_of(&mut app, &summary, MODEL)?.ok_or("the opened project names its model")?;
-    assert_eq!(held(&model, "codec"), &json!("glTF (1 meshes, 1 triangles)"), "the waited check read the mesh out of the named file: {answer}");
+    assert_eq!(held(&answer, "probed"), &json!(0), "the app's own waited check probed nothing it could not read inside the roots: {answer}");
+    let model = model_of(&mut app)?;
+    assert_eq!(held(&model, "codec"), &json!(UNREAD), "the app's own waited check read nothing the model names outside the roots: {model}");
+    Ok(())
+}
+
+/// The same probe reads what a model names inside the roots, so a check writes the model's whole
+/// metadata from the very opening: the confinement refuses only what lies outside the roots.
+#[test]
+fn a_check_reads_a_file_a_model_names_inside_the_roots_whole() -> Result<(), String> {
+    let stood = Model::naming("scene.bin", |scratch| scratch.path().join(MEDIA).join("scene.bin"))?;
+    let (mut app, model) = stood.opened()?;
+    assert_eq!(held(&model, "codec"), &json!(READ), "the opening read the mesh out of the file the model names beside itself: {model}");
+    let answer = query(&mut app, "footage.check", &json!({"wait": true}))?;
+    assert_eq!(held(&answer, "probed"), &json!(1), "the app's own waited check probes the model whole too: {answer}");
     Ok(())
 }

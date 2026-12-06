@@ -91,9 +91,8 @@ impl EffectCraftApp {
         let hardware = HardwareChoice::default();
         let mut session = session::build(platform, folders, &hardware);
         session.exporter = session.exporter.map(wrap);
-        let mut backend = Backend::headless(session);
         let confinement = EngineConfinement::new(roots.read_roots(), &[roots.write_root().to_path_buf()]).map_err(|error| CraftError::io(error.to_string()))?;
-        backend.confine(confinement);
+        let backend = session::confined(session, confinement);
         Ok(Self { server: McpServer::new(backend), gpu_failure: None, display: None, staged: folders.staged.clone(), hardware, _admission: admission })
     }
 

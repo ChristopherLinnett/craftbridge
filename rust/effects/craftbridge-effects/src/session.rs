@@ -3,33 +3,74 @@
 //! EffectCraft's own host builder takes its folders from `EFFECTCRAFT_CONFIG_DIR` or the desktop
 //! conventions and starts external helper processes; a phone has neither. This builds the same
 //! session through the engine's public fields alone: the app's [`Folders`] supply what the desktop
-//! host derives, the media importer is EffectCraft's own and the exporter is CraftBridge's (AD7), and the
-//! one thing deliberately missing is the helper hooks, so a command that wants a helper finds none
-//! and answers that helpers are not available, and nothing here can start a process.
+//! host derives, the media importer is EffectCraft's own probe reading through the session's file
+//! services (AD25) and the exporter is CraftBridge's (AD7), and the one thing deliberately missing is
+//! the helper hooks, so a command that wants a helper finds none and answers that helpers are not
+//! available, and nothing here can start a process.
 
 use std::sync::Arc;
 
 use craftbridge_core::Platform;
 use craftbridge_core::folders::Folders;
 use effectcraft_automation::Backend;
+use effectcraft_automation::confine::Confinement;
 use effectcraft_engine::project::Footage;
-use effectcraft_engine::{Importer, Session};
+use effectcraft_engine::{Importer, Services, Session, doc_path};
 use serde_json::Value;
 
 use crate::hardware::{HardwareChoice, HardwareExporter};
 use crate::{fonts, plugins};
 
-/// The importer EffectCraft's host uses: a probe is EffectCraft's own media probe, so a phone reads
-/// footage exactly as the command line does (AD1), and an import says what it left out of a file (a 3D
-/// model's texture it could not take) as the command line's does, which the trait's own default would
-/// leave unsaid.
-struct MediaImporter;
+/// The importer EffectCraft's host uses, reading through the session's own file services. A probe is
+/// EffectCraft's own media probe, so a phone reads footage exactly as the command line does (AD1),
+/// but for the one kind EffectCraft's probe reads beyond the medium's own file: a 3D model, whose
+/// probe reads the buffers, materials and textures the model names beside itself. At the pin the
+/// media crate opens those straight off the disk, past the session's services and the confinement
+/// they carry (`crates/media/src/probe.rs`:39-41,:46-53), so here the model and every file it names
+/// are read through `services` instead, each name resolved against the model's own folder by the
+/// engine's own rule for a stored path (`doc_path::resolve`, the `craft_docpath` resolution the media
+/// crate's reader makes) and handed to the same public model probe (:70). A file the confinement
+/// refuses answers nothing, as a file that is not there does: the model is then probed without it,
+/// or, when it cannot be, fails to probe and is left as it was saved. Every probe of the session
+/// passes here for its whole life — a footage check's, whichever call runs it, a relink's, the
+/// replacement of footage, an After Effects import's — but an import's own probe of its file,
+/// [`Importer::probe_noting`], which stays EffectCraft's (AD25 says why).
+struct MediaImporter {
+    /// The session's file services: the one way this importer reads a file a model names.
+    services: Arc<dyn Services>,
+}
+
+impl MediaImporter {
+    /// The importer over the file services `session` holds now.
+    fn over(session: &Session) -> Arc<dyn Importer> {
+        Arc::new(MediaImporter { services: session.services.clone() })
+    }
+
+    /// Whether EffectCraft's probe of `path` reads files beside it: the media crate routes exactly the
+    /// extensions of its public `MODEL_EXTENSIONS` (`crates/media/src/lib.rs`:74) to the model probe,
+    /// matched as the last dotted part of the name, lower-cased (:125-127).
+    fn names_side_files(path: &str) -> bool {
+        let named = std::path::Path::new(path).extension().and_then(std::ffi::OsStr::to_str).unwrap_or("").to_ascii_lowercase();
+        effectcraft_media::MODEL_EXTENSIONS.contains(&named.as_str())
+    }
+}
 
 impl Importer for MediaImporter {
     fn probe(&self, path: &str) -> std::result::Result<Footage, String> {
-        effectcraft_media::probe(path).map_err(|error| error.to_string())
+        if !Self::names_side_files(path) {
+            return effectcraft_media::probe(path).map_err(|error| error.to_string());
+        }
+        let bytes = self.services.read_file(path).map_err(|error| effectcraft_media::MediaError::Io(format!("{path}: {error}")).to_string())?;
+        let beside = |name: &str| doc_path::resolve(name, Some(path)).ok().and_then(|file| self.services.read_file(&file.to_string_lossy()).ok());
+        effectcraft_media::probe_model(path, &bytes, &beside).map_err(|error| error.to_string())
     }
 
+    /// An import's probe of the file it brings in says what the import left out of it (a 3D model's
+    /// texture it could not take), as the command line's does, which the trait's own default would leave
+    /// unsaid. EffectCraft hands that note only through its own `probe_noting`, whose model probe reads
+    /// the model's side files off the disk itself; `probe_model`, the probe that takes a reader, keeps
+    /// the note to itself (`crates/media/src/probe.rs`:55-73). So an import's own probe stays
+    /// EffectCraft's, and reads what a model names wherever it lies (AD25).
     fn probe_noting(&self, path: &str) -> std::result::Result<(Footage, Option<String>), String> {
         effectcraft_media::probe_noting(path).map_err(|error| error.to_string())
     }
@@ -54,7 +95,6 @@ pub(crate) fn build(platform: Platform, folders: &Folders, choice: &HardwareChoi
         models_dir: Some(folders.models.clone()),
         exporter: Some(exporter(choice.clone())),
         footage: Arc::new(effectcraft_media::MediaPool::new()),
-        importer: Some(Arc::new(MediaImporter)),
         expr: Some(Arc::new(effectcraft_expr::Expressions)),
         expr_check: Some(effectcraft_expr::check_syntax),
         plugin_loader: hooks.loader,
@@ -77,7 +117,21 @@ pub(crate) fn build(platform: Platform, folders: &Folders, choice: &HardwareChoi
     // through EffectCraft's one registration entry, and the font-list filter is set from the same
     // answer, before the session serves its first command.
     fonts::register(folders);
+    session.importer = Some(MediaImporter::over(&session));
     session
+}
+
+/// The session run headless and confined to `confinement`, as an app runs it: the confinement wraps the
+/// session's file services, so the session's importer is made again over the wrapped ones, in the same
+/// step and before the session serves a command, and every probe it makes from then on reads through
+/// the confinement ([`MediaImporter`]).
+pub(crate) fn confined(session: Session, confinement: Confinement) -> Backend {
+    let mut backend = Backend::headless(session);
+    backend.confine(confinement);
+    if let Some(session) = backend.session() {
+        session.importer = Some(MediaImporter::over(session));
+    }
+    backend
 }
 
 /// The key every read of the document's state answers the project's identity under: `projectEpoch`,
@@ -101,6 +155,30 @@ pub(crate) fn with_project_identity(backend: &mut Backend, mut reply: Value) -> 
     };
     if let Some(fields) = reply.as_object_mut() {
         fields.insert(PROJECT_EPOCH_KEY.to_string(), Value::from(epoch));
+    }
+    reply
+}
+
+/// The key a waited footage check answers the project file it searched from under:
+/// `projectPath`, the engine's own word for a project file's path among its commands' parameters
+/// (`templates.create`'s, `crates/engine/src/home/templates.rs`:820 at the pin).
+pub(crate) const PROJECT_PATH_KEY: &str = "projectPath";
+
+/// Answer a waited footage check with the project its counts describe: its identity, as every
+/// read of the document's state is answered ([`with_project_identity`]), and the file the session
+/// stands at, whose folder the check searched for media moved with the project
+/// (`crates/engine/src/footage/footage_check.rs`:41 and :62-70 at the pin), or null for a project
+/// never saved. The identity alone cannot name that folder: a save-as keeps it and moves the
+/// session's file, so a check before and one after a save-as answer the same identity with
+/// counts found from two folders. A session this app did not build answers neither, as
+/// [`with_project_identity`] says.
+pub(crate) fn with_searched_project(backend: &mut Backend, reply: Value) -> Value {
+    let mut reply = with_project_identity(backend, reply);
+    let Some(file) = backend.session().map(|session| session.path.clone()) else {
+        return reply;
+    };
+    if let Some(fields) = reply.as_object_mut() {
+        fields.insert(PROJECT_PATH_KEY.to_string(), file.map_or(Value::Null, Value::from));
     }
     reply
 }

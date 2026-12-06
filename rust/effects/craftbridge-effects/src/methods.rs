@@ -145,10 +145,12 @@ fn answered(
             // (`crates/engine/src/footage/footage_check.rs`:153-157 at the pin; the job record
             // left in the log names none either). On a session an app shares with others, a check
             // waited for at a later call than the opening it follows may stand at another project
-            // when it ends — so the door answers it with the same identity every other read of the
-            // document's state is answered with (AD24), which names the project the counts belong
-            // to and lets a caller compare it against its own last read.
-            crate::session::with_project_identity(backend, value)
+            // when it ends, or at the same project saved elsewhere, which keeps its identity while
+            // the folder the check searches moves with the file — so the door answers it with the
+            // identity every other read of the document's state is answered with and the file it
+            // searched from (AD24), which name the project and the folder the counts belong to and
+            // let a caller compare both against its own last read.
+            crate::session::with_searched_project(backend, value)
         } else {
             value
         }
