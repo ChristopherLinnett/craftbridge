@@ -80,6 +80,40 @@ internal fun exec(
     ),
 )
 
+/** The reply `info` gives a scripted transport: one project identity, so an opened instance stands as
+ * it does until a test moves the epoch on purpose. */
+internal val epochAnswer: JSONValue = JSONValue.Object(mapOf("projectEpoch" to JSONValue.Number(1.0)))
+
+/** The asks that are not the epoch reads the template calls make beside their opens and uses. */
+internal fun List<Pair<String, JSONValue>>.sends(): List<Pair<String, JSONValue>> = filter { it.first != "info" }
+
+/** The answer a `template.open` of a wrapper around one instance answers: the composition, the layer
+ * that holds the instance, and the font warning the open reports beside them. */
+internal val openAnswer: JSONValue =
+    JSONValue.Object(
+        mapOf(
+            "comp" to JSONValue.Number(3.0),
+            "instance" to JSONValue.Number(7.0),
+            "warnings" to JSONValue.Array(listOf(JSONValue.Text("font 'Zippy' is not on this device"))),
+        ),
+    )
+
+/** The `essential.set` a control write on that answered instance is: one command naming comp and layer. */
+internal fun essentialSet(
+    control: String,
+    value: JSONValue,
+) = exec(
+    "essential.set",
+    JSONValue.Object(
+        mapOf(
+            "comp" to JSONValue.Number(3.0),
+            "layer" to JSONValue.Number(7.0),
+            "control" to JSONValue.Text(control),
+            "value" to value,
+        ),
+    ),
+)
+
 /** Awaiting a call that cannot suspend: every fake engine answers on the spot, so the call has
  * finished before `startCoroutine` returns and the outcome is already here — no runner beyond the
  * coroutine machinery the standard library itself carries. */

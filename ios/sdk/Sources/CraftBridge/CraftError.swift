@@ -13,3 +13,24 @@ extension CraftError: LocalizedError {
     /// its step after, and `cancelled` for a cancelled export.
     public var errorDescription: String? { craftErrorMessage(error: self) }
 }
+
+extension CraftError {
+    /// The project a value holding ids was opened in has been replaced, so those ids now name another
+    /// project's items, or nothing: the SDK's own guard answers with this before it sends anything,
+    /// because after a replacement an id can stand for a different item than the one it named. Beside
+    /// the mapping table's rows, which only the engine answers with: no call over the boundary made
+    /// this failure, and its words are the SDK's own, kept nowhere else — the sentence is the one its
+    /// Kotlin sibling gives, so an app's user hears it the same on either platform.
+    public struct ProjectReplaced: LocalizedError {
+        /// Why the call was refused, in the SDK's words — which is also the sentence its user sees.
+        public let detail: String
+
+        /// Makes the refusal from the words its user is told.
+        public init(detail: String) {
+            self.detail = detail
+        }
+
+        /// The sentence the app's user sees.
+        public var errorDescription: String? { detail }
+    }
+}

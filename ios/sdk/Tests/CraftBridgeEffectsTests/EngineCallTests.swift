@@ -11,7 +11,8 @@ import Testing
 private let setMediaAnswer: @Sendable () throws -> String = { #"{"control": 2, "item": 66}"# }
 
 /// The template fake: opening answers the composition 12, its instance layer 3 and the warnings the
-/// test names, a media setting answers `setMedia`, and every other request answers `"done"`.
+/// test names, a media setting answers `setMedia`, every request reads the standing project's epoch 1
+/// through `info`, and every other request answers `"done"`.
 private func templateEngine(
     recording requests: Requests,
     warnings: String = "[]",
@@ -22,6 +23,7 @@ private func templateEngine(
         switch method {
         case "template.open": return #"{"comp": 12, "instance": 3, "warnings": \#(warnings)}"#
         case "template.setMedia": return try setMedia()
+        case "info": return #"{"projectEpoch": 1}"#
         default: return "\"done\""
         }
     }
@@ -208,8 +210,9 @@ private func openCard(
                 "template": "/t/card.ectemplate",
                 "values": ["Name": "Sam"],
             ])
-        // The open is the one request: the answer names the instance the settings that follow name.
-        #expect(await requests.all.count == 1)
+        // The open and the epoch read that pins its instance are the two requests: the answer names the
+        // instance the settings that follow name.
+        #expect(await requests.all.count == 2)
         #expect(card.comp == .number(12))
         #expect(card.warnings == ["font Avenir is missing"])
     }
@@ -243,14 +246,29 @@ private func openCard(
         }
     }
 
+    @Test func anOpenTheEngineAnswersNoEpochForIsRefused() async {
+        let fake = FakeEngine()
+        fake.answer = { method, _ in
+            method == "template.open" ? #"{"comp": 12, "instance": 3, "warnings": []}"# : "\"done\""
+        }
+        await #expect(
+            throws: CraftError.Internal(detail: "`info`: the answer named no project epoch")
+        ) {
+            _ = try await EffectsEngine(engine: fake).templates.open(
+                URL(fileURLWithPath: "/t/card.ectemplate")
+            )
+        }
+    }
+
     /// A setting names the instance's own composition with its layer, so it reaches this card whichever
-    /// composition the session has open by then.
+    /// composition the session has open by then. The epoch read the use makes stands at 2 beside its
+    /// `essential.set` at 3.
     @Test func aPlainSettingNamesTheInstanceItsCompositionAndTheControl() async throws {
         let requests = Requests()
         let card = try await openCard(recording: requests)
         try await card.set("Name", "Sam")
         #expect(
-            await requests.params(1) == [
+            await requests.params(3) == [
                 "command": "essential.set",
                 "params": ["comp": 12, "layer": 3, "control": "Name", "value": "Sam"],
             ])
@@ -260,10 +278,11 @@ private func openCard(
         let requests = Requests()
         let card = try await openCard(recording: requests)
         try await card.set("Photo", media: URL(fileURLWithPath: "/t/sam.png"))
-        #expect(await requests.method(1) == "template.setMedia")
+        #expect(await requests.method(3) == "template.setMedia")
         #expect(
-            await requests.params(1) == ["comp": 12, "layer": 3, "control": "Photo", "path": "/t/sam.png"])
-        #expect(await requests.all.count == 2)
+            await requests.params(3) == ["comp": 12, "layer": 3, "control": "Photo", "path": "/t/sam.png"])
+        // open, its epoch read, the use's epoch read, and the one media set: nothing else.
+        #expect(await requests.all.count == 4)
     }
 
     /// The engine's refusal of a media file reaches the caller as the engine made it: the SDK writes no

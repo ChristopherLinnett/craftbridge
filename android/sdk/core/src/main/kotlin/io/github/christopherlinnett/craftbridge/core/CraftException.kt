@@ -1,4 +1,5 @@
-// Why a call over the native boundary failed: one exception per row of the plan's mapping table (§14).
+// Why a call over the native boundary failed: one exception per row of the plan's mapping table (§14),
+// and the one refusal the SDK makes of its own, before a call ever reaches the boundary.
 
 package io.github.christopherlinnett.craftbridge.core
 
@@ -80,6 +81,20 @@ public class GpuException(
 /** A failure no row of the table fits: a caught panic, after which the engine keeps the document, or a call it can no longer answer. */
 public class InternalErrorException(
     /** What the engine found, in its own words. */
+    public val detail: String,
+    message: String,
+) : CraftException(message)
+
+/**
+ * The project a value holding ids was opened in has been replaced, so those ids now name another
+ * project's items, or nothing: the SDK's own guard answers with this before it sends anything,
+ * because after a replacement an id can stand for a different item than the one it named. No row of
+ * the boundary's table — no call over it made this failure — and its words are the SDK's own, kept
+ * nowhere else: the sentence is the one its Swift sibling gives, so an app's user hears it the same
+ * on either platform.
+ */
+public class ProjectReplacedException(
+    /** Why the call was refused, in the SDK's words, which is also the sentence its user is told. */
     public val detail: String,
     message: String,
 ) : CraftException(message)
