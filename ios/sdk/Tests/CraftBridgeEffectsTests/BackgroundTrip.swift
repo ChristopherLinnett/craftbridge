@@ -219,7 +219,7 @@ final class RecordingHost: BackgroundHost, Sendable {
         fflush(stdout)
     }
 
-    @MainActor func beginTask(named name: String, onExpiry: @escaping @Sendable () -> Void) -> Int? {
+    @MainActor func beginTask(named name: String, onExpiry: @escaping @MainActor @Sendable () -> Void) -> Int? {
         let task = real.beginTask(named: name) { [self] in
             note("expired")
             onExpiry()
