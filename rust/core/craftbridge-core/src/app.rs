@@ -55,7 +55,10 @@ pub trait CraftApp: Send {
     ///   is told of them another way, as a queue tells of its finished items through each item's status,
     ///   or because the project reads them by then, as a fill's layer reads its frames, lists those
     ///   files again before it answers, its success included, since a success can still be answered
-    ///   `Cancelled` (below). Listing a file again says it is finished, so it is done for nothing else.
+    ///   `Cancelled` (below). Listing a file again says it is finished, so it is done for nothing else;
+    /// * when work it started may still write the listed files after the call ends, because a stop gave
+    ///   up waiting for that work, as one made while a panic unwinds out of the call does, says so with
+    ///   [`crate::export::work_outlives_the_call`] before the call ends.
     ///
     /// The list is the engine's pending-export journal: when the app is killed mid-export, the next
     /// start deletes each listed file the export wrote, leaving any it never reached as they were,
@@ -63,8 +66,9 @@ pub trait CraftApp: Send {
     /// it holds nothing; the engine clears the list when this call returns, whatever its outcome, and
     /// unless the call succeeded it first deletes what it lists in the same way, all but the files
     /// listed again as finished (none after a panic), so a file at an output path means a finished
-    /// render and an implementation need not remove its own files. An engine started without folders keeps no
-    /// journal, and its `list_outputs` lists nothing.
+    /// render and an implementation need not remove its own files. A call that says its work outlives
+    /// it is settled as [`crate::export::work_outlives_the_call`] says instead. An engine started
+    /// without folders keeps no journal, and its `list_outputs` lists nothing.
     ///
     /// Once `on_progress` has answered `false`, the call answers [`crate::CraftError::Cancelled`]
     /// whatever the implementation returns, an error included: the caller asked to stop and the

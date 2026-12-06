@@ -21,10 +21,10 @@ use effectcraft_engine::render_queue::output_bits;
 /// too long to hold without this ever collecting the whole sequence in memory.
 const CHUNK: usize = 8192;
 
-/// Hand `list` every file the next render of the queued items may write, in chunks, and stop at the
-/// first refusal `list` answers.
-pub(crate) fn list_queued(session: &Session, list: &mut dyn FnMut(&[PathBuf]) -> Result<()>) -> Result<()> {
-    list_items(session, RenderQueueItem::is_queued, |_| true, list)
+/// Hand `list` every file the render of the items `attempted` names may write, in chunks, and stop at
+/// the first refusal `list` answers.
+pub(crate) fn list_queued(session: &Session, attempted: &[u64], list: &mut dyn FnMut(&[PathBuf]) -> Result<()>) -> Result<()> {
+    list_items(session, |item| attempted.contains(&item.id), |_| true, list)
 }
 
 /// Hand `list` again every file of each item of `attempted` the render finished, which says those files
@@ -196,6 +196,11 @@ pub(crate) mod tests {
             self.exec("renderQueue.add", item);
             self.export(&json!({"queue": true}))
         }
+    }
+
+    /// The ids of every item of the session's queue, the items a render of them all attempts.
+    fn every_item(session: &Session) -> Vec<u64> {
+        session.project.render_queue.iter().map(|item| item.id).collect()
     }
 
     fn relative(dir: &tempfile::TempDir, path: &Path) -> String {
@@ -379,7 +384,7 @@ pub(crate) mod tests {
         for item in &mut project.render_queue {
             item.output.output.clear();
         }
-        list_queued(session, &mut |_| {
+        list_queued(session, &every_item(session), &mut |_| {
             calls += 1;
             Ok(())
         })
@@ -396,7 +401,7 @@ pub(crate) mod tests {
         rig.exec("renderQueue.add", json!({"comp": 1, "format": "png", "output": output}));
         let mut sizes = Vec::new();
         let session = rig.backend.session().expect("a session");
-        let refused = list_queued(session, &mut |paths| {
+        let refused = list_queued(session, &every_item(session), &mut |paths| {
             sizes.push(paths.len());
             if sizes.len() == 2 { Err(CraftError::io("the journal is full")) } else { Ok(()) }
         });
