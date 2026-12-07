@@ -849,10 +849,10 @@ printf "alive\n" > "$m.pending"; mv "$m.pending" "$m"
     /// told to stand for, through `CRAFTBRIDGE_STANDIN_XTASK_STEP`, stands the way the cargo stand-in
     /// stands a build, with the step's own name on its lines so a record can tell which xtask a
     /// script ended: everything a stop is answered from, its trap and the sleep and neighbour it
-    /// starts through its own handles, stands before the record of its start, and the record of its
-    /// end is its last line, written only once its own sleep and neighbour have ended — so a record
-    /// showing the step ended is also the proof that the script waited for it: no script that
-    /// stopped without waiting could have read that line by the time it ended itself.
+    /// starts through its own handles, stands before the record of its start, and its ending is the
+    /// gate the shared tail below holds: the step records the stop, stands until the test releases
+    /// it, and ends only then — the test that stops a builder mid-step finds the builder waiting
+    /// while the step still stands, and the builder's own end can then only have followed the step's.
     const STANDING_XTASK: &str = r#"#!/usr/bin/env bash
 rec="$CRAFTBRIDGE_STANDIN_RECORD"
 step="${1:-}"
@@ -882,12 +882,21 @@ fi
 
     /// The ending a stand-in stands a named step with, the words that follow the shared standing and
     /// carry the step's own name on both of their record lines: the standing is armed before the
-    /// record of the start, and the record of the ending is written last, once the sleep and the
-    /// neighbour this stand-in started under its own handles have ended — the writing of that line is
-    /// therefore also the proof that those children ended under it, which the test that stops a
-    /// builder step reads as the script's own wait. The xtask stand-in stands a step named by its
-    /// argument with these words, and so does the cargo stand-in with a subcommand it is told to stand.
-    const STANDING_STEP_TAIL: &str = r#"trap 'kill "$sleep_pid" 2>/dev/null || :; wait "$sleep_pid" 2>/dev/null || :; if [ -n "$neighbour_pid" ]; then wait "$neighbour_pid" 2>/dev/null || :; fi; echo "terminated $*" >> "$rec"; exit 143' TERM INT HUP
+    /// record of the start, and a stop is answered in two moves — the stand-in first records that it
+    /// saw the stop, then stands on the gate the test holds, the file `CRAFTBRIDGE_STANDIN_GATE`
+    /// names, standing bounded so no stand-in outlives its stand whatever the test does — and only
+    /// once the gate opens does it answer for its sleep and neighbour and write the record of its
+    /// ending as its last line. A test that stops a builder mid-step therefore holds the step's very
+    /// ending in its hands: it finds the builder still running while the step stands on the gate,
+    /// opens the gate, and requires the builder to end with the status the step ended by and the
+    /// step's ending as the record's last line — which no builder that ended without its step can
+    /// answer. The xtask stand-in stands a step named by its argument with these words, and so does
+    /// the cargo stand-in with a subcommand it is told to stand.
+    const STANDING_STEP_TAIL: &str = r#"gate="${CRAFTBRIDGE_STANDIN_GATE:-}"
+trap 'echo "saw-term $*" >> "$rec"
+      if [ -n "$gate" ]; then held=0; while [ ! -e "$gate" ] && [ "$held" -lt 300 ]; do sleep 0.1; held=$((held+1)); done; fi
+      kill "$sleep_pid" 2>/dev/null || :; wait "$sleep_pid" 2>/dev/null || :; if [ -n "$neighbour_pid" ]; then wait "$neighbour_pid" 2>/dev/null || :; fi
+      echo "terminated $*" >> "$rec"; exit 143' TERM INT HUP
 echo "started $*" >> "$rec"
 wait "$sleep_pid"
 echo "ended-on-own-bound $*" >> "$rec"
@@ -943,6 +952,10 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
         scratch: crate::scratch::Scratch,
         record: std::path::PathBuf,
         marker: std::path::PathBuf,
+        /// The gate a stepped stand-in stands on between recording a stop and writing its own ending:
+        /// it ends its step only when this file stands, so the test that stops a builder mid-step
+        /// holds the step's ending and can look at the builder while the step still stands.
+        gate: std::path::PathBuf,
         /// A scratch tree the builder scripts can be run in: its copy of `tools/env.sh` stands where
         /// a run reads the gate's, so such a run writes its answers, its jniLibs and its mktemp
         /// folders only inside the scratch, and the work tree the copy came from keeps every byte.
@@ -993,8 +1006,9 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
             scratch.write(&format!("ndk/ndk/{major}.0-standin/toolchains/llvm/prebuilt/darwin/bin/llvm-readelf"), "#!/usr/bin/env bash\nexit 0\n");
             let record = scratch.0.join("cargo-saw");
             let marker = scratch.0.join("neighbour-was");
+            let gate = scratch.0.join("stand-gate");
             let tree = scratch.0.join("tree");
-            Self { scratch, record, marker, tree, tmpdir: None }
+            Self { scratch, record, marker, gate, tree, tmpdir: None }
         }
 
         /// The cleared environment every stand-in run starts on: nothing below what a bare build run
@@ -1056,15 +1070,21 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
             Self::ended_by_termination(&mut child, script)
         }
 
-        /// End a started run of the test's own with a terminating signal — through the handle the test
-        /// started it by, and nothing else — and answer with how that run ended.
-        fn ended_by_termination(child: &mut std::process::Child, script: &str) -> std::process::ExitStatus {
+        /// Sends a started run of the test's own the terminating signal — through the handle the test
+        /// started it by, and nothing else — and answers once it has been delivered.
+        fn sent_termination(child: &mut std::process::Child, script: &str) {
             let sent = craftbridge_process::output_of(std::process::Command::new("kill").args(["-s", "TERM", &child.id().to_string()])).unwrap();
             assert!(
                 sent.status.success(),
                 "{script}: the ending signal did not reach the run the test started: {}",
                 String::from_utf8_lossy(&sent.stderr).trim()
             );
+        }
+
+        /// Ends a started run of the test's own with a terminating signal and answers with how that
+        /// run ended.
+        fn ended_by_termination(child: &mut std::process::Child, script: &str) -> std::process::ExitStatus {
+            Self::sent_termination(child, script);
             child.wait().unwrap()
         }
 
@@ -1115,7 +1135,7 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
                 .env("ANDROID_HOME", self.scratch.0.join("ndk"))
                 .args(args);
             if let Some(step) = stand {
-                command.env("CRAFTBRIDGE_STANDIN_XTASK_STEP", step).env("CRAFTBRIDGE_STANDIN_CARGO_STEP", step);
+                command.env("CRAFTBRIDGE_STANDIN_XTASK_STEP", step).env("CRAFTBRIDGE_STANDIN_CARGO_STEP", step).env("CRAFTBRIDGE_STANDIN_GATE", &self.gate);
             }
             command
         }
@@ -1131,18 +1151,39 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
                 .collect()
         }
 
-        /// Run `tools/<script>` on the copied tree to the middle of the guarded step `step` and end it
-        /// there: the standing step's own record of its start is where the ending signal goes out —
-        /// so the signal falls on a standing step, never before the script got there and never after
-        /// it answered — sent through the test's own handle alone, and answered with the script's own
-        /// end.
+        /// Runs `tools/<script>` on the copied tree to the middle of the guarded step `step` and ends
+        /// it there, answering the stop in the order the step itself describes: the standing step's
+        /// own record of its start is where the ending signal goes out — so the signal falls on a
+        /// standing step, never before the script got there and never after it answered — sent through
+        /// the test's own handle alone. The step records that it saw the stop and then stands on the
+        /// gate, before its own ending: while it stands, the script is asked of through the same
+        /// handle and must still be running — a script that answered the stop by any other means than
+        /// the end of the process it started is found gone here, its one-second linger or not. The
+        /// test then opens the gate and answers with the script's own end, which can only have
+        /// followed the step's. The hold on the gate is bounded by the step itself, like every bound a
+        /// stand-in stands; the wait that ends the answer is the ending itself, never a sleep here.
         fn ended_under_during_step(&self, bash: &std::path::Path, script: &str, step: &str) -> std::process::ExitStatus {
             let mut child = self.start_on_tree(bash, script, &[], Some(step));
             assert!(
                 craftbridge_process::poll_until(std::time::Duration::from_secs(30), || self.step_words().iter().any(|word| word == step)),
                 "{script}: no stand-in started the {step} step"
             );
-            Self::ended_by_termination(&mut child, script)
+            Self::sent_termination(&mut child, script);
+            let saw = format!("saw-term {step}");
+            let stood = format!("saw-term {step} ");
+            let saw_the_stop = |line: &str| line == saw || line.starts_with(&stood);
+            assert!(
+                craftbridge_process::poll_until(std::time::Duration::from_secs(30), || self.record_lines().iter().any(|line| saw_the_stop(line))),
+                "{script}: the process of the {step} step never recorded the stop the script sent it"
+            );
+            let ended_while_standing = craftbridge_process::poll_until(std::time::Duration::from_secs(5), || child.try_wait().unwrap().is_some());
+            assert!(
+                !ended_while_standing,
+                "{script} under {}: the script ended while its {step} step still stood between recording the stop and writing its own ending — the script did not wait for the end of the process it started",
+                bash.display()
+            );
+            std::fs::write(&self.gate, "open\n").unwrap();
+            child.wait().unwrap()
         }
 
         /// Has the stand-in cargo started the build the script asked it for? The test signals only
@@ -1388,13 +1429,15 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
     /// Every step of a builder that starts a process stands behind the guard — its xtask runs and its
     /// `cargo ndk` build alike: a script ended during one of them ends the process that step started
     /// and waits for it, and the step names itself on the record it ends on, so a run can tell which
-    /// process it ended. That line is written only once the step's own sleep and neighbour have ended,
-    /// so it is at once the proof that the script waited: no script that stopped without waiting had
-    /// read it by the time it ended itself, and the record then still stands on the step's start. The
-    /// neighbour standing beside the step, in the script's own process group though it is, is the
-    /// witness that nothing wider was signalled. Put one of these steps back as a direct run and this
-    /// fails by that step's own name: the script then dies of the stop alone, its step's process left
-    /// standing silent.
+    /// process it ended. The wait is proven in the order itself, never after the fact: the step
+    /// records the stop and stands on the gate before its own ending, the test finds the script still
+    /// running through its own handle while the step stands, and only then opens the gate — the
+    /// script's 143 and the step's ending as the record's last line are what the released step then
+    /// owes. A script that ended without its step is found gone while the step stands, whatever it
+    /// lingers first. The neighbour standing beside the step, in the script's own process group
+    /// though it is, is the witness that nothing wider was signalled. Put one of these steps back as
+    /// a direct run and this fails by that step's own name: the script then dies of the stop alone,
+    /// its step's process left standing silent.
     #[test]
     fn a_script_ended_during_a_guarded_step_ends_the_steps_own_process_and_waits() {
         let guarded: Vec<(&str, &[&str])> =

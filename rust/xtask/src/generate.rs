@@ -2,19 +2,22 @@
 //!
 //! A generated file is committed and never edited by hand, so the generator that writes it has to be the
 //! only writer, and the gate has to prove nobody hand-edited one. Both come from one registry: each
-//! generator names the output directory it owns and writes its files there. `generate` runs each into a
-//! scratch folder and replaces the real directory only when it succeeded; `generate --check` runs them
-//! into a scratch copy and compares it byte for byte with the working tree, so a hand edit or a generator
-//! that depends on the date fails the gate with the file named, and asks git whether every file there is
-//! tracked, because a comparison with the working tree alone would pass files that were never added or
-//! that a `.gitignore` hides.
+//! generator names the output directory it owns and writes its files there. `generate` builds each
+//! generator's new contents whole beside the real directory and swaps them in by renames only, keeping
+//! the old directory until the new one stands, so a run that fails or is stopped between any two moves
+//! leaves every tracked directory holding its old contents or its new ones whole, and a next run puts a
+//! swap left half done right before anything else; `generate --check` runs them into a scratch copy and
+//! compares it byte for byte with the working tree, so a hand edit or a generator that depends on the
+//! date fails the gate with the file named, and asks git whether every file there is tracked, because a
+//! comparison with the working tree alone would pass files that were never added or that a `.gitignore`
+//! hides.
 //!
 //! Every generator registers itself in [`generators`], in the change that adds it, so the gate regenerates
 //! and compares its files from that change on.
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 /// A generator's work: write its files into `out_dir`, which is either the real output directory or a
@@ -99,22 +102,60 @@ fn registry_problems(registry: &[Generator]) -> Vec<String> {
     problems
 }
 
-/// Write every generator into the directory it owns: into a scratch folder first, and over the committed
-/// directory only once the generator succeeded, so a generator that fails leaves the committed files as
-/// they were rather than deleted.
+/// One gap of a replacement where a stopped run can be caught: the gap right after the named move,
+/// which is what a run ended by a signal always is — a move of this swap is a rename, which no stop
+/// can catch mid-way. `generate` itself never stands at a gap; the seam is what lets a test stop a
+/// replacement at each gap of it and read the tracked folder there, instead of betting on when a
+/// real process happens to die.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Swap {
+    /// The new contents stand whole beside the folder; nothing has moved yet.
+    Staged,
+    /// The old folder stands beside the empty place it held; the new one has not moved in yet.
+    OldAside,
+    /// The new folder stands in its place; the old one has not been discarded yet.
+    NewInPlace,
+}
+
+/// Write every generator into the directory it owns: a stopped swap of an earlier run is put right
+/// first, before anything is written anywhere, and then each generator's new contents are built
+/// whole beside the folder it owns and swapped into its place by renames only — the old folder is
+/// moved aside, the new one moves in, and the old one goes last — so a run that fails, and a run a
+/// signal ends between any two of the moves, leaves every tracked folder holding its old contents
+/// or its new ones whole: never a mix, never neither, never mid-copy.
 fn write_registry(root: &Path, registry: &[Generator]) -> ExitCode {
+    write_registry_stopping_at(root, registry, None)
+}
+
+/// [`write_registry`] with the stop a test stands in for the run's own end: every generator is cut
+/// off at `stop_at`, as a signal would cut a real run off between two moves. `None`, what a real
+/// run passes, swaps every folder whole.
+fn write_registry_stopping_at(root: &Path, registry: &[Generator], stop_at: Option<Swap>) -> ExitCode {
+    for generator in registry {
+        if let Err(error) = put_half_swap_right(&root.join(generator.output_dir)) {
+            println!("generate: {}: {error}", generator.name);
+            return ExitCode::from(1);
+        }
+    }
     let mut failed = false;
     for generator in registry {
-        let written = crate::scratch::create("generate-write").and_then(|scratch| {
-            let fresh = scratch.join("out");
-            let result = generate_into(generator, &fresh).and_then(|()| replace_tree(&fresh, &root.join(generator.output_dir)));
-            let _ = fs::remove_dir_all(&scratch);
-            result
-        });
+        let to = root.join(generator.output_dir);
+        let staged = sibling_of(&to, SIBLING_NEW);
+        let written = generate_into(generator, &staged).and_then(|()| swap_in(&staged, &to, stop_at));
         match written {
             Ok(()) => println!("generate: {} wrote {}", generator.name, generator.output_dir),
             Err(error) => {
                 failed = true;
+                // Half-written new contents are nobody's folder; a swap that stopped between its own
+                // moves left no staged folder, and a half-done swap is put right by the next run.
+                let _ = fs::remove_dir_all(&staged);
+                // The staging folder's creation was the only reason a generator that failed had any
+                // folder of its own beneath the root: take the parent back too while it holds nothing.
+                if let Some(parent) = staged.parent() {
+                    if parent.read_dir().is_ok_and(|mut entries| entries.next().is_none()) {
+                        let _ = fs::remove_dir(&parent);
+                    }
+                }
                 println!("generate: {}: {error}", generator.name);
             }
         }
@@ -122,23 +163,60 @@ fn write_registry(root: &Path, registry: &[Generator]) -> ExitCode {
     if failed { ExitCode::from(1) } else { ExitCode::SUCCESS }
 }
 
-/// Replace the tree at `to` with a copy of the tree at `from`.
-fn replace_tree(from: &Path, to: &Path) -> Result<(), String> {
-    if to.exists() {
-        fs::remove_dir_all(to).map_err(|error| format!("could not clear {}: {error}", to.display()))?;
-    }
-    let mut stack = vec![from.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        let target = to.join(dir.strip_prefix(from).unwrap_or(&dir));
-        fs::create_dir_all(&target).map_err(|error| format!("could not create {}: {error}", target.display()))?;
-        for entry in fs::read_dir(&dir).map_err(|error| format!("{}: {error}", dir.display()))? {
-            let path = entry.map_err(|error| format!("{}: {error}", dir.display()))?.path();
-            if path.is_dir() {
-                stack.push(path);
-            } else if let Some(name) = path.file_name() {
-                fs::copy(&path, target.join(name)).map_err(|error| format!("could not copy {}: {error}", path.display()))?;
-            }
+/// The marker naming each folder a swap keeps beside the folder it replaces.
+const SIBLING_NEW: &str = "replacing-new";
+const SIBLING_OLD: &str = "replacing-old";
+
+/// The folder named `marker` beside `to`, on the filesystem `to` stands on: a swap's two side
+/// folders are derived from the folder they serve alone, so a half-swap is found again without
+/// remembering it, and their renames are renames and not copies across filesystems.
+fn sibling_of(to: &Path, marker: &str) -> PathBuf {
+    let name = to.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| "generated".to_string());
+    to.parent().unwrap_or(Path::new(".")).join(format!(".{marker}-{name}"))
+}
+
+/// Put the swap a stopped run left half done right, before anything else touches the folder: the old
+/// contents stand beside an empty place and go back where they belong; the old contents stand beside
+/// a folder that stands, so the swap finished and they are the remainder of it; the new contents
+/// beside a folder that was never touched are a build nobody swapped in. A state this cannot answer
+/// is named rather than written over.
+fn put_half_swap_right(to: &Path) -> Result<(), String> {
+    let kept = sibling_of(to, SIBLING_OLD);
+    if kept.exists() {
+        if to.exists() {
+            fs::remove_dir_all(&kept).map_err(|error| format!("could not discard the old contents beside {}: {error}", to.display()))?;
+        } else {
+            fs::rename(&kept, to).map_err(|error| format!("could not put the old {} back: {error}", to.display()))?;
         }
+    }
+    let staged = sibling_of(to, SIBLING_NEW);
+    if staged.exists() {
+        fs::remove_dir_all(&staged).map_err(|error| format!("could not discard the half-written contents beside {}: {error}", to.display()))?;
+    }
+    Ok(())
+}
+
+/// Swap the whole new contents, built beside it, into `to`'s place: `to` moves aside and stands
+/// there until the new folder stands in its place, and only then is it discarded. A folder that was
+/// never there has no old to keep, so the new one moves in directly. `stop` cuts the swap after the
+/// named move, as a signal would; `None` swaps whole.
+fn swap_in(staged: &Path, to: &Path, stop: Option<Swap>) -> Result<(), String> {
+    if stop == Some(Swap::Staged) {
+        return Ok(());
+    }
+    let kept = sibling_of(to, SIBLING_OLD);
+    if to.exists() {
+        fs::rename(to, &kept).map_err(|error| format!("could not move {} aside: {error}", to.display()))?;
+        if stop == Some(Swap::OldAside) {
+            return Ok(());
+        }
+    }
+    fs::rename(staged, to).map_err(|error| format!("could not swap the new contents into {}: {error}", to.display()))?;
+    if stop == Some(Swap::NewInPlace) {
+        return Ok(());
+    }
+    if kept.exists() {
+        fs::remove_dir_all(&kept).map_err(|error| format!("could not discard {}: {error}", kept.display()))?;
     }
     Ok(())
 }
@@ -422,6 +500,73 @@ mod tests {
         assert_eq!(code(check_against_registry(&root.0, &registry)), 1);
         assert!(!root.0.join("gen").exists(), "a failed generator must not write into the repository");
         assert_eq!(code(write_registry(&root.0, &registry)), 1);
+        assert!(
+            !root.0.join("gen").exists(),
+            "the write path stages beside the target, yet a failed generator still leaves no folder of its own beneath the root"
+        );
+    }
+
+    /// A run stopped at each gap of a replacement leaves the tracked folder whole on one side of the
+    /// gap or the other — the old contents standing while the new wait whole beside them, the old
+    /// standing beside the empty place while the new has not been moved in, the new standing while
+    /// the old have not been discarded — never a folder that is neither, because every move of the
+    /// swap is a rename. After each stop the next whole run answers for the state: whatever it found
+    /// half-done it put right first, and the folder then stands with the new contents and nothing
+    /// beside them.
+    #[test]
+    fn a_run_stopped_at_each_gap_of_a_replacement_leaves_the_folder_whole() {
+        let registry = vec![Generator { name: "fake", output_dir: "gen/generated", generate: fake_generator }];
+        let new_first = format!("// {} by the test generator\none\n", crate::generated::MARKER);
+        let holds = |folder: &Path, first: &str, second: &str| {
+            fs::read_to_string(folder.join("first.txt")).is_ok_and(|text| text == first)
+                && fs::read_to_string(folder.join("nested/second.txt")).is_ok_and(|text| text == second)
+        };
+        for stop in [Swap::Staged, Swap::OldAside, Swap::NewInPlace] {
+            let root = Scratch::new("swap-gap");
+            root.write("gen/generated/first.txt", "the old one\n");
+            root.write("gen/generated/nested/second.txt", "the old two\n");
+            assert_eq!(code(write_registry_stopping_at(&root.0, &registry, Some(stop))), 0);
+            let to = root.0.join("gen/generated");
+            let new_beside = sibling_of(&to, SIBLING_NEW);
+            let old_beside = sibling_of(&to, SIBLING_OLD);
+            match stop {
+                Swap::Staged => {
+                    assert!(holds(&to, "the old one\n", "the old two\n"), "{stop:?}: the folder still holds its old contents whole");
+                    assert!(holds(&new_beside, &new_first, "two\n"), "{stop:?}: the new contents stand whole beside them");
+                }
+                Swap::OldAside => {
+                    assert!(!to.exists(), "{stop:?}: the place stands empty");
+                    assert!(holds(&old_beside, "the old one\n", "the old two\n"), "{stop:?}: the old contents stand whole beside the empty place");
+                }
+                Swap::NewInPlace => {
+                    assert!(holds(&to, &new_first, "two\n"), "{stop:?}: the new contents stand in the folder");
+                    assert!(holds(&old_beside, "the old one\n", "the old two\n"), "{stop:?}: the old are kept until the new stand");
+                }
+            }
+            assert_eq!(
+                code(write_registry_stopping_at(&root.0, &registry, None)),
+                0,
+                "{stop:?}: the next run, which puts any half-done swap right first, finishes the replacement"
+            );
+            assert!(holds(&to, &new_first, "two\n"), "{stop:?}: the folder then holds the new contents whole");
+            assert!(!new_beside.exists() && !old_beside.exists(), "{stop:?}: a whole swap leaves nothing beside the folder");
+        }
+    }
+
+    /// The state a stopped swap leaves — the old contents kept beside the empty place they held —
+    /// goes back before anything else of the next run is written: here a run whose generator then
+    /// fails had already put the folder back standing with its old contents when it answered.
+    #[test]
+    fn a_half_done_swap_goes_back_before_anything_else_a_run_writes() {
+        fn failing(_out_dir: &Path) -> Result<(), String> {
+            Err("the generator cannot stand here".to_string())
+        }
+        let root = Scratch::new("half-swap");
+        root.write("gen/.replacing-old-generated/first.txt", "the old one\n");
+        let registry = vec![Generator { name: "failing", output_dir: "gen/generated", generate: failing }];
+        assert_eq!(code(write_registry(&root.0, &registry)), 1);
+        assert_eq!(fs::read_to_string(root.0.join("gen/generated/first.txt")).unwrap(), "the old one\n", "the kept old contents went back where they belong");
+        assert!(!sibling_of(&root.0.join("gen/generated"), SIBLING_OLD).exists(), "nothing stands beside the folder that went back");
     }
 
     #[test]
