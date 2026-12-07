@@ -98,7 +98,8 @@ extension EffectsEngine.TemplatesCommands {
 /// keeps the instance in its session only for the life of that project. The open reads the project's
 /// `projectEpoch` through `info` before it sends `template.open`, and the instance keeps it; every use —
 /// ``set(_:_:)`` and ``set(_:media:)`` alike — reads the epoch again through `info` before it sends the
-/// instance's ids, and once it differs throws ``CraftError/ProjectReplaced``, having sent none of them.
+/// instance's ids, and once it differs throws a ``CraftError/ProjectReplaced``, which
+/// `catch let error as CraftError.ProjectReplaced` catches, having sent none of them.
 /// That refusal is how an app learns that the project the instance was opened against is gone: after a
 /// replacement its ids can name another project's items, or nothing.
 ///
@@ -153,8 +154,8 @@ public final class TemplateInstance: Sendable {
     }
 
     /// Sets the control `control` to `value`, the way the engine sets a control on the instance. Where the
-    /// type doc says a replaced project refuses a use, this throws ``CraftError/ProjectReplaced`` and sends
-    /// nothing.
+    /// type doc says a replaced project refuses a use, this throws a ``CraftError/ProjectReplaced``, which
+    /// `catch let error as CraftError.ProjectReplaced` catches, and sends nothing.
     public func set(_ control: String, _ value: JSONValue) async throws {
         try await projectStands()
         _ = try await engine.essential.set(layer: instance, control: .name(control), value: value, extra: place)

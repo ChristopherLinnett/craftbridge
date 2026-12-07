@@ -5,10 +5,13 @@ import Foundation
 
 /// The error every engine call throws: one case for each row of the core's mapping of failures, each
 /// carrying the words of whoever met the failure, the engine's for a command and the system's for a
-/// file. New failure types join this SDK as releases refuse more shapes of mistake, and a `switch`
-/// over the error that lists every case and carries no `default` lets a later release's new kind
-/// reach an app that named only what it knew: an app's match keeps a `default` answering whatever it
-/// does not name, or gains a branch for each new kind it acts on.
+/// file. New failure kinds join this SDK as releases refuse more shapes of mistake, and a `switch`
+/// over a caught `CraftError` that lists every case and carries no `default` lets a later release's
+/// new case reach an app that named only what it knew: an app's match keeps a `default` answering
+/// whatever it does not name. But the SDK's own refusals are types of their own, not cases of this
+/// enum, and no `default` over the enum sees one: an app that must handle every failure keeps a
+/// generic `catch` after its `CraftError` clauses, and that catch answers every refusal it did not
+/// name with a clause of its own.
 public typealias CraftError = CraftBridgeFFI.CraftError
 
 extension CraftError: LocalizedError {
@@ -28,7 +31,10 @@ extension CraftError {
     /// that the project is gone, not where the open that made the value put its import: an open a
     /// replacement overtook may have imported into the replacing project, and nothing here undoes
     /// that — an app that cares reads the compositions now in the project, for what an earlier open
-    /// left, before opening again.
+    /// left, before opening again. A caller catches it by its own clause,
+    /// `catch let error as CraftError.ProjectReplaced`, or by a generic `catch` of any `Error`: it is
+    /// a type of its own, not a case of `CraftError`, so a `catch` of `CraftError` alone lets it
+    /// through.
     public struct ProjectReplaced: LocalizedError {
         /// Why the call was refused, in the SDK's words — which is also the sentence its user sees.
         public let detail: String
