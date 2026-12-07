@@ -1,5 +1,7 @@
 // Opening a template, filling its controls and what each call really sends: over a transport that
-// answers the way the engine's `template.open`, `template.setMedia` and `essential.set` do.
+// answers the way the engine's `template.open`, `template.setMedia` and `essential.set` do. The epoch
+// reads an open and each use make through `info` are no part of what a call sends, so every list here is
+// read through [sends].
 
 package io.github.christopherlinnett.craftbridge.effects
 
@@ -12,30 +14,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 import kotlin.test.assertNull
-
-private val openAnswer =
-    JSONValue.Object(
-        mapOf(
-            "comp" to JSONValue.Number(3.0),
-            "instance" to JSONValue.Number(7.0),
-            "warnings" to JSONValue.Array(listOf(JSONValue.Text("font 'Zippy' is not on this device"))),
-        ),
-    )
-
-private fun essentialSet(
-    control: String,
-    value: JSONValue,
-) = exec(
-    "essential.set",
-    JSONValue.Object(
-        mapOf(
-            "comp" to JSONValue.Number(3.0),
-            "layer" to JSONValue.Number(7.0),
-            "control" to JSONValue.Text(control),
-            "value" to value,
-        ),
-    ),
-)
 
 /** An open whose answer is [answer], refused as the engine answering badly with [detail] as its detail and its message. */
 private fun assertOpenRefused(
@@ -54,6 +32,7 @@ class TemplatesCallTest {
     fun openSendsTheTemplateAndItsValuesAndAnswersTheInstance() {
         val asked = Asked(scripted = mapOf("template.open" to openAnswer))
         val card = await { fakeEngine(asked).templates.open("/cards/birthday.ectemplate", mapOf("Name" to "Sam".jsonValue)) }.getOrThrow()
+        val sent = asked.all.sends()
         assertEquals(
             JSONValue.Object(
                 mapOf(
@@ -61,9 +40,9 @@ class TemplatesCallTest {
                     "values" to JSONValue.Object(mapOf("Name" to JSONValue.Text("Sam"))),
                 ),
             ),
-            asked.all.single().second,
+            sent.single().second,
         )
-        assertEquals("template.open", asked.all.single().first)
+        assertEquals("template.open", sent.single().first)
         assertEquals(JSONValue.Number(3.0), card.comp)
         assertEquals(1, card.warnings.size)
     }
@@ -86,7 +65,8 @@ class TemplatesCallTest {
         await { card.set("Name", "Wilma".jsonValue) }
         // The open, then one essential.set for each control written: nothing is asked to find the layer.
         val written = listOf(essentialSet("Name", JSONValue.Text("Sam")), essentialSet("Name", JSONValue.Text("Wilma")))
-        assertEquals(written, asked.all.drop(1).map { it.second })
+        val sent = asked.all.sends()
+        assertEquals(written, sent.drop(1).map { it.second })
     }
 
     @Test
@@ -104,7 +84,7 @@ class TemplatesCallTest {
                     "path" to JSONValue.Text("/sdcard/Download/dog.mp4"),
                 ),
             )
-        assertEquals(listOf("template.setMedia" to sent), asked.all.drop(1))
+        assertEquals(listOf("template.setMedia" to sent), asked.all.sends().drop(1))
         assertEquals(set, answer)
     }
 

@@ -654,3 +654,20 @@ func release(_ lock: Int32) {
 private func lockFailure(_ what: String, _ folder: URL, _ code: Int32) -> CraftError {
     CraftError.Io(detail: "\(what) \(folder.path(percentEncoded: false)): errno \(code)")
 }
+
+/// The value of each control of `card`'s instance, by the control's name, as the engine reads it. The
+/// wrapper composition holds the instance as its one layer, its first.
+func controls(of card: TemplateInstance, in engine: EffectsEngine) async throws -> [String: JSONValue] {
+    let answer = try await engine.essential.instance(layer: "#1", extra: ["comp": card.comp.jsonValue])
+    guard case .object(let fields) = answer, case .array(let controls)? = fields["controls"] else {
+        Issue.record("the instance answered no controls: \(answer)")
+        return [:]
+    }
+    var values: [String: JSONValue] = [:]
+    for case .object(let control) in controls {
+        if case .string(let name)? = control["name"] {
+            values[name] = control["value"] ?? .null
+        }
+    }
+    return values
+}
