@@ -329,7 +329,7 @@ final class FakeHost: BackgroundHost, Sendable {
         var next = 1
         var begun: [Int] = []
         var ended: [Int] = []
-        var expiries: [Int: @Sendable () -> Void] = [:]
+        var expiries: [Int: @MainActor @Sendable () -> Void] = [:]
     }
 
     /// The tokens of the tasks begun, in order.
@@ -342,9 +342,10 @@ final class FakeHost: BackgroundHost, Sendable {
         state.withLock { $0.grants = granted }
     }
 
-    /// The system's warning that the app is about to be stopped, for the task `token`.
-    func expire(_ token: Int) {
-        let handler = state.withLock { $0.expiries[token] }
+    /// The system's warning that the app is about to be stopped, for the task `token`, given as UIKit gives
+    /// it: on the main thread, once, and never for a task that has ended.
+    @MainActor func expire(_ token: Int) {
+        let handler = state.withLock { $0.expiries.removeValue(forKey: token) }
         handler?()
     }
 
@@ -352,7 +353,7 @@ final class FakeHost: BackgroundHost, Sendable {
         notifications.post(name: name, object: nil)
     }
 
-    @MainActor func beginTask(named name: String, onExpiry: @escaping @Sendable () -> Void) -> Int? {
+    @MainActor func beginTask(named name: String, onExpiry: @escaping @MainActor @Sendable () -> Void) -> Int? {
         state.withLock { state in
             guard state.grants else { return nil }
             let token = state.next
@@ -364,7 +365,10 @@ final class FakeHost: BackgroundHost, Sendable {
     }
 
     @MainActor func endTask(_ token: Int) {
-        state.withLock { $0.ended.append(token) }
+        state.withLock { state in
+            state.ended.append(token)
+            state.expiries[token] = nil
+        }
     }
 }
 
@@ -649,4 +653,21 @@ func release(_ lock: Int32) {
 /// The failure to `what` `folder`, with the system's error number.
 private func lockFailure(_ what: String, _ folder: URL, _ code: Int32) -> CraftError {
     CraftError.Io(detail: "\(what) \(folder.path(percentEncoded: false)): errno \(code)")
+}
+
+/// The value of each control of `card`'s instance, by the control's name, as the engine reads it. The
+/// wrapper composition holds the instance as its one layer, its first.
+func controls(of card: TemplateInstance, in engine: EffectsEngine) async throws -> [String: JSONValue] {
+    let answer = try await engine.essential.instance(layer: "#1", extra: ["comp": card.comp.jsonValue])
+    guard case .object(let fields) = answer, case .array(let controls)? = fields["controls"] else {
+        Issue.record("the instance answered no controls: \(answer)")
+        return [:]
+    }
+    var values: [String: JSONValue] = [:]
+    for case .object(let control) in controls {
+        if case .string(let name)? = control["name"] {
+            values[name] = control["value"] ?? .null
+        }
+    }
+    return values
 }

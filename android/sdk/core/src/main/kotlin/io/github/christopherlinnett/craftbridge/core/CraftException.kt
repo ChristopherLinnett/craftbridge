@@ -1,4 +1,5 @@
-// Why a call over the native boundary failed: one exception per row of the plan's mapping table (§14).
+// Why a call over the native boundary failed: one exception per row of the plan's mapping table (§14),
+// and the one refusal the SDK makes of its own, before a call ever reaches the boundary.
 
 package io.github.christopherlinnett.craftbridge.core
 
@@ -7,7 +8,8 @@ import io.github.christopherlinnett.craftbridge.ffi.core.CraftException as Bound
 
 /**
  * The failure a call over the native boundary answers with: one exception for each row of the plan's
- * mapping table, and nothing else ever reaches an app. Each says what an app can act on — a parameter
+ * mapping table, plus [ProjectReplacedException], which the SDK's own guard answers before sending
+ * a call out: nothing else ever reaches an app. Each says what an app can act on — a parameter
  * to fix, a comp to make first, a call to stop asking, a disk to free — and [CancelledException] is
  * the answer of a call the engine was told to stop.
  *
@@ -16,6 +18,10 @@ import io.github.christopherlinnett.craftbridge.ffi.core.CraftException as Bound
  * beside it are for the app that acts on the failure rather than only reporting it. The core's calls
  * make them with the core's words. An app makes one in its own tests, to see how its code handles that
  * failure without an engine, and gives each constructor the words it wants there as `message`.
+ *
+ * New failure kinds join this class as releases refuse more shapes of mistake, and a `when` over the
+ * class that lists every kind and carries no `else` stops compiling once one joins: an app's match
+ * keeps an `else` answering whatever it does not name, or gains a branch for each new kind it acts on.
  */
 public sealed class CraftException protected constructor(
     message: String,
@@ -80,6 +86,23 @@ public class GpuException(
 /** A failure no row of the table fits: a caught panic, after which the engine keeps the document, or a call it can no longer answer. */
 public class InternalErrorException(
     /** What the engine found, in its own words. */
+    public val detail: String,
+    message: String,
+) : CraftException(message)
+
+/**
+ * The project a value holding ids was opened in has been replaced, so those ids now name another
+ * project's items, or nothing: the SDK's own guard answers with this before it sends anything,
+ * because after a replacement an id can stand for a different item than the one it named. No row of
+ * the boundary's table — no call over it made this failure — and its words are the SDK's own, kept
+ * nowhere else: the sentence is the one its Swift sibling gives, so an app's user hears it the same
+ * on either platform. The refusal says the project is gone; it does not say where the opening that
+ * made the value left what it imported — an open a replacement overtook may have imported into the
+ * project that replaced it, and nothing takes that back. An app that cares reads the compositions of
+ * the project now open before it opens again, for what an earlier open left there.
+ */
+public class ProjectReplacedException(
+    /** Why the call was refused, in the SDK's words, which is also the sentence its user is told. */
     public val detail: String,
     message: String,
 ) : CraftException(message)

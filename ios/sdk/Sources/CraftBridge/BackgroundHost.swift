@@ -10,9 +10,9 @@ package protocol BackgroundHost: Sendable {
     var notifications: NotificationCenter { get }
     /// Asks the system to keep the app running for a task named `name`, and answers the task's token, or
     /// nil when the system grants none (an app already past its time, or an extension). `onExpiry` is
-    /// called when the system is about to stop the app, which is when the task must stop; the task still
-    /// ends only through ``endTask(_:)``.
-    @MainActor func beginTask(named name: String, onExpiry: @escaping @Sendable () -> Void) -> Int?
+    /// called when the task's time runs out, on the main actor, once, and never for a task that has ended,
+    /// as UIKit calls a task's expiration handler; the task still ends only through ``endTask(_:)``.
+    @MainActor func beginTask(named name: String, onExpiry: @escaping @MainActor @Sendable () -> Void) -> Int?
     /// Tells the system the task `token` names has ended.
     @MainActor func endTask(_ token: Int)
 }
@@ -42,7 +42,7 @@ package struct UIKitHost: BackgroundHost {
         return UIApplication.value(forKey: applicationKey) as? UIApplication
     }
 
-    @MainActor package func beginTask(named name: String, onExpiry: @escaping @Sendable () -> Void) -> Int? {
+    @MainActor package func beginTask(named name: String, onExpiry: @escaping @MainActor @Sendable () -> Void) -> Int? {
         guard let task = application?.beginBackgroundTask(withName: name, expirationHandler: onExpiry),
             task != .invalid
         else { return nil }

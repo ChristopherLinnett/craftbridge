@@ -447,8 +447,14 @@ stage_swift_build() {
 # configuration or the shell names a mirror (tools/env.sh).
 # The suite runs in the one configuration that command names, the one a developer and `swift test` run it
 # in. The Simulator is macOS's own, so the hosted macOS job runs this stage on the runner's simulator.
+# Beside the suite, and after it on each destination of the table, the stage runs every Swift test that
+# limits the whole process — the ones `cargo xtask swift-whole-process` reads from the package's own test
+# sources, which is the one place the stage learns what they are, so a test given that trait joins the gate
+# with no second list to keep. Each of these runs alone, with `TEST_RUNNER_CRAFTBRIDGE_WHOLE_PROCESS` set so
+# the trait switches the test on and `-only-testing` naming it and nothing else; a run of one that ran no
+# test, or ran it only as a skip, fails the stage the same way an empty suite run does.
 stage_swift_test() {
-  local suites configuration destination architectures status=0
+  local suites whole configuration destination architectures whole_test status=0
   # First, before anything is built and before any simulator is taken: the runs below are asked through
   # `-scheme CraftBridge-Package`, so a scheme or test plan Xcode left in the package's ignored state
   # folder, a workspace left beside its manifest, or a mirror or registry left in the state folder's own
@@ -467,16 +473,35 @@ stage_swift_test() {
     rm -f "$suites"
     return 1
   fi
+  # The whole-process tests, read once from the package's own sources. A package whose tests this command
+  # cannot read, and a package with none, both stop the stage: the stage runs each of these because the
+  # suite cannot, so a stage that ran none of them would be saying nothing about them.
+  whole="$(mktemp)"
+  if ! xtask swift-whole-process >"$whole"; then
+    rm -f "$suites" "$whole"
+    return 1
+  fi
+  if [ ! -s "$whole" ]; then
+    echo "ci: no whole-process Swift test to run" >&2
+    rm -f "$suites" "$whole"
+    return 1
+  fi
   while IFS=$'\t' read -r configuration destination architectures; do
     swift_suite_on "$configuration" "$destination" "$architectures" || status=1
+    while IFS= read -r whole_test; do
+      swift_suite_on "$configuration" "$destination" "$architectures" "$whole_test" || status=1
+    done <"$whole"
   done <"$suites"
-  rm -f "$suites"
+  rm -f "$suites" "$whole"
   return "$status"
 }
-# One run of the suite: its build, its run on a simulator, and what its own report says ran.
+# One run on one destination of the table: its build, its run on a simulator, and what its own report says
+# ran. Given a fourth argument, the run is instead the whole-process run of that one test, named alone to
+# `-only-testing` and with the variable its trait reads handed to the test runner; everything else — the
+# build, the simulator, the sandbox, the reading of the report — is the one run, defined once.
 swift_suite_on() {
-  local configuration="$1" destination="$2" architectures="$3"
-  local package run_folder result summary sandbox tests skipped status=0
+  local configuration="$1" destination="$2" architectures="$3" whole_test="${4:-}"
+  local package runner_env only run_folder result summary sandbox tests skipped status=0
   # The architectures stay the toolchain's, so nothing is built for a slice the native library does not
   # hold.
   package=(-scheme CraftBridge-Package -configuration "$configuration" -derivedDataPath .build/xcode ARCHS="$architectures")
@@ -499,6 +524,15 @@ swift_suite_on() {
   # inside the home, as an app's does, since the engine reads only inside its container. xcodebuild hands
   # each `TEST_RUNNER_` variable to the test runner without the prefix.
   sandbox="$run_folder/sandbox"
+  # The environment the run hands its test runner, named in full by this function alone: the sandbox below
+  # always, and for a whole-process run the one variable that test's trait reads — set through this same
+  # call, so it stands or falls with the sandbox and no exported variable ever decides a run's kind.
+  runner_env=("TEST_RUNNER_HOME=$sandbox" "TEST_RUNNER_CFFIXED_USER_HOME=$sandbox" "TEST_RUNNER_TMPDIR=$sandbox/tmp/")
+  only=()
+  if [ -n "$whole_test" ]; then
+    runner_env+=("TEST_RUNNER_CRAFTBRIDGE_WHOLE_PROCESS=1")
+    only=(-only-testing:"$whole_test")
+  fi
   # `generic/platform=iOS Simulator` names a whole platform, which a build builds for and no run runs on: a
   # test run names one device, so `generic/` — any device of this platform — is replaced by the simulator
   # `cargo xtask simulator` puts where the argument says, and the destination stays the table's.
@@ -508,25 +542,33 @@ swift_suite_on() {
     # `SIMCTL_CHILD_`, which the boot of the run's simulator hands on, after a baseline measurement
     # asked for by hand — would reach the test that reads it, running the measurement beside every
     # other suite, and the gate's result would depend on the developer's shell rather than on the
-    # tree. The sandbox assignments are the run's own, named in that call, and stay.
-    craftbridge_set_test_runner_env "TEST_RUNNER_HOME=$sandbox" "TEST_RUNNER_CFFIXED_USER_HOME=$sandbox" "TEST_RUNNER_TMPDIR=$sandbox/tmp/" &&
-    xtask simulator -- xcodebuild "${package[@]}" -destination "${destination#generic/},id={simulator}" \
+    # tree. The sandbox assignments, and the whole-process run's variable, are named in that call, and stay.
+    craftbridge_set_test_runner_env "${runner_env[@]}" &&
+    xtask simulator -- xcodebuild "${package[@]}" ${only[@]+"${only[@]}"} -destination "${destination#generic/},id={simulator}" \
       -resultBundlePath "$result" test-without-building) || status=1
   # How many tests ran is read from the report the tool that ran them wrote, through that tool: a run that
-  # collected no test, or skipped every one, exits 0 and checked nothing, so the suite's own count of the
-  # tests it ran, which are those it did not skip, is what says it ran at all.
+  # collected no test, or skipped every one, exits 0 and checked nothing, so the run's own count of the
+  # tests it ran, which are those it did not skip, is what says it ran at all. The whole-process run of one
+  # test answers the same question of that one test: a test the filter did not match, or matched only to
+  # skip, leaves nothing that ran, and fails.
   tests=''
   skipped=''
   if xcrun xcresulttool get test-results summary --path "$result" >"$summary"; then
     tests="$(plutil -extract totalTestCount raw -o - "$summary")" || tests=''
     skipped="$(plutil -extract skippedTests raw -o - "$summary")" || skipped=''
   fi
+  local run_named='the Swift suite'
+  if [ -n "$whole_test" ]; then
+    run_named="the whole-process run of \`$whole_test\`"
+  fi
   if [ -z "$tests" ] || [ -z "$skipped" ]; then
-    echo "ci: the Swift suite ran no test: its own report names no count of tests" >&2
+    echo "ci: $run_named ran no test: its own report names no count of tests" >&2
     status=1
   elif [ "$((tests - skipped))" -le 0 ]; then
-    echo "ci: the Swift suite ran no test: its own report counts $tests, and skipped $skipped" >&2
+    echo "ci: $run_named ran no test: its own report counts $tests, and skipped $skipped" >&2
     status=1
+  elif [ -n "$whole_test" ]; then
+    echo "ci: $run_named ran its test: $((tests - skipped)) ran, $skipped skipped"
   else
     echo "ci: $((tests - skipped)) tests ran on the simulator, $skipped skipped"
   fi

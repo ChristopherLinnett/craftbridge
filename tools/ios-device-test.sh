@@ -37,17 +37,22 @@
 # The Swift mode (`--swift`) builds the Swift package's tests for the device, as the gate's Swift builds do, and
 # wraps the bundle of each of the package's test targets in the host app tools/ios-test-host.swift (compiled
 # here with `swiftc`, no Xcode project), with the Swift Testing frameworks they link and `conformance/effects`,
-# which `Corpus.file` reads from the app's bundle there. The host runs the suite through Swift Testing's entry
-# point for tools and prints each test's result in the shape of a Rust harness's, which the steps below read as
-# they read a Rust binary's. Its flags are Swift Testing's own (`--filter`, `--skip`), and the runner always passes
-# `--no-parallel`, as the Rust runs pass `--test-threads=1`: no test runs beside the one that sends the app to
-# the background, whose trip would otherwise interrupt a render or an export another test has in flight. The
-# host keeps the screen from locking, since a locked phone suspends an app and every test in it hangs, and it
-# fails by name a test that runs past CRAFTBRIDGE_DEVICE_TEST_LIMIT. A test that needs the app in the
-# background prints the line the runner put in its environment (CRAFTBRIDGE_RUNNER_BACKGROUND_REQUEST), with
-# ` for <n> seconds` after it for a stay of its own, and the runner then brings a second app of its own, the
-# host's executable under another bundle id, to the front for those seconds (a few, by default) and brings the
-# host back.
+# which `Corpus.file` reads from the app's bundle there. Each bundle links its own copy of the SDK and of the
+# Rust library, and a process that loaded two could not say which copy a name reaches, so the host loads one
+# bundle a launch — the one the launch names in CRAFTBRIDGE_RUNNER_BUNDLE — and the runner launches it once for
+# each bundle, the way `xcodebuild test` gives each bundle its own process on the simulator, and adds the
+# launches' totals up. Each launch runs its bundle's suite through Swift Testing's entry point for tools and
+# prints each test's result in the shape of a Rust harness's, which the steps below read as they read a Rust
+# binary's. A launch whose bundle holds nothing the filters name runs nothing, which is no failure; a failure,
+# a hang, or a launch that ends with no result line fails the run, and each launch reports under its bundle's
+# name. The flags are Swift Testing's own (`--filter`, `--skip`), and the runner always passes `--no-parallel`,
+# as the Rust runs pass `--test-threads=1`: no test runs beside the one that sends the app to the background,
+# whose trip would otherwise interrupt a render or an export another test has in flight. The host keeps the
+# screen from locking, since a locked phone suspends an app and every test in it hangs, and it fails by name a
+# test that runs past CRAFTBRIDGE_DEVICE_TEST_LIMIT. A test that needs the app in the background prints the
+# line the runner put in its environment (CRAFTBRIDGE_RUNNER_BACKGROUND_REQUEST), with ` for <n> seconds` after
+# it for a stay of its own, and the runner then brings a second app of its own, the host's executable under
+# another bundle id, to the front for those seconds (a few, by default) and brings the host back.
 #
 # Exit status 0 when every binary passed, 1 when a test failed, a binary could not run or no test ran at all,
 # and 2 when the run refused to start at all, before building anything or taking the device's lock, because a
@@ -607,10 +612,13 @@ test_libraries() {
   done
 }
 
-# Run the Swift package's Swift Testing suite on the phone, as the header says. Prints the lines the host
-# printed that name a failure's cause, and sets `passed` and `failed` for the caller.
+# Run the Swift package's Swift Testing suite on the phone, as the header says: one launch of the host per test
+# bundle, each naming its own bundle for the host to load. Prints the lines the host printed that name a
+# failure's cause and one line of verdict per bundle, and sets `passed` and `failed` to the sum over the
+# bundles for the caller.
 run_swift_suite() {
   local derived=ios/sdk/.build/device-tests products tests target xctest binary minimum payload host log
+  local bundle_passed bundle_failed sum_passed=0 sum_failed=0
   passed=0
   failed=0
   # The package's binary target is the XCFramework nobody commits, and SwiftPM builds nothing without it.
@@ -644,18 +652,35 @@ run_swift_suite() {
   cover="$installed"
   install_app swift-tests "$host" "$payload"
 
-  log="$logs/swift-tests.log"
-  launched started "swift-tests did not start its tests" "$log" "CRAFTBRIDGE_RUNNER_BACKGROUND_REQUEST=$background_request" \
-    "CRAFTBRIDGE_RUNNER_TEST_LIMIT=$test_limit" -- \
-    --no-parallel ${harness_flags[@]+"${harness_flags[@]}"}
-  if ! read_results "$log"; then
-    echo "  the app ended before its host did (killed by the system, or past the launch limit): see $log"
-    failed=$((failed + 1))
-  fi
-  grep '^cases ' "$log" | sed 's/^cases \(.*\): \([0-9]*\)$/  \1: \2 cases/' || true
-  grep '^the Swift run takes ' "$log" | sed 's/^/  /' || true
-  grep '^failure ' "$log" | sed 's/^failure /  cause of /' || true
-  failed_tests "$log"
+  while IFS= read -r target; do
+    log="$logs/swift-tests.$target.log"
+    launched started "swift-tests $target did not start its tests" "$log" "CRAFTBRIDGE_RUNNER_BACKGROUND_REQUEST=$background_request" \
+      "CRAFTBRIDGE_RUNNER_TEST_LIMIT=$test_limit" "CRAFTBRIDGE_RUNNER_BUNDLE=$target.xctest" -- \
+      --no-parallel ${harness_flags[@]+"${harness_flags[@]}"}
+    if read_results "$log"; then
+      bundle_passed=$passed
+      bundle_failed=$failed
+    else
+      echo "  $target: the app ended before its host did (killed by the system, or past the launch limit): see $log"
+      bundle_passed=$passed
+      bundle_failed=$((failed + 1))
+    fi
+    grep '^cases ' "$log" | sed 's/^cases \(.*\): \([0-9]*\)$/  \1: \2 cases/' || true
+    grep '^the Swift run takes ' "$log" | sed 's/^/  /' || true
+    grep '^failure ' "$log" | sed 's/^failure /  cause of /' || true
+    failed_tests "$log"
+    if [ "$bundle_failed" -gt 0 ]; then
+      echo "swift-tests $target: FAILED ($bundle_passed passed, $bundle_failed failed)"
+    elif [ "$bundle_passed" -gt 0 ]; then
+      echo "swift-tests $target: ok ($bundle_passed passed)"
+    else
+      echo "swift-tests $target: no test ran"
+    fi
+    sum_passed=$((sum_passed + bundle_passed))
+    sum_failed=$((sum_failed + bundle_failed))
+  done <<<"$tests"
+  passed=$sum_passed
+  failed=$sum_failed
   uninstall
 }
 

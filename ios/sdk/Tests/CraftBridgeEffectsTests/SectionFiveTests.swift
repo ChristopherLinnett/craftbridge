@@ -21,23 +21,6 @@ private func value(of reply: JSONValue) -> JSONValue? {
     return nil
 }
 
-/// The value of each control of `card`'s instance, by the control's name, as the engine reads it. The
-/// wrapper composition holds the instance as its one layer, its first.
-private func controls(of card: TemplateInstance, in engine: EffectsEngine) async throws -> [String: JSONValue] {
-    let answer = try await engine.essential.instance(layer: "#1", extra: ["comp": card.comp.jsonValue])
-    guard case .object(let fields) = answer, case .array(let controls)? = fields["controls"] else {
-        Issue.record("the instance answered no controls: \(answer)")
-        return [:]
-    }
-    var values: [String: JSONValue] = [:]
-    for case .object(let control) in controls {
-        if case .string(let name)? = control["name"] {
-            values[name] = control["value"] ?? .null
-        }
-    }
-    return values
-}
-
 /// The color at the middle of `card`'s frame, where the Photo layer sits, as red, green and blue.
 private func middle(of card: TemplateInstance, in engine: EffectsEngine) async throws -> (UInt8, UInt8, UInt8) {
     let shot = try await engine.frame(comp: card.comp, at: 1.0, format: .rgba8Straight)

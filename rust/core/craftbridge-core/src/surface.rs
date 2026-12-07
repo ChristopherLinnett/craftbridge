@@ -280,12 +280,18 @@ impl Taken for wgpu::SurfaceTexture {
     }
 }
 
-/// What [`PreviewSurface::present`] did.
+/// What [`PreviewSurface::present`] did with the frame it was given, and the definition every caller
+/// of [`crate::engine::Engine::present_shown`] reads. It says what the surface did with the frame,
+/// which is as far below the surface as the engine can see: no acknowledgement from the display
+/// itself stands behind either answer (plan §16).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Presented {
-    /// The frame was drawn and presented.
+    /// The surface took the frame: it was drawn and queued for display. Nothing waits behind this
+    /// answer for the panel to say it lit.
     Shown,
-    /// Nothing was drawn: the surface has no size, is covered, or timed out. The app shows its last frame.
+    /// The surface took no frame and the platform keeps showing its last one: the surface has no
+    /// size, is covered, or its wait for a free buffer ran out the engine's bound — a second — and
+    /// gave up. An app that drew no frame answers so too, having shown nothing either.
     Skipped,
 }
 
