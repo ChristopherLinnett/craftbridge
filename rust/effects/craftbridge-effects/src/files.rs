@@ -34,10 +34,13 @@ pub(crate) fn new(backend: &mut Backend, params: &Value) -> Result<Value> {
 }
 
 /// One method answered by one file command: the parameters the method takes, each handed over as it
-/// came, and the command's own result.
+/// came, and the command's own result, once an opening has checked the project's media
+/// ([`crate::open_check`]).
 fn file_command(backend: &mut Backend, params: &Value, method: &str, command: &str, known: &[&str]) -> Result<Value> {
     let obj = object_params(params, method)?;
     reject_unknown(&obj, method, known)?;
     let arguments = string_param(&obj, "path", method)?.map_or_else(empty_params, |path| object([("path", Value::from(path))]));
-    execute(backend, None, command, arguments, None)
+    let answered = execute(backend, None, command, arguments.clone(), None);
+    crate::open_check::after_call(backend, answered.is_ok(), &[(command, arguments)]);
+    answered
 }

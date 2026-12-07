@@ -11,7 +11,8 @@
 //! that reaches a command writing beside its source is handed the copy to read first (AD22), its
 //! arguments written again where the tool reads them. A reply that reads the document's state
 //! (`get_state`, `get_project`) is answered with the project's identity beside the state, which no
-//! reply of the command line carries and so no rewrite of a command answer adds.
+//! reply of the command line carries and so no rewrite of a command answer adds. A tool call that
+//! opens a project checks its media before it is answered (AD25).
 
 use std::borrow::Cow;
 use std::path::Path;
@@ -23,6 +24,7 @@ use serde_json::{Map, Value};
 use crate::fonts::{TEXT_FONTS, filtered};
 use crate::imports;
 use crate::methods::{empty_params, object, withheld};
+use crate::open_check::OPEN;
 use crate::session::with_project_identity;
 
 /// The tools that run a command by its id, and so can reach a withheld command or a font listing, by
@@ -34,6 +36,8 @@ const LIST_FONTS: &str = "list_fonts";
 const LIST_FONTS_ARGS: [&str; 3] = ["query", "variable", "rescan"];
 /// The tools that read the document's state, whose replies carry the project's identity beside it.
 const READS_STATE: [&str; 2] = ["get_state", "get_project"];
+/// The tool that opens a project by its path, the demo or a new one.
+const OPEN_PROJECT: &str = "open_project";
 
 /// A command a tool call runs, with its parameters.
 type Step = (String, Value);
@@ -83,7 +87,8 @@ fn answer_with(server: &mut McpServer, folder: Option<&Path>, line: &str, filter
 
 /// Answer a message as the server does, a batch message by message. The server assembles a batch's
 /// replies the same way: notifications answer nothing, and a batch that answers nothing is not
-/// answered.
+/// answered. Each message is one call: a tool call that succeeded and opened a project checks its
+/// media before it is answered ([`crate::open_check`]).
 fn handle(server: &mut McpServer, folder: Option<&Path>, message: &Value, filter: Filter) -> Option<Value> {
     match message {
         Value::Array(batch) if !batch.is_empty() => {
@@ -92,8 +97,27 @@ fn handle(server: &mut McpServer, folder: Option<&Path>, message: &Value, filter
         }
         _ => match withheld_in(message) {
             Some(words) => refusal(message, words),
-            None => handle_staged(server, folder, message, filter),
+            None => {
+                let reply = handle_staged(server, folder, message, filter);
+                let succeeded = reply.as_ref().and_then(|reply| reply.pointer("/result/isError")).and_then(Value::as_bool) == Some(false);
+                crate::open_check::after_call(server.backend(), succeeded, &ran(message));
+                reply
+            }
         },
+    }
+}
+
+/// The commands a `tools/call` request runs, in order, as [`commands_in`] reads them, or the opening
+/// `open_project` runs when it is given a `path`, whatever else it is given
+/// (`crates/automation/src/tools.rs`:515-526).
+fn ran(message: &Value) -> Vec<Step> {
+    if let Some(commands) = commands_in(message) {
+        return commands.steps.into_iter().flatten().collect();
+    }
+    let path = message.pointer("/params/arguments/path").filter(|path| !path.is_null());
+    match (tool_called(message), path) {
+        (Some(OPEN_PROJECT), Some(path)) => vec![(OPEN.to_string(), object([("path", path.clone())]))],
+        _ => Vec::new(),
     }
 }
 
@@ -162,12 +186,8 @@ fn rewrite(message: &mut Value, commands: &Commands) {
 /// `command`, else `id`; `params` and a batch's `steps` may be given as JSON text; a call that
 /// names no command, or text that is no JSON, runs nothing, and the server refuses it itself.
 fn commands_in(message: &Value) -> Option<Commands> {
-    message.get("id")?;
-    if message.get("method").and_then(Value::as_str) != Some("tools/call") {
-        return None;
-    }
+    let name = tool_called(message)?;
     let call = message.get("params")?;
-    let name = call.get("name").and_then(Value::as_str)?;
     let empty = empty_params();
     let args = call.get("arguments").unwrap_or(&empty);
     if tools::find(name).is_none_or(|tool| tool.unknown_arg(args).is_some()) {
@@ -220,9 +240,14 @@ fn json_of(value: &Value) -> Option<Value> {
 /// Whether a `tools/call` request is one of the reads of the document's state, whose reply answers
 /// the project's identity beside the state it reads.
 fn reads_state(message: &Value) -> bool {
-    message.get("id").is_some()
-        && message.get("method").and_then(Value::as_str) == Some("tools/call")
-        && message.pointer("/params/name").and_then(Value::as_str).is_some_and(|tool| READS_STATE.contains(&tool))
+    tool_called(message).is_some_and(|tool| READS_STATE.contains(&tool))
+}
+
+/// The tool a request calls, if it is a `tools/call` request the server answers: one with an `id`, since
+/// the server never runs a notification.
+fn tool_called(message: &Value) -> Option<&str> {
+    message.get("id")?;
+    (message.get("method").and_then(Value::as_str) == Some("tools/call")).then(|| message.pointer("/params/name").and_then(Value::as_str)).flatten()
 }
 
 /// The reply to a tool call, with each command's answer passed through the font listing filter, in
