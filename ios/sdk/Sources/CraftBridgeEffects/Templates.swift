@@ -99,15 +99,18 @@ extension EffectsEngine.TemplatesCommands {
 /// `projectEpoch` through `info` before it sends `template.open`, and the instance keeps it; every use —
 /// ``set(_:_:)`` and ``set(_:media:)`` alike — reads the epoch again through `info` before it sends the
 /// instance's ids, and once it differs throws ``CraftError/ProjectReplaced``, having sent none of them.
-/// That refusal is how an app learns the instance is gone: after a replacement its ids can name another
-/// project's items, or nothing.
+/// That refusal is how an app learns that the project the instance was opened against is gone: after a
+/// replacement its ids can name another project's items, or nothing.
 ///
 /// The check is a request of its own, ahead of the use's, so it refuses a use that begins after a
 /// replacement has finished. An open that a replacement overtakes keeps the epoch of the project before
-/// it, so its instance refuses every use. A replacement that runs while a use is under way, between its
-/// check and its write, is not refused, and the write reaches the new project: until the engine compares
-/// the epoch in the write itself, an app that may replace the project while it uses an instance keeps the
-/// two from running at once.
+/// it, so its instance refuses every use. The refusal says the old project is gone; it says nothing of
+/// where the overtaken open's import went: the import, and the wrapper made around it, may stand in the
+/// project that replaced it, and nothing takes them back. Before opening again, an app that cares reads
+/// the compositions of the project now open, for the wrapper an earlier open left there. A replacement
+/// that runs while a use is under way, between its check and its write, is not refused, and the write
+/// reaches the new project: until the engine compares the epoch in the write itself, an app that may
+/// replace the project while it uses an instance keeps the two from running at once.
 public final class TemplateInstance: Sendable {
     private let engine: EffectsEngine
 

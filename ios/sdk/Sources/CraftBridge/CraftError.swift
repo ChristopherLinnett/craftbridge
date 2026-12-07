@@ -20,7 +20,11 @@ extension CraftError {
     /// because after a replacement an id can stand for a different item than the one it named. Beside
     /// the mapping table's rows, which only the engine answers with: no call over the boundary made
     /// this failure, and its words are the SDK's own, kept nowhere else — the sentence is the one its
-    /// Kotlin sibling gives, so an app's user hears it the same on either platform.
+    /// Kotlin sibling gives, so an app's user hears it the same on either platform. What it says is
+    /// that the project is gone, not where the open that made the value put its import: an open a
+    /// replacement overtook may have imported into the replacing project, and nothing here undoes
+    /// that — an app that cares reads the compositions now in the project, for what an earlier open
+    /// left, before opening again.
     public struct ProjectReplaced: LocalizedError {
         /// Why the call was refused, in the SDK's words — which is also the sentence its user sees.
         public let detail: String

@@ -91,7 +91,10 @@ public class InternalErrorException(
  * because after a replacement an id can stand for a different item than the one it named. No row of
  * the boundary's table — no call over it made this failure — and its words are the SDK's own, kept
  * nowhere else: the sentence is the one its Swift sibling gives, so an app's user hears it the same
- * on either platform.
+ * on either platform. The refusal says the project is gone; it does not say where the opening that
+ * made the value left what it imported — an open a replacement overtook may have imported into the
+ * project that replaced it, and nothing takes that back. An app that cares reads the compositions of
+ * the project now open before it opens again, for what an earlier open left there.
  */
 public class ProjectReplacedException(
     /** Why the call was refused, in the SDK's words, which is also the sentence its user is told. */
