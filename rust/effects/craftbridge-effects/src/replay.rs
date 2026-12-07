@@ -7,7 +7,9 @@
 //! before running any of them and refuses the whole call if either check refuses one of them, the way `run` checks its whole batch before its
 //! first step: a refused line must not leave the earlier lines' work behind. The lines then pass the
 //! door that hands a command writing beside its source the copy to read (AD22), and a line whose
-//! parameters it rewrote is written again in the script the replay runs.
+//! parameters it rewrote is written again in the script the replay runs. A script whose lines all
+//! succeed and leave open the project its `start` line or a later line opened checks that project's
+//! media before the report is answered (AD25).
 
 use std::borrow::Cow;
 use std::path::Path;
@@ -51,7 +53,33 @@ pub(crate) fn replay(backend: &mut Backend, folder: &Path, params: &Value) -> Re
     let session = backend.session().ok_or_else(|| CraftError::internal("`replay`: the backend holds no session"))?;
     let report = replay::run(session, &script, &options);
     staged.finish(backend);
+    let (succeeded, commands) = ran(&report, &script, &found);
+    crate::open_check::after_call(backend, succeeded, &commands);
     serde_json::to_value(&report).map_err(|error| CraftError::internal(format!("`replay`: the report cannot be written: {error}")))
+}
+
+/// The commands a replay ran, in order, each with the parameters its line gave it ([`commands_of`]),
+/// and whether the call succeeded: every line it read ran, and none failed. A command line that expects
+/// an error reads as a failure whatever its report says: once its expectation is met the report answers
+/// it as it answers a command that succeeded (`crates/engine/src/replay.rs`:471), so it never says how
+/// the command ended, and a batch whose later step failed, rolled back, may have left the session at the
+/// file of an opening it ran ([`crate::open_check`]).
+fn ran(report: &replay::Report, script: &str, found: &[Found]) -> (bool, Vec<(String, Value)>) {
+    let lines: Vec<&str> = lines_of(script).collect();
+    let expects_an_error = |number: usize| {
+        let line = number.checked_sub(1).and_then(|index| lines.get(index)).and_then(|text| serde_json::from_str::<Value>(text.trim()).ok());
+        line.and_then(|line| line.get("expect_error").cloned()).is_some_and(|expected| !matches!(expected, Value::Null | Value::Bool(false)))
+    };
+    let succeeded = report.ok && report.steps.iter().all(|step| step.error.is_none() && !(step.kind == "command" && expects_an_error(step.line)));
+    let commands = report.steps.iter().filter_map(|step| {
+        let command = step.command.as_ref()?;
+        // `found` is in the order of its lines, so a line's commands are looked up, not searched for.
+        let from = found.partition_point(|(line, ..)| *line < step.line);
+        let mut on_the_line = found.get(from..).into_iter().flatten().take_while(|(line, ..)| *line == step.line);
+        let given = on_the_line.find(|(_, named, ..)| named == command);
+        Some((command.clone(), given.map_or_else(empty_params, |(_, _, params, _)| params.clone())))
+    });
+    (succeeded, commands.collect())
 }
 
 /// Every command a replay of `script` could run, with its line (counted from one, as the report
