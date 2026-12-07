@@ -8,7 +8,8 @@ import io.github.christopherlinnett.craftbridge.ffi.core.CraftException as Bound
 
 /**
  * The failure a call over the native boundary answers with: one exception for each row of the plan's
- * mapping table, and nothing else ever reaches an app. Each says what an app can act on — a parameter
+ * mapping table, plus [ProjectReplacedException], which the SDK's own guard answers before sending
+ * a call out: nothing else ever reaches an app. Each says what an app can act on — a parameter
  * to fix, a comp to make first, a call to stop asking, a disk to free — and [CancelledException] is
  * the answer of a call the engine was told to stop.
  *
@@ -17,6 +18,10 @@ import io.github.christopherlinnett.craftbridge.ffi.core.CraftException as Bound
  * beside it are for the app that acts on the failure rather than only reporting it. The core's calls
  * make them with the core's words. An app makes one in its own tests, to see how its code handles that
  * failure without an engine, and gives each constructor the words it wants there as `message`.
+ *
+ * New failure kinds join this class as releases refuse more shapes of mistake, and a `when` over the
+ * class that lists every kind and carries no `else` stops compiling once one joins: an app's match
+ * keeps an `else` answering whatever it does not name, or gains a branch for each new kind it acts on.
  */
 public sealed class CraftException protected constructor(
     message: String,

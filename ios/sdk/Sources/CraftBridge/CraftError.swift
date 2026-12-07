@@ -4,7 +4,11 @@ import CraftBridgeFFI
 import Foundation
 
 /// The error every engine call throws: one case for each row of the core's mapping of failures, each
-/// carrying the words of whoever met the failure, the engine's for a command and the system's for a file.
+/// carrying the words of whoever met the failure, the engine's for a command and the system's for a
+/// file. New failure types join this SDK as releases refuse more shapes of mistake, and a `switch`
+/// over the error that lists every case and carries no `default` lets a later release's new kind
+/// reach an app that named only what it knew: an app's match keeps a `default` answering whatever it
+/// does not name, or gains a branch for each new kind it acts on.
 public typealias CraftError = CraftBridgeFFI.CraftError
 
 extension CraftError: LocalizedError {
