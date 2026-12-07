@@ -573,6 +573,96 @@ fn an_explicit_check_refuses_after_a_rolled_back_opening_and_runs_after_the_reco
     Ok(())
 }
 
+/// The explicit `footage.check` the app waits for, refused at the door: it searched nothing, and
+/// says what runs it again — the save-as that gives the session the file the open document was
+/// written to. A refused check starts no search and changes nothing of the open document.
+fn refused_at_the_door(app: &mut EffectCraftApp, door: &str) -> Result<(), String> {
+    match app.request("exec", json!({"command": "footage.check", "params": {"wait": true}})) {
+        Ok(answer) => Err(format!("{door}: the waited check ran while a refusal stood: {answer}")),
+        Err(error) => {
+            let words = error.to_string();
+            if words.contains("searched nothing") && words.contains("save-as") {
+                Ok(())
+            } else {
+                Err(format!("{door}: the refused check should say it searched nothing and what the app does first: {words}"))
+            }
+        }
+    }
+}
+
+/// The rolled-back reopening of a project's own file: an atomic batch that opens the file again
+/// and fails there. The rollback restores the document the batch found and leaves the session at
+/// the file the reopened opening named (`crates/engine/src/cmd/batch.rs`:102-108 and
+/// `crates/engine/src/cmd/file.rs`:55 at the pin), the identity moved once by the reopening and
+/// not counted back; no standing opening of the call can say where the open document came from,
+/// so the door hands the refusal for that state and answers the identity it stands at.
+fn a_rolled_back_reopening_of_its_own_file(app: &mut EffectCraftApp, moved: &Moved) -> Result<u64, String> {
+    let failure = match app.request("exec", json!({"command": "engine.batch", "params": {"steps": [opening(&moved.project()), a_batch_inside_a_batch()]}})) {
+        Ok(answer) => return Err(format!("the batch's second step is one a batch cannot run inside itself: {answer}")),
+        Err(error) => error.to_string(),
+    };
+    assert!(failure.contains("step 2 (engine.batch)") && failure.contains("the batch was rolled back"), "the batch reached its rollback: {failure}");
+    let summary = query(app, "project.summary", &json!({}))?;
+    assert!(stands_at(&summary, &moved.project())?, "the rollback left the session at the very file it reopened: {summary}");
+    epoch(app)
+}
+
+/// The refusal a rolled-back reopening of A hands stands at A's own path and its new identity —
+/// and the recovery the refusal itself names can be a save-as over that very file, which moves
+/// neither the path nor the identity the refusal speaks of. The release is the save itself, then:
+/// a save that ran to its end gave the session the file it wrote, the same path included, and the
+/// account hands that as the call's own word about the file the session stands at — like a
+/// standing opening, naming where the open document lies rather than where it came from. A save
+/// that failed wrote nothing and hands nothing, and the refusal keeps what it stood on.
+#[test]
+fn a_recovery_save_to_the_very_file_the_refusal_stands_at_runs_the_check() -> Result<(), String> {
+    let moved = a_moved_project()?;
+    let mut app = moved.app()?;
+    call(&mut app, "open", &json!({"path": moved.project()}))?;
+    let before = epoch(&mut app)?;
+    let stood = a_rolled_back_reopening_of_its_own_file(&mut app, &moved)?;
+    assert_eq!(stood, before + 1, "the reopened opening moved the identity once, which the rollback does not count back");
+    refused_at_the_door(&mut app, "the check between the rolled-back reopening and its recovery")?;
+    assert_eq!(finished_checks(&mut app)?, vec!["done".to_string()], "only the first opening searched; the refused check started nothing");
+    call(&mut app, "exec", &json!({"command": "file.saveAs", "params": {"path": moved.project().to_string_lossy()}}))?;
+    assert_eq!(epoch(&mut app)?, stood, "the save-as kept the identity the refusal spoke of");
+    let check = query(&mut app, "footage.check", &json!({"wait": true}))?;
+    assert_eq!(
+        resolved(held(&check, "projectPath").as_str().ok_or("the waited check names the file it searched from")?)?,
+        resolved(&moved.project().to_string_lossy())?,
+        "the check runs from the file the recovery wrote the open document to: {check}"
+    );
+    assert_eq!(held(&check, "projectEpoch"), &json!(stood), "and answers the identity that refusal had spoken of: {check}");
+    assert_eq!(finished_checks(&mut app)?, vec!["done".to_string(), "done".to_string()], "the recovery let exactly one check run");
+    Ok(())
+}
+
+/// A save that failed is no recovery: it wrote nothing, and the session moved neither its file
+/// nor its identity. The refusal keeps its hold on the state it stood for, and the waited check
+/// stays at the door until a save that stands names the open document a folder of its own.
+#[test]
+fn a_failed_recovery_save_keeps_the_refusal_the_rolled_back_reopening_stood_under() -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    let moved = a_moved_project()?;
+    let mut app = moved.app()?;
+    call(&mut app, "open", &json!({"path": moved.project()}))?;
+    a_rolled_back_reopening_of_its_own_file(&mut app, &moved)?;
+    refused_at_the_door(&mut app, "the check after the rolled-back reopening")?;
+    // Seal the file and its folder: no save-as over it can write, whichever way the engine writes.
+    let folder = moved.project().parent().ok_or("the project's own folder")?.to_path_buf();
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o555)).map_err(|error| format!("sealing the project's folder: {error}"))?;
+    std::fs::set_permissions(moved.project(), std::fs::Permissions::from_mode(0o444)).map_err(|error| format!("sealing the project's file: {error}"))?;
+    let sealed = app.request("exec", json!({"command": "file.saveAs", "params": {"path": moved.project().to_string_lossy()}})).is_ok();
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o755)).map_err(|error| format!("unsealing the project's folder: {error}"))?;
+    std::fs::set_permissions(moved.project(), std::fs::Permissions::from_mode(0o644)).map_err(|error| format!("unsealing the project's file: {error}"))?;
+    assert!(!sealed, "the save-as over a sealed file answered well");
+    refused_at_the_door(&mut app, "the check after the failed save")?;
+    assert_eq!(finished_checks(&mut app)?, vec!["done".to_string()], "the failed save and the refused check started no second search");
+    let summary = query(&mut app, "project.summary", &json!({}))?;
+    assert!(stands_at(&summary, &moved.project())?, "the session still stands where the rolled-back reopening left it: {summary}");
+    Ok(())
+}
+
 // The other two openings a recovery must serve, pinned as the engine really stands at the pin.
 // A project with no own file to save back over — one never saved, and one whose file sits in a
 // folder that cannot be written — meets the same rollback: the session stands at the rolled-back
@@ -950,12 +1040,18 @@ fn a_replay_that_allows_errors_answers_a_rolled_back_opening_unchecked() -> Resu
 }
 
 /// `expect_error`: the batch line that failed as it expected is reported ok, and the restored project
-/// is not searched for.
+/// is not searched for. The met expectation drops the error that names the failing step, but the
+/// batch failed all the same: its rollback is recorded, the state it left stands under the same
+/// refusal as one whose failure named its step, and the direct waited check that stands in it is
+/// refused at the door — let it run and it searches the neighbour's folder and writes what it finds
+/// into the restored document, which no later answer can take back.
 #[test]
 fn a_replay_line_that_expects_its_batch_to_fail_answers_the_rolled_back_opening_unchecked() -> Result<(), String> {
     let moved = a_moved_project()?;
     let mut app = a_replay_of_a_rolled_back_opening(&moved, false, true)?;
-    answered_unchecked(&mut app, &moved, "the replay line that expects an error")
+    answered_unchecked(&mut app, &moved, "the replay line that expects an error")?;
+    refused_at_the_door(&mut app, "the direct check after the expect-error replay")?;
+    answered_unchecked(&mut app, &moved, "the refused direct check after the expect-error replay")
 }
 
 /// The report of a replay of one line that opens the moved project and expects `expect_error`.
@@ -992,7 +1088,9 @@ fn a_replay_line_that_expected_its_opening_to_fail_with_a_text_is_a_safe_miss_an
 /// before a later step failed, is reported ok with no error: a met expectation drops the error, the
 /// engine's only account of which step failed, so nothing the report says shows whether the opening
 /// ran. The batch kept it, and the call still searches no folder: a miss, and a safe one, which the
-/// app closes with the engine's own `footage.check`.
+/// app closes with the engine's own `footage.check`. The kept opening is no rolled-back one: nothing
+/// hands a refusal for this state, and that check runs from the file the kept opening opened from,
+/// as it did before the line ever reported ok.
 #[test]
 fn a_replay_line_that_expects_a_kept_batch_to_fail_is_a_safe_miss_answered_unchecked() -> Result<(), String> {
     let moved = a_moved_project()?;
@@ -1001,7 +1099,19 @@ fn a_replay_line_that_expects_a_kept_batch_to_fail_is_a_safe_miss_answered_unche
     let report = replayed(&mut app, &[json!({"command": "engine.batch", "params": batch, "expect_error": true})])?;
     assert_eq!(held(&report, "ok"), &json!(true), "the batch failed at its second step, as the line expects: {report}");
     standing_at_the_moved_project(&mut app, &moved, "the replay line that expects a kept batch to fail")?;
-    answered_unchecked(&mut app, &moved, "the replay line that expects a kept batch to fail")
+    answered_unchecked(&mut app, &moved, "the replay line that expects a kept batch to fail")?;
+    let check = query(&mut app, "footage.check", &json!({"wait": true}))?;
+    assert_eq!(
+        resolved(held(&check, "projectPath").as_str().ok_or("the waited check names the file it searched from")?)?,
+        resolved(&moved.project().to_string_lossy())?,
+        "the check runs from the kept opening's own file, refusal untouched: {check}"
+    );
+    assert_eq!(
+        finished_checks(&mut app)?,
+        vec!["done".to_string()],
+        "the waited check ran exactly once, where the line that expects its kept batch to fail ran none: {check}"
+    );
+    Ok(())
 }
 
 /// A batch of `steps` run whole through `exec`, which answers well.

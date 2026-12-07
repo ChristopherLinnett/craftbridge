@@ -52,8 +52,10 @@
 //! answering unchecked and naming what runs it again: the recovery's save-as, which gives the
 //! session the file the open document was written to ([`waited_check_refusal`]). A session whose
 //! file or identity has moved since a refusal is no longer the state that refusal spoke of, and is
-//! answered afresh: an opening, or a save that gave the project its file, binds it there, exactly
-//! as the check of every call is decided afresh from the account that call kept.
+//! answered afresh; and a save that ran to its end gives the session the file it wrote, the very
+//! file a refusal spoke of when the document's own file is the one saved over, and binds it there
+//! ([`Openings::bound`]) — answered afresh, exactly as the check of every call is decided afresh
+//! from the account that call kept.
 
 use std::cell::RefCell;
 
@@ -129,6 +131,14 @@ pub(crate) struct Openings {
     /// which file its open project came from, and hands that refusal to the calls that come after
     /// it ([`STANDING`]), so no check waits for a folder none of them can name for the project.
     undid: bool,
+    /// Whether the latest fact this call holds about the file the session stands at is a save that
+    /// ran to its end: the call wrote the open document to that file, and the document stands at
+    /// it — the same file it stood before included, which is what a save over its own project is.
+    /// Like a standing opening this answers the one predicate's question, whether the open project
+    /// stands at the file the session stands at, from the call's own course rather than from any
+    /// further reading of the session; a rollback of an opening or a save takes it back
+    /// ([`Openings::undone`]), for what a save wrote stops being the open document then.
+    bound: bool,
 }
 
 impl Openings {
@@ -138,7 +148,7 @@ impl Openings {
     /// `projectEpoch` ([`crate::session::with_project_identity`]). A backend that holds no session
     /// has no project to replace and counts nothing.
     pub(crate) fn new(backend: &mut Backend) -> Openings {
-        Openings { before: backend.session().map(|session| session.script_ui.project_epoch), counted: 0, opened: Opened::Nothing, undid: false }
+        Openings { before: backend.session().map(|session| session.script_ui.project_epoch), counted: 0, opened: Opened::Nothing, undid: false, bound: false }
     }
 
     /// The call was one tool call that runs no list of commands. The one such tool that replaces
@@ -157,7 +167,17 @@ impl Openings {
         if command == BATCH {
             self.ran(command, params, outcome);
         } else {
+            if matches!(outcome, Outcome::Answered) {
+                self.saved(command);
+            }
             self.alone();
+        }
+    }
+
+    /// A save that ran to its end gave the open document the file it wrote ([`Openings::bound`]).
+    fn saved(&mut self, command: &str) {
+        if SAVED.contains(&command) {
+            self.bound = true;
         }
     }
 
@@ -169,13 +189,21 @@ impl Openings {
     /// those that ran stand unless the batch was atomic, which restores the project it found
     /// (:102-108), so the opening before it still produced the project open — unless a rolled-back
     /// step was itself an opening or a save, which leaves the account holding nothing sure of the
-    /// project open ([`Openings::undone`]). A batch never runs a
+    /// project open ([`Openings::undone`]). An answer that names no failing step is read as
+    /// rolling an atomic batch's listed steps back all the same, rollback being of the failure and
+    /// not of the answer, and as leaving a non-atomic batch running nothing after its last opening.
+    /// A batch never runs a
     /// batch among its steps (:14, :82), so its steps are read as commands of their own.
     pub(crate) fn ran(&mut self, command: &str, params: &Value, outcome: Outcome) {
         if command != BATCH {
             match outcome {
                 Outcome::Answered if command == OPEN => self.replaced(params.get("path").and_then(Value::as_str)),
-                _ => self.followed(),
+                outcome => {
+                    if matches!(outcome, Outcome::Answered) {
+                        self.saved(command);
+                    }
+                    self.followed();
+                }
             }
             return;
         }
@@ -184,12 +212,23 @@ impl Openings {
         let (ran, stood) = match outcome {
             Outcome::Answered => (usize::MAX, true),
             Outcome::Failed { at: Some(failing) } => (failing.saturating_sub(1), !atomic),
+            // An atomic batch's rollback follows from its failure, not from the report naming the
+            // step it stopped at: whatever it ran, it put back. A failure whose words name no step
+            // is read as rolling back the whole list, so no opening of such a batch stands: a
+            // replay line that expected the failure met drops the naming error, its answer ok
+            // (`crates/engine/src/cmd/replay.rs`:466-473), and an unnamed step is no proof the
+            // steps stood. A non-atomic batch keeps what it ran, and one that names no failing
+            // step ran nothing the account can count: the same safe miss any failed command leaves.
+            Outcome::Failed { at: None } if atomic => (usize::MAX, false),
             Outcome::Failed { at: None } => (0, false),
         };
         for (command, params) in steps_of(params).take(ran) {
             match (stood, command == OPEN) {
                 (true, true) => self.replaced(params.get("path").and_then(Value::as_str)),
-                (true, false) => self.followed(),
+                (true, false) => {
+                    self.saved(command);
+                    self.followed();
+                }
                 (false, true) => {
                     self.counted += 1;
                     self.undone(command);
@@ -234,12 +273,20 @@ impl Openings {
         if command == OPEN || SAVED.contains(&command) {
             self.opened = Opened::Nothing;
             self.undid = true;
+            // A save that had bound the open document to the file it wrote binds it to nothing
+            // once the rollback has stood: what the rolled-back save wrote stands on the disk,
+            // but the open document is an earlier one again, which is what the refusal speaks of.
+            self.bound = false;
         }
     }
 
     /// The step, once the call has answered: when the account says its latest standing opening
     /// produced the project open at the file the session stands at ([`Openings::stands`]), run
     /// EffectCraft's footage check over the whole project, waiting for it; otherwise run nothing.
+    /// A save that ran to its end answers a refusal's question about the file the same way
+    /// ([`Openings::bound`]): it hands that verdict too, so the refusal the calls after it would
+    /// have stood under is released — but it starts no check of its own, since a save rewrote a
+    /// file the open document already lay in rather than producing a project to search for.
     /// Either verdict is the last word on that file until the session moves off it, and passes as
     /// such to the calls that come after ([`STANDING`], [`waited_check_refusal`]). The check's own
     /// ending is not the call's: the call answers its command, and a check that failed is a record
@@ -248,8 +295,10 @@ impl Openings {
         let (Some(session), Some(before)) = (backend.session(), self.before) else { return };
         let moved = session.script_ui.project_epoch.wrapping_sub(before);
         let stands = self.stands(session, moved);
-        if stands || self.undid {
-            let handed = Standing { session: session as *const Session as usize, epoch: session.script_ui.project_epoch, path: session.path.clone(), stands };
+        let verdict = stands || self.bound;
+        if verdict || self.undid {
+            let handed =
+                Standing { session: session as *const Session as usize, epoch: session.script_ui.project_epoch, path: session.path.clone(), stands: verdict };
             STANDING.with(|last| *last.borrow_mut() = Some(handed));
         }
         if stands {
@@ -302,9 +351,10 @@ thread_local! {
 
 /// Why the door must not run the check the app is asking to wait for: the last call that could
 /// speak spoke "no" for this very session standing in this very state of it ([`STANDING`]). The
-/// refusal releases when the session moves its file or its identity — which is what the recovery
-/// does — and the door that runs a refused check after that is answered by its own account, as it
-/// would have been anyway.
+/// refusal releases when the session moves its file or its identity, or when a save that ran to
+/// its end hands that the open document stands at this very file ([`Openings::bound`]) — which is
+/// what the recovery does, its save-as over the project's own file included — and the door that
+/// runs a refused check after that is answered by its own account, as it would have been anyway.
 pub(crate) fn waited_check_refusal(backend: &mut Backend) -> Option<&'static str> {
     let session = backend.session()?;
     let (session, epoch, path) = (session as *const Session as usize, session.script_ui.project_epoch, session.path.clone());
