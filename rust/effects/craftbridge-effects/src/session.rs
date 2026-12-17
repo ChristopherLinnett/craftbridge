@@ -8,6 +8,8 @@
 //! one thing deliberately missing is the helper hooks, so a command that wants a helper finds none
 //! and answers that helpers are not available, and nothing here can start a process.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::ffi::OsStr;
 use std::path::Path;
 use std::sync::Arc;
@@ -15,20 +17,33 @@ use std::sync::Arc;
 use craftbridge_core::Platform;
 use craftbridge_core::folders::Folders;
 use effectcraft_automation::Backend;
-use effectcraft_automation::confine::Confinement;
+use effectcraft_automation::confine::{Access, Confinement};
 use effectcraft_engine::project::Footage;
-use effectcraft_engine::{Importer, Services, Session, doc_path};
+use effectcraft_engine::{Importer, PCRAFT_MAX_INPUT, Services, Session, doc_path};
 use serde_json::Value;
 
 use crate::hardware::{HardwareChoice, HardwareExporter};
 use crate::{fonts, plugins};
 
-/// The most bytes one read of a model's files asks for: of the model's own file, or of one file it
-/// names. EffectCraft's model loader takes at most this much data into one import, its buffers,
-/// arrays and embedded images together (`crates/model/src/scene.rs`, `limits`), so a buffer or a
-/// material library longer than this is one the loader refuses whole anyway. How early a read stops
-/// at the bound is the file services' own answer (`Services::read_file_bounded`).
+/// The most bytes one read of a model's files asks for, a PhotoCraft document's apart ([`read_limit`]):
+/// of the model's own file, or of one file it names. EffectCraft's model loader takes at most this much
+/// data into one import, its buffers, arrays and embedded images together (`crates/model/src/scene.rs`,
+/// `limits`), so a buffer or a material library longer than this is one the loader refuses whole anyway.
 const MODEL_READ_MAX_BYTES: u64 = 2 << 30;
+
+/// The extension of the file `path` names, in lower case, as EffectCraft's media crate reads one to tell
+/// a file's kind (`crates/media/src/lib.rs`, `ext_of`).
+fn extension(path: &str) -> String {
+    Path::new(path).extension().and_then(OsStr::to_str).unwrap_or("").to_ascii_lowercase()
+}
+
+/// The most bytes a read of `path`, one of a model's files, asks for: a PhotoCraft document (`.pcraft`)
+/// at the PhotoCraft input limit, which EffectCraft's own reader of a model's files weighs a file of that
+/// kind against before it reads it (`crates/media/src/lib.rs`, `read_regular_file_stamped` and
+/// `input_limit`), and every other file at [`MODEL_READ_MAX_BYTES`].
+fn read_limit(path: &str) -> u64 {
+    if extension(path) == "pcraft" { PCRAFT_MAX_INPUT } else { MODEL_READ_MAX_BYTES }
+}
 
 /// The importer EffectCraft's host uses, but for a 3D model: a probe is EffectCraft's own media probe,
 /// so a phone reads footage exactly as the command line does (AD1), and an import says what it left
@@ -41,47 +56,58 @@ const MODEL_READ_MAX_BYTES: u64 = 2 << 30;
 /// is a file the probe does not have, and EffectCraft's own handling of a missing resource decides
 /// what the model comes to.
 struct MediaImporter {
-    /// The session's file services, which every file of a model is read through.
+    /// The file services every file of a model is read through: the session's own, from before any
+    /// confinement. The confined services EffectCraft puts in their place override no bounded read, so
+    /// the trait's default would read a file whole before weighing it against its bound
+    /// (`crates/automation/src/confine.rs`, `ConfinedServices`; `crates/engine/src/services.rs`,
+    /// `Services::read_file_bounded`).
     services: Arc<dyn Services>,
+    /// A confined session's confinement, which decides before each read whether the file may be read.
+    confinement: Option<Confinement>,
 }
 
 impl MediaImporter {
-    /// The importer over the file services `session` holds now.
+    /// The importer of a session that is not confined, over the file services `session` holds.
     fn over(session: &Session) -> Arc<dyn Importer> {
-        Arc::new(MediaImporter { services: session.services.clone() })
+        Arc::new(MediaImporter { services: session.services.clone(), confinement: None })
     }
 
-    /// Whether EffectCraft's probe reads `path` as a model: the last dotted part of its name, in lower
-    /// case, is one of the media crate's public `MODEL_EXTENSIONS`, as the probe tells one
-    /// (`crates/media/src/probe.rs`, `probe`; `crates/media/src/lib.rs`, `ext_of`).
+    /// Whether EffectCraft's probe reads `path` as a model: its [`extension`] is one of the media crate's
+    /// public `MODEL_EXTENSIONS`, as the probe tells one (`crates/media/src/probe.rs`, `probe`).
     fn is_model(path: &str) -> bool {
-        let extension = Path::new(path).extension().and_then(OsStr::to_str).unwrap_or("").to_ascii_lowercase();
-        effectcraft_media::MODEL_EXTENSIONS.contains(&extension.as_str())
+        effectcraft_media::MODEL_EXTENSIONS.contains(&extension(path).as_str())
     }
 
-    /// One file of a model, read through the session's services and bounded as they bound a read.
+    /// One file of a model. The confinement refuses a file outside its roots with the error EffectCraft's
+    /// confined services give a read they refuse (`crates/automation/src/confine.rs`,
+    /// `ConfinedServices::read_file`); the services' own bounded read then takes the file only within
+    /// [`read_limit`], and the native services weigh the opened file before reading a byte of it
+    /// (`crates/engine/src/services.rs`, `FsServices::read_file_bounded`).
     fn read(&self, path: &str) -> std::io::Result<Vec<u8>> {
-        self.services.read_file_bounded(path, MODEL_READ_MAX_BYTES)
+        if let Some(confinement) = &self.confinement {
+            confinement.check(path, Access::Read).map_err(|error| std::io::Error::new(std::io::ErrorKind::PermissionDenied, error.to_string()))?;
+        }
+        self.services.read_file_bounded(path, read_limit(path))
     }
 
     /// The reader of the files the model at `model` names. Each name is resolved against the model's
     /// folder by the engine's rule for a path a document stores (`crates/engine/src/footage/doc_path.rs`,
     /// `resolve`), which is the resolution EffectCraft's own reader makes, and read as [`Self::read`]
-    /// reads. A name the rule does not follow and a read the services refuse both answer nothing.
+    /// reads. A name the rule does not follow and a read the services refuse both answer nothing. Each
+    /// name is read once and its answer kept, so every load over one reader sees the same bytes, or the
+    /// same refusal, of each file, however the disk changes between the loads.
     fn beside(&self, model: &str) -> impl Fn(&str) -> Option<Vec<u8>> {
+        let answers: RefCell<HashMap<String, Option<Vec<u8>>>> = RefCell::default();
         move |name| {
-            let file = doc_path::resolve(name, Some(model)).ok()?;
-            self.read(&file.to_string_lossy()).ok()
+            let read = || doc_path::resolve(name, Some(model)).ok().and_then(|file| self.read(&file.to_string_lossy()).ok());
+            answers.borrow_mut().entry(name.to_string()).or_insert_with(read).clone()
         }
     }
 
-    /// The model at `path`, probed by EffectCraft's model probe over what [`Self::read`] reads, and the
-    /// model file's bytes. A model file the services do not read fails as EffectCraft's probe fails one
-    /// it cannot read.
-    fn probe_model(&self, path: &str) -> std::result::Result<(Footage, Vec<u8>), String> {
-        let bytes = self.read(path).map_err(|error| effectcraft_media::MediaError::Io(format!("{path}: {error}")).to_string())?;
-        let footage = effectcraft_media::probe_model(path, &bytes, &self.beside(path)).map_err(|error| error.to_string())?;
-        Ok((footage, bytes))
+    /// The bytes of the model file at `path`, read as [`Self::read`] reads; a model file the services do
+    /// not read fails as EffectCraft's probe fails one it cannot read.
+    fn read_model(&self, path: &str) -> std::result::Result<Vec<u8>, String> {
+        self.read(path).map_err(|error| effectcraft_media::MediaError::Io(format!("{path}: {error}")).to_string())
     }
 }
 
@@ -90,34 +116,40 @@ impl Importer for MediaImporter {
         if !Self::is_model(path) {
             return effectcraft_media::probe(path).map_err(|error| error.to_string());
         }
-        self.probe_model(path).map(|(footage, _)| footage)
+        effectcraft_media::probe_model(path, &self.read_model(path)?, &self.beside(path)).map_err(|error| error.to_string())
     }
 
     /// For a model, EffectCraft's `probe_model` keeps what it left out to itself: only its own
     /// `probe_noting`, which reads the model's files off the disk, hands the note on
     /// (`crates/media/src/probe.rs`, `note_left_out` and `collect_left_out`). The note is the model
-    /// loader's own warnings, so the model is loaded once more through the same reader to read them,
-    /// and they are said in the probe's words: the model's path, then each warning, `; ` between
-    /// (`crates/media/src/probe.rs`, `probe_model`). The footage is the first load's: a file that changes
-    /// between the two can leave the note telling of the second, or none when the second fails.
+    /// loader's own warnings, so the model is loaded through the same reader as the probe's load to read
+    /// them, and they are said in the probe's words: the model's path, then each warning, `; ` between
+    /// (`crates/media/src/probe.rs`, `probe_model`). The reader keeps what it read, so both loads see the
+    /// same files and the note tells of the files the footage was made from. A model the loader refuses
+    /// fails in the probe's words for that, before the probe loads it again.
     fn probe_noting(&self, path: &str) -> std::result::Result<(Footage, Option<String>), String> {
         if !Self::is_model(path) {
             return effectcraft_media::probe_noting(path).map_err(|error| error.to_string());
         }
-        let (footage, bytes) = self.probe_model(path)?;
-        let warnings = effectcraft_model::load(path, &bytes, &self.beside(path)).map(|model| model.warnings).unwrap_or_default();
+        let (bytes, beside) = (self.read_model(path)?, self.beside(path));
+        let warnings = effectcraft_model::load(path, &bytes, &beside)
+            .map(|model| model.warnings)
+            .map_err(|error| effectcraft_media::MediaError::Decode(format!("{path}: {error}")).to_string())?;
+        let footage = effectcraft_media::probe_model(path, &bytes, &beside).map_err(|error| error.to_string())?;
         Ok((footage, (!warnings.is_empty()).then(|| format!("{path}: {}", warnings.join("; ")))))
     }
 }
 
 /// Confine the session `backend` runs, as [`Backend::confine`] does, and make its importer again over
-/// the file services the confinement puts in place of the session's: an importer over the services
-/// from before would read a model's files past the confinement (AD26). The one place the app confines
-/// its session.
+/// the file services from before the confinement, with the confinement (AD26): an importer over those
+/// services alone would read a model's files past the confinement, and one over the confined services
+/// that take their place would read a file whole before weighing it against its bound. The one place
+/// the app confines its session.
 pub(crate) fn confine(backend: &mut Backend, confinement: Confinement) {
-    backend.confine(confinement);
-    if let Some(session) = backend.session() {
-        session.importer = Some(MediaImporter::over(session));
+    let services = backend.session().map(|session| session.services.clone());
+    backend.confine(confinement.clone());
+    if let (Some(session), Some(services)) = (backend.session(), services) {
+        session.importer = Some(Arc::new(MediaImporter { services, confinement: Some(confinement) }));
     }
 }
 
@@ -432,20 +464,55 @@ pub(crate) mod tests {
         }
     }
 
-    /// File services over the disk that note every read asked of them, with the bound it was asked with:
-    /// none for a read asked for whole.
+    /// A read [`Noted`] was asked: the file, the bound it was asked with (none for a read asked for
+    /// whole) and how many bytes it handed out.
+    type Read = (String, Option<u64>, usize);
+
+    /// File services over the disk that note every read asked of them. A read is EffectCraft's native
+    /// one, but for a file over a mebibyte that the read would take whole: a test's large files are
+    /// sparse, and such a read would fill memory with zeros, so it is refused unread. The file set to
+    /// appear is not found at its first read and is written just after, so every later read finds it.
     #[derive(Default)]
-    struct Noted(std::sync::Mutex<Vec<(String, Option<u64>)>>);
+    struct Noted {
+        reads: std::sync::Mutex<Vec<Read>>,
+        appearing: std::sync::Mutex<Option<(String, String)>>,
+    }
+
+    impl Noted {
+        /// A session whose file services are these.
+        fn session(self: &Arc<Self>) -> Session {
+            Session { services: self.clone(), ..Session::new() }
+        }
+
+        /// The reads asked of these services so far, in order.
+        fn reads(&self) -> Vec<Read> {
+            self.reads.lock().unwrap().clone()
+        }
+
+        /// The answer to a read of `path` asked with `bound`, which `read` makes, noted.
+        fn answer(&self, path: &str, bound: Option<u64>, read: impl FnOnce() -> std::io::Result<Vec<u8>>) -> std::io::Result<Vec<u8>> {
+            let appears = self.appearing.lock().unwrap().take_if(|(file, _)| file.as_str() == path);
+            let large = std::fs::metadata(path).is_ok_and(|meta| meta.len() > 1 << 20 && bound.is_none_or(|max| meta.len() <= max));
+            let answer = match appears {
+                Some((file, contents)) => {
+                    std::fs::write(file, contents).unwrap();
+                    Err(std::io::ErrorKind::NotFound.into())
+                }
+                None if large => Err(std::io::Error::other(format!("{path}: a large file is not read whole"))),
+                None => read(),
+            };
+            self.reads.lock().unwrap().push((path.to_string(), bound, answer.as_ref().map_or(0, Vec::len)));
+            answer
+        }
+    }
 
     impl Services for Noted {
         fn read_file(&self, path: &str) -> std::io::Result<Vec<u8>> {
-            self.0.lock().unwrap().push((path.to_string(), None));
-            std::fs::read(path)
+            self.answer(path, None, || effectcraft_engine::FsServices.read_file(path))
         }
 
         fn read_file_bounded(&self, path: &str, max: u64) -> std::io::Result<Vec<u8>> {
-            self.0.lock().unwrap().push((path.to_string(), Some(max)));
-            std::fs::read(path)
+            self.answer(path, Some(max), || effectcraft_engine::FsServices.read_file_bounded(path, max))
         }
 
         fn write_file(&self, path: &str, _: &[u8]) -> std::io::Result<()> {
@@ -453,26 +520,77 @@ pub(crate) mod tests {
         }
     }
 
-    /// Every file a probe of a model reads, the model's own and each it names, is read through the
-    /// session's services and asked for bounded at the one bound: by a probe without a note, as a footage
-    /// check makes, and by an import's.
+    /// Every file a probe of a model reads, the model's own and each it names, is read once, through
+    /// the session's services, and asked for bounded: by a probe without a note, as a footage check
+    /// makes, and by an import's, whose two loads share the one reading of each file.
     #[test]
-    fn every_file_of_a_model_is_read_through_the_services_bounded() {
+    fn every_file_of_a_model_is_read_once_through_the_services_bounded() {
         let dir = tempfile::tempdir().unwrap();
         let (model, buffer) = (dir.path().join("model.gltf"), dir.path().join("tri.bin"));
         write_triangle(&model, "tri.bin", &buffer);
         let path = model.to_string_lossy();
+        let read = |file: &Path| (file.to_string_lossy().into_owned(), Some(MODEL_READ_MAX_BYTES), std::fs::read(file).unwrap().len());
         for probe in [
-            |importer: &MediaImporter, path: &str| importer.probe(path).map(|_| ()),
-            |importer: &MediaImporter, path: &str| importer.probe_noting(path).map(|_| ()),
+            |importer: &dyn Importer, path: &str| importer.probe(path).map(|_| ()),
+            |importer: &dyn Importer, path: &str| importer.probe_noting(path).map(|_| ()),
         ] {
             let noted = Arc::new(Noted::default());
-            probe(&MediaImporter { services: noted.clone() }, &path).expect("the model is probed");
-            let reads = noted.0.lock().unwrap().clone();
-            let files: std::collections::BTreeSet<String> = reads.iter().map(|(file, _)| file.clone()).collect();
-            assert_eq!(files, [path.to_string(), buffer.to_string_lossy().into_owned()].into(), "{reads:?}");
-            assert!(reads.iter().all(|(_, bound)| *bound == Some(MODEL_READ_MAX_BYTES)), "{reads:?}");
+            probe(MediaImporter::over(&noted.session()).as_ref(), &path).expect("the model is probed");
+            assert_eq!(noted.reads(), [read(&model), read(&buffer)]);
         }
+    }
+
+    /// A confined session refuses a file of a model past the bound of its kind before reading a byte of
+    /// it: the read reaches the session's services as the bounded read EffectCraft's native services
+    /// weigh the opened file in before reading, never as a whole read the bound is weighed after. A
+    /// buffer has the model loader's bound; a material library named as a PhotoCraft document, its
+    /// extension in capitals, has the input limit EffectCraft's own reader of a model's files gives that
+    /// kind. Each is a sparse file one byte past its bound, and each is a file the probe does not have.
+    #[test]
+    fn a_confined_session_refuses_a_file_of_a_model_past_its_bound_before_reading_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let (gltf, buffer) = (dir.path().join("model.gltf"), dir.path().join("big.bin"));
+        let (card, library) = (dir.path().join("card.obj"), dir.path().join("card.PCraft"));
+        write_triangle(&gltf, "big.bin", &buffer);
+        write_card(&card, "card.PCraft", &library, &["missing.png"]);
+        for (file, bound) in [(&buffer, MODEL_READ_MAX_BYTES), (&library, PCRAFT_MAX_INPUT)] {
+            std::fs::OpenOptions::new().write(true).open(file).unwrap().set_len(bound + 1).unwrap();
+        }
+        let noted = Arc::new(Noted::default());
+        let mut backend = Backend::headless(noted.session());
+        confine(&mut backend, Confinement::new(&[dir.path().to_path_buf()], &[]).unwrap());
+        let mut import = |model: &Path| backend.exec("file.import", serde_json::json!({"paths": [model]})).unwrap();
+        let (gltf_path, card_path) = (gltf.to_string_lossy(), card.to_string_lossy());
+        let errors = serde_json::json!([format!("{gltf_path}: decode error: {gltf_path}: missing resource `big.bin`")]);
+        assert_eq!(import(&gltf).get("errors"), Some(&errors));
+        let warnings = serde_json::json!([format!("{card_path}: material library `card.PCraft` was not supplied")]);
+        assert_eq!(import(&card).get("warnings"), Some(&warnings));
+        let large = [buffer.to_string_lossy().into_owned(), library.to_string_lossy().into_owned()];
+        let reads: Vec<Read> = noted.reads().into_iter().filter(|(file, ..)| large.contains(file)).collect();
+        assert_eq!(reads, [(large[0].clone(), Some(MODEL_READ_MAX_BYTES), 0), (large[1].clone(), Some(PCRAFT_MAX_INPUT), 0)]);
+    }
+
+    /// An import's note tells of the same reading of a model's files as the item it makes: a material
+    /// library that is not there when the import first reads it, and is there just after, is left out
+    /// of both, read once, so the import answers as EffectCraft's own importer answers the model with
+    /// no library beside it.
+    #[test]
+    fn an_imports_note_tells_of_the_same_reading_of_a_models_files_as_its_item() {
+        let dir = tempfile::tempdir().unwrap();
+        let (model, library) = (dir.path().join("card.obj"), dir.path().join("card.mtl"));
+        write_card(&model, "card.mtl", &library, &["missing.png"]);
+        let written = std::fs::read_to_string(&library).unwrap();
+        std::fs::remove_file(&library).unwrap();
+        let noted = Arc::new(Noted::default());
+        *noted.appearing.lock().unwrap() = Some((library.to_string_lossy().into_owned(), written));
+        let path = model.to_string_lossy();
+        let probed = MediaImporter::over(&noted.session()).probe_noting(&path);
+        assert!(library.exists(), "the library appears once it is first read");
+        assert_eq!(noted.reads().iter().filter(|(file, ..)| Path::new(file) == library).count(), 1, "{:?}", noted.reads());
+        std::fs::remove_file(&library).unwrap();
+        let note = format!("{path}: material library `card.mtl` was not supplied");
+        assert_eq!(probed.as_ref().map(|(_, noted)| noted.clone()), Ok(Some(note)));
+        assert_eq!(probed, EffectCraftsOwn.probe_noting(&path));
     }
 
     #[test]
