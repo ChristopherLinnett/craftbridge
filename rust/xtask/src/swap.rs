@@ -11,7 +11,8 @@
 //! 3. [`Turn::publish`] moves the output aside into an entry of its own, moves the staged tree into its
 //!    place, and only then removes the old one. Each move is one rename, so a stop at any moment leaves the
 //!    new output in place, or the old one, which between the two moves stands whole in its entry while the
-//!    output's own path is empty.
+//!    output's own path is empty. A publish whose second move fails moves the old output back before it
+//!    fails; where that move fails too, the old output stays whole in its entry for the next turn to put back.
 //!
 //! Everything a run keeps lies in [`FOLDER`], inside the checkout and outside Cargo's build folder
 //! `rust/target`, which `cargo clean` empties and which may sit on another filesystem. The root `.gitignore`
@@ -23,7 +24,7 @@
 //! An entry's name says what it is, and the `output` file in it names the output it belongs to, as a path
 //! from the root. Putting back reads only those: an output moved aside goes back to its path when nothing
 //! stands there, and is removed otherwise; one where it cannot be read whether something stands there, at
-//! its path or in its entry, is kept as it is and the turn fails naming it; a staged entry, and one a run
+//! its path or in its entry, or which output its mark names, is kept as it is and the turn fails naming it; a staged entry, and one a run
 //! was removing, is removed; any other name is left as it is and named. A `generate --check` repairs
 //! nothing: after a stop between the two moves it fails on the files missing until the next run that writes
 //! puts the output back.
@@ -126,7 +127,21 @@ impl Turn {
     /// Put `staged`'s tree in place of its output, keeping the old output aside until the new one stands.
     pub(crate) fn publish(&self, staged: Staged) -> Result<(), String> {
         let previous = self.aside(&staged.output)?;
-        moved(&staged.tree(), &self.root.join(&staged.output))?;
+        let at = self.root.join(&staged.output);
+        if let Err(failed) = moved(&staged.tree(), &at) {
+            // The new output did not go in, so the old one goes back; where it cannot, it stays whole in its
+            // entry, which the next turn puts back, and the output's path is empty until then.
+            return Err(match previous {
+                None => failed,
+                Some(previous) => match moved(&tree_of(&previous, &staged.output), &at) {
+                    Ok(()) => match self.discard(&previous) {
+                        Ok(()) => failed,
+                        Err(left) => format!("{failed}; {left}"),
+                    },
+                    Err(stuck) => format!("{failed}; the old output stays in {} for the next run to put back: {stuck}", previous.display()),
+                },
+            });
+        }
         previous.map_or(Ok(()), |previous| self.discard(&previous))
     }
 
@@ -170,20 +185,24 @@ impl Turn {
         let mut entries =
             fs::read_dir(&self.folder).map_err(read)?.map(|entry| entry.map(|entry| entry.path())).collect::<Result<Vec<_>, _>>().map_err(read)?;
         entries.sort();
+        let left = |entry: &Path| said(&format!("left {} as it is: no run of this swap made it", entry.display()));
         for entry in entries {
-            match (entry.file_name().and_then(|name| name.to_str()).and_then(Kind::of), marked(&entry)) {
-                (Some(Kind::Previous), Some(output)) => {
-                    let (at, tree) = (self.root.join(&output), tree_of(&entry, &output));
-                    if !stands(&at)? && stands(&tree)? {
-                        moved(&tree, &at)?;
-                        said(&format!("put back {}, which a stopped run had moved aside", output.display()));
+            match entry.file_name().and_then(|name| name.to_str()).and_then(Kind::of) {
+                Some(Kind::Previous) => match marked(&entry)? {
+                    Some(output) => {
+                        let (at, tree) = (self.root.join(&output), tree_of(&entry, &output));
+                        if !stands(&at)? && stands(&tree)? {
+                            moved(&tree, &at)?;
+                            said(&format!("put back {}, which a stopped run had moved aside", output.display()));
+                        }
+                        self.discard(&entry)?;
                     }
-                    self.discard(&entry)?;
-                }
-                (Some(Kind::Staged | Kind::Discarded), _) => {
+                    None => left(&entry),
+                },
+                Some(Kind::Staged | Kind::Discarded) => {
                     fs::remove_dir_all(&entry).map_err(|error| format!("could not remove {}: {error}", entry.display()))?;
                 }
-                _ => said(&format!("left {} as it is: no run of this swap made it", entry.display())),
+                None => left(&entry),
             }
         }
         Ok(())
@@ -206,9 +225,16 @@ fn from_root(path: &Path) -> bool {
     path.file_name().is_some() && path.components().all(|part| matches!(part, Component::Normal(_)))
 }
 
-/// The output `entry`'s mark names, when it names one inside the repository.
-fn marked(entry: &Path) -> Option<PathBuf> {
-    fs::read_to_string(entry.join(MARK)).ok().map(PathBuf::from).filter(|output| from_root(output))
+/// The output `entry`'s mark names, when it names one inside the repository. An entry with no mark, or one
+/// that is no text or no path inside the repository, is none the swap made; a mark that is there but cannot
+/// be read fails, so an old output is never left aside on a guess.
+fn marked(entry: &Path) -> Result<Option<PathBuf>, String> {
+    let mark = entry.join(MARK);
+    match fs::read_to_string(&mark) {
+        Ok(text) => Ok(Some(PathBuf::from(text)).filter(|output| from_root(output))),
+        Err(error) if matches!(error.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidData | std::io::ErrorKind::IsADirectory) => Ok(None),
+        Err(error) => Err(format!("could not read {}: {error}", mark.display())),
+    }
 }
 
 /// Where `entry` holds the tree of `output`.
@@ -442,22 +468,23 @@ mod tests {
         assert_eq!(resolved(&made.0.join("not").join("yet")), real.join("not").join("yet"));
     }
 
-    /// `path` with its search permission taken away until this is dropped, so a test that fails still
-    /// leaves a tree its scratch can remove.
-    struct Unsearchable(PathBuf);
+    /// `path` with its permissions set to `mode` until this is dropped, which gives back the ones it had, so
+    /// a test that fails still leaves a tree its scratch can remove. A folder at `0o600` cannot be searched;
+    /// a file at `0o000` cannot be read.
+    struct Withheld(PathBuf, fs::Permissions);
 
-    impl Unsearchable {
-        fn new(path: PathBuf) -> Self {
+    impl Withheld {
+        fn new(path: PathBuf, mode: u32) -> Self {
             use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
-            Self(path)
+            let had = fs::metadata(&path).unwrap().permissions();
+            fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
+            Self(path, had)
         }
     }
 
-    impl Drop for Unsearchable {
+    impl Drop for Withheld {
         fn drop(&mut self) {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o755));
+            let _ = fs::set_permissions(&self.0, self.1.clone());
         }
     }
 
@@ -473,7 +500,7 @@ mod tests {
         std::mem::forget(staged);
         drop(turn);
         for (folder, unreadable) in [(previous.join(TREE), tree_of(&previous, Path::new(OUTPUT))), (root.0.join("gen"), root.0.join(OUTPUT))] {
-            let hidden = Unsearchable::new(folder);
+            let hidden = Withheld::new(folder, 0o600);
             let unread = fs::symlink_metadata(&unreadable).unwrap_err();
             let refused = Turn::take(&root.0, &|_| {}).err();
             drop(hidden);
@@ -494,11 +521,49 @@ mod tests {
         let (turn, _) = turn_saying(&root.0);
         let staged = staged_new(&turn);
         let output = root.0.join(OUTPUT);
-        let hidden = Unsearchable::new(root.0.join("gen"));
+        let hidden = Withheld::new(root.0.join("gen"), 0o600);
         let unread = fs::symlink_metadata(&output).unwrap_err();
         let refused = turn.publish(staged);
         drop(hidden);
         assert_eq!(refused, Err(format!("could not read {}: {unread}", output.display())));
+        assert_eq!(output_files(&root.0), old_files());
+        assert_eq!(entries(&root.0), Vec::<String>::new());
+    }
+
+    /// A previous output whose mark is there but cannot be read is never taken for an entry the swap did not
+    /// make: the next turn fails naming the mark and keeps the entry, and once the mark can be read the turn
+    /// after puts the old output back.
+    #[test]
+    fn an_old_output_whose_mark_cannot_be_read_is_kept_and_put_back_once_it_can() {
+        let root = with_old_output("swap-unreadable-mark");
+        let (turn, _) = turn_saying(&root.0);
+        let staged = staged_new(&turn);
+        let previous = turn.aside(Path::new(OUTPUT)).unwrap().unwrap();
+        std::mem::forget(staged);
+        drop(turn);
+        let mark = previous.join(MARK);
+        let hidden = Withheld::new(mark.clone(), 0o000);
+        let unread = fs::read_to_string(&mark).unwrap_err();
+        let refused = Turn::take(&root.0, &|_| {}).err();
+        drop(hidden);
+        assert_eq!(refused, Some(format!("could not read {}: {unread}", mark.display())));
+        assert_eq!(output_files(&root.0), vec![], "the old output was not put back on a guess");
+        assert_eq!(fs::read_to_string(&mark).unwrap(), OUTPUT, "the entry was kept under its own name");
+        let (_next, lines) = turn_saying(&root.0);
+        assert_eq!(output_files(&root.0), old_files());
+        assert_eq!(lines, ["put back gen/generated, which a stopped run had moved aside"]);
+        assert_eq!(entries(&root.0), Vec::<String>::new());
+    }
+
+    /// A publish whose new output cannot go in, here because the writer wrote nothing, fails and leaves the
+    /// old output where it was, with no entry behind.
+    #[test]
+    fn a_publish_whose_new_output_cannot_go_in_puts_the_old_one_back() {
+        let root = with_old_output("swap-not-in");
+        let (turn, _) = turn_saying(&root.0);
+        let staged = turn.stage(Path::new(OUTPUT)).unwrap();
+        let refused = turn.publish(staged);
+        assert!(refused.as_ref().is_err_and(|failed| failed.starts_with("could not move ")), "{refused:?}");
         assert_eq!(output_files(&root.0), old_files());
         assert_eq!(entries(&root.0), Vec::<String>::new());
     }
