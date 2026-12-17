@@ -365,6 +365,7 @@ pub(crate) mod tests {
             caches: None,
             renderer: None,
             gpu_frames: None,
+            cache_budget: None,
         };
         body(&job)
     }

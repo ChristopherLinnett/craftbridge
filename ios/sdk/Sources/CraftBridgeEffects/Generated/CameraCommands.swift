@@ -18,6 +18,55 @@ extension EffectsEngine {
 }
 
 extension EffectsEngine.CameraCommands {
+    /// The values the engine accepts for the key `mode` of `camera.dolly`.
+    public struct DollyMode: Sendable, Hashable, JSONStringRepresentable {
+        /// The word the engine takes for this value.
+        public let rawValue: String
+
+        /// The value of a word, one listed here or one the engine added since; the engine checks it.
+        public init(rawValue: String) {
+            self.rawValue = rawValue
+        }
+        /// The value `towardsCursor`.
+        public static let towardsCursor = DollyMode(rawValue: "towardsCursor")
+        /// The value `toCursor`.
+        public static let toCursor = DollyMode(rawValue: "toCursor")
+        /// The value `toCameraPoi`.
+        public static let toCameraPoi = DollyMode(rawValue: "toCameraPoi")
+    }
+
+    /// The values the engine accepts for the key `mode` of `camera.orbit`.
+    public struct OrbitMode: Sendable, Hashable, JSONStringRepresentable {
+        /// The word the engine takes for this value.
+        public let rawValue: String
+
+        /// The value of a word, one listed here or one the engine added since; the engine checks it.
+        public init(rawValue: String) {
+            self.rawValue = rawValue
+        }
+        /// The value `aroundCursor`.
+        public static let aroundCursor = OrbitMode(rawValue: "aroundCursor")
+        /// The value `aroundScene`.
+        public static let aroundScene = OrbitMode(rawValue: "aroundScene")
+        /// The value `aroundCameraPoi`.
+        public static let aroundCameraPoi = OrbitMode(rawValue: "aroundCameraPoi")
+    }
+
+    /// The values the engine accepts for the key `mode` of `camera.pan`.
+    public struct PanMode: Sendable, Hashable, JSONStringRepresentable {
+        /// The word the engine takes for this value.
+        public let rawValue: String
+
+        /// The value of a word, one listed here or one the engine added since; the engine checks it.
+        public init(rawValue: String) {
+            self.rawValue = rawValue
+        }
+        /// The value `underCursor`.
+        public static let underCursor = PanMode(rawValue: "underCursor")
+        /// The value `cameraPoi`.
+        public static let cameraPoi = PanMode(rawValue: "cameraPoi")
+    }
+
     /// The values the engine accepts for the key `configuration` of `camera.stereoRig`.
     public struct StereoRigConfiguration: Sendable, Hashable, JSONStringRepresentable {
         /// The word the engine takes for this value.
@@ -190,10 +239,13 @@ extension EffectsEngine.CameraCommands {
 
     /// Dolly Camera.
     ///
-    /// The engine describes its parameters as: {amount (px, + = forward), layer?, merge?}
+    /// The engine describes its parameters as: {amount (px, + = forward), mode?: towardsCursor|toCursor|toCameraPoi (alias toCameraTarget; default: along the view axis), cursor? [x,y], point? [x,y,z], layer?, merge?} — returns `pivot` (null: the point of interest or, without mode, the view axis)
     ///
     /// - Parameters:
     ///   - amount: The key `amount`: amount (px, + = forward)
+    ///   - mode: The key `mode`: mode?: towardsCursor|toCursor|toCameraPoi (alias toCameraTarget; default: along the view axis)
+    ///   - cursor: The key `cursor`: cursor? [x,y]
+    ///   - point: The key `point`: point? [x,y,z]
     ///   - layer: The key `layer`: layer?
     ///   - merge: The key `merge`: merge?
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
@@ -201,6 +253,9 @@ extension EffectsEngine.CameraCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func dolly(
         amount: JSONValue,
+        mode: DollyMode? = nil,
+        cursor: Vec2? = nil,
+        point: Vec3? = nil,
         layer: JSONValue? = nil,
         merge: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -209,6 +264,9 @@ extension EffectsEngine.CameraCommands {
             "camera.dolly",
             [
                 "amount": amount.jsonValue,
+                "mode": mode?.jsonValue,
+                "cursor": cursor?.jsonValue,
+                "point": point?.jsonValue,
                 "layer": layer?.jsonValue,
                 "merge": merge?.jsonValue,
             ],
@@ -361,13 +419,16 @@ extension EffectsEngine.CameraCommands {
 
     /// Orbit Camera.
     ///
-    /// The engine describes its parameters as: {yaw|dx deg, pitch|dy deg, layer?, merge?} — current 3D view (camera layer in Active Camera)
+    /// The engine describes its parameters as: {yaw|dx deg, pitch|dy deg, mode?: aroundCursor|aroundScene|aroundCameraPoi (default; alias aroundCameraTarget), cursor? [x,y] comp px, point? [x,y,z] pivot, layer?, merge?} — current 3D view (camera layer in Active Camera); returns `pivot`, the world point used (null when the tool works about the point of interest)
     ///
     /// - Parameters:
     ///   - yaw: The key `yaw`: yaw|dx deg
     ///   - dx: The key `dx`: yaw|dx deg
     ///   - pitch: The key `pitch`: pitch|dy deg
     ///   - dy: The key `dy`: pitch|dy deg
+    ///   - mode: The key `mode`: mode?: aroundCursor|aroundScene|aroundCameraPoi (default; alias aroundCameraTarget)
+    ///   - cursor: The key `cursor`: cursor? [x,y] comp px
+    ///   - point: The key `point`: point? [x,y,z] pivot
     ///   - layer: The key `layer`: layer?
     ///   - merge: The key `merge`: merge?
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
@@ -378,6 +439,9 @@ extension EffectsEngine.CameraCommands {
         dx: JSONValue? = nil,
         pitch: JSONValue? = nil,
         dy: JSONValue? = nil,
+        mode: OrbitMode? = nil,
+        cursor: JSONValue? = nil,
+        point: JSONValue? = nil,
         layer: JSONValue? = nil,
         merge: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -389,6 +453,9 @@ extension EffectsEngine.CameraCommands {
                 "dx": dx?.jsonValue,
                 "pitch": pitch?.jsonValue,
                 "dy": dy?.jsonValue,
+                "mode": mode?.jsonValue,
+                "cursor": cursor?.jsonValue,
+                "point": point?.jsonValue,
                 "layer": layer?.jsonValue,
                 "merge": merge?.jsonValue,
             ],
@@ -423,11 +490,14 @@ extension EffectsEngine.CameraCommands {
 
     /// Pan Camera.
     ///
-    /// The engine describes its parameters as: {dx, dy (comp px), layer?, merge?}
+    /// The engine describes its parameters as: {dx, dy (comp px), mode?: underCursor|cameraPoi (default; alias toCameraTarget), cursor? [x,y], point? [x,y,z], layer?, merge?} — returns `pivot` (null: the point of interest)
     ///
     /// - Parameters:
     ///   - dx: The key `dx`: dx
     ///   - dy: The key `dy`: dy (comp px)
+    ///   - mode: The key `mode`: mode?: underCursor|cameraPoi (default; alias toCameraTarget)
+    ///   - cursor: The key `cursor`: cursor? [x,y]
+    ///   - point: The key `point`: point? [x,y,z]
     ///   - layer: The key `layer`: layer?
     ///   - merge: The key `merge`: merge?
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
@@ -436,6 +506,9 @@ extension EffectsEngine.CameraCommands {
     public func pan(
         dx: JSONValue,
         dy: JSONValue,
+        mode: PanMode? = nil,
+        cursor: Vec2? = nil,
+        point: Vec3? = nil,
         layer: JSONValue? = nil,
         merge: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -445,6 +518,9 @@ extension EffectsEngine.CameraCommands {
             [
                 "dx": dx.jsonValue,
                 "dy": dy.jsonValue,
+                "mode": mode?.jsonValue,
+                "cursor": cursor?.jsonValue,
+                "point": point?.jsonValue,
                 "layer": layer?.jsonValue,
                 "merge": merge?.jsonValue,
             ],

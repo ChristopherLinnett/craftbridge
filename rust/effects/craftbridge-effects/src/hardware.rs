@@ -199,6 +199,7 @@ fn variant<'a>(job: &'a ExportJob, item: &'a RenderQueueItem, path: &'a str) -> 
         caches: job.caches,
         renderer: job.renderer,
         gpu_frames: job.gpu_frames,
+        cache_budget: job.cache_budget,
     }
 }
 
@@ -583,6 +584,7 @@ mod tests {
             caches: None,
             renderer: None,
             gpu_frames: None,
+            cache_budget: None,
         };
         assert_eq!(Plan::of(&job).unwrap_err(), "skipping existing files, storage overflow and a render log stay with EffectCraft's exporter");
     }

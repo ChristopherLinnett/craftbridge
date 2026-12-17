@@ -12,7 +12,7 @@
 mod set_media;
 
 use super::common::Scratch;
-use super::export::{QUEUED_HARDWARE, entries_under, same_files};
+use super::export::{QUEUED_HARDWARE, entries_under, run_times_marked, same_files};
 use super::{cli, scrub, scrubbed};
 use craftbridge_core::{CancelToken, CraftApp, CraftError, Engine, GpuChoice, PixelFormat};
 use craftbridge_effects::EffectCraftApp;
@@ -248,9 +248,8 @@ fn a_template_export_is_the_command_lines_export() {
     let request = json!({"output": plugin_out.join("card.mp4").display().to_string(), "format": "h264"});
     let mut mine = render(&scratch, call(&template, Some(&values), "output", request)).expect("the plugin exports");
     assert_eq!(mine["warnings"], json!([]));
-    let seconds = |doc: &mut Value| doc.pointer_mut("/rendered/0").and_then(Value::as_object_mut).map(|item| item.remove("seconds"));
-    seconds(&mut theirs);
-    seconds(&mut mine);
+    run_times_marked(&mut theirs);
+    run_times_marked(&mut mine);
     if let Some(answer) = mine.as_object_mut() {
         answer.remove("warnings");
     }

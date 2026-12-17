@@ -72,11 +72,11 @@ public class LiquifyCommands internal constructor(
     /**
      * Clear Liquify Mesh.
      *
-     * The engine describes its parameters as: {layer?, effect?: uid}
+     * The engine describes its parameters as: {layer?, effect?: uid|@uid}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layer The key `layer`: layer?
-     * @param effect The key `effect`: effect?: uid
+     * @param effect The key `effect`: effect?: uid|@uid
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -97,13 +97,13 @@ public class LiquifyCommands internal constructor(
     /**
      * Liquify Stroke.
      *
-     * The engine describes its parameters as: {layer?, effect?: uid, tool?:
+     * The engine describes its parameters as: {layer?, effect?: uid|@uid, tool?:
      *  warp|turbulence|twirlClockwise|twirlCounterclockwise|pucker|bloat|shiftPixels|reflection|clone|reconstruction|freeze|thaw,
      *  points: [[x,y],…] (effect space), size?, pressure? (1-100), jitter? (1-100), cloneOffset?: [dx,dy], time? (s) | frame?}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layer The key `layer`: layer?
-     * @param effect The key `effect`: effect?: uid
+     * @param effect The key `effect`: effect?: uid|@uid
      * @param tool The key `tool`: tool?:
      *  warp|turbulence|twirlClockwise|twirlCounterclockwise|pucker|bloat|shiftPixels|reflection|clone|reconstruction|freeze|thaw
      * @param points The key `points`: points: [[x,y],…] (effect space)

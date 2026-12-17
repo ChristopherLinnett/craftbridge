@@ -330,6 +330,32 @@ public class ViewCommands internal constructor(
     }
 
     /**
+     * Activate Pane.
+     *
+     * The engine describes its parameters as: {position: 0..3 (a pane the view layout shows: top-left, top-right, bottom-left,
+     *  bottom-right), comp?} → {position, view}
+     *
+     * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+     * @param position The key `position`: position: 0..3 (a pane the view layout shows: top-left, top-right, bottom-left, bottom-right)
+     * @param comp The key `comp`: comp?
+     * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+     * @return The engine's reply.
+     * @throws kotlin.Throwable Whatever the engine refuses the call with.
+     */
+    public suspend fun activatePane(
+        vararg namedOnly: NamedArguments,
+        position: JSONValue,
+        comp: JSONValue? = null,
+        extra: Map<String, JSONValue>? = null,
+    ): JSONValue =
+        this.engine.command(
+            "view.activatePane",
+            extra,
+            "position" to position.jsonValue,
+            "comp" to comp?.jsonValue,
+        )
+
+    /**
      * Add Guide.
      *
      * The engine describes its parameters as: {orientation?: vertical|horizontal, position? (comp px, or percent with percent: true),
@@ -712,7 +738,8 @@ public class ViewCommands internal constructor(
     /**
      * 3D View State.
      *
-     * The engine describes its parameters as: {comp?} → current 3D view, view camera, active camera layer, lights
+     * The engine describes its parameters as: {comp?} → current 3D view (the active pane's), activePosition, view of each position,
+     *  view camera, active camera layer, lights
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param comp The key `comp`: comp?
@@ -822,7 +849,8 @@ public class ViewCommands internal constructor(
     /**
      * Switch View Layout.
      *
-     * The engine describes its parameters as: {views: 1|2|4}
+     * The engine describes its parameters as: {views: 1|2|4} (2 views show the left and right panes: the right one becomes active when
+     *  the active pane is not shown)
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param views The key `views`: views: 1|2|4
@@ -1152,11 +1180,14 @@ public class ViewCommands internal constructor(
     /**
      * Set View of Pane.
      *
-     * The engine describes its parameters as: {pane: 0 (main) | 1 | 2 | 3, view:
-     *  activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, comp?}
+     * The engine describes its parameters as: {pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1), position?: 0..3 (top-left,
+     *  top-right, bottom-left, bottom-right; instead of pane), view:
+     *  activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, comp?} → {position, view, views, positions,
+     *  activePosition, pane (when given)}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
-     * @param pane The key `pane`: pane: 0 (main) | 1 | 2 | 3
+     * @param pane The key `pane`: pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1)
+     * @param position The key `position`: position?: 0..3 (top-left, top-right, bottom-left, bottom-right; instead of pane)
      * @param view The key `view`: view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3
      * @param comp The key `comp`: comp?
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
@@ -1165,7 +1196,8 @@ public class ViewCommands internal constructor(
      */
     public suspend fun setPaneView(
         vararg namedOnly: NamedArguments,
-        pane: JSONValue,
+        pane: JSONValue? = null,
+        position: JSONValue? = null,
         view: SetPaneViewView,
         comp: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -1173,7 +1205,8 @@ public class ViewCommands internal constructor(
         this.engine.command(
             "view.setPaneView",
             extra,
-            "pane" to pane.jsonValue,
+            "pane" to pane?.jsonValue,
+            "position" to position?.jsonValue,
             "view" to view.jsonValue,
             "comp" to comp?.jsonValue,
         )

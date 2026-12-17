@@ -18,6 +18,23 @@ extension EffectsEngine {
 }
 
 extension EffectsEngine.ScriptuiCommands {
+    /// Script File Dialogs.
+    ///
+    /// The engine describes its parameters as: {} → [{id, host, kind: open|save|folder, prompt, exts, label, any, many, start, shown}]: the file dialogs scripts wait on (File.openDialog, File.saveDialog, Folder.selectDialog…)
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The engine's reply.
+    /// - Throws: Whatever the engine refuses the call with.
+    public func fileDialogs(
+        extra: [String: JSONValue] = [:]
+    ) async throws -> JSONValue {
+        try await self.engine.command(
+            "scriptui.fileDialogs",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Script Window Controls.
     ///
     /// The engine describes its parameters as: {window?: id | title} → {id, title, kind, root: {id, type, name, text, value, checked, items, selection, bounds, enabled, draw (onDraw paint list), children…}}

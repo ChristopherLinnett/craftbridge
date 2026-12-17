@@ -17,6 +17,29 @@ public class KeysCommands internal constructor(
     internal val engine: EffectsEngine,
 ) {
     /**
+     * The values the engine accepts for the key `timeBase` of `keys.delete`.
+     *
+     * @constructor The value of a word, one listed here or one the engine added since; the engine checks it.
+     */
+    @JvmInline
+    public value class DeleteTimeBase(
+        /** The word the engine takes for this value. */
+        public val word: String,
+    ) : JSONRepresentable {
+        /** The value as the engine takes it: its word. */
+        override val jsonValue: JSONValue
+            get() = JSONValue.Text(word)
+
+        public companion object {
+            /** The value `layer`. */
+            public val layer: DeleteTimeBase = DeleteTimeBase("layer")
+
+            /** The value `comp`. */
+            public val comp: DeleteTimeBase = DeleteTimeBase("comp")
+        }
+    }
+
+    /**
      * The values the engine accepts for the key `which` of `keys.easyEase`.
      *
      * @constructor The value of a word, one listed here or one the engine added since; the engine checks it.
@@ -100,6 +123,29 @@ public class KeysCommands internal constructor(
 
             /** The value `autoBezier`. */
             public val autoBezier: InterpolationSpatial = InterpolationSpatial("autoBezier")
+        }
+    }
+
+    /**
+     * The values the engine accepts for the key `timeBase` of `keys.interpolation`.
+     *
+     * @constructor The value of a word, one listed here or one the engine added since; the engine checks it.
+     */
+    @JvmInline
+    public value class InterpolationTimeBase(
+        /** The word the engine takes for this value. */
+        public val word: String,
+    ) : JSONRepresentable {
+        /** The value as the engine takes it: its word. */
+        override val jsonValue: JSONValue
+            get() = JSONValue.Text(word)
+
+        public companion object {
+            /** The value `layer`. */
+            public val layer: InterpolationTimeBase = InterpolationTimeBase("layer")
+
+            /** The value `comp`. */
+            public val comp: InterpolationTimeBase = InterpolationTimeBase("comp")
         }
     }
 
@@ -198,6 +244,29 @@ public class KeysCommands internal constructor(
 
             /** The value `out`. */
             public val out: SetEaseSide = SetEaseSide("out")
+        }
+    }
+
+    /**
+     * The values the engine accepts for the key `timeBase` of `keys.velocity`.
+     *
+     * @constructor The value of a word, one listed here or one the engine added since; the engine checks it.
+     */
+    @JvmInline
+    public value class VelocityTimeBase(
+        /** The word the engine takes for this value. */
+        public val word: String,
+    ) : JSONRepresentable {
+        /** The value as the engine takes it: its word. */
+        override val jsonValue: JSONValue
+            get() = JSONValue.Text(word)
+
+        public companion object {
+            /** The value `layer`. */
+            public val layer: VelocityTimeBase = VelocityTimeBase("layer")
+
+            /** The value `comp`. */
+            public val comp: VelocityTimeBase = VelocityTimeBase("comp")
         }
     }
 
@@ -317,20 +386,32 @@ public class KeysCommands internal constructor(
     /**
      * Delete Keyframes.
      *
-     * The engine describes its parameters as: {}
+     * The engine describes its parameters as: {keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead
+     *  of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition
+     *  stay as they are), timeBase?: layer|comp, comp?}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+     * @param keys The key `keys`: keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}] (these
+     *  keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are)
+     * @param timeBase The key `timeBase`: timeBase?: layer|comp
+     * @param comp The key `comp`: comp?
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
      */
     public suspend fun delete(
         vararg namedOnly: NamedArguments,
+        keys: JSONValue? = null,
+        timeBase: DeleteTimeBase? = null,
+        comp: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "keys.delete",
             extra,
+            "keys" to keys?.jsonValue,
+            "timeBase" to timeBase?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -457,7 +538,9 @@ public class KeysCommands internal constructor(
      * Keyframe Interpolation.
      *
      * The engine describes its parameters as: {interpolation?: linear|bezier|continuousBezier|autoBezier|hold, in?|out?:
-     *  linear|bezier|hold, autoBezier?, continuous?, spatial?: linear|bezier|continuousBezier|autoBezier, roving?}
+     *  linear|bezier|hold, autoBezier?, continuous?, spatial?: linear|bezier|continuousBezier|autoBezier, roving?, keys?: [{layer,
+     *  prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}] (these keys of `comp` (default the active
+     *  one) instead of the selection; the selection and the active composition stay as they are), timeBase?: layer|comp, comp?}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param interpolation The key `interpolation`: interpolation?: linear|bezier|continuousBezier|autoBezier|hold
@@ -467,6 +550,10 @@ public class KeysCommands internal constructor(
      * @param continuous The key `continuous`: continuous?
      * @param spatial The key `spatial`: spatial?: linear|bezier|continuousBezier|autoBezier
      * @param roving The key `roving`: roving?
+     * @param keys The key `keys`: keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}] (these
+     *  keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are)
+     * @param timeBase The key `timeBase`: timeBase?: layer|comp
+     * @param comp The key `comp`: comp?
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -480,6 +567,9 @@ public class KeysCommands internal constructor(
         continuous: JSONValue? = null,
         spatial: InterpolationSpatial? = null,
         roving: JSONValue? = null,
+        keys: JSONValue? = null,
+        timeBase: InterpolationTimeBase? = null,
+        comp: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -492,6 +582,9 @@ public class KeysCommands internal constructor(
             "continuous" to continuous?.jsonValue,
             "spatial" to spatial?.jsonValue,
             "roving" to roving?.jsonValue,
+            "keys" to keys?.jsonValue,
+            "timeBase" to timeBase?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -708,17 +801,19 @@ public class KeysCommands internal constructor(
     /**
      * Select Keyframes.
      *
-     * The engine describes its parameters as: {keys: [{layer, prop: uid | path (or `path`), time (layer s by default)}], timeBase?:
-     *  layer|comp, add?, toggle?: bool (Shift+click: in or out of the selection), selectProperties?: bool (their properties and layers
-     *  too, as a Timeline click does)}
+     * The engine describes its parameters as: {keys: [{layer, prop: uid | path (or `path`), time (layer s by default) | index (0-based
+     *  stored key, instead of time)}], timeBase?: layer|comp, add?, toggle?: bool (Shift+click: in or out of the selection),
+     *  selectProperties?: bool (their properties and layers too, as a Timeline click does), comp? (only the active composition)}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
-     * @param keys The key `keys`: keys: [{layer, prop: uid | path (or `path`), time (layer s by default)}]
+     * @param keys The key `keys`: keys: [{layer, prop: uid | path (or `path`), time (layer s by default) | index (0-based stored key,
+     *  instead of time)}]
      * @param timeBase The key `timeBase`: timeBase?: layer|comp
      * @param add The key `add`: add?
      * @param toggle The key `toggle`: toggle?: bool (Shift+click: in or out of the selection)
      * @param selectProperties The key `selectProperties`: selectProperties?: bool (their properties and layers too, as a Timeline click
      *  does)
+     * @param comp The key `comp`: comp? (only the active composition)
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -730,6 +825,7 @@ public class KeysCommands internal constructor(
         add: JSONValue? = null,
         toggle: Boolean? = null,
         selectProperties: Boolean? = null,
+        comp: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -740,6 +836,7 @@ public class KeysCommands internal constructor(
             "add" to add?.jsonValue,
             "toggle" to toggle?.jsonValue,
             "selectProperties" to selectProperties?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -1165,7 +1262,9 @@ public class KeysCommands internal constructor(
      * Keyframe Velocity.
      *
      * The engine describes its parameters as: {inSpeed?, inInfluence? %, outSpeed?, outInfluence? % (numbers or per-dimension arrays),
-     *  continuous?}
+     *  continuous?, keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}] (these keys of
+     *  `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are), timeBase?:
+     *  layer|comp, comp?}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param inSpeed The key `inSpeed`: inSpeed?
@@ -1173,6 +1272,10 @@ public class KeysCommands internal constructor(
      * @param outSpeed The key `outSpeed`: outSpeed?
      * @param outInfluence The key `outInfluence`: outInfluence? % (numbers or per-dimension arrays)
      * @param continuous The key `continuous`: continuous?
+     * @param keys The key `keys`: keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}] (these
+     *  keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are)
+     * @param timeBase The key `timeBase`: timeBase?: layer|comp
+     * @param comp The key `comp`: comp?
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -1184,6 +1287,9 @@ public class KeysCommands internal constructor(
         outSpeed: JSONValue? = null,
         outInfluence: JSONValue? = null,
         continuous: JSONValue? = null,
+        keys: JSONValue? = null,
+        timeBase: VelocityTimeBase? = null,
+        comp: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -1194,6 +1300,9 @@ public class KeysCommands internal constructor(
             "outSpeed" to outSpeed?.jsonValue,
             "outInfluence" to outInfluence?.jsonValue,
             "continuous" to continuous?.jsonValue,
+            "keys" to keys?.jsonValue,
+            "timeBase" to timeBase?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**

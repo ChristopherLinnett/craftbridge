@@ -1,7 +1,7 @@
 {
   "app": "effectcraft",
   "engine": "engine",
-  "engineVersion": "0.24.1",
+  "engineVersion": "0.26.0",
   "extra": "extra",
   "extraDoc": "Keys the typed parameters do not cover, passed through as they are; the engine checks every key.",
   "fromWordDoc": "The value of a word, one listed here or one the engine added since; the engine checks it.",
@@ -413,6 +413,70 @@
         {
           "cases": [
             {
+              "doc": "The value `towardsCursor`.",
+              "name": "towardsCursor",
+              "value": "towardsCursor"
+            },
+            {
+              "doc": "The value `toCursor`.",
+              "name": "toCursor",
+              "value": "toCursor"
+            },
+            {
+              "doc": "The value `toCameraPoi`.",
+              "name": "toCameraPoi",
+              "value": "toCameraPoi"
+            }
+          ],
+          "command": "camera.dolly",
+          "doc": "The values the engine accepts for the key `mode` of `camera.dolly`.",
+          "key": "mode",
+          "name": "DollyMode"
+        },
+        {
+          "cases": [
+            {
+              "doc": "The value `aroundCursor`.",
+              "name": "aroundCursor",
+              "value": "aroundCursor"
+            },
+            {
+              "doc": "The value `aroundScene`.",
+              "name": "aroundScene",
+              "value": "aroundScene"
+            },
+            {
+              "doc": "The value `aroundCameraPoi`.",
+              "name": "aroundCameraPoi",
+              "value": "aroundCameraPoi"
+            }
+          ],
+          "command": "camera.orbit",
+          "doc": "The values the engine accepts for the key `mode` of `camera.orbit`.",
+          "key": "mode",
+          "name": "OrbitMode"
+        },
+        {
+          "cases": [
+            {
+              "doc": "The value `underCursor`.",
+              "name": "underCursor",
+              "value": "underCursor"
+            },
+            {
+              "doc": "The value `cameraPoi`.",
+              "name": "cameraPoi",
+              "value": "cameraPoi"
+            }
+          ],
+          "command": "camera.pan",
+          "doc": "The values the engine accepts for the key `mode` of `camera.pan`.",
+          "key": "mode",
+          "name": "PanMode"
+        },
+        {
+          "cases": [
+            {
               "doc": "The value `stereoPair`.",
               "name": "stereoPair",
               "value": "stereoPair"
@@ -603,7 +667,7 @@
           "summary": "Delete Selected Points."
         },
         {
-          "detail": "The engine describes its parameters as: {amount (px, + = forward), layer?, merge?}",
+          "detail": "The engine describes its parameters as: {amount (px, + = forward), mode?: towardsCursor|toCursor|toCameraPoi (alias toCameraTarget; default: along the view axis), cursor? [x,y], point? [x,y,z], layer?, merge?} — returns `pivot` (null: the point of interest or, without mode, the view axis)",
           "id": "camera.dolly",
           "journal": true,
           "name": "dolly",
@@ -614,6 +678,28 @@
               "name": "amount",
               "required": true,
               "type": "json"
+            },
+            {
+              "doc": "The key `mode`: mode?: towardsCursor|toCursor|toCameraPoi (alias toCameraTarget; default: along the view axis)",
+              "enumName": "DollyMode",
+              "key": "mode",
+              "name": "mode",
+              "required": false,
+              "type": "enum"
+            },
+            {
+              "doc": "The key `cursor`: cursor? [x,y]",
+              "key": "cursor",
+              "name": "cursor",
+              "required": false,
+              "type": "vec2"
+            },
+            {
+              "doc": "The key `point`: point? [x,y,z]",
+              "key": "point",
+              "name": "point",
+              "required": false,
+              "type": "vec3"
             },
             {
               "doc": "The key `layer`: layer?",
@@ -790,7 +876,7 @@
           "summary": "Link Focus Distance to Point of Interest."
         },
         {
-          "detail": "The engine describes its parameters as: {yaw|dx deg, pitch|dy deg, layer?, merge?} — current 3D view (camera layer in Active Camera)",
+          "detail": "The engine describes its parameters as: {yaw|dx deg, pitch|dy deg, mode?: aroundCursor|aroundScene|aroundCameraPoi (default; alias aroundCameraTarget), cursor? [x,y] comp px, point? [x,y,z] pivot, layer?, merge?} — current 3D view (camera layer in Active Camera); returns `pivot`, the world point used (null when the tool works about the point of interest)",
           "id": "camera.orbit",
           "journal": true,
           "name": "orbit",
@@ -820,6 +906,28 @@
               "doc": "The key `dy`: pitch|dy deg",
               "key": "dy",
               "name": "dy",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `mode`: mode?: aroundCursor|aroundScene|aroundCameraPoi (default; alias aroundCameraTarget)",
+              "enumName": "OrbitMode",
+              "key": "mode",
+              "name": "mode",
+              "required": false,
+              "type": "enum"
+            },
+            {
+              "doc": "The key `cursor`: cursor? [x,y] comp px",
+              "key": "cursor",
+              "name": "cursor",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `point`: point? [x,y,z] pivot",
+              "key": "point",
+              "name": "point",
               "required": false,
               "type": "json"
             },
@@ -864,7 +972,7 @@
           "summary": "Create Orbit Null."
         },
         {
-          "detail": "The engine describes its parameters as: {dx, dy (comp px), layer?, merge?}",
+          "detail": "The engine describes its parameters as: {dx, dy (comp px), mode?: underCursor|cameraPoi (default; alias toCameraTarget), cursor? [x,y], point? [x,y,z], layer?, merge?} — returns `pivot` (null: the point of interest)",
           "id": "camera.pan",
           "journal": true,
           "name": "pan",
@@ -882,6 +990,28 @@
               "name": "dy",
               "required": true,
               "type": "json"
+            },
+            {
+              "doc": "The key `mode`: mode?: underCursor|cameraPoi (default; alias toCameraTarget)",
+              "enumName": "PanMode",
+              "key": "mode",
+              "name": "mode",
+              "required": false,
+              "type": "enum"
+            },
+            {
+              "doc": "The key `cursor`: cursor? [x,y]",
+              "key": "cursor",
+              "name": "cursor",
+              "required": false,
+              "type": "vec2"
+            },
+            {
+              "doc": "The key `point`: point? [x,y,z]",
+              "key": "point",
+              "name": "point",
+              "required": false,
+              "type": "vec3"
             },
             {
               "doc": "The key `layer`: layer?",
@@ -2416,7 +2546,7 @@
           "summary": "Clear."
         },
         {
-          "detail": "The engine describes its parameters as: {layers?} (keyframes, effects or shape items when they are selected)",
+          "detail": "The engine describes its parameters as: {layers?} (layers in selection order; keyframes, effects or shape items when they are selected)",
           "id": "edit.copy",
           "journal": true,
           "name": "copy",
@@ -2472,7 +2602,7 @@
           "summary": "Copy with Relative Property Links."
         },
         {
-          "detail": "The engine describes its parameters as: {layers?} (keyframes, effects or shape items when they are selected)",
+          "detail": "The engine describes its parameters as: {layers?} (layers in selection order; keyframes, effects or shape items when they are selected)",
           "id": "edit.cut",
           "journal": true,
           "name": "cut",
@@ -2535,7 +2665,7 @@
           "summary": "Extract Work Area."
         },
         {
-          "detail": "The engine describes its parameters as: {steps?: n (undo n steps), redo?: n}",
+          "detail": "The engine describes its parameters as: {steps?: n (undo n steps), redo?: n, expect?: state id (refused when it is not the current state)}",
           "id": "edit.history",
           "journal": true,
           "name": "history",
@@ -2553,6 +2683,13 @@
               "name": "redo",
               "required": false,
               "type": "number"
+            },
+            {
+              "doc": "The key `expect`: expect?: state id (refused when it is not the current state)",
+              "key": "expect",
+              "name": "expect",
+              "required": false,
+              "type": "json"
             }
           ],
           "summary": "History."
@@ -2611,7 +2748,7 @@
           "summary": "Lift Work Area."
         },
         {
-          "detail": "The engine describes its parameters as: {} (layers, keyframes at the CTI, effects, shape items into the selected shape layers, or property links / expressions)",
+          "detail": "The engine describes its parameters as: {} (layers above the topmost selected layer, in copy order; keyframes at the CTI, effects, shape items into the selected shape layers, or property links / expressions)",
           "id": "edit.paste",
           "journal": true,
           "name": "paste",
@@ -2742,11 +2879,26 @@
           "summary": "Undo."
         },
         {
-          "detail": "The engine describes its parameters as: {}",
+          "detail": "The engine describes its parameters as: {steps?: how many (default 1; stops early when nothing is left to redo, the answer counts them), expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current state)}",
           "id": "edit.redo",
           "journal": true,
           "name": "redo",
-          "params": [],
+          "params": [
+            {
+              "doc": "The key `steps`: steps?: how many (default 1; stops early when nothing is left to redo, the answer counts them)",
+              "key": "steps",
+              "name": "steps",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `expect`: expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current state)",
+              "key": "expect",
+              "name": "expect",
+              "required": false,
+              "type": "json"
+            }
+          ],
           "summary": "Redo."
         },
         {
@@ -2782,11 +2934,26 @@
           "summary": "Split Layer."
         },
         {
-          "detail": "The engine describes its parameters as: {}",
+          "detail": "The engine describes its parameters as: {steps?: how many (default 1; stops early when the history runs out, the answer counts them), expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current state)}",
           "id": "edit.undo",
           "journal": true,
           "name": "undo",
-          "params": [],
+          "params": [
+            {
+              "doc": "The key `steps`: steps?: how many (default 1; stops early when the history runs out, the answer counts them)",
+              "key": "steps",
+              "name": "steps",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `expect`: expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current state)",
+              "key": "expect",
+              "name": "expect",
+              "required": false,
+              "type": "json"
+            }
+          ],
           "summary": "Undo."
         }
       ],
@@ -2799,7 +2966,7 @@
       "enums": [],
       "methods": [
         {
-          "detail": "The engine describes its parameters as: {index? (from edit.history.list) | id? | steps? (negative = back along the line)}",
+          "detail": "The engine describes its parameters as: {index? (from edit.history.list) | id? | steps? (negative = back along the line), expect?: state id (refused when it is not the current state)}",
           "id": "edit.history.goto",
           "journal": true,
           "name": "goto",
@@ -2822,6 +2989,13 @@
               "doc": "The key `steps`: index? (from edit.history.list) | id? | steps? (negative = back along the line)",
               "key": "steps",
               "name": "steps",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `expect`: expect?: state id (refused when it is not the current state)",
+              "key": "expect",
+              "name": "expect",
               "required": false,
               "type": "json"
             }
@@ -3878,16 +4052,23 @@
           "summary": "Essential Graphics Template."
         },
         {
-          "detail": "The engine describes its parameters as: {layer}",
+          "detail": "The engine describes its parameters as: {instance? | layer}",
           "id": "essential.instance",
           "journal": false,
           "name": "instance",
           "params": [
             {
-              "doc": "The key `layer`: layer",
+              "doc": "The key `instance`: instance? | layer",
+              "key": "instance",
+              "name": "instance",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `layer`: instance? | layer",
               "key": "layer",
               "name": "layer",
-              "required": true,
+              "required": false,
               "type": "json"
             }
           ],
@@ -3998,16 +4179,23 @@
           "summary": "Move Control."
         },
         {
-          "detail": "The engine describes its parameters as: {layer, control? (default: all overridden)}",
+          "detail": "The engine describes its parameters as: {instance? | layer, control? (default: all overridden)}",
           "id": "essential.pushToComp",
           "journal": true,
           "name": "pushToComp",
           "params": [
             {
-              "doc": "The key `layer`: layer",
+              "doc": "The key `instance`: instance? | layer",
+              "key": "instance",
+              "name": "instance",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `layer`: instance? | layer",
               "key": "layer",
               "name": "layer",
-              "required": true,
+              "required": false,
               "type": "json"
             },
             {
@@ -4074,16 +4262,23 @@
           "summary": "Rename Control."
         },
         {
-          "detail": "The engine describes its parameters as: {layer, control? (default: all overridden)}",
+          "detail": "The engine describes its parameters as: {instance? | layer, control? (default: all overridden)}",
           "id": "essential.revert",
           "journal": true,
           "name": "revert",
           "params": [
             {
-              "doc": "The key `layer`: layer",
+              "doc": "The key `instance`: instance? | layer",
+              "key": "instance",
+              "name": "instance",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `layer`: instance? | layer",
               "key": "layer",
               "name": "layer",
-              "required": true,
+              "required": false,
               "type": "json"
             },
             {
@@ -4097,16 +4292,23 @@
           "summary": "Revert."
         },
         {
-          "detail": "The engine describes its parameters as: {layer, control: id|name, value | item (media)}",
+          "detail": "The engine describes its parameters as: {instance? | layer, control: id|name, value | item (media)}",
           "id": "essential.set",
           "journal": true,
           "name": "set",
           "params": [
             {
-              "doc": "The key `layer`: layer",
+              "doc": "The key `instance`: instance? | layer",
+              "key": "instance",
+              "name": "instance",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `layer`: instance? | layer",
               "key": "layer",
               "name": "layer",
-              "required": true,
+              "required": false,
               "type": "json"
             },
             {
@@ -5129,7 +5331,7 @@
           "summary": "Find Missing."
         },
         {
-          "detail": "The engine describes its parameters as: {paths: [string] (files or folders), sequence?: bool (the Sequence checkbox: true imports numbered stills of one run as one image sequence, one picked file bringing its whole run and several picked files that range; default false: picked or dropped files import as stills, as in After Effects; folders' runs import as sequences; false imports stills and a folder's files individually), alphabetical?: bool (Force Alphabetical Order: every image of that type in the folder, by name), frameRate?: fps (image sequences; default Settings ▸ Import ▸ Sequence Footage), importAs?: footage|composition|compositionLayerSizes (Photoshop, PDF, Illustrator and EPS files), layer?: name|index (footage of one Photoshop layer), page?: number from 1 (PDF / Illustrator page), drag?: bool (dropped files: Settings ▸ Import ▸ Default Drag Import As; files import as stills unless sequence), addToComp?: bool (also add them to the active comp, at time?, index?, position? as in layer.addItem), newComp?: bool (make one new composition of the footage and solids imported, as file.newCompFromSelection with single; a layered file imported as a composition is that composition and gets no other; takes precedence over addToComp), background?: bool (probe the files in a background job, jobs.list / jobs.wait; returns {job})}",
+          "detail": "The engine describes its parameters as: {paths: [string] (files or folders), sequence?: bool (the Sequence checkbox: true imports numbered stills of one run as one image sequence, one picked file bringing its whole run and several picked files that range; default false: picked or dropped files import as stills, as in After Effects; folders' runs import as sequences; false imports stills and a folder's files individually), alphabetical?: bool (Force Alphabetical Order: every image of that type in the folder, by name), preserveSequenceRuns?: bool (with alphabetical, sort within numbered runs and keep them separate), frameRate?: fps (image sequences; default Settings ▸ Import ▸ Sequence Footage), importAs?: footage|composition|compositionLayerSizes (Photoshop, PhotoCraft, PDF, Illustrator and EPS files), layer?: name|index (footage of one Photoshop layer), page?: number from 1 (PDF / Illustrator page), drag?: bool (dropped files: Settings ▸ Import ▸ Default Drag Import As; files import as stills unless sequence), addToComp?: bool (also add them to the active comp, at time?, index?, position? as in layer.addItem), newComp?: bool (make one new composition of the footage and solids imported, as file.newCompFromSelection with single; a layered file imported as a composition is that composition and gets no other; takes precedence over addToComp), background?: bool (probe the files in a background job, jobs.list / jobs.wait; returns {job})}",
           "id": "file.import",
           "journal": true,
           "name": "import",
@@ -5156,6 +5358,13 @@
               "type": "bool"
             },
             {
+              "doc": "The key `preserveSequenceRuns`: preserveSequenceRuns?: bool (with alphabetical, sort within numbered runs and keep them separate)",
+              "key": "preserveSequenceRuns",
+              "name": "preserveSequenceRuns",
+              "required": false,
+              "type": "bool"
+            },
+            {
               "doc": "The key `frameRate`: frameRate?: fps (image sequences; default Settings ▸ Import ▸ Sequence Footage)",
               "key": "frameRate",
               "name": "frameRate",
@@ -5163,7 +5372,7 @@
               "type": "number"
             },
             {
-              "doc": "The key `importAs`: importAs?: footage|composition|compositionLayerSizes (Photoshop, PDF, Illustrator and EPS files)",
+              "doc": "The key `importAs`: importAs?: footage|composition|compositionLayerSizes (Photoshop, PhotoCraft, PDF, Illustrator and EPS files)",
               "enumName": "ImportImportAs",
               "key": "importAs",
               "name": "importAs",
@@ -5433,7 +5642,7 @@
               "type": "number"
             }
           ],
-          "summary": "Adobe Premiere Pro Project."
+          "summary": "Timeline Interchange File."
         },
         {
           "detail": "The engine describes its parameters as: {} (always disabled: undocumented format)",
@@ -7081,6 +7290,24 @@
         {
           "cases": [
             {
+              "doc": "The value `layer`.",
+              "name": "layer",
+              "value": "layer"
+            },
+            {
+              "doc": "The value `comp`.",
+              "name": "comp",
+              "value": "comp"
+            }
+          ],
+          "command": "keys.delete",
+          "doc": "The values the engine accepts for the key `timeBase` of `keys.delete`.",
+          "key": "timeBase",
+          "name": "DeleteTimeBase"
+        },
+        {
+          "cases": [
+            {
               "doc": "The value `both`.",
               "name": "both",
               "value": "both"
@@ -7175,6 +7402,24 @@
               "value": "comp"
             }
           ],
+          "command": "keys.interpolation",
+          "doc": "The values the engine accepts for the key `timeBase` of `keys.interpolation`.",
+          "key": "timeBase",
+          "name": "InterpolationTimeBase"
+        },
+        {
+          "cases": [
+            {
+              "doc": "The value `layer`.",
+              "name": "layer",
+              "value": "layer"
+            },
+            {
+              "doc": "The value `comp`.",
+              "name": "comp",
+              "value": "comp"
+            }
+          ],
           "command": "keys.select",
           "doc": "The values the engine accepts for the key `timeBase` of `keys.select`.",
           "key": "timeBase",
@@ -7243,6 +7488,24 @@
           "doc": "The values the engine accepts for the key `side` of `keys.setEase`.",
           "key": "side",
           "name": "SetEaseSide"
+        },
+        {
+          "cases": [
+            {
+              "doc": "The value `layer`.",
+              "name": "layer",
+              "value": "layer"
+            },
+            {
+              "doc": "The value `comp`.",
+              "name": "comp",
+              "value": "comp"
+            }
+          ],
+          "command": "keys.velocity",
+          "doc": "The values the engine accepts for the key `timeBase` of `keys.velocity`.",
+          "key": "timeBase",
+          "name": "VelocityTimeBase"
         },
         {
           "cases": [
@@ -7330,11 +7593,34 @@
           "summary": "Copy Keyframes."
         },
         {
-          "detail": "The engine describes its parameters as: {}",
+          "detail": "The engine describes its parameters as: {keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are), timeBase?: layer|comp, comp?}",
           "id": "keys.delete",
           "journal": true,
           "name": "delete",
-          "params": [],
+          "params": [
+            {
+              "doc": "The key `keys`: keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are)",
+              "key": "keys",
+              "name": "keys",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `timeBase`: timeBase?: layer|comp",
+              "enumName": "DeleteTimeBase",
+              "key": "timeBase",
+              "name": "timeBase",
+              "required": false,
+              "type": "enum"
+            },
+            {
+              "doc": "The key `comp`: comp?",
+              "key": "comp",
+              "name": "comp",
+              "required": false,
+              "type": "json"
+            }
+          ],
           "summary": "Delete Keyframes."
         },
         {
@@ -7403,7 +7689,7 @@
           "summary": "Keyframe Info."
         },
         {
-          "detail": "The engine describes its parameters as: {interpolation?: linear|bezier|continuousBezier|autoBezier|hold, in?|out?: linear|bezier|hold, autoBezier?, continuous?, spatial?: linear|bezier|continuousBezier|autoBezier, roving?}",
+          "detail": "The engine describes its parameters as: {interpolation?: linear|bezier|continuousBezier|autoBezier|hold, in?|out?: linear|bezier|hold, autoBezier?, continuous?, spatial?: linear|bezier|continuousBezier|autoBezier, roving?, keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are), timeBase?: layer|comp, comp?}",
           "id": "keys.interpolation",
           "journal": true,
           "name": "interpolation",
@@ -7456,6 +7742,28 @@
               "doc": "The key `roving`: roving?",
               "key": "roving",
               "name": "roving",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `keys`: keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are)",
+              "key": "keys",
+              "name": "keys",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `timeBase`: timeBase?: layer|comp",
+              "enumName": "InterpolationTimeBase",
+              "key": "timeBase",
+              "name": "timeBase",
+              "required": false,
+              "type": "enum"
+            },
+            {
+              "doc": "The key `comp`: comp?",
+              "key": "comp",
+              "name": "comp",
               "required": false,
               "type": "json"
             }
@@ -7631,13 +7939,13 @@
           "summary": "RPF Camera Import."
         },
         {
-          "detail": "The engine describes its parameters as: {keys: [{layer, prop: uid | path (or `path`), time (layer s by default)}], timeBase?: layer|comp, add?, toggle?: bool (Shift+click: in or out of the selection), selectProperties?: bool (their properties and layers too, as a Timeline click does)}",
+          "detail": "The engine describes its parameters as: {keys: [{layer, prop: uid | path (or `path`), time (layer s by default) | index (0-based stored key, instead of time)}], timeBase?: layer|comp, add?, toggle?: bool (Shift+click: in or out of the selection), selectProperties?: bool (their properties and layers too, as a Timeline click does), comp? (only the active composition)}",
           "id": "keys.select",
           "journal": true,
           "name": "select",
           "params": [
             {
-              "doc": "The key `keys`: keys: [{layer, prop: uid | path (or `path`), time (layer s by default)}]",
+              "doc": "The key `keys`: keys: [{layer, prop: uid | path (or `path`), time (layer s by default) | index (0-based stored key, instead of time)}]",
               "key": "keys",
               "name": "keys",
               "required": true,
@@ -7671,6 +7979,13 @@
               "name": "selectProperties",
               "required": false,
               "type": "bool"
+            },
+            {
+              "doc": "The key `comp`: comp? (only the active composition)",
+              "key": "comp",
+              "name": "comp",
+              "required": false,
+              "type": "json"
             }
           ],
           "summary": "Select Keyframes."
@@ -8117,7 +8432,7 @@
           "summary": "Transform Keyframes."
         },
         {
-          "detail": "The engine describes its parameters as: {inSpeed?, inInfluence? %, outSpeed?, outInfluence? % (numbers or per-dimension arrays), continuous?}",
+          "detail": "The engine describes its parameters as: {inSpeed?, inInfluence? %, outSpeed?, outInfluence? % (numbers or per-dimension arrays), continuous?, keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are), timeBase?: layer|comp, comp?}",
           "id": "keys.velocity",
           "journal": true,
           "name": "velocity",
@@ -8154,6 +8469,28 @@
               "doc": "The key `continuous`: continuous?",
               "key": "continuous",
               "name": "continuous",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `keys`: keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are)",
+              "key": "keys",
+              "name": "keys",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `timeBase`: timeBase?: layer|comp",
+              "enumName": "VelocityTimeBase",
+              "key": "timeBase",
+              "name": "timeBase",
+              "required": false,
+              "type": "enum"
+            },
+            {
+              "doc": "The key `comp`: comp?",
+              "key": "comp",
+              "name": "comp",
               "required": false,
               "type": "json"
             }
@@ -9368,6 +9705,11 @@
               "doc": "The value `flipV`.",
               "name": "flipV",
               "value": "flipV"
+            },
+            {
+              "doc": "The value `offsetPosition`.",
+              "name": "offsetPosition",
+              "value": "offsetPosition"
             }
           ],
           "command": "layer.transform",
@@ -9473,7 +9815,7 @@
           "summary": "Add Marker."
         },
         {
-          "detail": "The engine describes its parameters as: {layer?, shape?: rect|ellipse|rounded|polygon|star, rect? [x,y,w,h] (layer space; a polygon or star fits its width), roundness? (a rounded rectangle's corner radius in px; default 20), mode?}",
+          "detail": "The engine describes its parameters as: {layer?, shape?: rect|ellipse|rounded|polygon|star, rect? [x,y,w,h] (layer space; a polygon or star fits its width), fitToLayer? (use the full image or video layer bounds instead of rect), roundness? (a rounded rectangle's corner radius in px; default 20), mode?}",
           "id": "layer.addMask",
           "journal": true,
           "name": "addMask",
@@ -9501,6 +9843,13 @@
               "type": "json"
             },
             {
+              "doc": "The key `fitToLayer`: fitToLayer? (use the full image or video layer bounds instead of rect)",
+              "key": "fitToLayer",
+              "name": "fitToLayer",
+              "required": false,
+              "type": "json"
+            },
+            {
               "doc": "The key `roundness`: roundness? (a rounded rectangle's corner radius in px; default 20)",
               "key": "roundness",
               "name": "roundness",
@@ -9518,7 +9867,7 @@
           "summary": "New Mask."
         },
         {
-          "detail": "The engine describes its parameters as: {layer?, kind: group|rect|ellipse|star|polygon|path|fill|stroke|gfill|gstroke|trim|repeater|round|offset|pucker|twist|zigzag|wiggle|wiggler|merge|frontColor|bevelColor|sideColor|backColor, group?: uid|path} → {uid, path} (frontColor…backColor: the group's Front / Bevel / Side / Back item, which colours that surface of every extruded paint in the group in Advanced 3D)",
+          "detail": "The engine describes its parameters as: {layer?, kind: group|rect|ellipse|star|polygon|path|fill|stroke|gfill|gstroke|trim|repeater|round|offset|pucker|twist|zigzag|wiggle|wiggler|merge|frontColor|bevelColor|sideColor|backColor, group?: uid|path, paint?: bool} → {uid, path} (frontColor…backColor: the group's Front / Bevel / Side / Back item, which colours that surface of every extruded paint in the group in Advanced 3D; merge with paint: Mode Add, below the last path or group, with the Tools bar's Stroke and Fill below it if no paint is there)",
           "id": "layer.addShapeItem",
           "journal": true,
           "name": "addShapeItem",
@@ -9543,6 +9892,13 @@
               "name": "group",
               "required": false,
               "type": "json"
+            },
+            {
+              "doc": "The key `paint`: paint?: bool",
+              "key": "paint",
+              "name": "paint",
+              "required": false,
+              "type": "bool"
             }
           ],
           "summary": "Add (Shape)."
@@ -11770,6 +12126,43 @@
           "summary": "Replace Layer Source."
         },
         {
+          "detail": "The engine describes its parameters as: {layer?, comp?, time?: seconds, frame?}: resets camera position, point of interest, orientation and rotation at the target time using the current lens",
+          "id": "layer.resetCameraPose",
+          "journal": true,
+          "name": "resetCameraPose",
+          "params": [
+            {
+              "doc": "The key `layer`: layer?",
+              "key": "layer",
+              "name": "layer",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `comp`: comp?",
+              "key": "comp",
+              "name": "comp",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `time`: time?: seconds",
+              "key": "time",
+              "name": "time",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `frame`: frame?",
+              "key": "frame",
+              "name": "frame",
+              "required": false,
+              "type": "json"
+            }
+          ],
+          "summary": "Reset Camera Pose at Current Time."
+        },
+        {
           "detail": "The engine describes its parameters as: {comp?}",
           "id": "layer.revealExpressionErrors",
           "journal": true,
@@ -11887,13 +12280,13 @@
           "summary": "Scene Edit Detection."
         },
         {
-          "detail": "The engine describes its parameters as: {layers: [id|name|#n], add?, toggle?}",
+          "detail": "The engine describes its parameters as: {layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or toggle appends), add?, toggle?}",
           "id": "layer.select",
           "journal": true,
           "name": "select",
           "params": [
             {
-              "doc": "The key `layers`: layers: [id|name|#n]",
+              "doc": "The key `layers`: layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or toggle appends)",
               "key": "layers",
               "name": "layers",
               "required": true,
@@ -12040,7 +12433,7 @@
           "summary": "Layer Comment."
         },
         {
-          "detail": "The engine describes its parameters as: {layer?, mask: index|uid|name, mode?, inverted?}",
+          "detail": "The engine describes its parameters as: {layer?, mask: index|uid|@uid|name, mode?, inverted?}",
           "id": "layer.setMask",
           "journal": true,
           "name": "setMask",
@@ -12053,11 +12446,11 @@
               "type": "json"
             },
             {
-              "doc": "The key `mask`: mask: index|uid|name",
+              "doc": "The key `mask`: mask: index|uid|@uid|name",
               "key": "mask",
               "name": "mask",
               "required": true,
-              "type": "ref"
+              "type": "json"
             },
             {
               "doc": "The key `mode`: mode?",
@@ -12152,7 +12545,7 @@
           "summary": "Layer Switch."
         },
         {
-          "detail": "The engine describes its parameters as: {layer?, range?: [start, end] (characters; default all), text? (also renames a text layer whose name still follows its text), font?, style?, size?, fill?, stroke?, applyFill?, applyStroke?, strokeWidth?, tracking?, leading?: px|\"auto\", baselineShift? px, hScale? %, vScale? %, tsume? %, fauxBold?, fauxItalic?, allCaps?, smallCaps?, baseline?: normal|superscript|subscript, superscript?, subscript?, kerning?: metrics|optical|number, ligatures?, discretionaryLigatures? (OpenType), contextualAlternates?, stylisticAlternates?, stylisticSets?: [1–20], ss01?, ss02?, ss03?, ss04?, ss05?, ss06?, ss07?, ss08?, ss09?, ss10?, ss11?, ss12?, ss13?, ss14?, ss15?, ss16?, ss17?, ss18?, ss19?, ss20?, swash?, titling?, ordinals?, fractions?, allSmallCaps?, figureStyle?: default|lining|oldStyle, figureWidth?: default|proportional|tabular, figures?, variations?: {tag: value} (variable font axes; null resets), justify?: left|center|right|justifyLeft|justifyCenter|justifyRight|justifyAll, indentLeft?, indentRight?, indentFirst?, spaceBefore?, spaceAfter?, direction?: ltr|rtl, composer?: everyLine|singleLine, hangingPunctuation?, strokeOverFill?, lineJoin?: miter|round|bevel, box?: [x,y,w,h]|null (layer space), vertical?}",
+          "detail": "The engine describes its parameters as: {layer?, selected? (every selected, unlocked text layer, none if no layer qualifies; if `layer` names a layer outside the selection, only that layer; not with a range), layers?: [layer] (those of them that are unlocked text layers, whatever is selected; not with a range), range?: [start, end] (characters of one layer; default all), text? (also renames a text layer whose name still follows its text), font?, style?, size?, fill?, stroke?, applyFill?, applyStroke?, strokeWidth?, tracking?, leading?: px|\"auto\", baselineShift? px, hScale? %, vScale? %, tsume? %, fauxBold?, fauxItalic?, allCaps?, smallCaps?, baseline?: normal|superscript|subscript, superscript?, subscript?, kerning?: metrics|optical|number, ligatures?, discretionaryLigatures? (OpenType), contextualAlternates?, stylisticAlternates?, stylisticSets?: [1–20], ss01?, ss02?, ss03?, ss04?, ss05?, ss06?, ss07?, ss08?, ss09?, ss10?, ss11?, ss12?, ss13?, ss14?, ss15?, ss16?, ss17?, ss18?, ss19?, ss20?, swash?, titling?, ordinals?, fractions?, allSmallCaps?, figureStyle?: default|lining|oldStyle, figureWidth?: default|proportional|tabular, figures?, variations?: {tag: value} (variable font axes; null resets), justify?: left|center|right|justifyLeft|justifyCenter|justifyRight|justifyAll, indentLeft?, indentRight?, indentFirst?, spaceBefore?, spaceAfter?, direction?: ltr|rtl, composer?: everyLine|singleLine, hangingPunctuation?, strokeOverFill?, lineJoin?: miter|round|bevel, box?: [x,y,w,h]|null (layer space), vertical?}",
           "id": "layer.setText",
           "journal": true,
           "name": "setText",
@@ -12165,7 +12558,21 @@
               "type": "json"
             },
             {
-              "doc": "The key `range`: range?: [start, end] (characters; default all)",
+              "doc": "The key `selected`: selected? (every selected, unlocked text layer, none if no layer qualifies; if `layer` names a layer outside the selection, only that layer; not with a range)",
+              "key": "selected",
+              "name": "selected",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `layers`: layers?: [layer] (those of them that are unlocked text layers, whatever is selected; not with a range)",
+              "key": "layers",
+              "name": "layers",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `range`: range?: [start, end] (characters of one layer; default all)",
               "key": "range",
               "name": "range",
               "required": false,
@@ -13073,11 +13480,18 @@
           "summary": "Track Matte."
         },
         {
-          "detail": "The engine describes its parameters as: {layers?, op: reset|center|fit|fitWidth|fitHeight|flipH|flipV}",
+          "detail": "The engine describes its parameters as: {layer?, layers?, op: reset|center|fit|fitWidth|fitHeight|flipH|flipV|offsetPosition, delta? [x,y,z] (offsetPosition translates Position and every key in parent space), merge?}",
           "id": "layer.transform",
           "journal": true,
           "name": "transform",
           "params": [
+            {
+              "doc": "The key `layer`: layer?",
+              "key": "layer",
+              "name": "layer",
+              "required": false,
+              "type": "json"
+            },
             {
               "doc": "The key `layers`: layers?",
               "key": "layers",
@@ -13086,12 +13500,26 @@
               "type": "json"
             },
             {
-              "doc": "The key `op`: op: reset|center|fit|fitWidth|fitHeight|flipH|flipV",
+              "doc": "The key `op`: op: reset|center|fit|fitWidth|fitHeight|flipH|flipV|offsetPosition",
               "enumName": "TransformOp",
               "key": "op",
               "name": "op",
               "required": true,
               "type": "enum"
+            },
+            {
+              "doc": "The key `delta`: delta? [x,y,z] (offsetPosition translates Position and every key in parent space)",
+              "key": "delta",
+              "name": "delta",
+              "required": false,
+              "type": "vec3"
+            },
+            {
+              "doc": "The key `merge`: merge?",
+              "key": "merge",
+              "name": "merge",
+              "required": false,
+              "type": "json"
             }
           ],
           "summary": "Transform."
@@ -14397,7 +14825,7 @@
       ],
       "methods": [
         {
-          "detail": "The engine describes its parameters as: {layer?, effect?: uid}",
+          "detail": "The engine describes its parameters as: {layer?, effect?: uid|@uid}",
           "id": "liquify.clear",
           "journal": true,
           "name": "clear",
@@ -14410,7 +14838,7 @@
               "type": "json"
             },
             {
-              "doc": "The key `effect`: effect?: uid",
+              "doc": "The key `effect`: effect?: uid|@uid",
               "key": "effect",
               "name": "effect",
               "required": false,
@@ -14420,7 +14848,7 @@
           "summary": "Clear Liquify Mesh."
         },
         {
-          "detail": "The engine describes its parameters as: {layer?, effect?: uid, tool?: warp|turbulence|twirlClockwise|twirlCounterclockwise|pucker|bloat|shiftPixels|reflection|clone|reconstruction|freeze|thaw, points: [[x,y],…] (effect space), size?, pressure? (1-100), jitter? (1-100), cloneOffset?: [dx,dy], time? (s) | frame?}",
+          "detail": "The engine describes its parameters as: {layer?, effect?: uid|@uid, tool?: warp|turbulence|twirlClockwise|twirlCounterclockwise|pucker|bloat|shiftPixels|reflection|clone|reconstruction|freeze|thaw, points: [[x,y],…] (effect space), size?, pressure? (1-100), jitter? (1-100), cloneOffset?: [dx,dy], time? (s) | frame?}",
           "id": "liquify.stroke",
           "journal": true,
           "name": "stroke",
@@ -14433,7 +14861,7 @@
               "type": "json"
             },
             {
-              "doc": "The key `effect`: effect?: uid",
+              "doc": "The key `effect`: effect?: uid|@uid",
               "key": "effect",
               "name": "effect",
               "required": false,
@@ -15974,7 +16402,7 @@
           "summary": "Import."
         },
         {
-          "detail": "The engine describes its parameters as: {path?, importableOnly?}",
+          "detail": "The engine describes its parameters as: {path?, importableOnly?, collapseSequences?: each image sequence as one entry}",
           "id": "mediaBrowser.list",
           "journal": false,
           "name": "list",
@@ -15990,6 +16418,13 @@
               "doc": "The key `importableOnly`: importableOnly?",
               "key": "importableOnly",
               "name": "importableOnly",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `collapseSequences`: collapseSequences?: each image sequence as one entry",
+              "key": "collapseSequences",
+              "name": "collapseSequences",
               "required": false,
               "type": "json"
             }
@@ -16899,7 +17334,7 @@
       "enums": [],
       "methods": [
         {
-          "detail": "The engine describes its parameters as: {layer?, mask?}",
+          "detail": "The engine describes its parameters as: {layer?, layers?, mask?, items?: [uid]}",
           "id": "path.convertToBezier",
           "journal": true,
           "name": "convertToBezier",
@@ -16912,9 +17347,23 @@
               "type": "json"
             },
             {
+              "doc": "The key `layers`: layers?",
+              "key": "layers",
+              "name": "layers",
+              "required": false,
+              "type": "json"
+            },
+            {
               "doc": "The key `mask`: mask?",
               "key": "mask",
               "name": "mask",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `items`: items?: [uid]",
+              "key": "items",
+              "name": "items",
               "required": false,
               "type": "json"
             }
@@ -18226,7 +18675,7 @@
           "summary": "Get Property."
         },
         {
-          "detail": "The engine describes its parameters as: {layer?, prop: uid, index (1-based among its siblings)}",
+          "detail": "The engine describes its parameters as: {layer?, prop: uid, parent?: destination shape Contents uid, index (1-based in destination; siblings when parent omitted)}",
           "id": "prop.moveGroup",
           "journal": true,
           "name": "moveGroup",
@@ -18246,7 +18695,14 @@
               "type": "json"
             },
             {
-              "doc": "The key `index`: index (1-based among its siblings)",
+              "doc": "The key `parent`: parent?: destination shape Contents uid",
+              "key": "parent",
+              "name": "parent",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `index`: index (1-based in destination; siblings when parent omitted)",
               "key": "index",
               "name": "index",
               "required": true,
@@ -18784,7 +19240,7 @@
       ],
       "methods": [
         {
-          "detail": "The engine describes its parameters as: {layer?, kind?: position|advanced|bend|starch|overlap, position: [x,y] (effect space), time? (s) | frame?, mesh?: uid, newMesh?, density?, expansion?, triangles?}",
+          "detail": "The engine describes its parameters as: {layer?, kind?: position|advanced|bend|starch|overlap, position: [x,y] (effect space), time? (s) | frame?, mesh?: uid, newMesh?, density?, expansion?, triangles?, merge?}",
           "id": "puppet.addPin",
           "journal": true,
           "name": "addPin",
@@ -18857,6 +19313,13 @@
               "doc": "The key `triangles`: triangles?",
               "key": "triangles",
               "name": "triangles",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `merge`: merge?",
+              "key": "merge",
+              "name": "merge",
               "required": false,
               "type": "json"
             }
@@ -19010,7 +19473,7 @@
           "summary": "Puppet Mesh Options."
         },
         {
-          "detail": "The engine describes its parameters as: {layer?, pin: uid | name, position: [x,y], time? | frame?, merge?}",
+          "detail": "The engine describes its parameters as: {layer?, pin: uid | name, position: [x,y], time? | frame?, merge?, place?, madeMesh?: uid (the mesh the press that placed the pin made; removed when the placement leaves it empty)}",
           "id": "puppet.movePin",
           "journal": true,
           "name": "movePin",
@@ -19054,6 +19517,20 @@
               "doc": "The key `merge`: merge?",
               "key": "merge",
               "name": "merge",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `place`: place?",
+              "key": "place",
+              "name": "place",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `madeMesh`: madeMesh?: uid (the mesh the press that placed the pin made; removed when the placement leaves it empty)",
+              "key": "madeMesh",
+              "name": "madeMesh",
               "required": false,
               "type": "json"
             }
@@ -20290,7 +20767,7 @@
       ],
       "methods": [
         {
-          "detail": "The engine describes its parameters as: {comp?: id|name, template?: Render Settings template, format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff, output?: path|template, log?: errorsOnly|plusSettings|plusPerFrameInfo, quality?: best|draft|1-100 (jpeg, webm), resolution?: full|half|third|quarter|scale, proxyUse?, effects?, solo?, guideLayers?, colorDepth?, frameBlending?, fieldRender?, pulldown?, motionBlur?, timeSpan?: workArea|comp|custom, start?: s, end?: s, duration?: s, frameRate?: fps|null, skipExisting?: bool, storageOverflow?: bool, channels?: rgb|rgba|alpha, color?, bitrate?: kbps, webmBitrate?, keyframeInterval?, proresProfile?, exrCompression?, exrBitDepth?, profile?, level?, rateControl?, webmCodec?, audioBitrate?, opusApplication?, crop?, resize?, includeProjectLink?, audio?: auto|on|off, sampleRate?, audioChannels?, audioFormat?, loop?: bool (values as in setRenderSettings / setOutputModule)}",
+          "detail": "The engine describes its parameters as: {comp?: id|name, comps?: [id|name, …] (one item each, one undo step), template?: Render Settings template, format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff, output?: path|template, log?: errorsOnly|plusSettings|plusPerFrameInfo, quality?: best|draft|1-100 (jpeg, webm), resolution?: full|half|third|quarter|scale, proxyUse?, effects?, solo?, guideLayers?, colorDepth?, frameBlending?, fieldRender?, pulldown?, motionBlur?, timeSpan?: workArea|comp|custom, start?: s, end?: s, duration?: s, frameRate?: fps|null, skipExisting?: bool, storageOverflow?: bool, channels?: rgb|rgba|alpha, color?, bitrate?: kbps, webmBitrate?, keyframeInterval?, proresProfile?, exrCompression?, exrBitDepth?, profile?, level?, rateControl?, webmCodec?, audioBitrate?, opusApplication?, crop?, resize?, includeProjectLink?, audio?: auto|on|off, sampleRate?, audioChannels?, audioFormat?, loop?: bool (values as in setRenderSettings / setOutputModule)}",
           "id": "renderQueue.add",
           "journal": true,
           "name": "add",
@@ -20301,6 +20778,13 @@
               "name": "comp",
               "required": false,
               "type": "ref"
+            },
+            {
+              "doc": "The key `comps`: comps?: [id|name, …] (one item each, one undo step)",
+              "key": "comps",
+              "name": "comps",
+              "required": false,
+              "type": "json"
             },
             {
               "doc": "The key `template`: template?: Render Settings template",
@@ -20619,22 +21103,29 @@
           "summary": "Add to Render Queue."
         },
         {
-          "detail": "The engine describes its parameters as: {item?|index?, renderSettings?: template name, outputModule?: template name, module?: n}",
+          "detail": "The engine describes its parameters as: {item?|index?|items?: [id, …], renderSettings?: template name, outputModule?: template name, module?: n}",
           "id": "renderQueue.applyTemplate",
           "journal": true,
           "name": "applyTemplate",
           "params": [
             {
-              "doc": "The key `item`: item?|index?",
+              "doc": "The key `item`: item?|index?|items?: [id, …]",
               "key": "item",
               "name": "item",
               "required": false,
               "type": "json"
             },
             {
-              "doc": "The key `index`: item?|index?",
+              "doc": "The key `index`: item?|index?|items?: [id, …]",
               "key": "index",
               "name": "index",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `items`: item?|index?|items?: [id, …]",
+              "key": "items",
+              "name": "items",
               "required": false,
               "type": "json"
             },
@@ -20726,27 +21217,34 @@
           "summary": "Render Queue Items."
         },
         {
-          "detail": "The engine describes its parameters as: {item?|index?, to: n (1-based)}",
+          "detail": "The engine describes its parameters as: {item?|index?|items?: [id, …], to: n (1-based; the moved items stay together)}",
           "id": "renderQueue.move",
           "journal": true,
           "name": "move",
           "params": [
             {
-              "doc": "The key `item`: item?|index?",
+              "doc": "The key `item`: item?|index?|items?: [id, …]",
               "key": "item",
               "name": "item",
               "required": false,
               "type": "json"
             },
             {
-              "doc": "The key `index`: item?|index?",
+              "doc": "The key `index`: item?|index?|items?: [id, …]",
               "key": "index",
               "name": "index",
               "required": false,
               "type": "json"
             },
             {
-              "doc": "The key `to`: to: n (1-based)",
+              "doc": "The key `items`: item?|index?|items?: [id, …]",
+              "key": "items",
+              "name": "items",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `to`: to: n (1-based; the moved items stay together)",
               "key": "to",
               "name": "to",
               "required": true,
@@ -20756,7 +21254,15 @@
           "summary": "Move in Render Queue."
         },
         {
-          "detail": "The engine describes its parameters as: {item?: id, index?: n}",
+          "detail": "The engine describes its parameters as: {}",
+          "id": "renderQueue.progress",
+          "journal": false,
+          "name": "progress",
+          "params": [],
+          "summary": "Render Queue Progress."
+        },
+        {
+          "detail": "The engine describes its parameters as: {item?: id, index?: n, items?: [id, …]}",
           "id": "renderQueue.remove",
           "journal": true,
           "name": "remove",
@@ -20774,6 +21280,13 @@
               "name": "index",
               "required": false,
               "type": "number"
+            },
+            {
+              "doc": "The key `items`: items?: [id, …]",
+              "key": "items",
+              "name": "items",
+              "required": false,
+              "type": "json"
             }
           ],
           "summary": "Remove from Render Queue."
@@ -20838,22 +21351,29 @@
           "summary": "Save Template."
         },
         {
-          "detail": "The engine describes its parameters as: {item?|index?, log: errorsOnly|plusSettings|plusPerFrameInfo}",
+          "detail": "The engine describes its parameters as: {item?|index?|items?: [id, …], log: errorsOnly|plusSettings|plusPerFrameInfo}",
           "id": "renderQueue.setLog",
           "journal": true,
           "name": "setLog",
           "params": [
             {
-              "doc": "The key `item`: item?|index?",
+              "doc": "The key `item`: item?|index?|items?: [id, …]",
               "key": "item",
               "name": "item",
               "required": false,
               "type": "json"
             },
             {
-              "doc": "The key `index`: item?|index?",
+              "doc": "The key `index`: item?|index?|items?: [id, …]",
               "key": "index",
               "name": "index",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `items`: item?|index?|items?: [id, …]",
+              "key": "items",
+              "name": "items",
               "required": false,
               "type": "json"
             },
@@ -20885,22 +21405,29 @@
           "summary": "Notify When Done."
         },
         {
-          "detail": "The engine describes its parameters as: {item?|index?, module?: n, path: file path or template like [compName].[fileExtension]}",
+          "detail": "The engine describes its parameters as: {item?|index?|items?: [id, …], module?: n, path?: file path or template like [compName].[fileExtension], folder?: folder (each output keeps its file name)}",
           "id": "renderQueue.setOutput",
           "journal": true,
           "name": "setOutput",
           "params": [
             {
-              "doc": "The key `item`: item?|index?",
+              "doc": "The key `item`: item?|index?|items?: [id, …]",
               "key": "item",
               "name": "item",
               "required": false,
               "type": "json"
             },
             {
-              "doc": "The key `index`: item?|index?",
+              "doc": "The key `index`: item?|index?|items?: [id, …]",
               "key": "index",
               "name": "index",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `items`: item?|index?|items?: [id, …]",
+              "key": "items",
+              "name": "items",
               "required": false,
               "type": "json"
             },
@@ -20912,32 +21439,46 @@
               "type": "number"
             },
             {
-              "doc": "The key `path`: path: file path or template like [compName].[fileExtension]",
+              "doc": "The key `path`: path?: file path or template like [compName].[fileExtension]",
               "key": "path",
               "name": "path",
-              "required": true,
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `folder`: folder?: folder (each output keeps its file name)",
+              "key": "folder",
+              "name": "folder",
+              "required": false,
               "type": "json"
             }
           ],
           "summary": "Output To."
         },
         {
-          "detail": "The engine describes its parameters as: {item?|index?, module?: n (1 = first), template?: name, format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff, channels?: rgb|rgba|alpha, color?: straight|premultiplied, quality?: 1-100, bitrate?: kbps, webmBitrate?: bool, keyframeInterval?: frames (0 = auto), proresProfile?: proxy|lt|standard|hq|4444|4444xq, exrCompression?: none|rle|zips|zip|piz|pxr24|b44|b44a|dwaa|dwab (OpenEXR, scan lines; default zip; lossy: pxr24 on float, b44/b44a on half, dwaa/dwab), exrBitDepth?: half|float (OpenEXR; default float), profile?: main|main10 (HEVC/AV1), level?: auto|4.1, rateControl?: bitrate|quality, webmCodec?: vp9|av1, audioBitrate?: Opus kbps, opusApplication?: audio|voice, crop?: bool|{useRoi?, roi?, top?, left?, bottom?, right?}, cropTop?, cropLeft?, cropBottom?, cropRight?, resize?: bool|{preset?, width?, height?, lockAspect?, quality?: low|high}, resizeWidth?, resizeHeight?, postRenderAction?: none|import|importAndReplace|setProxy, includeProjectLink?: bool, audio?: auto|on|off, sampleRate?, audioChannels?: mono|stereo, audioFormat?: 16|24|32, loop?: bool, output?}",
+          "detail": "The engine describes its parameters as: {item?|index?|items?: [id, …], module?: n (1 = first), template?: name, format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff, channels?: rgb|rgba|alpha, color?: straight|premultiplied, quality?: 1-100, bitrate?: kbps, webmBitrate?: bool, keyframeInterval?: frames (0 = auto), proresProfile?: proxy|lt|standard|hq|4444|4444xq, exrCompression?: none|rle|zips|zip|piz|pxr24|b44|b44a|dwaa|dwab (OpenEXR, scan lines; default zip; lossy: pxr24 on float, b44/b44a on half, dwaa/dwab), exrBitDepth?: half|float (OpenEXR; default float), profile?: main|main10 (HEVC/AV1), level?: auto|4.1, rateControl?: bitrate|quality, webmCodec?: vp9|av1, audioBitrate?: Opus kbps, opusApplication?: audio|voice, crop?: bool|{useRoi?, roi?, top?, left?, bottom?, right?}, cropTop?, cropLeft?, cropBottom?, cropRight?, resize?: bool|{preset?, width?, height?, lockAspect?, quality?: low|high}, resizeWidth?, resizeHeight?, postRenderAction?: none|import|importAndReplace|setProxy, includeProjectLink?: bool, audio?: auto|on|off, sampleRate?, audioChannels?: mono|stereo, audioFormat?: 16|24|32, loop?: bool, output?}",
           "id": "renderQueue.setOutputModule",
           "journal": true,
           "name": "setOutputModule",
           "params": [
             {
-              "doc": "The key `item`: item?|index?",
+              "doc": "The key `item`: item?|index?|items?: [id, …]",
               "key": "item",
               "name": "item",
               "required": false,
               "type": "json"
             },
             {
-              "doc": "The key `index`: item?|index?",
+              "doc": "The key `index`: item?|index?|items?: [id, …]",
               "key": "index",
               "name": "index",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `items`: item?|index?|items?: [id, …]",
+              "key": "items",
+              "name": "items",
               "required": false,
               "type": "json"
             },
@@ -21210,27 +21751,34 @@
           "summary": "Storage Overflow Folders."
         },
         {
-          "detail": "The engine describes its parameters as: {item?|index?, render?: bool (toggles)}",
+          "detail": "The engine describes its parameters as: {item?|index?|items?: [id, …], render?: bool (toggles the first)}",
           "id": "renderQueue.setRender",
           "journal": true,
           "name": "setRender",
           "params": [
             {
-              "doc": "The key `item`: item?|index?",
+              "doc": "The key `item`: item?|index?|items?: [id, …]",
               "key": "item",
               "name": "item",
               "required": false,
               "type": "json"
             },
             {
-              "doc": "The key `index`: item?|index?",
+              "doc": "The key `index`: item?|index?|items?: [id, …]",
               "key": "index",
               "name": "index",
               "required": false,
               "type": "json"
             },
             {
-              "doc": "The key `render`: render?: bool (toggles)",
+              "doc": "The key `items`: item?|index?|items?: [id, …]",
+              "key": "items",
+              "name": "items",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `render`: render?: bool (toggles the first)",
               "key": "render",
               "name": "render",
               "required": false,
@@ -21240,22 +21788,29 @@
           "summary": "Render Queue: Render Checkbox."
         },
         {
-          "detail": "The engine describes its parameters as: {item?|index?, template?: name, quality?: best|draft, resolution?: full|half|third|quarter|scale, proxyUse?: current|all|comp|none, effects?: current|allOn|allOff, solo?: current|allOff, guideLayers?: current|allOff, colorDepth?: current|8|16|32, frameBlending?: current|onForChecked|offForAll, fieldRender?: off|upper|lower, pulldown?: off|WSSWW|SSWWW|SWWWS|WWWSS|WWSSW, motionBlur?: bool|current|onForChecked|offForAll, timeSpan?: workArea|comp|custom, start?: s, end?: s, duration?: s, frameRate?: fps|null, skipExisting?: bool, storageOverflow?: bool}",
+          "detail": "The engine describes its parameters as: {item?|index?|items?: [id, …], template?: name, quality?: best|draft, resolution?: full|half|third|quarter|scale, proxyUse?: current|all|comp|none, effects?: current|allOn|allOff, solo?: current|allOff, guideLayers?: current|allOff, colorDepth?: current|8|16|32, frameBlending?: current|onForChecked|offForAll, fieldRender?: off|upper|lower, pulldown?: off|WSSWW|SSWWW|SWWWS|WWWSS|WWSSW, motionBlur?: bool|current|onForChecked|offForAll, timeSpan?: workArea|comp|custom, start?: s, end?: s, duration?: s, frameRate?: fps|null, skipExisting?: bool, storageOverflow?: bool}",
           "id": "renderQueue.setRenderSettings",
           "journal": true,
           "name": "setRenderSettings",
           "params": [
             {
-              "doc": "The key `item`: item?|index?",
+              "doc": "The key `item`: item?|index?|items?: [id, …]",
               "key": "item",
               "name": "item",
               "required": false,
               "type": "json"
             },
             {
-              "doc": "The key `index`: item?|index?",
+              "doc": "The key `index`: item?|index?|items?: [id, …]",
               "key": "index",
               "name": "index",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `items`: item?|index?|items?: [id, …]",
+              "key": "items",
+              "name": "items",
               "required": false,
               "type": "json"
             },
@@ -22219,6 +22774,14 @@
       "doc": "The `scriptui` commands.",
       "enums": [],
       "methods": [
+        {
+          "detail": "The engine describes its parameters as: {} → [{id, host, kind: open|save|folder, prompt, exts, label, any, many, start, shown}]: the file dialogs scripts wait on (File.openDialog, File.saveDialog, Folder.selectDialog…)",
+          "id": "scriptui.fileDialogs",
+          "journal": false,
+          "name": "fileDialogs",
+          "params": [],
+          "summary": "Script File Dialogs."
+        },
         {
           "detail": "The engine describes its parameters as: {window?: id | title} → {id, title, kind, root: {id, type, name, text, value, checked, items, selection, bounds, enabled, draw (onDraw paint list), children…}}",
           "id": "scriptui.get",
@@ -25711,6 +26274,29 @@
       ],
       "methods": [
         {
+          "detail": "The engine describes its parameters as: {position: 0..3 (a pane the view layout shows: top-left, top-right, bottom-left, bottom-right), comp?} → {position, view}",
+          "id": "view.activatePane",
+          "journal": true,
+          "name": "activatePane",
+          "params": [
+            {
+              "doc": "The key `position`: position: 0..3 (a pane the view layout shows: top-left, top-right, bottom-left, bottom-right)",
+              "key": "position",
+              "name": "position",
+              "required": true,
+              "type": "json"
+            },
+            {
+              "doc": "The key `comp`: comp?",
+              "key": "comp",
+              "name": "comp",
+              "required": false,
+              "type": "json"
+            }
+          ],
+          "summary": "Activate Pane."
+        },
+        {
           "detail": "The engine describes its parameters as: {orientation?: vertical|horizontal, position? (comp px, or percent with percent: true), percent?: bool}",
           "id": "view.addGuide",
           "journal": true,
@@ -26059,7 +26645,7 @@
           "summary": "Enter Full Screen."
         },
         {
-          "detail": "The engine describes its parameters as: {comp?} → current 3D view, view camera, active camera layer, lights",
+          "detail": "The engine describes its parameters as: {comp?} → current 3D view (the active pane's), activePosition, view of each position, view camera, active camera layer, lights",
           "id": "view.get3D",
           "journal": false,
           "name": "get3D",
@@ -26139,7 +26725,7 @@
           "summary": "Show Layer Controls."
         },
         {
-          "detail": "The engine describes its parameters as: {views: 1|2|4}",
+          "detail": "The engine describes its parameters as: {views: 1|2|4} (2 views show the left and right panes: the right one becomes active when the active pane is not shown)",
           "id": "view.layout",
           "journal": true,
           "name": "layout",
@@ -26410,16 +26996,23 @@
           "summary": "Set 3D View Camera."
         },
         {
-          "detail": "The engine describes its parameters as: {pane: 0 (main) | 1 | 2 | 3, view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, comp?}",
+          "detail": "The engine describes its parameters as: {pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1), position?: 0..3 (top-left, top-right, bottom-left, bottom-right; instead of pane), view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, comp?} → {position, view, views, positions, activePosition, pane (when given)}",
           "id": "view.setPaneView",
           "journal": true,
           "name": "setPaneView",
           "params": [
             {
-              "doc": "The key `pane`: pane: 0 (main) | 1 | 2 | 3",
+              "doc": "The key `pane`: pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1)",
               "key": "pane",
               "name": "pane",
-              "required": true,
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `position`: position?: 0..3 (top-left, top-right, bottom-left, bottom-right; instead of pane)",
+              "key": "position",
+              "name": "position",
+              "required": false,
               "type": "json"
             },
             {
@@ -27470,7 +28063,7 @@
       "typeName": "WindowCommands"
     }
   ],
-  "pin": "665bfac0b33904b1dcda6de889f43f43a94ad3f8",
+  "pin": "c466af1130f08336da8545949154e0c1af0bbfb6",
   "returnsDoc": "The engine's reply.",
   "schemaVersion": 1,
   "sdkTypes": {

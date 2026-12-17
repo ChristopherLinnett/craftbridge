@@ -18,6 +18,21 @@ extension EffectsEngine {
 }
 
 extension EffectsEngine.KeysCommands {
+    /// The values the engine accepts for the key `timeBase` of `keys.delete`.
+    public struct DeleteTimeBase: Sendable, Hashable, JSONStringRepresentable {
+        /// The word the engine takes for this value.
+        public let rawValue: String
+
+        /// The value of a word, one listed here or one the engine added since; the engine checks it.
+        public init(rawValue: String) {
+            self.rawValue = rawValue
+        }
+        /// The value `layer`.
+        public static let layer = DeleteTimeBase(rawValue: "layer")
+        /// The value `comp`.
+        public static let comp = DeleteTimeBase(rawValue: "comp")
+    }
+
     /// The values the engine accepts for the key `which` of `keys.easyEase`.
     public struct EasyEaseWhich: Sendable, Hashable, JSONStringRepresentable {
         /// The word the engine takes for this value.
@@ -73,6 +88,21 @@ extension EffectsEngine.KeysCommands {
         public static let continuousBezier = InterpolationSpatial(rawValue: "continuousBezier")
         /// The value `autoBezier`.
         public static let autoBezier = InterpolationSpatial(rawValue: "autoBezier")
+    }
+
+    /// The values the engine accepts for the key `timeBase` of `keys.interpolation`.
+    public struct InterpolationTimeBase: Sendable, Hashable, JSONStringRepresentable {
+        /// The word the engine takes for this value.
+        public let rawValue: String
+
+        /// The value of a word, one listed here or one the engine added since; the engine checks it.
+        public init(rawValue: String) {
+            self.rawValue = rawValue
+        }
+        /// The value `layer`.
+        public static let layer = InterpolationTimeBase(rawValue: "layer")
+        /// The value `comp`.
+        public static let comp = InterpolationTimeBase(rawValue: "comp")
     }
 
     /// The values the engine accepts for the key `timeBase` of `keys.select`.
@@ -137,6 +167,21 @@ extension EffectsEngine.KeysCommands {
         public static let `in` = SetEaseSide(rawValue: "in")
         /// The value `out`.
         public static let out = SetEaseSide(rawValue: "out")
+    }
+
+    /// The values the engine accepts for the key `timeBase` of `keys.velocity`.
+    public struct VelocityTimeBase: Sendable, Hashable, JSONStringRepresentable {
+        /// The word the engine takes for this value.
+        public let rawValue: String
+
+        /// The value of a word, one listed here or one the engine added since; the engine checks it.
+        public init(rawValue: String) {
+            self.rawValue = rawValue
+        }
+        /// The value `layer`.
+        public static let layer = VelocityTimeBase(rawValue: "layer")
+        /// The value `comp`.
+        public static let comp = VelocityTimeBase(rawValue: "comp")
     }
 
     /// The values the engine accepts for the key `apply` of `keys.wiggle`.
@@ -227,17 +272,28 @@ extension EffectsEngine.KeysCommands {
 
     /// Delete Keyframes.
     ///
-    /// The engine describes its parameters as: {}
+    /// The engine describes its parameters as: {keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are), timeBase?: layer|comp, comp?}
     ///
-    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Parameters:
+    ///   - keys: The key `keys`: keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are)
+    ///   - timeBase: The key `timeBase`: timeBase?: layer|comp
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func delete(
+        keys: JSONValue? = nil,
+        timeBase: DeleteTimeBase? = nil,
+        comp: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "keys.delete",
-            [:],
+            [
+                "keys": keys?.jsonValue,
+                "timeBase": timeBase?.jsonValue,
+                "comp": comp?.jsonValue,
+            ],
             extra: extra
         )
     }
@@ -356,7 +412,7 @@ extension EffectsEngine.KeysCommands {
 
     /// Keyframe Interpolation.
     ///
-    /// The engine describes its parameters as: {interpolation?: linear|bezier|continuousBezier|autoBezier|hold, in?|out?: linear|bezier|hold, autoBezier?, continuous?, spatial?: linear|bezier|continuousBezier|autoBezier, roving?}
+    /// The engine describes its parameters as: {interpolation?: linear|bezier|continuousBezier|autoBezier|hold, in?|out?: linear|bezier|hold, autoBezier?, continuous?, spatial?: linear|bezier|continuousBezier|autoBezier, roving?, keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are), timeBase?: layer|comp, comp?}
     ///
     /// - Parameters:
     ///   - interpolation: The key `interpolation`: interpolation?: linear|bezier|continuousBezier|autoBezier|hold
@@ -366,6 +422,9 @@ extension EffectsEngine.KeysCommands {
     ///   - continuous: The key `continuous`: continuous?
     ///   - spatial: The key `spatial`: spatial?: linear|bezier|continuousBezier|autoBezier
     ///   - roving: The key `roving`: roving?
+    ///   - keys: The key `keys`: keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are)
+    ///   - timeBase: The key `timeBase`: timeBase?: layer|comp
+    ///   - comp: The key `comp`: comp?
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
@@ -377,6 +436,9 @@ extension EffectsEngine.KeysCommands {
         continuous: JSONValue? = nil,
         spatial: InterpolationSpatial? = nil,
         roving: JSONValue? = nil,
+        keys: JSONValue? = nil,
+        timeBase: InterpolationTimeBase? = nil,
+        comp: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -389,6 +451,9 @@ extension EffectsEngine.KeysCommands {
                 "continuous": continuous?.jsonValue,
                 "spatial": spatial?.jsonValue,
                 "roving": roving?.jsonValue,
+                "keys": keys?.jsonValue,
+                "timeBase": timeBase?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -598,14 +663,15 @@ extension EffectsEngine.KeysCommands {
 
     /// Select Keyframes.
     ///
-    /// The engine describes its parameters as: {keys: [{layer, prop: uid | path (or `path`), time (layer s by default)}], timeBase?: layer|comp, add?, toggle?: bool (Shift+click: in or out of the selection), selectProperties?: bool (their properties and layers too, as a Timeline click does)}
+    /// The engine describes its parameters as: {keys: [{layer, prop: uid | path (or `path`), time (layer s by default) | index (0-based stored key, instead of time)}], timeBase?: layer|comp, add?, toggle?: bool (Shift+click: in or out of the selection), selectProperties?: bool (their properties and layers too, as a Timeline click does), comp? (only the active composition)}
     ///
     /// - Parameters:
-    ///   - keys: The key `keys`: keys: [{layer, prop: uid | path (or `path`), time (layer s by default)}]
+    ///   - keys: The key `keys`: keys: [{layer, prop: uid | path (or `path`), time (layer s by default) | index (0-based stored key, instead of time)}]
     ///   - timeBase: The key `timeBase`: timeBase?: layer|comp
     ///   - add: The key `add`: add?
     ///   - toggle: The key `toggle`: toggle?: bool (Shift+click: in or out of the selection)
     ///   - selectProperties: The key `selectProperties`: selectProperties?: bool (their properties and layers too, as a Timeline click does)
+    ///   - comp: The key `comp`: comp? (only the active composition)
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
@@ -615,6 +681,7 @@ extension EffectsEngine.KeysCommands {
         add: JSONValue? = nil,
         toggle: Bool? = nil,
         selectProperties: Bool? = nil,
+        comp: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -625,6 +692,7 @@ extension EffectsEngine.KeysCommands {
                 "add": add?.jsonValue,
                 "toggle": toggle?.jsonValue,
                 "selectProperties": selectProperties?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -1039,7 +1107,7 @@ extension EffectsEngine.KeysCommands {
 
     /// Keyframe Velocity.
     ///
-    /// The engine describes its parameters as: {inSpeed?, inInfluence? %, outSpeed?, outInfluence? % (numbers or per-dimension arrays), continuous?}
+    /// The engine describes its parameters as: {inSpeed?, inInfluence? %, outSpeed?, outInfluence? % (numbers or per-dimension arrays), continuous?, keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are), timeBase?: layer|comp, comp?}
     ///
     /// - Parameters:
     ///   - inSpeed: The key `inSpeed`: inSpeed?
@@ -1047,6 +1115,9 @@ extension EffectsEngine.KeysCommands {
     ///   - outSpeed: The key `outSpeed`: outSpeed?
     ///   - outInfluence: The key `outInfluence`: outInfluence? % (numbers or per-dimension arrays)
     ///   - continuous: The key `continuous`: continuous?
+    ///   - keys: The key `keys`: keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are)
+    ///   - timeBase: The key `timeBase`: timeBase?: layer|comp
+    ///   - comp: The key `comp`: comp?
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
@@ -1056,6 +1127,9 @@ extension EffectsEngine.KeysCommands {
         outSpeed: JSONValue? = nil,
         outInfluence: JSONValue? = nil,
         continuous: JSONValue? = nil,
+        keys: JSONValue? = nil,
+        timeBase: VelocityTimeBase? = nil,
+        comp: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -1066,6 +1140,9 @@ extension EffectsEngine.KeysCommands {
                 "outSpeed": outSpeed?.jsonValue,
                 "outInfluence": outInfluence?.jsonValue,
                 "continuous": continuous?.jsonValue,
+                "keys": keys?.jsonValue,
+                "timeBase": timeBase?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )

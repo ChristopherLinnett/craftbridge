@@ -148,17 +148,19 @@ extension EffectsEngine.MediaBrowserCommands {
 
     /// List Folder.
     ///
-    /// The engine describes its parameters as: {path?, importableOnly?}
+    /// The engine describes its parameters as: {path?, importableOnly?, collapseSequences?: each image sequence as one entry}
     ///
     /// - Parameters:
     ///   - path: The key `path`: path?
     ///   - importableOnly: The key `importableOnly`: importableOnly?
+    ///   - collapseSequences: The key `collapseSequences`: collapseSequences?: each image sequence as one entry
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func list(
         path: JSONValue? = nil,
         importableOnly: JSONValue? = nil,
+        collapseSequences: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -166,6 +168,7 @@ extension EffectsEngine.MediaBrowserCommands {
             [
                 "path": path?.jsonValue,
                 "importableOnly": importableOnly?.jsonValue,
+                "collapseSequences": collapseSequences?.jsonValue,
             ],
             extra: extra
         )

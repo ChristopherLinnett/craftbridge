@@ -101,14 +101,21 @@ fn cli(dir: &Path, args: &[&str]) -> std::result::Result<Run, String> {
 /// lines are sent in order, and every reply it answers is returned in order, each the whole JSON-RPC
 /// document. This is the command line's own confined door — the plugin reaches its session through
 /// the same kind of server. The session is empty, or holds `project`, which the command line opens
-/// before it confines itself.
+/// under its confinement.
 fn cli_mcp_session(dir: &Path, project: Option<&Path>, lines: &[String]) -> std::result::Result<Vec<Value>, String> {
     let dir_text = dir.display().to_string();
-    let project_text = project.map(|project| project.display().to_string());
-    let session = match &project_text {
-        Some(project) => ["--project", project.as_str()].to_vec(),
-        None => ["--empty"].to_vec(),
-    };
+    let mut session = Vec::new();
+    match project {
+        Some(project) => {
+            session.extend(["--project".to_string(), project.display().to_string()]);
+            // The command line refuses to start on a project outside its roots, so the project's
+            // folder is one more root it may read and never write, as an app's bundle is to the plugin.
+            if let Some(folder) = project.parent() {
+                session.extend(["--automation-read-root".to_string(), folder.display().to_string()]);
+            }
+        }
+        None => session.push("--empty".to_string()),
+    }
     let mut child = oracle_in(dir)?
         .arg("mcp")
         .args(session)

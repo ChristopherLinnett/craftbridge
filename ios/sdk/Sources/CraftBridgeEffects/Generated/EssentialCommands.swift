@@ -271,21 +271,24 @@ extension EffectsEngine.EssentialCommands {
 
     /// Essential Properties of a precomp layer.
     ///
-    /// The engine describes its parameters as: {layer}
+    /// The engine describes its parameters as: {instance? | layer}
     ///
     /// - Parameters:
-    ///   - layer: The key `layer`: layer
+    ///   - instance: The key `instance`: instance? | layer
+    ///   - layer: The key `layer`: instance? | layer
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func instance(
-        layer: JSONValue,
+        instance: JSONValue? = nil,
+        layer: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "essential.instance",
             [
-                "layer": layer.jsonValue
+                "instance": instance?.jsonValue,
+                "layer": layer?.jsonValue,
             ],
             extra: extra
         )
@@ -383,23 +386,26 @@ extension EffectsEngine.EssentialCommands {
 
     /// Push Override Values to Source.
     ///
-    /// The engine describes its parameters as: {layer, control? (default: all overridden)}
+    /// The engine describes its parameters as: {instance? | layer, control? (default: all overridden)}
     ///
     /// - Parameters:
-    ///   - layer: The key `layer`: layer
+    ///   - instance: The key `instance`: instance? | layer
+    ///   - layer: The key `layer`: instance? | layer
     ///   - control: The key `control`: control? (default: all overridden)
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func pushToComp(
-        layer: JSONValue,
+        instance: JSONValue? = nil,
+        layer: JSONValue? = nil,
         control: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "essential.pushToComp",
             [
-                "layer": layer.jsonValue,
+                "instance": instance?.jsonValue,
+                "layer": layer?.jsonValue,
                 "control": control?.jsonValue,
             ],
             extra: extra
@@ -461,23 +467,26 @@ extension EffectsEngine.EssentialCommands {
 
     /// Revert.
     ///
-    /// The engine describes its parameters as: {layer, control? (default: all overridden)}
+    /// The engine describes its parameters as: {instance? | layer, control? (default: all overridden)}
     ///
     /// - Parameters:
-    ///   - layer: The key `layer`: layer
+    ///   - instance: The key `instance`: instance? | layer
+    ///   - layer: The key `layer`: instance? | layer
     ///   - control: The key `control`: control? (default: all overridden)
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func revert(
-        layer: JSONValue,
+        instance: JSONValue? = nil,
+        layer: JSONValue? = nil,
         control: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "essential.revert",
             [
-                "layer": layer.jsonValue,
+                "instance": instance?.jsonValue,
+                "layer": layer?.jsonValue,
                 "control": control?.jsonValue,
             ],
             extra: extra
@@ -486,10 +495,11 @@ extension EffectsEngine.EssentialCommands {
 
     /// Set Essential Property.
     ///
-    /// The engine describes its parameters as: {layer, control: id|name, value | item (media)}
+    /// The engine describes its parameters as: {instance? | layer, control: id|name, value | item (media)}
     ///
     /// - Parameters:
-    ///   - layer: The key `layer`: layer
+    ///   - instance: The key `instance`: instance? | layer
+    ///   - layer: The key `layer`: instance? | layer
     ///   - control: The key `control`: control: id|name
     ///   - value: The key `value`: value | item (media)
     ///   - item: The key `item`: value | item (media)
@@ -497,7 +507,8 @@ extension EffectsEngine.EssentialCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func set(
-        layer: JSONValue,
+        instance: JSONValue? = nil,
+        layer: JSONValue? = nil,
         control: ItemReference,
         value: JSONValue? = nil,
         item: JSONValue? = nil,
@@ -506,7 +517,8 @@ extension EffectsEngine.EssentialCommands {
         try await self.engine.command(
             "essential.set",
             [
-                "layer": layer.jsonValue,
+                "instance": instance?.jsonValue,
+                "layer": layer?.jsonValue,
                 "control": control.jsonValue,
                 "value": value?.jsonValue,
                 "item": item?.jsonValue,

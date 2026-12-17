@@ -823,13 +823,14 @@ public class FileCommands internal constructor(
      *  numbered stills of one run as one image sequence, one picked file bringing its whole run and several picked files that range;
      *  default false: picked or dropped files import as stills, as in After Effects; folders' runs import as sequences; false imports
      *  stills and a folder's files individually), alphabetical?: bool (Force Alphabetical Order: every image of that type in the
-     *  folder, by name), frameRate?: fps (image sequences; default Settings ▸ Import ▸ Sequence Footage), importAs?:
-     *  footage|composition|compositionLayerSizes (Photoshop, PDF, Illustrator and EPS files), layer?: name|index (footage of one
-     *  Photoshop layer), page?: number from 1 (PDF / Illustrator page), drag?: bool (dropped files: Settings ▸ Import ▸ Default Drag
-     *  Import As; files import as stills unless sequence), addToComp?: bool (also add them to the active comp, at time?, index?,
-     *  position? as in layer.addItem), newComp?: bool (make one new composition of the footage and solids imported, as
-     *  file.newCompFromSelection with single; a layered file imported as a composition is that composition and gets no other; takes
-     *  precedence over addToComp), background?: bool (probe the files in a background job, jobs.list / jobs.wait; returns {job})}
+     *  folder, by name), preserveSequenceRuns?: bool (with alphabetical, sort within numbered runs and keep them separate), frameRate?:
+     *  fps (image sequences; default Settings ▸ Import ▸ Sequence Footage), importAs?: footage|composition|compositionLayerSizes
+     *  (Photoshop, PhotoCraft, PDF, Illustrator and EPS files), layer?: name|index (footage of one Photoshop layer), page?: number from
+     *  1 (PDF / Illustrator page), drag?: bool (dropped files: Settings ▸ Import ▸ Default Drag Import As; files import as stills
+     *  unless sequence), addToComp?: bool (also add them to the active comp, at time?, index?, position? as in layer.addItem),
+     *  newComp?: bool (make one new composition of the footage and solids imported, as file.newCompFromSelection with single; a layered
+     *  file imported as a composition is that composition and gets no other; takes precedence over addToComp), background?: bool (probe
+     *  the files in a background job, jobs.list / jobs.wait; returns {job})}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param paths The key `paths`: paths: [string] (files or folders)
@@ -838,8 +839,11 @@ public class FileCommands internal constructor(
      *  as stills, as in After Effects; folders' runs import as sequences; false imports stills and a folder's files individually)
      * @param alphabetical The key `alphabetical`: alphabetical?: bool (Force Alphabetical Order: every image of that type in the folder, by
      *  name)
+     * @param preserveSequenceRuns The key `preserveSequenceRuns`: preserveSequenceRuns?: bool (with alphabetical, sort within numbered runs
+     *  and keep them separate)
      * @param frameRate The key `frameRate`: frameRate?: fps (image sequences; default Settings ▸ Import ▸ Sequence Footage)
-     * @param importAs The key `importAs`: importAs?: footage|composition|compositionLayerSizes (Photoshop, PDF, Illustrator and EPS files)
+     * @param importAs The key `importAs`: importAs?: footage|composition|compositionLayerSizes (Photoshop, PhotoCraft, PDF, Illustrator and
+     *  EPS files)
      * @param layer The key `layer`: layer?: name|index (footage of one Photoshop layer)
      * @param page The key `page`: page?: number from 1 (PDF / Illustrator page)
      * @param drag The key `drag`: drag?: bool (dropped files: Settings ▸ Import ▸ Default Drag Import As; files import as stills unless
@@ -859,6 +863,7 @@ public class FileCommands internal constructor(
         paths: JSONValue,
         sequence: Boolean? = null,
         alphabetical: Boolean? = null,
+        preserveSequenceRuns: Boolean? = null,
         frameRate: Double? = null,
         importAs: ImportImportAs? = null,
         layer: ItemReference? = null,
@@ -875,6 +880,7 @@ public class FileCommands internal constructor(
             "paths" to paths.jsonValue,
             "sequence" to sequence?.jsonValue,
             "alphabetical" to alphabetical?.jsonValue,
+            "preserveSequenceRuns" to preserveSequenceRuns?.jsonValue,
             "frameRate" to frameRate?.jsonValue,
             "importAs" to importAs?.jsonValue,
             "layer" to layer?.jsonValue,
@@ -1077,7 +1083,7 @@ public class FileCommands internal constructor(
         )
 
     /**
-     * Adobe Premiere Pro Project.
+     * Timeline Interchange File.
      *
      * The engine describes its parameters as: {path (.xml Final Cut Pro XML from Premiere Pro or .fcpxml .otio .edl .aaf .omf),
      *  format?: auto|xml|fcpxml|otio|edl|aaf|omf, edlFrameRate?: number}

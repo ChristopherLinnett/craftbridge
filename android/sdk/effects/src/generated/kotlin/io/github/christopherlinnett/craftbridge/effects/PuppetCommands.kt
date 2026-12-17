@@ -53,7 +53,7 @@ public class PuppetCommands internal constructor(
      * Add Puppet Pin.
      *
      * The engine describes its parameters as: {layer?, kind?: position|advanced|bend|starch|overlap, position: [x,y] (effect space),
-     *  time? (s) | frame?, mesh?: uid, newMesh?, density?, expansion?, triangles?}
+     *  time? (s) | frame?, mesh?: uid, newMesh?, density?, expansion?, triangles?, merge?}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layer The key `layer`: layer?
@@ -66,6 +66,7 @@ public class PuppetCommands internal constructor(
      * @param density The key `density`: density?
      * @param expansion The key `expansion`: expansion?
      * @param triangles The key `triangles`: triangles?
+     * @param merge The key `merge`: merge?
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -82,6 +83,7 @@ public class PuppetCommands internal constructor(
         density: JSONValue? = null,
         expansion: JSONValue? = null,
         triangles: JSONValue? = null,
+        merge: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -97,6 +99,7 @@ public class PuppetCommands internal constructor(
             "density" to density?.jsonValue,
             "expansion" to expansion?.jsonValue,
             "triangles" to triangles?.jsonValue,
+            "merge" to merge?.jsonValue,
         )
 
     /**
@@ -211,7 +214,8 @@ public class PuppetCommands internal constructor(
     /**
      * Move Puppet Pin.
      *
-     * The engine describes its parameters as: {layer?, pin: uid | name, position: [x,y], time? | frame?, merge?}
+     * The engine describes its parameters as: {layer?, pin: uid | name, position: [x,y], time? | frame?, merge?, place?, madeMesh?: uid
+     *  (the mesh the press that placed the pin made; removed when the placement leaves it empty)}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layer The key `layer`: layer?
@@ -220,6 +224,9 @@ public class PuppetCommands internal constructor(
      * @param time The key `time`: time? | frame?
      * @param frame The key `frame`: time? | frame?
      * @param merge The key `merge`: merge?
+     * @param place The key `place`: place?
+     * @param madeMesh The key `madeMesh`: madeMesh?: uid (the mesh the press that placed the pin made; removed when the placement leaves it
+     *  empty)
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -232,6 +239,8 @@ public class PuppetCommands internal constructor(
         time: JSONValue? = null,
         frame: JSONValue? = null,
         merge: JSONValue? = null,
+        place: JSONValue? = null,
+        madeMesh: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -243,6 +252,8 @@ public class PuppetCommands internal constructor(
             "time" to time?.jsonValue,
             "frame" to frame?.jsonValue,
             "merge" to merge?.jsonValue,
+            "place" to place?.jsonValue,
+            "madeMesh" to madeMesh?.jsonValue,
         )
 
     /**

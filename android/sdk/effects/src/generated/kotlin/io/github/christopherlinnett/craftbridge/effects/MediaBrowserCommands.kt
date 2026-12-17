@@ -147,11 +147,12 @@ public class MediaBrowserCommands internal constructor(
     /**
      * List Folder.
      *
-     * The engine describes its parameters as: {path?, importableOnly?}
+     * The engine describes its parameters as: {path?, importableOnly?, collapseSequences?: each image sequence as one entry}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param path The key `path`: path?
      * @param importableOnly The key `importableOnly`: importableOnly?
+     * @param collapseSequences The key `collapseSequences`: collapseSequences?: each image sequence as one entry
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -160,6 +161,7 @@ public class MediaBrowserCommands internal constructor(
         vararg namedOnly: NamedArguments,
         path: JSONValue? = null,
         importableOnly: JSONValue? = null,
+        collapseSequences: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -167,6 +169,7 @@ public class MediaBrowserCommands internal constructor(
             extra,
             "path" to path?.jsonValue,
             "importableOnly" to importableOnly?.jsonValue,
+            "collapseSequences" to collapseSequences?.jsonValue,
         )
 
     /**

@@ -1155,6 +1155,9 @@ public class LayerCommands internal constructor(
 
             /** The value `flipV`. */
             public val flipV: TransformOp = TransformOp("flipV")
+
+            /** The value `offsetPosition`. */
+            public val offsetPosition: TransformOp = TransformOp("offsetPosition")
         }
     }
 
@@ -1236,12 +1239,14 @@ public class LayerCommands internal constructor(
      * New Mask.
      *
      * The engine describes its parameters as: {layer?, shape?: rect|ellipse|rounded|polygon|star, rect? [x,y,w,h] (layer space; a
-     *  polygon or star fits its width), roundness? (a rounded rectangle's corner radius in px; default 20), mode?}
+     *  polygon or star fits its width), fitToLayer? (use the full image or video layer bounds instead of rect), roundness? (a rounded
+     *  rectangle's corner radius in px; default 20), mode?}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layer The key `layer`: layer?
      * @param shape The key `shape`: shape?: rect|ellipse|rounded|polygon|star
      * @param rect The key `rect`: rect? [x,y,w,h] (layer space; a polygon or star fits its width)
+     * @param fitToLayer The key `fitToLayer`: fitToLayer? (use the full image or video layer bounds instead of rect)
      * @param roundness The key `roundness`: roundness? (a rounded rectangle's corner radius in px; default 20)
      * @param mode The key `mode`: mode?
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
@@ -1253,6 +1258,7 @@ public class LayerCommands internal constructor(
         layer: JSONValue? = null,
         shape: AddMaskShape? = null,
         rect: JSONValue? = null,
+        fitToLayer: JSONValue? = null,
         roundness: JSONValue? = null,
         mode: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -1263,6 +1269,7 @@ public class LayerCommands internal constructor(
             "layer" to layer?.jsonValue,
             "shape" to shape?.jsonValue,
             "rect" to rect?.jsonValue,
+            "fitToLayer" to fitToLayer?.jsonValue,
             "roundness" to roundness?.jsonValue,
             "mode" to mode?.jsonValue,
         )
@@ -1272,8 +1279,9 @@ public class LayerCommands internal constructor(
      *
      * The engine describes its parameters as: {layer?, kind:
      * group|rect|ellipse|star|polygon|path|fill|stroke|gfill|gstroke|trim|repeater|round|offset|pucker|twist|zigzag|wiggle|wiggler|
-     * merge|frontColor|bevelColor|sideColor|backColor, group?: uid|path} → {uid, path} (frontColor…backColor: the group's Front / Bevel
-     *  / Side / Back item, which colours that surface of every extruded paint in the group in Advanced 3D)
+     * merge|frontColor|bevelColor|sideColor|backColor, group?: uid|path, paint?: bool} → {uid, path} (frontColor…backColor: the group's
+     *  Front / Bevel / Side / Back item, which colours that surface of every extruded paint in the group in Advanced 3D; merge with
+     *  paint: Mode Add, below the last path or group, with the Tools bar's Stroke and Fill below it if no paint is there)
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layer The key `layer`: layer?
@@ -1281,6 +1289,7 @@ public class LayerCommands internal constructor(
      * group|rect|ellipse|star|polygon|path|fill|stroke|gfill|gstroke|trim|repeater|round|offset|pucker|twist|zigzag|wiggle|
      * wiggler|merge|frontColor|bevelColor|sideColor|backColor
      * @param group The key `group`: group?: uid|path
+     * @param paint The key `paint`: paint?: bool
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -1290,6 +1299,7 @@ public class LayerCommands internal constructor(
         layer: JSONValue? = null,
         kind: JSONValue,
         group: JSONValue? = null,
+        paint: Boolean? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -1298,6 +1308,7 @@ public class LayerCommands internal constructor(
             "layer" to layer?.jsonValue,
             "kind" to kind.jsonValue,
             "group" to group?.jsonValue,
+            "paint" to paint?.jsonValue,
         )
 
     /**
@@ -3077,6 +3088,38 @@ public class LayerCommands internal constructor(
         )
 
     /**
+     * Reset Camera Pose at Current Time.
+     *
+     * The engine describes its parameters as: {layer?, comp?, time?: seconds, frame?}: resets camera position, point of interest,
+     *  orientation and rotation at the target time using the current lens
+     *
+     * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+     * @param layer The key `layer`: layer?
+     * @param comp The key `comp`: comp?
+     * @param time The key `time`: time?: seconds
+     * @param frame The key `frame`: frame?
+     * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+     * @return The engine's reply.
+     * @throws kotlin.Throwable Whatever the engine refuses the call with.
+     */
+    public suspend fun resetCameraPose(
+        vararg namedOnly: NamedArguments,
+        layer: JSONValue? = null,
+        comp: JSONValue? = null,
+        time: JSONValue? = null,
+        frame: JSONValue? = null,
+        extra: Map<String, JSONValue>? = null,
+    ): JSONValue =
+        this.engine.command(
+            "layer.resetCameraPose",
+            extra,
+            "layer" to layer?.jsonValue,
+            "comp" to comp?.jsonValue,
+            "time" to time?.jsonValue,
+            "frame" to frame?.jsonValue,
+        )
+
+    /**
      * Reveal Expression Errors.
      *
      * The engine describes its parameters as: {comp?}
@@ -3204,10 +3247,11 @@ public class LayerCommands internal constructor(
     /**
      * Select Layers.
      *
-     * The engine describes its parameters as: {layers: [id|name|#n], add?, toggle?}
+     * The engine describes its parameters as: {layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or
+     *  toggle appends), add?, toggle?}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
-     * @param layers The key `layers`: layers: [id|name|#n]
+     * @param layers The key `layers`: layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or toggle appends)
      * @param add The key `add`: add?
      * @param toggle The key `toggle`: toggle?
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
@@ -3361,11 +3405,11 @@ public class LayerCommands internal constructor(
     /**
      * Mask Mode.
      *
-     * The engine describes its parameters as: {layer?, mask: index|uid|name, mode?, inverted?}
+     * The engine describes its parameters as: {layer?, mask: index|uid|@uid|name, mode?, inverted?}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layer The key `layer`: layer?
-     * @param mask The key `mask`: mask: index|uid|name
+     * @param mask The key `mask`: mask: index|uid|@uid|name
      * @param mode The key `mode`: mode?
      * @param inverted The key `inverted`: inverted?
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
@@ -3375,7 +3419,7 @@ public class LayerCommands internal constructor(
     public suspend fun setMask(
         vararg namedOnly: NamedArguments,
         layer: JSONValue? = null,
-        mask: ItemReference,
+        mask: JSONValue,
         mode: JSONValue? = null,
         inverted: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -3457,21 +3501,27 @@ public class LayerCommands internal constructor(
     /**
      * Edit Text.
      *
-     * The engine describes its parameters as: {layer?, range?: [start, end] (characters; default all), text? (also renames a text layer
-     *  whose name still follows its text), font?, style?, size?, fill?, stroke?, applyFill?, applyStroke?, strokeWidth?, tracking?,
-     *  leading?: px|"auto", baselineShift? px, hScale? %, vScale? %, tsume? %, fauxBold?, fauxItalic?, allCaps?, smallCaps?, baseline?:
-     *  normal|superscript|subscript, superscript?, subscript?, kerning?: metrics|optical|number, ligatures?, discretionaryLigatures?
-     *  (OpenType), contextualAlternates?, stylisticAlternates?, stylisticSets?: [1–20], ss01?, ss02?, ss03?, ss04?, ss05?, ss06?,
-     *  ss07?, ss08?, ss09?, ss10?, ss11?, ss12?, ss13?, ss14?, ss15?, ss16?, ss17?, ss18?, ss19?, ss20?, swash?, titling?, ordinals?,
-     *  fractions?, allSmallCaps?, figureStyle?: default|lining|oldStyle, figureWidth?: default|proportional|tabular, figures?,
-     *  variations?: {tag: value} (variable font axes; null resets), justify?:
-     *  left|center|right|justifyLeft|justifyCenter|justifyRight|justifyAll, indentLeft?, indentRight?, indentFirst?, spaceBefore?,
-     *  spaceAfter?, direction?: ltr|rtl, composer?: everyLine|singleLine, hangingPunctuation?, strokeOverFill?, lineJoin?:
-     *  miter|round|bevel, box?: [x,y,w,h]|null (layer space), vertical?}
+     * The engine describes its parameters as: {layer?, selected? (every selected, unlocked text layer, none if no layer qualifies; if
+     *  `layer` names a layer outside the selection, only that layer; not with a range), layers?: [layer] (those of them that are
+     *  unlocked text layers, whatever is selected; not with a range), range?: [start, end] (characters of one layer; default all),
+     *  text? (also renames a text layer whose name still follows its text), font?, style?, size?, fill?, stroke?, applyFill?,
+     *  applyStroke?, strokeWidth?, tracking?, leading?: px|"auto", baselineShift? px, hScale? %, vScale? %, tsume? %, fauxBold?,
+     *  fauxItalic?, allCaps?, smallCaps?, baseline?: normal|superscript|subscript, superscript?, subscript?, kerning?:
+     *  metrics|optical|number, ligatures?, discretionaryLigatures? (OpenType), contextualAlternates?, stylisticAlternates?,
+     *  stylisticSets?: [1–20], ss01?, ss02?, ss03?, ss04?, ss05?, ss06?, ss07?, ss08?, ss09?, ss10?, ss11?, ss12?, ss13?, ss14?, ss15?,
+     *  ss16?, ss17?, ss18?, ss19?, ss20?, swash?, titling?, ordinals?, fractions?, allSmallCaps?, figureStyle?:
+     *  default|lining|oldStyle, figureWidth?: default|proportional|tabular, figures?, variations?: {tag: value} (variable font axes;
+     *  null resets), justify?: left|center|right|justifyLeft|justifyCenter|justifyRight|justifyAll, indentLeft?, indentRight?,
+     *  indentFirst?, spaceBefore?, spaceAfter?, direction?: ltr|rtl, composer?: everyLine|singleLine, hangingPunctuation?,
+     *  strokeOverFill?, lineJoin?: miter|round|bevel, box?: [x,y,w,h]|null (layer space), vertical?}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layer The key `layer`: layer?
-     * @param range The key `range`: range?: [start, end] (characters; default all)
+     * @param selected The key `selected`: selected? (every selected, unlocked text layer, none if no layer qualifies; if `layer` names a
+     *  layer outside the selection, only that layer; not with a range)
+     * @param layers The key `layers`: layers?: [layer] (those of them that are unlocked text layers, whatever is selected; not with a
+     *  range)
+     * @param range The key `range`: range?: [start, end] (characters of one layer; default all)
      * @param text The key `text`: text? (also renames a text layer whose name still follows its text)
      * @param font The key `font`: font?
      * @param style The key `style`: style?
@@ -3549,6 +3599,8 @@ public class LayerCommands internal constructor(
     public suspend fun setText(
         vararg namedOnly: NamedArguments,
         layer: JSONValue? = null,
+        selected: JSONValue? = null,
+        layers: JSONValue? = null,
         range: JSONValue? = null,
         text: JSONValue? = null,
         font: JSONValue? = null,
@@ -3626,6 +3678,8 @@ public class LayerCommands internal constructor(
             "layer.setText",
             extra,
             "layer" to layer?.jsonValue,
+            "selected" to selected?.jsonValue,
+            "layers" to layers?.jsonValue,
             "range" to range?.jsonValue,
             "text" to text?.jsonValue,
             "font" to font?.jsonValue,
@@ -4076,26 +4130,36 @@ public class LayerCommands internal constructor(
     /**
      * Transform.
      *
-     * The engine describes its parameters as: {layers?, op: reset|center|fit|fitWidth|fitHeight|flipH|flipV}
+     * The engine describes its parameters as: {layer?, layers?, op: reset|center|fit|fitWidth|fitHeight|flipH|flipV|offsetPosition,
+     *  delta? [x,y,z] (offsetPosition translates Position and every key in parent space), merge?}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+     * @param layer The key `layer`: layer?
      * @param layers The key `layers`: layers?
-     * @param op The key `op`: op: reset|center|fit|fitWidth|fitHeight|flipH|flipV
+     * @param op The key `op`: op: reset|center|fit|fitWidth|fitHeight|flipH|flipV|offsetPosition
+     * @param delta The key `delta`: delta? [x,y,z] (offsetPosition translates Position and every key in parent space)
+     * @param merge The key `merge`: merge?
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
      */
     public suspend fun transform(
         vararg namedOnly: NamedArguments,
+        layer: JSONValue? = null,
         layers: JSONValue? = null,
         op: TransformOp,
+        delta: Vec3? = null,
+        merge: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "layer.transform",
             extra,
+            "layer" to layer?.jsonValue,
             "layers" to layers?.jsonValue,
             "op" to op.jsonValue,
+            "delta" to delta?.jsonValue,
+            "merge" to merge?.jsonValue,
         )
 
     /**

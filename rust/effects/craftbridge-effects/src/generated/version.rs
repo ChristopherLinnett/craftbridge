@@ -2,7 +2,7 @@
 // Change the generator, which takes the commit rust/Cargo.toml pins and the version of the EffectCraft it links at that commit.
 
 /// The version of EffectCraft's crates at the pin, which is what the engine's own command line reports as its version.
-pub(crate) const ENGINE_VERSION: &str = "0.24.1";
+pub(crate) const ENGINE_VERSION: &str = "0.26.0";
 
 /// The commit of EffectCraft this plugin is built from, in full, so the same pin reads the same however `rust/Cargo.toml` spells it.
-pub(crate) const ENGINE_PIN: &str = "665bfac0b33904b1dcda6de889f43f43a94ad3f8";
+pub(crate) const ENGINE_PIN: &str = "c466af1130f08336da8545949154e0c1af0bbfb6";

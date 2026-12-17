@@ -871,17 +871,19 @@ public class RenderQueueCommands internal constructor(
     /**
      * Add to Render Queue.
      *
-     * The engine describes its parameters as: {comp?: id|name, template?: Render Settings template, format?:
-     *  h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff, output?: path|template, log?:
-     *  errorsOnly|plusSettings|plusPerFrameInfo, quality?: best|draft|1-100 (jpeg, webm), resolution?: full|half|third|quarter|scale,
-     *  proxyUse?, effects?, solo?, guideLayers?, colorDepth?, frameBlending?, fieldRender?, pulldown?, motionBlur?, timeSpan?:
-     *  workArea|comp|custom, start?: s, end?: s, duration?: s, frameRate?: fps|null, skipExisting?: bool, storageOverflow?: bool,
-     *  channels?: rgb|rgba|alpha, color?, bitrate?: kbps, webmBitrate?, keyframeInterval?, proresProfile?, exrCompression?,
-     *  exrBitDepth?, profile?, level?, rateControl?, webmCodec?, audioBitrate?, opusApplication?, crop?, resize?, includeProjectLink?,
-     *  audio?: auto|on|off, sampleRate?, audioChannels?, audioFormat?, loop?: bool (values as in setRenderSettings / setOutputModule)}
+     * The engine describes its parameters as: {comp?: id|name, comps?: [id|name, …] (one item each, one undo step), template?: Render
+     *  Settings template, format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff, output?: path|template,
+     *  log?: errorsOnly|plusSettings|plusPerFrameInfo, quality?: best|draft|1-100 (jpeg, webm), resolution?:
+     *  full|half|third|quarter|scale, proxyUse?, effects?, solo?, guideLayers?, colorDepth?, frameBlending?, fieldRender?, pulldown?,
+     *  motionBlur?, timeSpan?: workArea|comp|custom, start?: s, end?: s, duration?: s, frameRate?: fps|null, skipExisting?: bool,
+     *  storageOverflow?: bool, channels?: rgb|rgba|alpha, color?, bitrate?: kbps, webmBitrate?, keyframeInterval?, proresProfile?,
+     *  exrCompression?, exrBitDepth?, profile?, level?, rateControl?, webmCodec?, audioBitrate?, opusApplication?, crop?, resize?,
+     *  includeProjectLink?, audio?: auto|on|off, sampleRate?, audioChannels?, audioFormat?, loop?: bool (values as in setRenderSettings
+     *  / setOutputModule)}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param comp The key `comp`: comp?: id|name
+     * @param comps The key `comps`: comps?: [id|name, …] (one item each, one undo step)
      * @param template The key `template`: template?: Render Settings template
      * @param format The key `format`: format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff
      * @param output The key `output`: output?: path|template
@@ -933,6 +935,7 @@ public class RenderQueueCommands internal constructor(
     public suspend fun add(
         vararg namedOnly: NamedArguments,
         comp: ItemReference? = null,
+        comps: JSONValue? = null,
         template: JSONValue? = null,
         format: AddFormat? = null,
         output: JSONValue? = null,
@@ -983,6 +986,7 @@ public class RenderQueueCommands internal constructor(
             "renderQueue.add",
             extra,
             "comp" to comp?.jsonValue,
+            "comps" to comps?.jsonValue,
             "template" to template?.jsonValue,
             "format" to format?.jsonValue,
             "output" to output?.jsonValue,
@@ -1032,11 +1036,13 @@ public class RenderQueueCommands internal constructor(
     /**
      * Apply Template.
      *
-     * The engine describes its parameters as: {item?|index?, renderSettings?: template name, outputModule?: template name, module?: n}
+     * The engine describes its parameters as: {item?|index?|items?: [id, …], renderSettings?: template name, outputModule?: template
+     *  name, module?: n}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
-     * @param item The key `item`: item?|index?
-     * @param index The key `index`: item?|index?
+     * @param item The key `item`: item?|index?|items?: [id, …]
+     * @param index The key `index`: item?|index?|items?: [id, …]
+     * @param items The key `items`: item?|index?|items?: [id, …]
      * @param renderSettings The key `renderSettings`: renderSettings?: template name
      * @param outputModule The key `outputModule`: outputModule?: template name
      * @param module The key `module`: module?: n
@@ -1048,6 +1054,7 @@ public class RenderQueueCommands internal constructor(
         vararg namedOnly: NamedArguments,
         item: JSONValue? = null,
         index: JSONValue? = null,
+        items: JSONValue? = null,
         renderSettings: JSONValue? = null,
         outputModule: JSONValue? = null,
         module: Double? = null,
@@ -1058,6 +1065,7 @@ public class RenderQueueCommands internal constructor(
             extra,
             "item" to item?.jsonValue,
             "index" to index?.jsonValue,
+            "items" to items?.jsonValue,
             "renderSettings" to renderSettings?.jsonValue,
             "outputModule" to outputModule?.jsonValue,
             "module" to module?.jsonValue,
@@ -1154,12 +1162,13 @@ public class RenderQueueCommands internal constructor(
     /**
      * Move in Render Queue.
      *
-     * The engine describes its parameters as: {item?|index?, to: n (1-based)}
+     * The engine describes its parameters as: {item?|index?|items?: [id, …], to: n (1-based; the moved items stay together)}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
-     * @param item The key `item`: item?|index?
-     * @param index The key `index`: item?|index?
-     * @param to The key `to`: to: n (1-based)
+     * @param item The key `item`: item?|index?|items?: [id, …]
+     * @param index The key `index`: item?|index?|items?: [id, …]
+     * @param items The key `items`: item?|index?|items?: [id, …]
+     * @param to The key `to`: to: n (1-based; the moved items stay together)
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -1168,6 +1177,7 @@ public class RenderQueueCommands internal constructor(
         vararg namedOnly: NamedArguments,
         item: JSONValue? = null,
         index: JSONValue? = null,
+        items: JSONValue? = null,
         to: Double,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -1176,17 +1186,38 @@ public class RenderQueueCommands internal constructor(
             extra,
             "item" to item?.jsonValue,
             "index" to index?.jsonValue,
+            "items" to items?.jsonValue,
             "to" to to.jsonValue,
+        )
+
+    /**
+     * Render Queue Progress.
+     *
+     * The engine describes its parameters as: {}
+     *
+     * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+     * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+     * @return The engine's reply.
+     * @throws kotlin.Throwable Whatever the engine refuses the call with.
+     */
+    public suspend fun progress(
+        vararg namedOnly: NamedArguments,
+        extra: Map<String, JSONValue>? = null,
+    ): JSONValue =
+        this.engine.command(
+            "renderQueue.progress",
+            extra,
         )
 
     /**
      * Remove from Render Queue.
      *
-     * The engine describes its parameters as: {item?: id, index?: n}
+     * The engine describes its parameters as: {item?: id, index?: n, items?: [id, …]}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param item The key `item`: item?: id
      * @param index The key `index`: index?: n
+     * @param items The key `items`: items?: [id, …]
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -1195,6 +1226,7 @@ public class RenderQueueCommands internal constructor(
         vararg namedOnly: NamedArguments,
         item: JSONValue? = null,
         index: Double? = null,
+        items: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -1202,6 +1234,7 @@ public class RenderQueueCommands internal constructor(
             extra,
             "item" to item?.jsonValue,
             "index" to index?.jsonValue,
+            "items" to items?.jsonValue,
         )
 
     /**
@@ -1248,11 +1281,12 @@ public class RenderQueueCommands internal constructor(
     /**
      * Render Queue: Log.
      *
-     * The engine describes its parameters as: {item?|index?, log: errorsOnly|plusSettings|plusPerFrameInfo}
+     * The engine describes its parameters as: {item?|index?|items?: [id, …], log: errorsOnly|plusSettings|plusPerFrameInfo}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
-     * @param item The key `item`: item?|index?
-     * @param index The key `index`: item?|index?
+     * @param item The key `item`: item?|index?|items?: [id, …]
+     * @param index The key `index`: item?|index?|items?: [id, …]
+     * @param items The key `items`: item?|index?|items?: [id, …]
      * @param log The key `log`: log: errorsOnly|plusSettings|plusPerFrameInfo
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
@@ -1262,6 +1296,7 @@ public class RenderQueueCommands internal constructor(
         vararg namedOnly: NamedArguments,
         item: JSONValue? = null,
         index: JSONValue? = null,
+        items: JSONValue? = null,
         log: SetLogLog,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -1270,6 +1305,7 @@ public class RenderQueueCommands internal constructor(
             extra,
             "item" to item?.jsonValue,
             "index" to index?.jsonValue,
+            "items" to items?.jsonValue,
             "log" to log.jsonValue,
         )
 
@@ -1298,13 +1334,16 @@ public class RenderQueueCommands internal constructor(
     /**
      * Output To.
      *
-     * The engine describes its parameters as: {item?|index?, module?: n, path: file path or template like [compName].[fileExtension]}
+     * The engine describes its parameters as: {item?|index?|items?: [id, …], module?: n, path?: file path or template like
+     *  [compName].[fileExtension], folder?: folder (each output keeps its file name)}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
-     * @param item The key `item`: item?|index?
-     * @param index The key `index`: item?|index?
+     * @param item The key `item`: item?|index?|items?: [id, …]
+     * @param index The key `index`: item?|index?|items?: [id, …]
+     * @param items The key `items`: item?|index?|items?: [id, …]
      * @param module The key `module`: module?: n
-     * @param path The key `path`: path: file path or template like [compName].[fileExtension]
+     * @param path The key `path`: path?: file path or template like [compName].[fileExtension]
+     * @param folder The key `folder`: folder?: folder (each output keeps its file name)
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -1313,8 +1352,10 @@ public class RenderQueueCommands internal constructor(
         vararg namedOnly: NamedArguments,
         item: JSONValue? = null,
         index: JSONValue? = null,
+        items: JSONValue? = null,
         module: Double? = null,
-        path: JSONValue,
+        path: JSONValue? = null,
+        folder: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -1322,14 +1363,16 @@ public class RenderQueueCommands internal constructor(
             extra,
             "item" to item?.jsonValue,
             "index" to index?.jsonValue,
+            "items" to items?.jsonValue,
             "module" to module?.jsonValue,
-            "path" to path.jsonValue,
+            "path" to path?.jsonValue,
+            "folder" to folder?.jsonValue,
         )
 
     /**
      * Output Module Settings.
      *
-     * The engine describes its parameters as: {item?|index?, module?: n (1 = first), template?: name, format?:
+     * The engine describes its parameters as: {item?|index?|items?: [id, …], module?: n (1 = first), template?: name, format?:
      *  h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff, channels?: rgb|rgba|alpha, color?:
      *  straight|premultiplied, quality?: 1-100, bitrate?: kbps, webmBitrate?: bool, keyframeInterval?: frames (0 = auto),
      *  proresProfile?: proxy|lt|standard|hq|4444|4444xq, exrCompression?: none|rle|zips|zip|piz|pxr24|b44|b44a|dwaa|dwab (OpenEXR, scan
@@ -1341,8 +1384,9 @@ public class RenderQueueCommands internal constructor(
      *  audioChannels?: mono|stereo, audioFormat?: 16|24|32, loop?: bool, output?}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
-     * @param item The key `item`: item?|index?
-     * @param index The key `index`: item?|index?
+     * @param item The key `item`: item?|index?|items?: [id, …]
+     * @param index The key `index`: item?|index?|items?: [id, …]
+     * @param items The key `items`: item?|index?|items?: [id, …]
      * @param module The key `module`: module?: n (1 = first)
      * @param template The key `template`: template?: name
      * @param format The key `format`: format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff
@@ -1386,6 +1430,7 @@ public class RenderQueueCommands internal constructor(
         vararg namedOnly: NamedArguments,
         item: JSONValue? = null,
         index: JSONValue? = null,
+        items: JSONValue? = null,
         module: Double? = null,
         template: JSONValue? = null,
         format: SetOutputModuleFormat? = null,
@@ -1427,6 +1472,7 @@ public class RenderQueueCommands internal constructor(
             extra,
             "item" to item?.jsonValue,
             "index" to index?.jsonValue,
+            "items" to items?.jsonValue,
             "module" to module?.jsonValue,
             "template" to template?.jsonValue,
             "format" to format?.jsonValue,
@@ -1488,12 +1534,13 @@ public class RenderQueueCommands internal constructor(
     /**
      * Render Queue: Render Checkbox.
      *
-     * The engine describes its parameters as: {item?|index?, render?: bool (toggles)}
+     * The engine describes its parameters as: {item?|index?|items?: [id, …], render?: bool (toggles the first)}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
-     * @param item The key `item`: item?|index?
-     * @param index The key `index`: item?|index?
-     * @param render The key `render`: render?: bool (toggles)
+     * @param item The key `item`: item?|index?|items?: [id, …]
+     * @param index The key `index`: item?|index?|items?: [id, …]
+     * @param items The key `items`: item?|index?|items?: [id, …]
+     * @param render The key `render`: render?: bool (toggles the first)
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -1502,6 +1549,7 @@ public class RenderQueueCommands internal constructor(
         vararg namedOnly: NamedArguments,
         item: JSONValue? = null,
         index: JSONValue? = null,
+        items: JSONValue? = null,
         render: Boolean? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -1510,21 +1558,23 @@ public class RenderQueueCommands internal constructor(
             extra,
             "item" to item?.jsonValue,
             "index" to index?.jsonValue,
+            "items" to items?.jsonValue,
             "render" to render?.jsonValue,
         )
 
     /**
      * Render Settings.
      *
-     * The engine describes its parameters as: {item?|index?, template?: name, quality?: best|draft, resolution?:
+     * The engine describes its parameters as: {item?|index?|items?: [id, …], template?: name, quality?: best|draft, resolution?:
      *  full|half|third|quarter|scale, proxyUse?: current|all|comp|none, effects?: current|allOn|allOff, solo?: current|allOff,
      *  guideLayers?: current|allOff, colorDepth?: current|8|16|32, frameBlending?: current|onForChecked|offForAll, fieldRender?:
      *  off|upper|lower, pulldown?: off|WSSWW|SSWWW|SWWWS|WWWSS|WWSSW, motionBlur?: bool|current|onForChecked|offForAll, timeSpan?:
      *  workArea|comp|custom, start?: s, end?: s, duration?: s, frameRate?: fps|null, skipExisting?: bool, storageOverflow?: bool}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
-     * @param item The key `item`: item?|index?
-     * @param index The key `index`: item?|index?
+     * @param item The key `item`: item?|index?|items?: [id, …]
+     * @param index The key `index`: item?|index?|items?: [id, …]
+     * @param items The key `items`: item?|index?|items?: [id, …]
      * @param template The key `template`: template?: name
      * @param quality The key `quality`: quality?: best|draft
      * @param resolution The key `resolution`: resolution?: full|half|third|quarter|scale
@@ -1552,6 +1602,7 @@ public class RenderQueueCommands internal constructor(
         vararg namedOnly: NamedArguments,
         item: JSONValue? = null,
         index: JSONValue? = null,
+        items: JSONValue? = null,
         template: JSONValue? = null,
         quality: SetRenderSettingsQuality? = null,
         resolution: JSONValue? = null,
@@ -1578,6 +1629,7 @@ public class RenderQueueCommands internal constructor(
             extra,
             "item" to item?.jsonValue,
             "index" to index?.jsonValue,
+            "items" to items?.jsonValue,
             "template" to template?.jsonValue,
             "quality" to quality?.jsonValue,
             "resolution" to resolution?.jsonValue,

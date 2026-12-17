@@ -726,7 +726,12 @@ fn a_conversion_after_any_command_that_reads_a_project_is_refused() {
         let project = project_showing(&scratch, &bundle).expect("the project");
         for (command, params, earlier) in openings(&project) {
             let words = refused_after(&scratch, &bundle, read_only, &earlier, (command, params)).unwrap_or_else(|e| panic!("`{command}`: {e}"));
-            assert!(words.contains("open or import in one call and convert in the next"), "`{command}`: the refusal names the call that works: {words}");
+            // The confinement checks the file a revert reads again only for a call of its own, so it
+            // refuses a revert inside a batch itself, before the door sees the call, in words that name
+            // the call that works as the door's do.
+            let works =
+                if command == "file.revert" { "run it on its own while file access is confined" } else { "open or import in one call and convert in the next" };
+            assert!(words.contains(works), "`{command}`: the refusal names the call that works: {words}");
         }
         assert_eq!(names(&scratch.folders.staged).expect("the staged folder reads"), Vec::<String>::new(), "nothing was copied");
     }

@@ -20,12 +20,13 @@ extension EffectsEngine {
 extension EffectsEngine.EditHistoryCommands {
     /// Go to History State.
     ///
-    /// The engine describes its parameters as: {index? (from edit.history.list) | id? | steps? (negative = back along the line)}
+    /// The engine describes its parameters as: {index? (from edit.history.list) | id? | steps? (negative = back along the line), expect?: state id (refused when it is not the current state)}
     ///
     /// - Parameters:
     ///   - index: The key `index`: index? (from edit.history.list) | id? | steps? (negative = back along the line)
     ///   - id: The key `id`: index? (from edit.history.list) | id? | steps? (negative = back along the line)
     ///   - steps: The key `steps`: index? (from edit.history.list) | id? | steps? (negative = back along the line)
+    ///   - expect: The key `expect`: expect?: state id (refused when it is not the current state)
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
@@ -33,6 +34,7 @@ extension EffectsEngine.EditHistoryCommands {
         index: JSONValue? = nil,
         id: JSONValue? = nil,
         steps: JSONValue? = nil,
+        expect: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -41,6 +43,7 @@ extension EffectsEngine.EditHistoryCommands {
                 "index": index?.jsonValue,
                 "id": id?.jsonValue,
                 "steps": steps?.jsonValue,
+                "expect": expect?.jsonValue,
             ],
             extra: extra
         )

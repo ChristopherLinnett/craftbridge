@@ -2,7 +2,7 @@
 
 # Engine commands
 
-Every command of the EffectCraft engine at the pinned revision — 764 of them — with every key it takes and the type of each, read from `api-surface.json`: engine version `0.24.1`, EffectCraft at `665bfac0b33904b1dcda6de889f43f43a94ad3f8`.
+Every command of the EffectCraft engine at the pinned revision — 769 of them — with every key it takes and the type of each, read from `api-surface.json`: engine version `0.26.0`, EffectCraft at `c466af1130f08336da8545949154e0c1af0bbfb6`.
 
 The Swift and Kotlin facades are generated from the same surface, so each command below is what the facade method of the same name sends. The line after a command's title is the engine's own description of what it takes. A key is required when a call that leaves it out is refused before the command runs; `enum` types list the words they accept after a colon. A command marked *refused* or *withheld* is one no app can call: the confined engine, or the plugin's own door before it, answers every call of it with that refusal, so no facade method sends it.
 
@@ -232,11 +232,14 @@ Takes no keys.
 
 ### `camera.dolly` — Dolly Camera
 
-`{amount (px, + = forward), layer?, merge?}`
+``{amount (px, + = forward), mode?: towardsCursor|toCursor|toCameraPoi (alias toCameraTarget; default: along the view axis), cursor? [x,y], point? [x,y,z], layer?, merge?} — returns `pivot` (null: the point of interest or, without mode, the view axis)``
 
 | key | type | required | what it is |
 |---|---|---|---|
 | `amount` | `json` | yes | amount (px, + = forward) |
+| `mode` | `enum`: towardsCursor, toCursor, toCameraPoi | no | mode?: towardsCursor\|toCursor\|toCameraPoi (alias toCameraTarget; default: along the view axis) |
+| `cursor` | `vec2` | no | cursor? [x,y] |
+| `point` | `vec3` | no | point? [x,y,z] |
 | `layer` | `json` | no | layer? |
 | `merge` | `json` | no | merge? |
 
@@ -293,7 +296,7 @@ Takes no keys.
 
 ### `camera.orbit` — Orbit Camera
 
-`{yaw|dx deg, pitch|dy deg, layer?, merge?} — current 3D view (camera layer in Active Camera)`
+``{yaw|dx deg, pitch|dy deg, mode?: aroundCursor|aroundScene|aroundCameraPoi (default; alias aroundCameraTarget), cursor? [x,y] comp px, point? [x,y,z] pivot, layer?, merge?} — current 3D view (camera layer in Active Camera); returns `pivot`, the world point used (null when the tool works about the point of interest)``
 
 | key | type | required | what it is |
 |---|---|---|---|
@@ -301,6 +304,9 @@ Takes no keys.
 | `dx` | `json` | no | yaw\|dx deg |
 | `pitch` | `json` | no | pitch\|dy deg |
 | `dy` | `json` | no | pitch\|dy deg |
+| `mode` | `enum`: aroundCursor, aroundScene, aroundCameraPoi | no | mode?: aroundCursor\|aroundScene\|aroundCameraPoi (default; alias aroundCameraTarget) |
+| `cursor` | `json` | no | cursor? [x,y] comp px |
+| `point` | `json` | no | point? [x,y,z] pivot |
 | `layer` | `json` | no | layer? |
 | `merge` | `json` | no | merge? |
 
@@ -315,12 +321,15 @@ Takes no keys.
 
 ### `camera.pan` — Pan Camera
 
-`{dx, dy (comp px), layer?, merge?}`
+``{dx, dy (comp px), mode?: underCursor|cameraPoi (default; alias toCameraTarget), cursor? [x,y], point? [x,y,z], layer?, merge?} — returns `pivot` (null: the point of interest)``
 
 | key | type | required | what it is |
 |---|---|---|---|
 | `dx` | `json` | yes | dx |
 | `dy` | `json` | yes | dy (comp px) |
+| `mode` | `enum`: underCursor, cameraPoi | no | mode?: underCursor\|cameraPoi (default; alias toCameraTarget) |
+| `cursor` | `vec2` | no | cursor? [x,y] |
+| `point` | `vec3` | no | point? [x,y,z] |
 | `layer` | `json` | no | layer? |
 | `merge` | `json` | no | merge? |
 
@@ -782,7 +791,7 @@ Takes no keys.
 
 ### `edit.copy` — Copy
 
-`{layers?} (keyframes, effects or shape items when they are selected)`
+`{layers?} (layers in selection order; keyframes, effects or shape items when they are selected)`
 
 | key | type | required | what it is |
 |---|---|---|---|
@@ -812,7 +821,7 @@ Takes no keys.
 
 ### `edit.cut` — Cut
 
-`{layers?} (keyframes, effects or shape items when they are selected)`
+`{layers?} (layers in selection order; keyframes, effects or shape items when they are selected)`
 
 | key | type | required | what it is |
 |---|---|---|---|
@@ -851,22 +860,24 @@ Takes no keys.
 
 ### `edit.history` — History
 
-`{steps?: n (undo n steps), redo?: n}`
+`{steps?: n (undo n steps), redo?: n, expect?: state id (refused when it is not the current state)}`
 
 | key | type | required | what it is |
 |---|---|---|---|
 | `steps` | `number` | no | steps?: n (undo n steps) |
 | `redo` | `number` | no | redo?: n |
+| `expect` | `json` | no | expect?: state id (refused when it is not the current state) |
 
 ### `edit.history.goto` — Go to History State
 
-`{index? (from edit.history.list) | id? | steps? (negative = back along the line)}`
+`{index? (from edit.history.list) | id? | steps? (negative = back along the line), expect?: state id (refused when it is not the current state)}`
 
 | key | type | required | what it is |
 |---|---|---|---|
 | `index` | `json` | no | index? (from edit.history.list) \| id? \| steps? (negative = back along the line) |
 | `id` | `json` | no | index? (from edit.history.list) \| id? \| steps? (negative = back along the line) |
 | `steps` | `json` | no | index? (from edit.history.list) \| id? \| steps? (negative = back along the line) |
+| `expect` | `json` | no | expect?: state id (refused when it is not the current state) |
 
 ### `edit.history.list` — History
 
@@ -895,7 +906,7 @@ Takes no keys.
 
 ### `edit.paste` — Paste
 
-`{} (layers, keyframes at the CTI, effects, shape items into the selected shape layers, or property links / expressions)`
+`{} (layers above the topmost selected layer, in copy order; keyframes at the CTI, effects, shape items into the selected shape layers, or property links / expressions)`
 
 Takes no keys.
 
@@ -952,9 +963,12 @@ Takes no keys.
 
 ### `edit.redo` — Redo
 
-`{}`
+`{steps?: how many (default 1; stops early when nothing is left to redo, the answer counts them), expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current state)}`
 
-Takes no keys.
+| key | type | required | what it is |
+|---|---|---|---|
+| `steps` | `json` | no | steps?: how many (default 1; stops early when nothing is left to redo, the answer counts them) |
+| `expect` | `json` | no | expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current state) |
 
 ### `edit.selectAll` — Select All
 
@@ -978,9 +992,12 @@ Takes no keys.
 
 ### `edit.undo` — Undo
 
-`{}`
+`{steps?: how many (default 1; stops early when the history runs out, the answer counts them), expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current state)}`
 
-Takes no keys.
+| key | type | required | what it is |
+|---|---|---|---|
+| `steps` | `json` | no | steps?: how many (default 1; stops early when the history runs out, the answer counts them) |
+| `expect` | `json` | no | expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current state) |
 
 ## editor
 
@@ -1356,11 +1373,12 @@ Takes no keys.
 
 ### `essential.instance` — Essential Properties of a precomp layer
 
-`{layer}`
+`{instance? | layer}`
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | yes | layer |
+| `instance` | `json` | no | instance? \| layer |
+| `layer` | `json` | no | instance? \| layer |
 
 ### `essential.linkProperty` — Link Property to Control
 
@@ -1396,11 +1414,12 @@ Takes no keys.
 
 ### `essential.pushToComp` — Push Override Values to Source
 
-`{layer, control? (default: all overridden)}`
+`{instance? | layer, control? (default: all overridden)}`
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | yes | layer |
+| `instance` | `json` | no | instance? \| layer |
+| `layer` | `json` | no | instance? \| layer |
 | `control` | `json` | no | control? (default: all overridden) |
 
 ### `essential.remove` — Remove Control
@@ -1424,20 +1443,22 @@ Takes no keys.
 
 ### `essential.revert` — Revert
 
-`{layer, control? (default: all overridden)}`
+`{instance? | layer, control? (default: all overridden)}`
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | yes | layer |
+| `instance` | `json` | no | instance? \| layer |
+| `layer` | `json` | no | instance? \| layer |
 | `control` | `json` | no | control? (default: all overridden) |
 
 ### `essential.set` — Set Essential Property
 
-`{layer, control: id|name, value | item (media)}`
+`{instance? | layer, control: id|name, value | item (media)}`
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | yes | layer |
+| `instance` | `json` | no | instance? \| layer |
+| `layer` | `json` | no | instance? \| layer |
 | `control` | `ref` | yes | control: id\|name |
 | `value` | `json` | no | value \| item (media) |
 | `item` | `json` | no | value \| item (media) |
@@ -1697,15 +1718,16 @@ Takes no keys.
 
 ### `file.import` — File...
 
-`{paths: [string] (files or folders), sequence?: bool (the Sequence checkbox: true imports numbered stills of one run as one image sequence, one picked file bringing its whole run and several picked files that range; default false: picked or dropped files import as stills, as in After Effects; folders' runs import as sequences; false imports stills and a folder's files individually), alphabetical?: bool (Force Alphabetical Order: every image of that type in the folder, by name), frameRate?: fps (image sequences; default Settings ▸ Import ▸ Sequence Footage), importAs?: footage|composition|compositionLayerSizes (Photoshop, PDF, Illustrator and EPS files), layer?: name|index (footage of one Photoshop layer), page?: number from 1 (PDF / Illustrator page), drag?: bool (dropped files: Settings ▸ Import ▸ Default Drag Import As; files import as stills unless sequence), addToComp?: bool (also add them to the active comp, at time?, index?, position? as in layer.addItem), newComp?: bool (make one new composition of the footage and solids imported, as file.newCompFromSelection with single; a layered file imported as a composition is that composition and gets no other; takes precedence over addToComp), background?: bool (probe the files in a background job, jobs.list / jobs.wait; returns {job})}`
+`{paths: [string] (files or folders), sequence?: bool (the Sequence checkbox: true imports numbered stills of one run as one image sequence, one picked file bringing its whole run and several picked files that range; default false: picked or dropped files import as stills, as in After Effects; folders' runs import as sequences; false imports stills and a folder's files individually), alphabetical?: bool (Force Alphabetical Order: every image of that type in the folder, by name), preserveSequenceRuns?: bool (with alphabetical, sort within numbered runs and keep them separate), frameRate?: fps (image sequences; default Settings ▸ Import ▸ Sequence Footage), importAs?: footage|composition|compositionLayerSizes (Photoshop, PhotoCraft, PDF, Illustrator and EPS files), layer?: name|index (footage of one Photoshop layer), page?: number from 1 (PDF / Illustrator page), drag?: bool (dropped files: Settings ▸ Import ▸ Default Drag Import As; files import as stills unless sequence), addToComp?: bool (also add them to the active comp, at time?, index?, position? as in layer.addItem), newComp?: bool (make one new composition of the footage and solids imported, as file.newCompFromSelection with single; a layered file imported as a composition is that composition and gets no other; takes precedence over addToComp), background?: bool (probe the files in a background job, jobs.list / jobs.wait; returns {job})}`
 
 | key | type | required | what it is |
 |---|---|---|---|
 | `paths` | `json` | yes | paths: [string] (files or folders) |
 | `sequence` | `bool` | no | sequence?: bool (the Sequence checkbox: true imports numbered stills of one run as one image sequence, one picked file bringing its whole run and several picked files that range; default false: picked or dropped files import as stills, as in After Effects; folders' runs import as sequences; false imports stills and a folder's files individually) |
 | `alphabetical` | `bool` | no | alphabetical?: bool (Force Alphabetical Order: every image of that type in the folder, by name) |
+| `preserveSequenceRuns` | `bool` | no | preserveSequenceRuns?: bool (with alphabetical, sort within numbered runs and keep them separate) |
 | `frameRate` | `number` | no | frameRate?: fps (image sequences; default Settings ▸ Import ▸ Sequence Footage) |
-| `importAs` | `enum`: footage, composition, compositionLayerSizes | no | importAs?: footage\|composition\|compositionLayerSizes (Photoshop, PDF, Illustrator and EPS files) |
+| `importAs` | `enum`: footage, composition, compositionLayerSizes | no | importAs?: footage\|composition\|compositionLayerSizes (Photoshop, PhotoCraft, PDF, Illustrator and EPS files) |
 | `layer` | `ref` | no | layer?: name\|index (footage of one Photoshop layer) |
 | `page` | `json` | no | page?: number from 1 (PDF / Illustrator page) |
 | `drag` | `bool` | no | drag?: bool (dropped files: Settings ▸ Import ▸ Default Drag Import As; files import as stills unless sequence) |
@@ -1780,7 +1802,7 @@ Takes no keys.
 | `width` | `json` | no | width? |
 | `height` | `json` | no | height? |
 
-### `file.importTimeline` — Adobe Premiere Pro Project...
+### `file.importTimeline` — Timeline Interchange File...
 
 `{path (.xml Final Cut Pro XML from Premiere Pro or .fcpxml .otio .edl .aaf .omf), format?: auto|xml|fcpxml|otio|edl|aaf|omf, edlFrameRate?: number}`
 
@@ -2471,9 +2493,13 @@ Takes no keys.
 
 ### `keys.delete` — Delete Keyframes
 
-`{}`
+``{keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are), timeBase?: layer|comp, comp?}``
 
-Takes no keys.
+| key | type | required | what it is |
+|---|---|---|---|
+| `keys` | `json` | no | keys?: [{layer, prop: uid \| path (or `path`), time \| index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are) |
+| `timeBase` | `enum`: layer, comp | no | timeBase?: layer\|comp |
+| `comp` | `json` | no | comp? |
 
 ### `keys.deselectAll` — Deselect All Keyframes and Properties
 
@@ -2517,7 +2543,7 @@ Takes no keys.
 
 ### `keys.interpolation` — Keyframe Interpolation...
 
-`{interpolation?: linear|bezier|continuousBezier|autoBezier|hold, in?|out?: linear|bezier|hold, autoBezier?, continuous?, spatial?: linear|bezier|continuousBezier|autoBezier, roving?}`
+``{interpolation?: linear|bezier|continuousBezier|autoBezier|hold, in?|out?: linear|bezier|hold, autoBezier?, continuous?, spatial?: linear|bezier|continuousBezier|autoBezier, roving?, keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are), timeBase?: layer|comp, comp?}``
 
 | key | type | required | what it is |
 |---|---|---|---|
@@ -2528,6 +2554,9 @@ Takes no keys.
 | `continuous` | `json` | no | continuous? |
 | `spatial` | `enum`: linear, bezier, continuousBezier, autoBezier | no | spatial?: linear\|bezier\|continuousBezier\|autoBezier |
 | `roving` | `json` | no | roving? |
+| `keys` | `json` | no | keys?: [{layer, prop: uid \| path (or `path`), time \| index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are) |
+| `timeBase` | `enum`: layer, comp | no | timeBase?: layer\|comp |
+| `comp` | `json` | no | comp? |
 
 ### `keys.move` — Move Keyframes
 
@@ -2603,15 +2632,16 @@ Takes no keys.
 
 ### `keys.select` — Select Keyframes
 
-``{keys: [{layer, prop: uid | path (or `path`), time (layer s by default)}], timeBase?: layer|comp, add?, toggle?: bool (Shift+click: in or out of the selection), selectProperties?: bool (their properties and layers too, as a Timeline click does)}``
+``{keys: [{layer, prop: uid | path (or `path`), time (layer s by default) | index (0-based stored key, instead of time)}], timeBase?: layer|comp, add?, toggle?: bool (Shift+click: in or out of the selection), selectProperties?: bool (their properties and layers too, as a Timeline click does), comp? (only the active composition)}``
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `keys` | `json` | yes | keys: [{layer, prop: uid \| path (or `path`), time (layer s by default)}] |
+| `keys` | `json` | yes | keys: [{layer, prop: uid \| path (or `path`), time (layer s by default) \| index (0-based stored key, instead of time)}] |
 | `timeBase` | `enum`: layer, comp | no | timeBase?: layer\|comp |
 | `add` | `json` | no | add? |
 | `toggle` | `bool` | no | toggle?: bool (Shift+click: in or out of the selection) |
 | `selectProperties` | `bool` | no | selectProperties?: bool (their properties and layers too, as a Timeline click does) |
+| `comp` | `json` | no | comp? (only the active composition) |
 
 ### `keys.selectAll` — Select All Keyframes
 
@@ -2759,7 +2789,7 @@ Takes no keys.
 
 ### `keys.velocity` — Keyframe Velocity...
 
-`{inSpeed?, inInfluence? %, outSpeed?, outInfluence? % (numbers or per-dimension arrays), continuous?}`
+``{inSpeed?, inInfluence? %, outSpeed?, outInfluence? % (numbers or per-dimension arrays), continuous?, keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are), timeBase?: layer|comp, comp?}``
 
 | key | type | required | what it is |
 |---|---|---|---|
@@ -2768,6 +2798,9 @@ Takes no keys.
 | `outSpeed` | `json` | no | outSpeed? |
 | `outInfluence` | `json` | no | outInfluence? % (numbers or per-dimension arrays) |
 | `continuous` | `json` | no | continuous? |
+| `keys` | `json` | no | keys?: [{layer, prop: uid \| path (or `path`), time \| index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are) |
+| `timeBase` | `enum`: layer, comp | no | timeBase?: layer\|comp |
+| `comp` | `json` | no | comp? |
 
 ### `keys.wiggle` — Wiggler
 
@@ -2785,7 +2818,7 @@ Takes no keys.
 
 ## layer
 
-124 commands.
+125 commands.
 
 ### `layer.addItem` — Add Footage to Comp
 
@@ -2814,25 +2847,27 @@ Takes no keys.
 
 ### `layer.addMask` — New Mask
 
-`{layer?, shape?: rect|ellipse|rounded|polygon|star, rect? [x,y,w,h] (layer space; a polygon or star fits its width), roundness? (a rounded rectangle's corner radius in px; default 20), mode?}`
+`{layer?, shape?: rect|ellipse|rounded|polygon|star, rect? [x,y,w,h] (layer space; a polygon or star fits its width), fitToLayer? (use the full image or video layer bounds instead of rect), roundness? (a rounded rectangle's corner radius in px; default 20), mode?}`
 
 | key | type | required | what it is |
 |---|---|---|---|
 | `layer` | `json` | no | layer? |
 | `shape` | `enum`: rect, ellipse, rounded, polygon, star | no | shape?: rect\|ellipse\|rounded\|polygon\|star |
 | `rect` | `json` | no | rect? [x,y,w,h] (layer space; a polygon or star fits its width) |
+| `fitToLayer` | `json` | no | fitToLayer? (use the full image or video layer bounds instead of rect) |
 | `roundness` | `json` | no | roundness? (a rounded rectangle's corner radius in px; default 20) |
 | `mode` | `json` | no | mode? |
 
 ### `layer.addShapeItem` — Add (Shape)
 
-`{layer?, kind: group|rect|ellipse|star|polygon|path|fill|stroke|gfill|gstroke|trim|repeater|round|offset|pucker|twist|zigzag|wiggle|wiggler|merge|frontColor|bevelColor|sideColor|backColor, group?: uid|path} → {uid, path} (frontColor…backColor: the group's Front / Bevel / Side / Back item, which colours that surface of every extruded paint in the group in Advanced 3D)`
+`{layer?, kind: group|rect|ellipse|star|polygon|path|fill|stroke|gfill|gstroke|trim|repeater|round|offset|pucker|twist|zigzag|wiggle|wiggler|merge|frontColor|bevelColor|sideColor|backColor, group?: uid|path, paint?: bool} → {uid, path} (frontColor…backColor: the group's Front / Bevel / Side / Back item, which colours that surface of every extruded paint in the group in Advanced 3D; merge with paint: Mode Add, below the last path or group, with the Tools bar's Stroke and Fill below it if no paint is there)`
 
 | key | type | required | what it is |
 |---|---|---|---|
 | `layer` | `json` | no | layer? |
 | `kind` | `json` | yes | kind: group\|rect\|ellipse\|star\|polygon\|path\|fill\|stroke\|gfill\|gstroke\|trim\|repeater\|round\|offset\|pucker\|twist\|zigzag\|wiggle\|wiggler\|merge\|frontColor\|bevelColor\|sideColor\|backColor |
 | `group` | `json` | no | group?: uid\|path |
+| `paint` | `bool` | no | paint?: bool |
 
 ### `layer.addTextAnimator` — Animate Text
 
@@ -3611,6 +3646,17 @@ Takes no keys.
 | `item` | `ref` | no | item?: id\|name (default the Project panel selection) |
 | `fixExpressions` | `bool` | no | fixExpressions?: bool (accepted for After Effects compatibility) |
 
+### `layer.resetCameraPose` — Reset Camera Pose at Current Time
+
+`{layer?, comp?, time?: seconds, frame?}: resets camera position, point of interest, orientation and rotation at the target time using the current lens`
+
+| key | type | required | what it is |
+|---|---|---|---|
+| `layer` | `json` | no | layer? |
+| `comp` | `json` | no | comp? |
+| `time` | `json` | no | time?: seconds |
+| `frame` | `json` | no | frame? |
+
 ### `layer.revealExpressionErrors` — Reveal Expression Errors
 
 `{comp?}`
@@ -3658,11 +3704,11 @@ Takes no keys.
 
 ### `layer.select` — Select Layers
 
-`{layers: [id|name|#n], add?, toggle?}`
+`{layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or toggle appends), add?, toggle?}`
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | yes | layers: [id\|name\|#n] |
+| `layers` | `json` | yes | layers: [id\|@id\|name\|#n] (kept in this order: the selection is ordered, and add or toggle appends) |
 | `add` | `json` | no | add? |
 | `toggle` | `json` | no | toggle? |
 
@@ -3714,12 +3760,12 @@ Takes no keys.
 
 ### `layer.setMask` — Mask Mode
 
-`{layer?, mask: index|uid|name, mode?, inverted?}`
+`{layer?, mask: index|uid|@uid|name, mode?, inverted?}`
 
 | key | type | required | what it is |
 |---|---|---|---|
 | `layer` | `json` | no | layer? |
-| `mask` | `ref` | yes | mask: index\|uid\|name |
+| `mask` | `json` | yes | mask: index\|uid\|@uid\|name |
 | `mode` | `json` | no | mode? |
 | `inverted` | `json` | no | inverted? |
 
@@ -3747,12 +3793,14 @@ Takes no keys.
 
 ### `layer.setText` — Edit Text
 
-`{layer?, range?: [start, end] (characters; default all), text? (also renames a text layer whose name still follows its text), font?, style?, size?, fill?, stroke?, applyFill?, applyStroke?, strokeWidth?, tracking?, leading?: px|"auto", baselineShift? px, hScale? %, vScale? %, tsume? %, fauxBold?, fauxItalic?, allCaps?, smallCaps?, baseline?: normal|superscript|subscript, superscript?, subscript?, kerning?: metrics|optical|number, ligatures?, discretionaryLigatures? (OpenType), contextualAlternates?, stylisticAlternates?, stylisticSets?: [1–20], ss01?, ss02?, ss03?, ss04?, ss05?, ss06?, ss07?, ss08?, ss09?, ss10?, ss11?, ss12?, ss13?, ss14?, ss15?, ss16?, ss17?, ss18?, ss19?, ss20?, swash?, titling?, ordinals?, fractions?, allSmallCaps?, figureStyle?: default|lining|oldStyle, figureWidth?: default|proportional|tabular, figures?, variations?: {tag: value} (variable font axes; null resets), justify?: left|center|right|justifyLeft|justifyCenter|justifyRight|justifyAll, indentLeft?, indentRight?, indentFirst?, spaceBefore?, spaceAfter?, direction?: ltr|rtl, composer?: everyLine|singleLine, hangingPunctuation?, strokeOverFill?, lineJoin?: miter|round|bevel, box?: [x,y,w,h]|null (layer space), vertical?}`
+``{layer?, selected? (every selected, unlocked text layer, none if no layer qualifies; if `layer` names a layer outside the selection, only that layer; not with a range), layers?: [layer] (those of them that are unlocked text layers, whatever is selected; not with a range), range?: [start, end] (characters of one layer; default all), text? (also renames a text layer whose name still follows its text), font?, style?, size?, fill?, stroke?, applyFill?, applyStroke?, strokeWidth?, tracking?, leading?: px|"auto", baselineShift? px, hScale? %, vScale? %, tsume? %, fauxBold?, fauxItalic?, allCaps?, smallCaps?, baseline?: normal|superscript|subscript, superscript?, subscript?, kerning?: metrics|optical|number, ligatures?, discretionaryLigatures? (OpenType), contextualAlternates?, stylisticAlternates?, stylisticSets?: [1–20], ss01?, ss02?, ss03?, ss04?, ss05?, ss06?, ss07?, ss08?, ss09?, ss10?, ss11?, ss12?, ss13?, ss14?, ss15?, ss16?, ss17?, ss18?, ss19?, ss20?, swash?, titling?, ordinals?, fractions?, allSmallCaps?, figureStyle?: default|lining|oldStyle, figureWidth?: default|proportional|tabular, figures?, variations?: {tag: value} (variable font axes; null resets), justify?: left|center|right|justifyLeft|justifyCenter|justifyRight|justifyAll, indentLeft?, indentRight?, indentFirst?, spaceBefore?, spaceAfter?, direction?: ltr|rtl, composer?: everyLine|singleLine, hangingPunctuation?, strokeOverFill?, lineJoin?: miter|round|bevel, box?: [x,y,w,h]|null (layer space), vertical?}``
 
 | key | type | required | what it is |
 |---|---|---|---|
 | `layer` | `json` | no | layer? |
-| `range` | `json` | no | range?: [start, end] (characters; default all) |
+| `selected` | `json` | no | selected? (every selected, unlocked text layer, none if no layer qualifies; if `layer` names a layer outside the selection, only that layer; not with a range) |
+| `layers` | `json` | no | layers?: [layer] (those of them that are unlocked text layers, whatever is selected; not with a range) |
+| `range` | `json` | no | range?: [start, end] (characters of one layer; default all) |
 | `text` | `json` | no | text? (also renames a text layer whose name still follows its text) |
 | `font` | `json` | no | font? |
 | `style` | `json` | no | style? |
@@ -4111,12 +4159,15 @@ Takes no keys.
 
 ### `layer.transform` — Transform
 
-`{layers?, op: reset|center|fit|fitWidth|fitHeight|flipH|flipV}`
+`{layer?, layers?, op: reset|center|fit|fitWidth|fitHeight|flipH|flipV|offsetPosition, delta? [x,y,z] (offsetPosition translates Position and every key in parent space), merge?}`
 
 | key | type | required | what it is |
 |---|---|---|---|
+| `layer` | `json` | no | layer? |
 | `layers` | `json` | no | layers? |
-| `op` | `enum`: reset, center, fit, fitWidth, fitHeight, flipH, flipV | yes | op: reset\|center\|fit\|fitWidth\|fitHeight\|flipH\|flipV |
+| `op` | `enum`: reset, center, fit, fitWidth, fitHeight, flipH, flipV, offsetPosition | yes | op: reset\|center\|fit\|fitWidth\|fitHeight\|flipH\|flipV\|offsetPosition |
+| `delta` | `vec3` | no | delta? [x,y,z] (offsetPosition translates Position and every key in parent space) |
+| `merge` | `json` | no | merge? |
 
 ### `layer.tree` — Layer Property Tree
 
@@ -4317,21 +4368,21 @@ Takes no keys.
 
 ### `liquify.clear` — Clear Liquify Mesh
 
-`{layer?, effect?: uid}`
+`{layer?, effect?: uid|@uid}`
 
 | key | type | required | what it is |
 |---|---|---|---|
 | `layer` | `json` | no | layer? |
-| `effect` | `json` | no | effect?: uid |
+| `effect` | `json` | no | effect?: uid\|@uid |
 
 ### `liquify.stroke` — Liquify Stroke
 
-`{layer?, effect?: uid, tool?: warp|turbulence|twirlClockwise|twirlCounterclockwise|pucker|bloat|shiftPixels|reflection|clone|reconstruction|freeze|thaw, points: [[x,y],…] (effect space), size?, pressure? (1-100), jitter? (1-100), cloneOffset?: [dx,dy], time? (s) | frame?}`
+`{layer?, effect?: uid|@uid, tool?: warp|turbulence|twirlClockwise|twirlCounterclockwise|pucker|bloat|shiftPixels|reflection|clone|reconstruction|freeze|thaw, points: [[x,y],…] (effect space), size?, pressure? (1-100), jitter? (1-100), cloneOffset?: [dx,dy], time? (s) | frame?}`
 
 | key | type | required | what it is |
 |---|---|---|---|
 | `layer` | `json` | no | layer? |
-| `effect` | `json` | no | effect?: uid |
+| `effect` | `json` | no | effect?: uid\|@uid |
 | `tool` | `enum`: warp, turbulence, twirlClockwise, twirlCounterclockwise, pucker, bloat, shiftPixels, reflection, clone, reconstruction, freeze, thaw | no | tool?: warp\|turbulence\|twirlClockwise\|twirlCounterclockwise\|pucker\|bloat\|shiftPixels\|reflection\|clone\|reconstruction\|freeze\|thaw |
 | `points` | `json` | yes | points: [[x,y],…] (effect space) |
 | `size` | `json` | no | size? |
@@ -4725,12 +4776,13 @@ Takes no keys.
 
 ### `mediaBrowser.list` — List Folder
 
-`{path?, importableOnly?}`
+`{path?, importableOnly?, collapseSequences?: each image sequence as one entry}`
 
 | key | type | required | what it is |
 |---|---|---|---|
 | `path` | `json` | no | path? |
 | `importableOnly` | `json` | no | importableOnly? |
+| `collapseSequences` | `json` | no | collapseSequences?: each image sequence as one entry |
 
 ### `mediaBrowser.removeFavorite` — Remove from Favorites
 
@@ -4929,12 +4981,14 @@ Takes no keys.
 
 ### `path.convertToBezier` — Convert To Bezier Path
 
-`{layer?, mask?}`
+`{layer?, layers?, mask?, items?: [uid]}`
 
 | key | type | required | what it is |
 |---|---|---|---|
 | `layer` | `json` | no | layer? |
+| `layers` | `json` | no | layers? |
 | `mask` | `json` | no | mask? |
+| `items` | `json` | no | items?: [uid] |
 
 ### `path.freeTransform` — Free Transform Points
 
@@ -5328,13 +5382,14 @@ Takes no keys.
 
 ### `prop.moveGroup` — Reorder Property Group
 
-`{layer?, prop: uid, index (1-based among its siblings)}`
+`{layer?, prop: uid, parent?: destination shape Contents uid, index (1-based in destination; siblings when parent omitted)}`
 
 | key | type | required | what it is |
 |---|---|---|---|
 | `layer` | `json` | no | layer? |
 | `prop` | `json` | yes | prop: uid |
-| `index` | `json` | yes | index (1-based among its siblings) |
+| `parent` | `json` | no | parent?: destination shape Contents uid |
+| `index` | `json` | yes | index (1-based in destination; siblings when parent omitted) |
 
 ### `prop.pickWhip` — Pick Whip (Link Property)
 
@@ -5474,7 +5529,7 @@ Takes no keys.
 
 ### `puppet.addPin` — Add Puppet Pin
 
-`{layer?, kind?: position|advanced|bend|starch|overlap, position: [x,y] (effect space), time? (s) | frame?, mesh?: uid, newMesh?, density?, expansion?, triangles?}`
+`{layer?, kind?: position|advanced|bend|starch|overlap, position: [x,y] (effect space), time? (s) | frame?, mesh?: uid, newMesh?, density?, expansion?, triangles?, merge?}`
 
 | key | type | required | what it is |
 |---|---|---|---|
@@ -5488,6 +5543,7 @@ Takes no keys.
 | `density` | `json` | no | density? |
 | `expansion` | `json` | no | expansion? |
 | `triangles` | `json` | no | triangles? |
+| `merge` | `json` | no | merge? |
 
 ### `puppet.follow` — Follow-Through...
 
@@ -5529,7 +5585,7 @@ Takes no keys.
 
 ### `puppet.movePin` — Move Puppet Pin
 
-`{layer?, pin: uid | name, position: [x,y], time? | frame?, merge?}`
+`{layer?, pin: uid | name, position: [x,y], time? | frame?, merge?, place?, madeMesh?: uid (the mesh the press that placed the pin made; removed when the placement leaves it empty)}`
 
 | key | type | required | what it is |
 |---|---|---|---|
@@ -5539,6 +5595,8 @@ Takes no keys.
 | `time` | `json` | no | time? \| frame? |
 | `frame` | `json` | no | time? \| frame? |
 | `merge` | `json` | no | merge? |
+| `place` | `json` | no | place? |
+| `madeMesh` | `json` | no | madeMesh?: uid (the mesh the press that placed the pin made; removed when the placement leaves it empty) |
 
 ### `puppet.recordOptions` — Record Options...
 
@@ -5657,15 +5715,16 @@ Takes no keys.
 
 ## renderQueue
 
-20 commands.
+21 commands.
 
 ### `renderQueue.add` — Add to Render Queue
 
-`{comp?: id|name, template?: Render Settings template, format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff, output?: path|template, log?: errorsOnly|plusSettings|plusPerFrameInfo, quality?: best|draft|1-100 (jpeg, webm), resolution?: full|half|third|quarter|scale, proxyUse?, effects?, solo?, guideLayers?, colorDepth?, frameBlending?, fieldRender?, pulldown?, motionBlur?, timeSpan?: workArea|comp|custom, start?: s, end?: s, duration?: s, frameRate?: fps|null, skipExisting?: bool, storageOverflow?: bool, channels?: rgb|rgba|alpha, color?, bitrate?: kbps, webmBitrate?, keyframeInterval?, proresProfile?, exrCompression?, exrBitDepth?, profile?, level?, rateControl?, webmCodec?, audioBitrate?, opusApplication?, crop?, resize?, includeProjectLink?, audio?: auto|on|off, sampleRate?, audioChannels?, audioFormat?, loop?: bool (values as in setRenderSettings / setOutputModule)}`
+`{comp?: id|name, comps?: [id|name, …] (one item each, one undo step), template?: Render Settings template, format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff, output?: path|template, log?: errorsOnly|plusSettings|plusPerFrameInfo, quality?: best|draft|1-100 (jpeg, webm), resolution?: full|half|third|quarter|scale, proxyUse?, effects?, solo?, guideLayers?, colorDepth?, frameBlending?, fieldRender?, pulldown?, motionBlur?, timeSpan?: workArea|comp|custom, start?: s, end?: s, duration?: s, frameRate?: fps|null, skipExisting?: bool, storageOverflow?: bool, channels?: rgb|rgba|alpha, color?, bitrate?: kbps, webmBitrate?, keyframeInterval?, proresProfile?, exrCompression?, exrBitDepth?, profile?, level?, rateControl?, webmCodec?, audioBitrate?, opusApplication?, crop?, resize?, includeProjectLink?, audio?: auto|on|off, sampleRate?, audioChannels?, audioFormat?, loop?: bool (values as in setRenderSettings / setOutputModule)}`
 
 | key | type | required | what it is |
 |---|---|---|---|
 | `comp` | `ref` | no | comp?: id\|name |
+| `comps` | `json` | no | comps?: [id\|name, …] (one item each, one undo step) |
 | `template` | `json` | no | template?: Render Settings template |
 | `format` | `enum`: h264, hevc, av1, prores, uncompressed, webm, png, jpeg, tiff, exr, tga, gif, wav, aiff | no | format?: h264\|hevc\|av1\|prores\|uncompressed\|webm\|png\|jpeg\|tiff\|exr\|tga\|gif\|wav\|aiff |
 | `output` | `json` | no | output?: path\|template |
@@ -5713,12 +5772,13 @@ Takes no keys.
 
 ### `renderQueue.applyTemplate` — Apply Template
 
-`{item?|index?, renderSettings?: template name, outputModule?: template name, module?: n}`
+`{item?|index?|items?: [id, …], renderSettings?: template name, outputModule?: template name, module?: n}`
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `item` | `json` | no | item?\|index? |
-| `index` | `json` | no | item?\|index? |
+| `item` | `json` | no | item?\|index?\|items?: [id, …] |
+| `index` | `json` | no | item?\|index?\|items?: [id, …] |
+| `items` | `json` | no | item?\|index?\|items?: [id, …] |
 | `renderSettings` | `json` | no | renderSettings?: template name |
 | `outputModule` | `json` | no | outputModule?: template name |
 | `module` | `number` | no | module?: n |
@@ -5755,32 +5815,41 @@ Takes no keys.
 
 ### `renderQueue.move` — Move in Render Queue
 
-`{item?|index?, to: n (1-based)}`
+`{item?|index?|items?: [id, …], to: n (1-based; the moved items stay together)}`
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `item` | `json` | no | item?\|index? |
-| `index` | `json` | no | item?\|index? |
-| `to` | `number` | yes | to: n (1-based) |
+| `item` | `json` | no | item?\|index?\|items?: [id, …] |
+| `index` | `json` | no | item?\|index?\|items?: [id, …] |
+| `items` | `json` | no | item?\|index?\|items?: [id, …] |
+| `to` | `number` | yes | to: n (1-based; the moved items stay together) |
+
+### `renderQueue.progress` — Render Queue Progress
+
+`{}`
+
+Takes no keys.
 
 ### `renderQueue.remove` — Remove from Render Queue
 
-`{item?: id, index?: n}`
+`{item?: id, index?: n, items?: [id, …]}`
 
 | key | type | required | what it is |
 |---|---|---|---|
 | `item` | `json` | no | item?: id |
 | `index` | `number` | no | index?: n |
+| `items` | `json` | no | items?: [id, …] |
 
 ### `renderQueue.render` — Render
 
-`{wait?: bool (default true; the UI renders in the background)}`
+`{wait?: bool (default true; the UI renders in the background), allowMissing?: bool (default true; false refuses an item whose footage is missing or unreadable; MCP and the CLI default to false)}`
 
 *Withheld by the plugin: every call is answered with its refusal.*
 
 | key | type | required | what it is |
 |---|---|---|---|
 | `wait` | `bool` | no | wait?: bool (default true; the UI renders in the background) |
+| `allowMissing` | `bool` | no | allowMissing?: bool (default true; false refuses an item whose footage is missing or unreadable; MCP and the CLI default to false) |
 
 ### `renderQueue.saveTemplate` — Save Template...
 
@@ -5798,12 +5867,13 @@ Takes no keys.
 
 ### `renderQueue.setLog` — Render Queue: Log
 
-`{item?|index?, log: errorsOnly|plusSettings|plusPerFrameInfo}`
+`{item?|index?|items?: [id, …], log: errorsOnly|plusSettings|plusPerFrameInfo}`
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `item` | `json` | no | item?\|index? |
-| `index` | `json` | no | item?\|index? |
+| `item` | `json` | no | item?\|index?\|items?: [id, …] |
+| `index` | `json` | no | item?\|index?\|items?: [id, …] |
+| `items` | `json` | no | item?\|index?\|items?: [id, …] |
 | `log` | `enum`: errorsOnly, plusSettings, plusPerFrameInfo | yes | log: errorsOnly\|plusSettings\|plusPerFrameInfo |
 
 ### `renderQueue.setNotify` — Notify When Done
@@ -5816,23 +5886,26 @@ Takes no keys.
 
 ### `renderQueue.setOutput` — Output To...
 
-`{item?|index?, module?: n, path: file path or template like [compName].[fileExtension]}`
+`{item?|index?|items?: [id, …], module?: n, path?: file path or template like [compName].[fileExtension], folder?: folder (each output keeps its file name)}`
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `item` | `json` | no | item?\|index? |
-| `index` | `json` | no | item?\|index? |
+| `item` | `json` | no | item?\|index?\|items?: [id, …] |
+| `index` | `json` | no | item?\|index?\|items?: [id, …] |
+| `items` | `json` | no | item?\|index?\|items?: [id, …] |
 | `module` | `number` | no | module?: n |
-| `path` | `json` | yes | path: file path or template like [compName].[fileExtension] |
+| `path` | `json` | no | path?: file path or template like [compName].[fileExtension] |
+| `folder` | `json` | no | folder?: folder (each output keeps its file name) |
 
 ### `renderQueue.setOutputModule` — Output Module Settings...
 
-`{item?|index?, module?: n (1 = first), template?: name, format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff, channels?: rgb|rgba|alpha, color?: straight|premultiplied, quality?: 1-100, bitrate?: kbps, webmBitrate?: bool, keyframeInterval?: frames (0 = auto), proresProfile?: proxy|lt|standard|hq|4444|4444xq, exrCompression?: none|rle|zips|zip|piz|pxr24|b44|b44a|dwaa|dwab (OpenEXR, scan lines; default zip; lossy: pxr24 on float, b44/b44a on half, dwaa/dwab), exrBitDepth?: half|float (OpenEXR; default float), profile?: main|main10 (HEVC/AV1), level?: auto|4.1, rateControl?: bitrate|quality, webmCodec?: vp9|av1, audioBitrate?: Opus kbps, opusApplication?: audio|voice, crop?: bool|{useRoi?, roi?, top?, left?, bottom?, right?}, cropTop?, cropLeft?, cropBottom?, cropRight?, resize?: bool|{preset?, width?, height?, lockAspect?, quality?: low|high}, resizeWidth?, resizeHeight?, postRenderAction?: none|import|importAndReplace|setProxy, includeProjectLink?: bool, audio?: auto|on|off, sampleRate?, audioChannels?: mono|stereo, audioFormat?: 16|24|32, loop?: bool, output?}`
+`{item?|index?|items?: [id, …], module?: n (1 = first), template?: name, format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff, channels?: rgb|rgba|alpha, color?: straight|premultiplied, quality?: 1-100, bitrate?: kbps, webmBitrate?: bool, keyframeInterval?: frames (0 = auto), proresProfile?: proxy|lt|standard|hq|4444|4444xq, exrCompression?: none|rle|zips|zip|piz|pxr24|b44|b44a|dwaa|dwab (OpenEXR, scan lines; default zip; lossy: pxr24 on float, b44/b44a on half, dwaa/dwab), exrBitDepth?: half|float (OpenEXR; default float), profile?: main|main10 (HEVC/AV1), level?: auto|4.1, rateControl?: bitrate|quality, webmCodec?: vp9|av1, audioBitrate?: Opus kbps, opusApplication?: audio|voice, crop?: bool|{useRoi?, roi?, top?, left?, bottom?, right?}, cropTop?, cropLeft?, cropBottom?, cropRight?, resize?: bool|{preset?, width?, height?, lockAspect?, quality?: low|high}, resizeWidth?, resizeHeight?, postRenderAction?: none|import|importAndReplace|setProxy, includeProjectLink?: bool, audio?: auto|on|off, sampleRate?, audioChannels?: mono|stereo, audioFormat?: 16|24|32, loop?: bool, output?}`
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `item` | `json` | no | item?\|index? |
-| `index` | `json` | no | item?\|index? |
+| `item` | `json` | no | item?\|index?\|items?: [id, …] |
+| `index` | `json` | no | item?\|index?\|items?: [id, …] |
+| `items` | `json` | no | item?\|index?\|items?: [id, …] |
 | `module` | `number` | no | module?: n (1 = first) |
 | `template` | `json` | no | template?: name |
 | `format` | `enum`: h264, hevc, av1, prores, uncompressed, webm, png, jpeg, tiff, exr, tga, gif, wav, aiff | no | format?: h264\|hevc\|av1\|prores\|uncompressed\|webm\|png\|jpeg\|tiff\|exr\|tga\|gif\|wav\|aiff |
@@ -5878,22 +5951,24 @@ Takes no keys.
 
 ### `renderQueue.setRender` — Render Queue: Render Checkbox
 
-`{item?|index?, render?: bool (toggles)}`
+`{item?|index?|items?: [id, …], render?: bool (toggles the first)}`
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `item` | `json` | no | item?\|index? |
-| `index` | `json` | no | item?\|index? |
-| `render` | `bool` | no | render?: bool (toggles) |
+| `item` | `json` | no | item?\|index?\|items?: [id, …] |
+| `index` | `json` | no | item?\|index?\|items?: [id, …] |
+| `items` | `json` | no | item?\|index?\|items?: [id, …] |
+| `render` | `bool` | no | render?: bool (toggles the first) |
 
 ### `renderQueue.setRenderSettings` — Render Settings...
 
-`{item?|index?, template?: name, quality?: best|draft, resolution?: full|half|third|quarter|scale, proxyUse?: current|all|comp|none, effects?: current|allOn|allOff, solo?: current|allOff, guideLayers?: current|allOff, colorDepth?: current|8|16|32, frameBlending?: current|onForChecked|offForAll, fieldRender?: off|upper|lower, pulldown?: off|WSSWW|SSWWW|SWWWS|WWWSS|WWSSW, motionBlur?: bool|current|onForChecked|offForAll, timeSpan?: workArea|comp|custom, start?: s, end?: s, duration?: s, frameRate?: fps|null, skipExisting?: bool, storageOverflow?: bool}`
+`{item?|index?|items?: [id, …], template?: name, quality?: best|draft, resolution?: full|half|third|quarter|scale, proxyUse?: current|all|comp|none, effects?: current|allOn|allOff, solo?: current|allOff, guideLayers?: current|allOff, colorDepth?: current|8|16|32, frameBlending?: current|onForChecked|offForAll, fieldRender?: off|upper|lower, pulldown?: off|WSSWW|SSWWW|SWWWS|WWWSS|WWSSW, motionBlur?: bool|current|onForChecked|offForAll, timeSpan?: workArea|comp|custom, start?: s, end?: s, duration?: s, frameRate?: fps|null, skipExisting?: bool, storageOverflow?: bool}`
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `item` | `json` | no | item?\|index? |
-| `index` | `json` | no | item?\|index? |
+| `item` | `json` | no | item?\|index?\|items?: [id, …] |
+| `index` | `json` | no | item?\|index?\|items?: [id, …] |
+| `items` | `json` | no | item?\|index?\|items?: [id, …] |
 | `template` | `json` | no | template?: name |
 | `quality` | `enum`: best, draft | no | quality?: best\|draft |
 | `resolution` | `json` | no | resolution?: full\|half\|third\|quarter\|scale |
@@ -6150,7 +6225,7 @@ Takes no keys.
 
 ## scriptui
 
-7 commands.
+9 commands.
 
 ### `scriptui.click` — Click Script Window Control
 
@@ -6173,6 +6248,24 @@ Takes no keys.
 |---|---|---|---|
 | `window` | `json` | no | window? |
 | `result` | `json` | no | result? (a dialog's show() returns it; default 2 = Cancel) |
+
+### `scriptui.fileDialog` — Answer Script File Dialog
+
+`{id? (from scriptui.fileDialogs; default the only one), host?, paths: [path…] | null (cancelled)} → the waiting script goes on with the picked files`
+
+*Refused under confinement: every call is answered with its refusal.*
+
+| key | type | required | what it is |
+|---|---|---|---|
+| `id` | `json` | no | id? (from scriptui.fileDialogs; default the only one) |
+| `host` | `json` | no | host? |
+| `paths` | `json` | yes | paths: [path…] \| null (cancelled) |
+
+### `scriptui.fileDialogs` — Script File Dialogs
+
+`{} → [{id, host, kind: open|save|folder, prompt, exts, label, any, many, start, shown}]: the file dialogs scripts wait on (File.openDialog, File.saveDialog, Folder.selectDialog…)`
+
+Takes no keys.
 
 ### `scriptui.get` — Script Window Controls
 
@@ -7010,7 +7103,7 @@ Takes no keys.
 
 ## view
 
-78 commands.
+79 commands.
 
 ### `view.3d.activeCamera` — Active Camera
 
@@ -7106,6 +7199,15 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
+| `comp` | `json` | no | comp? |
+
+### `view.activatePane` — Activate Pane
+
+`{position: 0..3 (a pane the view layout shows: top-left, top-right, bottom-left, bottom-right), comp?} → {position, view}`
+
+| key | type | required | what it is |
+|---|---|---|---|
+| `position` | `json` | yes | position: 0..3 (a pane the view layout shows: top-left, top-right, bottom-left, bottom-right) |
 | `comp` | `json` | no | comp? |
 
 ### `view.addGuide` — Add Guide...
@@ -7320,7 +7422,7 @@ Takes no keys.
 
 ### `view.get3D` — 3D View State
 
-`{comp?} → current 3D view, view camera, active camera layer, lights`
+`{comp?} → current 3D view (the active pane's), activePosition, view of each position, view camera, active camera layer, lights`
 
 | key | type | required | what it is |
 |---|---|---|---|
@@ -7360,7 +7462,7 @@ Takes no keys.
 
 ### `view.layout` — Switch View Layout
 
-`{views: 1|2|4}`
+`{views: 1|2|4} (2 views show the left and right panes: the right one becomes active when the active pane is not shown)`
 
 | key | type | required | what it is |
 |---|---|---|---|
@@ -7525,11 +7627,12 @@ Takes no keys.
 
 ### `view.setPaneView` — Set View of Pane
 
-`{pane: 0 (main) | 1 | 2 | 3, view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, comp?}`
+`{pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1), position?: 0..3 (top-left, top-right, bottom-left, bottom-right; instead of pane), view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, comp?} → {position, view, views, positions, activePosition, pane (when given)}`
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `pane` | `json` | yes | pane: 0 (main) \| 1 \| 2 \| 3 |
+| `pane` | `json` | no | pane?: 0 (the active pane) \| 1 \| 2 \| 3 (= position pane - 1) |
+| `position` | `json` | no | position?: 0..3 (top-left, top-right, bottom-left, bottom-right; instead of pane) |
 | `view` | `enum`: activeCamera, default, front, left, top, back, right, bottom, custom1, custom2, custom3 | yes | view: activeCamera\|default\|front\|left\|top\|back\|right\|bottom\|custom1\|custom2\|custom3 |
 | `comp` | `json` | no | comp? |
 

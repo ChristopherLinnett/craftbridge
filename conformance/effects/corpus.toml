@@ -71,11 +71,11 @@ method = "info"
 [[scenario.expect]]
 step = 0
 pointer = "/version"
-equals = "0.24.1"
+equals = "0.26.0"
 [[scenario.expect]]
 step = 0
 pointer = "/commands"
-equals = 764
+equals = 769
 [[scenario.expect]]
 step = 0
 pointer = "/effects"
@@ -100,7 +100,7 @@ params = { schemas = true }
 [[scenario.expect]]
 step = 0
 pointer = ""
-length = 764
+length = 769
 # A phone starts no helper process, so its session lists the helper commands as it cannot run them
 # (`enabled`, `why`), where the command line lists them as it can; their ids, labels and schemas are compared.
 [[scenario.same]]
@@ -351,7 +351,7 @@ length = 1
 [[scenario.same]]
 kind = "output"
 step = 0
-omit = ["/rendered/0/seconds"]
+omit = ["/rendered/0/seconds", "/rendered/0/timing", "/rendered/0/timingSummary"]
 [[scenario.compare]]
 kind = "frames"
 actual = "export.mp4"
@@ -374,7 +374,7 @@ progress = {}
 [[scenario.same]]
 kind = "output"
 step = 0
-omit = ["/rendered/0/seconds"]
+omit = ["/rendered/0/seconds", "/rendered/0/timing", "/rendered/0/timingSummary"]
 [[scenario.compare]]
 kind = "frames"
 actual = "export.mp4"
@@ -408,11 +408,11 @@ progress = {}
 [[scenario.same]]
 kind = "output"
 step = 0
-omit = ["/rendered/0/seconds"]
+omit = ["/rendered/0/seconds", "/rendered/0/timing", "/rendered/0/timingSummary"]
 [[scenario.same]]
 kind = "output"
 step = 1
-omit = ["/rendered/0/seconds"]
+omit = ["/rendered/0/seconds", "/rendered/0/timing", "/rendered/0/timingSummary"]
 [[scenario.compare]]
 kind = "frames"
 actual = "vp9.webm"
@@ -439,7 +439,7 @@ progress = {}
 [[scenario.same]]
 kind = "output"
 step = 0
-omit = ["/rendered/0/seconds"]
+omit = ["/rendered/0/seconds", "/rendered/0/timing", "/rendered/0/timingSummary"]
 [[scenario.compare]]
 kind = "frames"
 actual = "export.mov"
@@ -462,7 +462,7 @@ progress = {}
 [[scenario.same]]
 kind = "output"
 step = 0
-omit = ["/rendered/0/seconds"]
+omit = ["/rendered/0/seconds", "/rendered/0/timing", "/rendered/0/timingSummary"]
 [[scenario.compare]]
 kind = "identical"
 actual = "seq"
@@ -485,7 +485,7 @@ progress = {}
 [[scenario.same]]
 kind = "output"
 step = 0
-omit = ["/rendered/0/seconds"]
+omit = ["/rendered/0/seconds", "/rendered/0/timing", "/rendered/0/timingSummary"]
 [[scenario.compare]]
 kind = "frames"
 actual = "export.gif"
@@ -532,7 +532,7 @@ progress = {}
 [[scenario.same]]
 kind = "output"
 step = 1
-omit = ["/rendered/0/seconds"]
+omit = ["/rendered/0/seconds", "/rendered/0/timing", "/rendered/0/timingSummary"]
 [[scenario.compare]]
 kind = "identical"
 actual = "export.wav"
@@ -580,7 +580,7 @@ length = 2
 [[scenario.same]]
 kind = "output"
 step = 1
-omit = ["/rendered/0/seconds", "/rendered/1/seconds"]
+omit = ["/rendered/0/seconds", "/rendered/0/timing", "/rendered/0/timingSummary", "/rendered/1/seconds", "/rendered/1/timing", "/rendered/1/timingSummary"]
 [[scenario.folder]]
 path = "out"
 holds = ["first.mp4", "third.webm"]
@@ -725,7 +725,7 @@ step = 1
 
 [[scenario]]
 id = "T20"
-title = "mcp: initialize, tools/list (27 tools) and tools/call get_project: identical replies"
+title = "mcp: initialize, tools/list (28 tools) and tools/call get_project: identical replies"
 [[scenario.step]]
 args = ["mcp", "--empty", "--automation-read-root", ".", "--automation-write-root", "."]
 stdin = [
@@ -740,7 +740,7 @@ kind = "mcp"
 step = 0
 output = 1
 pointer = "/result/tools"
-length = 27
+length = 28
 [[scenario.expect]]
 step = 0
 output = 2

@@ -20,24 +20,30 @@ extension EffectsEngine {
 extension EffectsEngine.PathCommands {
     /// Convert To Bezier Path.
     ///
-    /// The engine describes its parameters as: {layer?, mask?}
+    /// The engine describes its parameters as: {layer?, layers?, mask?, items?: [uid]}
     ///
     /// - Parameters:
     ///   - layer: The key `layer`: layer?
+    ///   - layers: The key `layers`: layers?
     ///   - mask: The key `mask`: mask?
+    ///   - items: The key `items`: items?: [uid]
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func convertToBezier(
         layer: JSONValue? = nil,
+        layers: JSONValue? = nil,
         mask: JSONValue? = nil,
+        items: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "path.convertToBezier",
             [
                 "layer": layer?.jsonValue,
+                "layers": layers?.jsonValue,
                 "mask": mask?.jsonValue,
+                "items": items?.jsonValue,
             ],
             extra: extra
         )
