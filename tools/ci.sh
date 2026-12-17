@@ -580,7 +580,8 @@ swift_suite_on() {
 # wrapper (one Gradle version, §5) runs every build, the SDK's and each sample's.
 # CRAFTBRIDGE_GRADLE_OFFLINE, when non-empty, adds `--offline` to every run: hosted CI sets it when its Gradle
 # cache is an exact hit on the key of every build file, so no repository is asked for what the cache holds. It
-# changes only where Gradle may download from, never what a check reads; a local run leaves it unset.
+# changes only where Gradle may download from, never what a check reads; a local run leaves it unset. xtask's
+# Rust launchers of Gradle state the same rule once, in rust/xtask/src/gradle_run.rs; change the two together.
 android_gradle() {
   local log="$1" project="$2" offline=()
   shift 2

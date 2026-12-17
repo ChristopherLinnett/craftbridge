@@ -47,6 +47,7 @@ mod generate;
 mod generated;
 mod git;
 mod gradle_log;
+mod gradle_run;
 mod guide_samples;
 mod home;
 mod hygiene;
