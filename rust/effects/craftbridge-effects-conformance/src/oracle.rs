@@ -66,8 +66,8 @@ impl Cli {
         let create = |path: &Path| File::create(path).map_err(|error| format!("cannot create {}: {error}", path.display()));
         // The step runs in a process group of its own, which is what a timeout stops: whatever the step
         // starts joins its group, and a kill of the step alone leaves those running. A terminal's Ctrl-C
-        // goes to the runner's group and so no longer reaches the step's, which the group's guard and
-        // sweeper end when the runner ends first, however it ends.
+        // goes to the runner's group and so no longer reaches the step's, which the group's guard ends
+        // when the runner ends first, however it ends.
         let mut step = Group::spawn(
             Command::new(&self.binary)
                 .args(&args)
@@ -115,7 +115,7 @@ impl Cli {
 #[cfg(unix)]
 mod tests {
     use super::*;
-    use craftbridge_process::{group_has_live_process, signal_group};
+    use craftbridge_process::Witness;
 
     /// How long the step the timeout test stops would run if nothing stopped it: longer than any bound a
     /// stop gives its group, so an orphan a stop missed is caught while it still runs — one that ended
@@ -190,28 +190,29 @@ mod tests {
         assert!(elapsed >= cli.timeout && elapsed < OUTLASTING_STEP, "stopped after {elapsed:?}");
     }
 
+    /// How long the processes of a step the runner cut short may take to end once it has answered: a kill
+    /// ends them at once, and this stays well inside `OUTLASTING_STEP`, so their end is the runner's doing.
+    const GONE_WITHIN: Duration = Duration::from_secs(60);
+
     /// Runs the step `body` until the runner cuts it short, by its timeout or because the step's group can
-    /// no longer be guarded. The step first writes the id of the process group it runs in to `group`, and
-    /// this answers that group, the runner's error, and whether the group still held a live process when
-    /// the runner answered; whatever was left is killed, so a failed test leaves nothing behind. The script
-    /// first runs once to its end under the runner's own bound, so the system's first-run scan of a freshly
-    /// written file, which can outlast any timeout a test sets, is over before the timed run. A step the
-    /// machine still starts later than the timeout never writes the id, so it is given a longer timeout
-    /// each time the id is missing.
-    fn group_of_a_cut_short_step(body: &str) -> (u32, String, bool) {
+    /// no longer be guarded, and answers the runner's error and whether every process of the step had ended
+    /// within `GONE_WITHIN` of its answer. The step first opens a witness, `witness` in its folder, as its
+    /// descriptor 3, which everything it starts inherits, and `body` says `x` there once it has started what
+    /// it runs. The script first runs once to its end under the runner's own bound, so the system's
+    /// first-run scan of a freshly written file, which can outlast any timeout a test sets, is over before
+    /// the timed run. A step the machine still starts later than the timeout never says it started, so it
+    /// is given a longer timeout each time it has not.
+    fn a_cut_short_step(body: &str) -> (String, bool) {
         let scratch = tempfile::tempdir().expect("scratch");
         let dir = scratch.path().to_path_buf();
-        let mut cli = script(&dir, &format!("[ \"$1\" = once ] && exit 0\nps -o pgid= -p $$ > group\n{body}"));
+        let mut cli = script(&dir, &format!("[ \"$1\" = once ] && exit 0\nexec 3>witness\n{body}"));
         assert!(cli.invoke(&dir, &["once".to_string()], &[]).is_ok_and(|outcome| outcome.success), "the script never ran to its end");
         for seconds in [1, 4, 16] {
+            let mut witness = Witness::at(dir.join("witness")).expect("a witness");
             cli.timeout = Duration::from_secs(seconds);
             let error = cli.invoke(&dir, &[], &[]).err().unwrap_or_default();
-            if let Some(group) = std::fs::read_to_string(dir.join("group")).ok().and_then(|text| text.trim().parse::<u32>().ok()) {
-                let left = group_has_live_process(group).unwrap();
-                if left {
-                    signal_group(group, "KILL").unwrap();
-                }
-                return (group, error, left);
+            if witness.said(Duration::from_secs(1)) == Ok(Some(b'x')) {
+                return (error, witness.ended(GONE_WITHIN).expect("the witness reads"));
             }
         }
         panic!("the step never started within 16 s");
@@ -223,23 +224,27 @@ mod tests {
     #[test]
     fn a_timed_out_step_leaves_no_process_of_its_group_running() {
         let sleep = OUTLASTING_STEP.as_secs();
-        let bodies =
-            [format!("sleep {sleep}; true"), format!("sh -c 'sleep {sleep}; true' & wait"), format!("sh -c 'trap \"\" INT TERM HUP; sleep {sleep}' & wait")];
+        let bodies = [
+            format!("sleep {sleep} & printf x >&3; wait"),
+            format!("sh -c 'sleep {sleep} & printf x >&3; wait' & wait"),
+            format!("sh -c 'trap \"\" INT TERM HUP; sleep {sleep} & printf x >&3; wait' & wait"),
+        ];
         for body in bodies {
-            let (group, error, left) = group_of_a_cut_short_step(&body);
+            let (error, ended) = a_cut_short_step(&body);
             assert!(error.contains("was stopped"), "{body}: {error}");
-            assert!(!left, "{body}: a process of group {group} was still running when the runner answered");
+            assert!(ended, "{body}: a process of the step ran on after the runner answered");
         }
     }
 
-    /// A step whose group loses its guard while it runs (here the step kills it, by its id, which is the
-    /// group's) is failed at once, naming the guard, and its group is stopped before the runner answers:
-    /// a group whose watchers no longer both run is stopped rather than trusted to the one left.
+    /// A step whose group loses its guard while it runs is failed at once, naming the guard, and its group is
+    /// stopped before the runner answers: a group no longer guarded is stopped rather than left unwatched.
+    /// Here the step sends its own group, `0`, a signal it ignores and the guard does not, which ends the
+    /// guard alone.
     #[test]
     fn a_step_whose_guard_is_killed_is_failed_and_its_group_stopped() {
-        let (group, error, left) = group_of_a_cut_short_step(&format!("kill -s KILL $(ps -o pgid= -p $$); sleep {}; true", OUTLASTING_STEP.as_secs()));
+        let (error, ended) = a_cut_short_step(&format!("trap '' USR1; sleep {} & printf x >&3; kill -s USR1 0; wait", OUTLASTING_STEP.as_secs()));
         assert!(error.contains("guard has gone"), "{error}");
-        assert!(!left, "a process of group {group} was still running when the runner answered");
+        assert!(ended, "a process of the step ran on after the runner answered");
     }
 
     #[test]

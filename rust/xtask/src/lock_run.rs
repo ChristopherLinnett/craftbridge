@@ -6,9 +6,10 @@
 //! caller has gone never starts, and one running is asked to end (`TERM` to its process group, which a
 //! run's own cleanup answers) and is killed once [`GRACE`] is out. The lock is let go only once the run
 //! has ended, so the next run never meets this one's cleanup. The program runs in a process group of
-//! its own that `craftbridge-process`'s watchers keep, so a kill of this command itself leaves nothing
-//! of the run behind either, though nothing then cleans up after it; and the system lets go of the lock
-//! however this command ends.
+//! its own whose guard ends it should this command go first, so a kill of this command itself leaves
+//! nothing of the run behind either, bar what `craftbridge_process::Group` says that guard's one kill can
+//! miss, though nothing then cleans up after it; and the system lets go of the lock however this command
+//! ends.
 //!
 //! The program is told it holds the lock by a variable naming the lock and this command's process id,
 //! which a program checks against its own parent — the one fact no inherited or exported variable can
@@ -125,7 +126,7 @@ fn ended(group: &mut Group, program: &str) -> Result<Option<ExitStatus>, String>
 /// bound a real cleanup needs room for; `grace` is a parameter so its test can outwait it without
 /// waiting out the bound itself.
 pub(crate) fn stopped(group: &mut Group, subject: &str, program: &str, grace: Duration) -> Result<ExitStatus, String> {
-    craftbridge_process::signal_group(group.id(), "TERM")?;
+    group.signal("TERM")?;
     let deadline = Instant::now() + grace;
     while Instant::now() < deadline {
         if let Some(status) = ended(group, program)? {

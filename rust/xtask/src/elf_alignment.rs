@@ -72,25 +72,25 @@ pub(crate) fn run(readelf: &str, libraries: &[&str]) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Read;
     use std::time::Duration;
 
-    /// The stand-in `readelf`: it holds open the pipe `CRAFTBRIDGE_STANDIN_HELD` names, opened for reading
-    /// and writing so its open waits for no reader, so the pipe reads to its end only once the stand-in and
-    /// the sleep it starts are gone; and it writes `CRAFTBRIDGE_STANDIN_LATE` only if it outlasts its stand.
-    const STANDING_READELF: &str = "#!/bin/sh\nexec 3<>\"$CRAFTBRIDGE_STANDIN_HELD\"\nsleep 30\nprintf late > \"$CRAFTBRIDGE_STANDIN_LATE\"\n";
+    /// The stand-in `readelf`: it holds open the witness `CRAFTBRIDGE_STANDIN_HELD` names, so the witness ends
+    /// only once the stand-in and the sleep it starts are gone, and says `x` on it once that sleep has
+    /// started, so the test kills `xtask` while no fork is under way, which on macOS a kill can miss; and it
+    /// writes `CRAFTBRIDGE_STANDIN_LATE` only if it outlasts its stand.
+    const STANDING_READELF: &str =
+        "#!/bin/sh\nexec 3>\"$CRAFTBRIDGE_STANDIN_HELD\"\nsleep 30 &\nprintf x >&3\nwait\nprintf late > \"$CRAFTBRIDGE_STANDIN_LATE\"\n";
 
     /// A process the step starts ends once the `xtask` that started it is killed, with nothing of its own
-    /// to answer the kill: the stand-in's pipe reads to its end well inside its stand, and it never writes
-    /// its late mark. Its group's guard kills it once `xtask` has gone, so this shows that it ends, not
-    /// that it ends before anything else can begin; what a later run is given to write is
-    /// `crate::swap`'s to keep apart.
+    /// to answer the kill: the stand-in's witness ends well inside its stand, and it never writes its late
+    /// mark. Its group's guard kills it once `xtask` has gone, so this shows that it ends, not that it ends
+    /// before anything else can begin; what a later run is given to write is `crate::swap`'s to keep apart.
     #[test]
     fn a_process_the_step_starts_ends_once_the_xtask_that_started_it_is_killed() {
         use std::os::unix::fs::PermissionsExt;
         let scratch = crate::scratch::Scratch::new("elf-standing-child");
-        let (held, late, readelf) = (scratch.0.join("held"), scratch.0.join("late"), scratch.0.join("readelf"));
-        assert!(craftbridge_process::output_of(Command::new("mkfifo").arg(&held)).unwrap().status.success());
+        let (late, readelf) = (scratch.0.join("late"), scratch.0.join("readelf"));
+        let mut witness = craftbridge_process::Witness::at(scratch.0.join("held")).unwrap();
         scratch.write("readelf", STANDING_READELF);
         std::fs::set_permissions(&readelf, std::fs::Permissions::from_mode(0o755)).unwrap();
         scratch.write("lib.so", "");
@@ -98,22 +98,15 @@ mod tests {
             .arg("elf-alignment")
             .arg(&readelf)
             .arg(scratch.0.join("lib.so"))
-            .env("CRAFTBRIDGE_STANDIN_HELD", &held)
+            .env("CRAFTBRIDGE_STANDIN_HELD", witness.path())
             .env("CRAFTBRIDGE_STANDIN_LATE", &late)
             .stdout(std::process::Stdio::null())
             .spawn()
             .unwrap();
-        let (told, hears) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let mut pipe = std::fs::File::open(&held).unwrap();
-            told.send("opened").unwrap();
-            let _ = pipe.read_to_end(&mut Vec::new());
-            let _ = told.send("closed");
-        });
-        assert_eq!(hears.recv_timeout(Duration::from_secs(120)), Ok("opened"), "the stand-in readelf never started");
+        assert_eq!(witness.said(Duration::from_secs(120)), Ok(Some(b'x')), "the stand-in readelf never started");
         xtask.kill().unwrap();
         xtask.wait().unwrap();
-        assert_eq!(hears.recv_timeout(Duration::from_secs(20)), Ok("closed"), "the readelf the step started stood on after its xtask was killed");
+        assert_eq!(witness.ended(Duration::from_secs(20)), Ok(true), "the readelf the step started stood on after its xtask was killed");
         assert!(!late.exists(), "the readelf the step started wrote after its xtask was killed");
     }
 
