@@ -4,9 +4,13 @@
 //! only writer, and the gate has to prove nobody hand-edited one. Both come from one registry: each
 //! generator names the output directory it owns and writes its files there. `generate` builds each
 //! generator's new contents whole beside the real directory and swaps them in by renames only, keeping
-//! the old directory until the new one stands, so a run that fails or is stopped between any two moves
-//! leaves every tracked directory holding its old contents or its new ones whole, and a next run puts a
-//! swap left half done right before anything else; `generate --check` runs them into a scratch copy and
+//! the old directory until the new one stands, so each tracked directory holds its old contents whole or
+//! its new contents whole. Std has no atomic swap of two folders: a run stopped between the two renames
+//! leaves the directory absent, its old contents whole beside it, and the next `generate` write run puts
+//! them back before it writes anything, while `generate --check` reports the directory missing and
+//! repairs nothing. One write run at a time holds a checkout's turn, and every process it starts ends
+//! with it (`craftbridge_process::guarded_output_of`), so nothing of an ended run writes into the folders
+//! a later run reuses. `generate --check` runs the generators into a scratch copy and
 //! compares it byte for byte with the working tree, so a hand edit or a generator that depends on the
 //! date fails the gate with the file named, and asks git whether every file there is tracked, because a
 //! comparison with the working tree alone would pass files that were never added or that a `.gitignore`
@@ -111,18 +115,23 @@ fn registry_problems(registry: &[Generator]) -> Vec<String> {
 enum Swap {
     /// The new contents stand whole beside the folder; nothing has moved yet.
     Staged,
-    /// The old folder stands beside the empty place it held; the new one has not moved in yet.
+    /// The old folder stands whole beside the place it held, which is absent; the new one has not moved
+    /// in yet.
     OldAside,
     /// The new folder stands in its place; the old one has not been discarded yet.
     NewInPlace,
 }
 
-/// Write every generator into the directory it owns: a stopped swap of an earlier run is put right
-/// first, before anything is written anywhere, and then each generator's new contents are built
-/// whole beside the folder it owns and swapped into its place by renames only — the old folder is
-/// moved aside, the new one moves in, and the old one goes last — so a run that fails, and a run a
-/// signal ends between any two of the moves, leaves every tracked folder holding its old contents
-/// or its new ones whole: never a mix, never neither, never mid-copy.
+/// Write every generator into the directory it owns, one run at a time in a checkout (the turn
+/// [`take_turn`] holds from the first line of repair to the last swap, which is what lets the fixed
+/// names beside each folder belong to one writer): a stopped swap of an earlier run is put right
+/// first, before anything is written anywhere, and then each generator's new contents are built whole
+/// beside the folder it owns and swapped into its place by renames: the old folder is moved aside,
+/// the new one moves in, and the old one goes last. Each tracked folder therefore holds its old
+/// contents whole or its new contents whole, never a mix and never half a copy. Std has no atomic
+/// swap of two folders, so a stop between the two renames leaves the folder absent, with its old
+/// contents whole beside it; the next `generate` write run puts them back before it writes anything,
+/// and `generate --check` reports the folder missing and repairs nothing.
 fn write_registry(root: &Path, registry: &[Generator]) -> ExitCode {
     write_registry_stopping_at(root, registry, None)
 }
@@ -131,6 +140,19 @@ fn write_registry(root: &Path, registry: &[Generator]) -> ExitCode {
 /// off at `stop_at`, as a signal would cut a real run off between two moves. `None`, what a real
 /// run passes, swaps every folder whole.
 fn write_registry_stopping_at(root: &Path, registry: &[Generator], stop_at: Option<Swap>) -> ExitCode {
+    write_registry_in_turn(root, registry, stop_at, &|| println!("generate: another run is writing in this checkout: this one waits for it"))
+}
+
+/// The run itself: `waiting` is said once when another run holds the turn, before this one waits for
+/// it, so the queue shows in the log, and a test can tell a run that waits from one that does not.
+fn write_registry_in_turn(root: &Path, registry: &[Generator], stop_at: Option<Swap>, waiting: &dyn Fn()) -> ExitCode {
+    let _turn = match take_turn(root, waiting) {
+        Ok(turn) => turn,
+        Err(error) => {
+            println!("generate: {error}");
+            return ExitCode::from(1);
+        }
+    };
     for generator in registry {
         if let Err(error) = put_half_swap_right(&root.join(generator.output_dir)) {
             println!("generate: {}: {error}", generator.name);
@@ -151,16 +173,26 @@ fn write_registry_stopping_at(root: &Path, registry: &[Generator], stop_at: Opti
                 let _ = fs::remove_dir_all(&staged);
                 // The staging folder's creation was the only reason a generator that failed had any
                 // folder of its own beneath the root: take the parent back too while it holds nothing.
-                if let Some(parent) = staged.parent() {
-                    if parent.read_dir().is_ok_and(|mut entries| entries.next().is_none()) {
-                        let _ = fs::remove_dir(&parent);
-                    }
+                if let Some(parent) = staged.parent()
+                    && parent.read_dir().is_ok_and(|mut entries| entries.next().is_none())
+                {
+                    let _ = fs::remove_dir(parent);
                 }
                 println!("generate: {}: {error}", generator.name);
             }
         }
     }
     if failed { ExitCode::from(1) } else { ExitCode::SUCCESS }
+}
+
+/// The turn to write in the checkout at `root`: the system's lock on the checkout's own folder, which
+/// is let go however its holder ends, so a run that is stopped never keeps the next one out. A run
+/// that finds it held says so through `waiting` and then waits for it.
+fn take_turn(root: &Path, waiting: &dyn Fn()) -> Result<fs::File, String> {
+    if crate::filelock::held(root)? {
+        waiting();
+    }
+    crate::filelock::hold(root)
 }
 
 /// The marker naming each folder a swap keeps beside the folder it replaces.
@@ -567,6 +599,111 @@ mod tests {
         assert_eq!(code(write_registry(&root.0, &registry)), 1);
         assert_eq!(fs::read_to_string(root.0.join("gen/generated/first.txt")).unwrap(), "the old one\n", "the kept old contents went back where they belong");
         assert!(!sibling_of(&root.0.join("gen/generated"), SIBLING_OLD).exists(), "nothing stands beside the folder that went back");
+    }
+
+    /// A stop between the two renames leaves the folder absent with its old contents whole beside it,
+    /// as the documentation says: `generate --check` reports the folder missing and repairs nothing,
+    /// and only a write run puts the old contents back, before it writes anything.
+    #[test]
+    fn a_stop_between_the_renames_leaves_the_folder_absent_and_only_a_write_run_restores_it() {
+        fn failing(_out_dir: &Path) -> Result<(), String> {
+            Err("the generator cannot stand here".to_string())
+        }
+        let root = Scratch::new("old-aside");
+        root.write("gen/generated/first.txt", "the old one\n");
+        let registry = vec![Generator { name: "fake", output_dir: "gen/generated", generate: fake_generator }];
+        assert_eq!(code(write_registry_stopping_at(&root.0, &registry, Some(Swap::OldAside))), 0);
+        let to = root.0.join("gen/generated");
+        let kept = sibling_of(&to, SIBLING_OLD);
+        assert!(!to.exists() && kept.join("first.txt").is_file(), "the folder is absent and its old contents stand whole beside it");
+        let scratch = crate::scratch::create("generate-test").unwrap();
+        assert_eq!(code(check_in(&root.0, &registry, &scratch)), 1, "the check reports the missing folder");
+        assert!(!to.exists() && kept.join("first.txt").is_file(), "the check repaired nothing");
+        let failing = vec![Generator { name: "failing", output_dir: "gen/generated", generate: failing }];
+        assert_eq!(code(write_registry(&root.0, &failing)), 1);
+        assert_eq!(fs::read_to_string(to.join("first.txt")).unwrap(), "the old one\n", "a write run puts the old contents back before it writes");
+    }
+
+    /// How long a test waits for a run it is not racing.
+    const TURN_PATIENCE: std::time::Duration = std::time::Duration::from_secs(60);
+
+    /// What a second run tells the test: that it found the turn held, or that it ended.
+    enum Second {
+        Waiting,
+        Done,
+    }
+
+    thread_local! {
+        /// The first run's generator, on that run's own thread: it says it stands in the staging folder,
+        /// then holds there until the test lets it go.
+        static HOLD: std::cell::RefCell<Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>> = const { std::cell::RefCell::new(None) };
+    }
+
+    fn holds_staging(out_dir: &Path) -> Result<(), String> {
+        fs::write(out_dir.join("who"), "first").map_err(|error| error.to_string())?;
+        let (arrived, release) = HOLD.with(|hold| hold.borrow_mut().take()).ok_or("not the first run's thread")?;
+        arrived.send(()).map_err(|error| error.to_string())?;
+        release.recv_timeout(TURN_PATIENCE).map_err(|error| error.to_string())
+    }
+
+    fn writes_second(out_dir: &Path) -> Result<(), String> {
+        fs::write(out_dir.join("who"), "second").map_err(|error| error.to_string())
+    }
+
+    /// While one run stands in its staging folder, a second write run in the same checkout finds the
+    /// turn held and waits: it neither clears nor rewrites the staging folder, and it writes once the
+    /// first has let go.
+    #[test]
+    fn a_second_write_run_in_one_checkout_waits_while_the_first_stands_in_the_staging_folder() {
+        let root = Scratch::new("two-runs");
+        let first = vec![Generator { name: "first", output_dir: "gen/generated", generate: holds_staging }];
+        let second = vec![Generator { name: "second", output_dir: "gen/generated", generate: writes_second }];
+        let (arrived, arrival) = std::sync::mpsc::channel();
+        let (release, released) = std::sync::mpsc::channel();
+        let path = root.0.clone();
+        let first_run = std::thread::spawn(move || {
+            HOLD.with(|hold| *hold.borrow_mut() = Some((arrived, released)));
+            code(write_registry_in_turn(&path, &first, None, &|| {}))
+        });
+        arrival.recv_timeout(TURN_PATIENCE).expect("the first run never reached the staging folder");
+        let (told, hears) = std::sync::mpsc::channel();
+        let (path, told_waiting) = (root.0.clone(), told.clone());
+        let second_run = std::thread::spawn(move || {
+            let ran = code(write_registry_in_turn(&path, &second, None, &|| {
+                let _ = told_waiting.send(Second::Waiting);
+            }));
+            let _ = told.send(Second::Done);
+            ran
+        });
+        assert!(matches!(hears.recv_timeout(TURN_PATIENCE), Ok(Second::Waiting)), "the second run did not find the first holding the checkout's turn");
+        let staging = sibling_of(&root.0.join("gen/generated"), SIBLING_NEW);
+        assert_eq!(fs::read_to_string(staging.join("who")).unwrap(), "first", "the second run touched the staging folder the first stands in");
+        release.send(()).unwrap();
+        assert_eq!(first_run.join().unwrap(), 0);
+        assert_eq!(second_run.join().unwrap(), 0);
+        assert_eq!(fs::read_to_string(root.0.join("gen/generated/who")).unwrap(), "second", "the second run wrote once the first let go");
+    }
+
+    /// The turn is taken before the half-done swap is put right, not after: a run that waits behind
+    /// another has repaired nothing, since the other may be the very run whose swap stands half done.
+    #[test]
+    fn a_run_that_waits_for_the_turn_has_put_no_half_done_swap_right() {
+        let root = Scratch::new("turn-before-repair");
+        root.write("gen/.replacing-old-generated/first.txt", "the old one\n");
+        let registry = vec![Generator { name: "fake", output_dir: "gen/generated", generate: fake_generator }];
+        let turn = crate::filelock::hold(&root.0).unwrap();
+        let (told, hears) = std::sync::mpsc::channel();
+        let path = root.0.clone();
+        let run = std::thread::spawn(move || {
+            code(write_registry_in_turn(&path, &registry, None, &|| {
+                let _ = told.send(());
+            }))
+        });
+        hears.recv_timeout(TURN_PATIENCE).expect("the run did not find the turn held");
+        assert!(!root.0.join("gen/generated").exists(), "the run put the swap right before it held the turn");
+        drop(turn);
+        assert_eq!(run.join().unwrap(), 0);
+        assert!(root.0.join("gen/generated/first.txt").is_file());
     }
 
     #[test]

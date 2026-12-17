@@ -74,7 +74,7 @@ pub(crate) fn generate_kotlin(out_dir: &Path) -> Result<(), String> {
 /// Build the codegen and run it with `args` and the output folder.
 fn run_codegen(args: &[&str], out_dir: &Path) -> Result<(), String> {
     let binary = build_codegen(&crate::repository_root()?.join("rust"))?;
-    let output = Command::new(&binary).args(args).arg(out_dir).output().map_err(|error| format!("cannot run {}: {error}", binary.display()))?;
+    let output = craftbridge_process::guarded_output_of(Command::new(&binary).args(args).arg(out_dir))?;
     if output.status.success() { Ok(()) } else { Err(format!("{CODEGEN} exited with {}: {}", output.status, String::from_utf8_lossy(&output.stderr).trim())) }
 }
 

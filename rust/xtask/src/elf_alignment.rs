@@ -42,11 +42,7 @@ fn judge(readelf_json: &str) -> Result<usize, String> {
 
 /// Ask `readelf` for `library`'s program headers and judge them.
 fn check(readelf: &Path, library: &Path) -> Result<usize, String> {
-    let output = Command::new(readelf)
-        .args(["--program-headers", "--elf-output-style=JSON"])
-        .arg(library)
-        .output()
-        .map_err(|error| format!("cannot run {}: {error}", readelf.display()))?;
+    let output = craftbridge_process::guarded_output_of(Command::new(readelf).args(["--program-headers", "--elf-output-style=JSON"]).arg(library))?;
     if !output.status.success() {
         return Err(format!("{} exited with {}: {}", readelf.display(), output.status, String::from_utf8_lossy(&output.stderr).trim()));
     }
@@ -76,6 +72,42 @@ pub(crate) fn run(readelf: &str, libraries: &[&str]) -> ExitCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::scratch::{Scratch, xtask_binary};
+    use std::io::Read;
+    use std::os::unix::fs::PermissionsExt;
+    use std::process::Stdio;
+    use std::time::Duration;
+
+    /// How long a stand-in outlasts anything: it ends itself, so a run that fails leaves nothing.
+    const STANDS_FOR: u64 = 20;
+
+    /// A child the step starts ends with the `xtask` that started it, even when `xtask` is killed.
+    /// The stand-in readelf holds the write end of a pipe the test reads, which closes only when the
+    /// stand-in and everything it started are gone, and writes its marker only after `STANDS_FOR`
+    /// seconds: a child that stood on would keep the pipe open and write the marker.
+    #[test]
+    fn a_child_the_step_starts_ends_with_the_xtask_that_started_it() {
+        let scratch = Scratch::new("elf-child");
+        let (alive, late) = (scratch.0.join("alive"), scratch.0.join("late"));
+        assert!(Command::new("mkfifo").arg(&alive).status().unwrap().success());
+        let readelf = scratch.0.join("readelf");
+        scratch.write("readelf", format!("#!/bin/sh\nexec 3>'{}'\nsleep {STANDS_FOR}\nprintf late > '{}'\n", alive.display(), late.display()));
+        std::fs::set_permissions(&readelf, std::fs::Permissions::from_mode(0o755)).unwrap();
+        scratch.write("library", "");
+        let (told, hears) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut pipe = std::fs::File::open(&alive).unwrap();
+            let _ = told.send("started");
+            let _ = pipe.read_to_end(&mut Vec::new());
+            let _ = told.send("ended");
+        });
+        let mut xtask = Command::new(xtask_binary()).arg("elf-alignment").arg(&readelf).arg(scratch.0.join("library")).stdout(Stdio::null()).spawn().unwrap();
+        assert_eq!(hears.recv_timeout(Duration::from_secs(120)), Ok("started"), "the stand-in never started");
+        xtask.kill().unwrap();
+        xtask.wait().unwrap();
+        assert_eq!(hears.recv_timeout(Duration::from_secs(STANDS_FOR / 2)), Ok("ended"), "the stand-in outlived the xtask that started it");
+        assert!(!late.exists(), "the stand-in wrote after its xtask was ended");
+    }
 
     /// The shape `llvm-readelf` prints for a library with these `PT_LOAD` alignments, and a note segment
     /// whose own alignment is small, as every library has.
@@ -110,7 +142,7 @@ mod tests {
 
     #[test]
     fn a_tool_that_cannot_run_and_no_library_at_all_are_failures() {
-        assert!(check(Path::new("/nonexistent/llvm-readelf"), Path::new("lib.so")).is_err_and(|error| error.contains("cannot run")));
+        assert!(check(Path::new("/nonexistent/llvm-readelf"), Path::new("lib.so")).is_err_and(|error| error.contains("could not run")));
         assert_eq!(run("/nonexistent/llvm-readelf", &[]), ExitCode::from(1));
         assert_eq!(run("/nonexistent/llvm-readelf", &["lib.so"]), ExitCode::from(1));
     }

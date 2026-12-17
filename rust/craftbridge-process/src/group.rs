@@ -5,7 +5,7 @@ use std::io::Read;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::time::{Duration, Instant};
 
 /// Longest a group is given to end once it has been killed: a kill ends a process at once, so a group
@@ -141,6 +141,26 @@ impl Group {
     /// The group's id, which is its guard's process id: the guard leads it.
     pub fn id(&self) -> u32 {
         self.guard.id()
+    }
+
+    /// Wait for the process to end and keep what it printed, as [`Child::wait_with_output`] does: the
+    /// command was started with its output piped. The group's watchers stay as they are, so a program
+    /// that ends first still leaves no process of the group running.
+    pub fn wait_with_output(&mut self) -> std::io::Result<Output> {
+        let stderr = self.process.stderr.take();
+        let reader = std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            if let Some(mut pipe) = stderr {
+                pipe.read_to_end(&mut bytes)?;
+            }
+            Ok::<_, std::io::Error>(bytes)
+        });
+        let mut stdout = Vec::new();
+        if let Some(mut pipe) = self.process.stdout.take() {
+            pipe.read_to_end(&mut stdout)?;
+        }
+        let stderr = reader.join().map_err(|_| std::io::Error::other("the reader of the process's error output panicked"))??;
+        Ok(Output { status: self.process.wait()?, stdout, stderr })
     }
 
     /// The process's exit status once it has ended, as [`Child::try_wait`] gives it. A watcher that has gone

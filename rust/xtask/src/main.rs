@@ -989,10 +989,9 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
             use std::os::unix::fs::PermissionsExt;
             let scratch = crate::scratch::Scratch::new(tag);
             let step_standing = format!("{STANDING_CHILDREN}{STANDING_STEP_TAIL}");
-            scratch
-                .write("bin/cargo", &format!("{STANDING_CARGO}{STANDING_CHILDREN}{STANDING_CARGO_STAND}").replace("__STANDING_STEP_STAND__", &step_standing));
+            scratch.write("bin/cargo", format!("{STANDING_CARGO}{STANDING_CHILDREN}{STANDING_CARGO_STAND}").replace("__STANDING_STEP_STAND__", &step_standing));
             scratch.write("neighbour.sh", STANDING_NEIGHBOUR);
-            scratch.write("xtask-standin", &format!("{STANDING_XTASK}{STANDING_CHILDREN}{STANDING_STEP_TAIL}"));
+            scratch.write("xtask-standin", format!("{STANDING_XTASK}{STANDING_CHILDREN}{STANDING_STEP_TAIL}"));
             scratch.write("bin/cargo-ndk", "#!/usr/bin/env bash\nexit 0\n");
             for name in ["bin/cargo", "neighbour.sh", "xtask-standin", "bin/cargo-ndk"] {
                 std::fs::set_permissions(scratch.0.join(name), std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -1102,7 +1101,7 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
             use std::os::unix::fs::PermissionsExt;
             self.scratch.write(
                 "bin/xtask",
-                &format!(
+                format!(
                     "#!/usr/bin/env bash\necho \"path-xtask $*\" >> \"$CRAFTBRIDGE_STANDIN_RECORD\"\nexec \"{}\" \"$@\"\n",
                     self.scratch.0.join("xtask-standin").display()
                 ),

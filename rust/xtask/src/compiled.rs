@@ -116,12 +116,7 @@ pub(crate) fn build(rust_dir: &Path, packages: &[&str]) -> Result<Vec<Artifact>,
 /// alone.
 pub(crate) fn compile(rust_dir: &Path, command: &str, arguments: &[&str], variables: &[(&str, &str)]) -> Result<Reported, String> {
     let mut cargo = crate::pin::cargo_in(rust_dir)?;
-    let output = cargo
-        .args([command, "--locked"])
-        .args(arguments)
-        .envs(variables.iter().copied())
-        .output()
-        .map_err(|error| format!("cannot run `{} {command}`: {error}", Path::new(cargo.get_program()).display()))?;
+    let output = craftbridge_process::guarded_output_of(cargo.args([command, "--locked"]).args(arguments).envs(variables.iter().copied()))?;
     if !output.status.success() {
         return Err(format!("`cargo {command} {}` exited with {}: {}", arguments.join(" "), output.status, String::from_utf8_lossy(&output.stderr).trim()));
     }

@@ -22,7 +22,7 @@ mod live;
 mod poll;
 mod rerun;
 
-pub use command::output_of;
+pub use command::{guarded_output_of, output_of};
 pub use group::{Group, group_has_live_process, signal_group, stop_group};
 pub use poll::poll_until;
 pub use rerun::{RerunError, rerun, rerun_refusing};

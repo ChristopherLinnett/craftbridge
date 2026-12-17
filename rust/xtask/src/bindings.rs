@@ -96,9 +96,7 @@ fn bindgen_command(bindgen: &Path, library: &Path, language: &str, out_dir: &Pat
 /// every file it wrote the header of [`header`].
 fn run(language: &str, out_dir: &Path) -> Result<(), String> {
     let built = host_build()?;
-    let output = bindgen_command(&built.bindgen, &built.library, language, out_dir)?
-        .output()
-        .map_err(|error| format!("cannot run {}: {error}", built.bindgen.display()))?;
+    let output = craftbridge_process::guarded_output_of(&mut bindgen_command(&built.bindgen, &built.library, language, out_dir)?)?;
     if !output.status.success() {
         return Err(format!("{BINDGEN_PACKAGE} exited with {} for {language}: {}", output.status, String::from_utf8_lossy(&output.stderr).trim()));
     }

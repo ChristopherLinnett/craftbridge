@@ -170,7 +170,7 @@ fn join(framework: &Path, libraries: &[(PathBuf, PathBuf)]) -> Result<(), String
     for (library, headers) in libraries {
         command.arg("-library").arg(library).arg("-headers").arg(headers);
     }
-    let output = command.arg("-output").arg(framework).output().map_err(|error| format!("cannot run xcodebuild: {error}"))?;
+    let output = craftbridge_process::guarded_output_of(command.arg("-output").arg(framework))?;
     if !output.status.success() {
         return Err(format!(
             "xcodebuild -create-xcframework exited with {}: {}{}",
@@ -196,6 +196,8 @@ fn build(root: &Path) -> Result<(PathBuf, bool), String> {
     let library = crate::layers::sdk_library()?;
     let slices =
         crate::pins::apple_slices(root)?.iter().map(|slice| build_library(&rust_dir, library, slice.target, &version)).collect::<Result<Vec<_>, _>>()?;
+    // Every run makes a headers folder of its own, named for its process and the moment, so a folder a stopped run left in the
+    // temporary folder is never read by a later one.
     let headers = crate::scratch::create("xcframework-headers")?;
     let libraries: Vec<(PathBuf, PathBuf)> = slices.iter().map(|slice| (slice.library.clone(), headers.join(&slice.target))).collect();
     let folders: Vec<(&Path, &[Linked])> = libraries.iter().zip(&slices).map(|((_, folder), slice)| (folder.as_path(), slice.linked.as_slice())).collect();
