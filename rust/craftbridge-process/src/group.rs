@@ -5,7 +5,7 @@ use std::io::Read;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::time::{Duration, Instant};
 
 /// Longest a group is given to end once it has been killed: a kill ends a process at once, so a group
@@ -143,6 +143,24 @@ impl Group {
         self.guard.id()
     }
 
+    /// Wait for the process, started with its output piped, to end, and keep what it printed, as
+    /// [`Child::wait_with_output`] does: its error output is read on a thread of its own while this reads
+    /// the rest, so a process that fills one pipe while the other is read never stalls. A thread the system
+    /// will not start is an error, as a read that fails is; the process may then still run, and dropping
+    /// the group stops it.
+    pub(crate) fn wait_with_output(&mut self) -> std::io::Result<Output> {
+        self.wait_with_output_reading_on(std::thread::Builder::new())
+    }
+
+    /// [`Group::wait_with_output`], reading the error output on a thread `reader` starts.
+    fn wait_with_output_reading_on(&mut self, reader: std::thread::Builder) -> std::io::Result<Output> {
+        let stderr = self.process.stderr.take();
+        let reading = reader.spawn(move || read_all(stderr))?;
+        let stdout = read_all(self.process.stdout.take())?;
+        let stderr = reading.join().map_err(|_| std::io::Error::other("the reader of the process's error output panicked"))??;
+        Ok(Output { status: self.process.wait()?, stdout, stderr })
+    }
+
     /// The process's exit status once it has ended, as [`Child::try_wait`] gives it. A watcher that has gone
     /// while the process still runs is an error naming it: something ended it, and the group is no longer
     /// watched as it must be should the program that started it end first. The group is then still whole,
@@ -193,6 +211,15 @@ fn has_gone(held: &UnixStream) -> std::io::Result<bool> {
         Err(error) if matches!(error.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted) => Ok(false),
         Err(error) => Err(error),
     }
+}
+
+/// Everything `pipe` holds until its writers close it; nothing for no pipe.
+fn read_all(pipe: Option<impl Read>) -> std::io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    if let Some(mut pipe) = pipe {
+        pipe.read_to_end(&mut bytes)?;
+    }
+    Ok(bytes)
 }
 
 /// The shell the crate's scripts run in: a group's watchers, and the signal [`signal_group`] sends.
@@ -607,6 +634,18 @@ mod tests {
         assert_eq!(state_of(id), "", "the guard of a group killed from outside was left unreaped");
         assert_eq!(state_of(sweeper), "", "the sweeper of a group killed from outside was left behind");
         assert!(!group_has_live_process(id).unwrap(), "a process of the group is still alive");
+    }
+
+    /// A thread for the error output that the system will not start is an error, never a panic, and the
+    /// group it was to read for is still there for its owner to stop: no system grants a thread a stack of
+    /// an exbibyte.
+    #[test]
+    fn a_reader_the_system_will_not_start_is_an_error_and_the_group_still_stops() {
+        let mut group = Group::spawn(Command::new("sh").args(["-c", "printf out"]).stdout(Stdio::piped()).stderr(Stdio::piped())).unwrap();
+        let refused = group.wait_with_output_reading_on(std::thread::Builder::new().stack_size(usize::MAX / 16));
+        assert!(refused.is_err(), "a reader that cannot start is an error: {refused:?}");
+        group.stop().unwrap();
+        assert!(!group_has_live_process(group.id()).unwrap(), "a process of the group is still alive");
     }
 
     /// A group already gone is stopped without complaint: a leader that exited and was not yet reaped, and

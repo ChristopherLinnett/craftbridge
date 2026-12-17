@@ -3,7 +3,8 @@
 //! A generated file is committed and never edited by hand, so the generator that writes it has to be the
 //! only writer, and the gate has to prove nobody hand-edited one. Both come from one registry: each
 //! generator names the output directory it owns and writes its files there. `generate` runs each into a
-//! scratch folder and replaces the real directory only when it succeeded; `generate --check` runs them
+//! folder of its own and puts it in place of the real directory only when it succeeded, through the one
+//! swap of `crate::swap`, which says what a stopped run leaves; `generate --check` runs them
 //! into a scratch copy and compares it byte for byte with the working tree, so a hand edit or a generator
 //! that depends on the date fails the gate with the file named, and asks git whether every file there is
 //! tracked, because a comparison with the working tree alone would pass files that were never added or
@@ -99,17 +100,23 @@ fn registry_problems(registry: &[Generator]) -> Vec<String> {
     problems
 }
 
-/// Write every generator into the directory it owns: into a scratch folder first, and over the committed
-/// directory only once the generator succeeded, so a generator that fails leaves the committed files as
-/// they were rather than deleted.
+/// Write every generator into the directory it owns: into a staged folder first, put in place of the
+/// committed directory only once the generator succeeded, so a generator that fails leaves the committed
+/// files as they were rather than deleted. The checkout's turn is held from before anything is staged until
+/// the last generator is in place (`crate::swap`).
 fn write_registry(root: &Path, registry: &[Generator]) -> ExitCode {
+    let turn = match crate::swap::Turn::take(root, &|line| println!("generate: {line}")) {
+        Ok(turn) => turn,
+        Err(error) => {
+            println!("generate: {error}");
+            return ExitCode::from(1);
+        }
+    };
     let mut failed = false;
     for generator in registry {
-        let written = crate::scratch::create("generate-write").and_then(|scratch| {
-            let fresh = scratch.join("out");
-            let result = generate_into(generator, &fresh).and_then(|()| replace_tree(&fresh, &root.join(generator.output_dir)));
-            let _ = fs::remove_dir_all(&scratch);
-            result
+        let written = turn.stage(Path::new(generator.output_dir)).and_then(|staged| {
+            generate_into(generator, &staged.tree())?;
+            turn.publish(staged)
         });
         match written {
             Ok(()) => println!("generate: {} wrote {}", generator.name, generator.output_dir),
@@ -120,27 +127,6 @@ fn write_registry(root: &Path, registry: &[Generator]) -> ExitCode {
         }
     }
     if failed { ExitCode::from(1) } else { ExitCode::SUCCESS }
-}
-
-/// Replace the tree at `to` with a copy of the tree at `from`.
-fn replace_tree(from: &Path, to: &Path) -> Result<(), String> {
-    if to.exists() {
-        fs::remove_dir_all(to).map_err(|error| format!("could not clear {}: {error}", to.display()))?;
-    }
-    let mut stack = vec![from.to_path_buf()];
-    while let Some(dir) = stack.pop() {
-        let target = to.join(dir.strip_prefix(from).unwrap_or(&dir));
-        fs::create_dir_all(&target).map_err(|error| format!("could not create {}: {error}", target.display()))?;
-        for entry in fs::read_dir(&dir).map_err(|error| format!("{}: {error}", dir.display()))? {
-            let path = entry.map_err(|error| format!("{}: {error}", dir.display()))?.path();
-            if path.is_dir() {
-                stack.push(path);
-            } else if let Some(name) = path.file_name() {
-                fs::copy(&path, target.join(name)).map_err(|error| format!("could not copy {}: {error}", path.display()))?;
-            }
-        }
-    }
-    Ok(())
 }
 
 /// Regenerate everything into a scratch directory and compare it with what is committed.

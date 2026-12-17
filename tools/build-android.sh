@@ -25,11 +25,14 @@ regenerate="$(craftbridge_regenerates_bindings "$@")" || exit 64
 
 xtask_run="$(mktemp -d "${TMPDIR:-/tmp}/craftbridge-xtask.XXXXXX")"
 craftbridge_remove_on_exit "$xtask_run"
-# Every cargo this script starts is guarded: a run of it that is ended ends its cargo with it,
-# as tools/env.sh says where the guard stands.
+# Every step of this script that starts a process is guarded, each cargo and each xtask step alike: a run
+# of it that is ended ends that step's process with it and waits for it, as tools/env.sh says where the
+# guard stands. A step whose answer the script reads writes it into a file of the run's folder, read once
+# the step has ended: bash answers a signal that lands while it reads a substitution only once the
+# substitution has ended, which is the wait the guard exists to cut short.
 craftbridge_guarded_run craftbridge_xtask_build_exec "$xtask_run"
-xtask="$xtask_run/debug/xtask"
-craftbridge_load_pins < <("$xtask" pins)
+craftbridge_guarded_run craftbridge_xtask_exec "$xtask_run" pins >"$xtask_run/pins"
+craftbridge_load_pins <"$xtask_run/pins"
 craftbridge_android_env
 
 # The module that packages the native library, and where its libraries go.
@@ -38,7 +41,8 @@ jni_libs="android/sdk/effects/src/main/jniLibs"
 # cargo builds, and the file each Android build of it writes. The table is the one place that says which
 # crate is the distribution library and what its file is called, the name the AAR check requires too, so
 # the script names neither.
-sdk_library="$("$xtask" sdk-library)"
+craftbridge_guarded_run craftbridge_xtask_exec "$xtask_run" sdk-library >"$xtask_run/sdk-library"
+sdk_library="$(<"$xtask_run/sdk-library")"
 package="" library=""
 while IFS= read -r line; do
   case "$line" in
@@ -74,7 +78,7 @@ readelf="$(find "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt" -name llvm-readelf)
 readelf="${readelf%%$'\n'*}"
 libraries=()
 while IFS= read -r file; do libraries+=("$file"); done < <(find "$jni_libs" -name "$library" | sort)
-"$xtask" elf-alignment "$readelf" "${libraries[@]}"
+craftbridge_guarded_run craftbridge_xtask_exec "$xtask_run" elf-alignment "$readelf" "${libraries[@]}"
 
-if [ "$regenerate" = yes ]; then "$xtask" generate; fi
+if [ "$regenerate" = yes ]; then craftbridge_guarded_run craftbridge_xtask_exec "$xtask_run" generate; fi
 craftbridge_passed=1

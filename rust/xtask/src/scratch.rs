@@ -13,18 +13,22 @@ pub(crate) fn create(tag: &str) -> Result<PathBuf, String> {
     create_in(&std::env::temp_dir(), tag)
 }
 
-/// A new, empty directory under `inside`, whose folders are made as needed: for a scratch that has to sit
-/// where a build finds its own dependencies by walking up from its own folder, wherever the temporary
-/// folder would be out of reach of them. The name is unique to this process and this call: the process id
-/// separates concurrent runs, the counter two calls in one clock tick, which test threads make all the
-/// time.
+/// A new, empty directory under `inside`, whose folders are made as needed, named by [`name`]: for a
+/// scratch that has to sit where a build finds its own dependencies by walking up from its own folder,
+/// wherever the temporary folder would be out of reach of them.
 pub(crate) fn create_in(inside: &Path, tag: &str) -> Result<PathBuf, String> {
+    let dir = inside.join(name(tag));
+    std::fs::create_dir_all(&dir).map_err(|error| format!("could not create {}: {error}", dir.display()))?;
+    Ok(dir)
+}
+
+/// A name for `tag` unique to this process and this call: the process id separates concurrent runs, the
+/// counter two calls in one clock tick, which test threads make all the time.
+pub(crate) fn name(tag: &str) -> String {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|elapsed| elapsed.as_nanos()).unwrap_or(0);
     let serial = NEXT.fetch_add(1, Ordering::Relaxed);
-    let dir = inside.join(format!("{}{}-{nanos}-{serial}", prefix(tag), std::process::id()));
-    std::fs::create_dir_all(&dir).map_err(|error| format!("could not create {}: {error}", dir.display()))?;
-    Ok(dir)
+    format!("{}{}-{nanos}-{serial}", prefix(tag), std::process::id())
 }
 
 /// How the name of every scratch `create_in` makes for `tag` begins, so one that outlives its maker can be

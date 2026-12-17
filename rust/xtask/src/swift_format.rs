@@ -92,12 +92,9 @@ pub(crate) fn run(root: &Path) -> ExitCode {
 pub(crate) fn format_in_place(files: &[PathBuf]) -> Result<(), String> {
     let root = crate::repository_root()?;
     let configuration = root.join(CONFIGURATION);
-    let output = Command::new("xcrun")
-        .args(["swift-format", "format", "--in-place", "--configuration"])
-        .arg(&configuration)
-        .args(files)
-        .output()
-        .map_err(|error| format!("cannot run `xcrun swift-format`: {error}"))?;
+    let output = craftbridge_process::guarded_output_of(
+        Command::new("xcrun").args(["swift-format", "format", "--in-place", "--configuration"]).arg(&configuration).args(files),
+    )?;
     if !output.status.success() {
         return Err(format!("swift-format format exited with {}: {}", output.status, String::from_utf8_lossy(&output.stderr).trim()));
     }

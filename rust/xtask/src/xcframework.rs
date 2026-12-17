@@ -12,13 +12,15 @@
 //! library (`--print native-static-libs`) — so none is written a second time, and a framework new platform
 //! code calls into is linked with no other edit.
 //!
-//! The framework is joined again only when what it would hold changed. A join replaces it whole, and every
-//! Swift build that links it then rebuilds all that imports it, so a run that changed nothing must leave it
-//! as it is. Cargo rewrites a library only when it rebuilds it, and `xcodebuild` copies each library with
+//! The framework is joined again only when what it would hold changed. A join is written in a folder of its
+//! own and replaces the framework whole, through the one swap of `crate::swap`, which says what a stopped
+//! run leaves; every Swift build that links it then rebuilds all that imports it, so a run that changed
+//! nothing must leave it as it is. Cargo rewrites a library only when it rebuilds it, and `xcodebuild` copies each library with
 //! its time, so the framework holds the library a build reports when its copy there has that file's length
 //! and time; the headers, written anew by every run, are compared byte for byte.
 
 use crate::compiled::Artifact;
+use crate::swap::Turn;
 use crate::swift_bindings::Linked;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -156,21 +158,16 @@ fn holds_already(framework: &Path, libraries: &[(PathBuf, PathBuf)]) -> bool {
     true
 }
 
-/// Join `libraries`, each a library and its headers folder, into a new framework at `framework`, which
-/// `xcodebuild` refuses to write over.
-fn join(framework: &Path, libraries: &[(PathBuf, PathBuf)]) -> Result<(), String> {
-    if framework.exists() {
-        fs::remove_dir_all(framework).map_err(|error| format!("could not clear {}: {error}", framework.display()))?;
-    }
-    if let Some(parent) = framework.parent() {
-        fs::create_dir_all(parent).map_err(|error| format!("could not create {}: {error}", parent.display()))?;
-    }
-    let mut command = Command::new("xcodebuild");
+/// Join `libraries`, each a library and its headers folder, with `xcodebuild`, into a new framework staged
+/// for `framework`, a path from the root, which `xcodebuild` writes nowhere else, and put it in place.
+fn join(xcodebuild: &Path, turn: &Turn, framework: &Path, libraries: &[(PathBuf, PathBuf)]) -> Result<(), String> {
+    let staged = turn.stage(framework)?;
+    let mut command = Command::new(xcodebuild);
     command.arg("-create-xcframework");
     for (library, headers) in libraries {
         command.arg("-library").arg(library).arg("-headers").arg(headers);
     }
-    let output = command.arg("-output").arg(framework).output().map_err(|error| format!("cannot run xcodebuild: {error}"))?;
+    let output = craftbridge_process::guarded_output_of(command.arg("-output").arg(staged.tree()))?;
     if !output.status.success() {
         return Err(format!(
             "xcodebuild -create-xcframework exited with {}: {}{}",
@@ -179,7 +176,7 @@ fn join(framework: &Path, libraries: &[(PathBuf, PathBuf)]) -> Result<(), String
             String::from_utf8_lossy(&output.stderr).trim()
         ));
     }
-    Ok(())
+    turn.publish(staged)
 }
 
 /// Build the libraries and their headers, and join them unless the framework holds them already. Returns
@@ -191,7 +188,8 @@ fn build(root: &Path) -> Result<(PathBuf, bool), String> {
     let package = crate::direction::dump_package(&package_dir, crate::direction::FILE)?
         .ok_or_else(|| format!("{}: no package to build the native library for", crate::direction::FILE))?;
     let version = crate::direction::ios_version(&package)?;
-    let framework = package_dir.join(crate::direction::binary_target_path(&package)?);
+    let framework_path = manifest.parent().unwrap_or(manifest).join(crate::direction::binary_target_path(&package)?);
+    let framework = root.join(&framework_path);
     let rust_dir = root.join("rust");
     let library = crate::layers::sdk_library()?;
     let slices =
@@ -199,8 +197,12 @@ fn build(root: &Path) -> Result<(PathBuf, bool), String> {
     let headers = crate::scratch::create("xcframework-headers")?;
     let libraries: Vec<(PathBuf, PathBuf)> = slices.iter().map(|slice| (slice.library.clone(), headers.join(&slice.target))).collect();
     let folders: Vec<(&Path, &[Linked])> = libraries.iter().zip(&slices).map(|((_, folder), slice)| (folder.as_path(), slice.linked.as_slice())).collect();
-    let joined = crate::swift_bindings::write_headers(&folders)
-        .and_then(|()| if holds_already(&framework, &libraries) { Ok(false) } else { join(&framework, &libraries).map(|()| true) });
+    // The turn is taken before the framework is read, so a join a stopped run left half swapped is put back
+    // before it is compared.
+    let joined = crate::swift_bindings::write_headers(&folders).and_then(|()| {
+        let turn = Turn::take(root, &|line| println!("xcframework: {line}"))?;
+        if holds_already(&framework, &libraries) { Ok(false) } else { join(Path::new("xcodebuild"), &turn, &framework_path, &libraries).map(|()| true) }
+    });
     let _ = fs::remove_dir_all(&headers);
     joined.map(|joined| (framework, joined))
 }
@@ -410,5 +412,50 @@ mod tests {
         assert!(!holds_already(&scratch.0.join("Missing.xcframework"), &both), "no framework");
         fs::write(framework.join("Info.plist"), "not a property list").unwrap();
         assert!(!holds_already(&framework, &both), "a framework this cannot read");
+    }
+
+    /// The stand-in `xcodebuild`: it adds the folder it is told to write to the `outputs` file beside the
+    /// first library it is given, then writes there a framework holding that library's bytes, unless the
+    /// library reads `stop`, which stands for a run stopped in the middle of its join: that one writes
+    /// nothing and fails.
+    const STANDIN_XCODEBUILD: &str = r#"#!/bin/sh
+out="" library=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -output) out="$2"; shift ;;
+    -library) [ -n "$library" ] || library="$2"; shift ;;
+  esac
+  shift
+done
+printf '%s\n' "$out" >> "$(dirname "$library")/outputs"
+[ "$(cat "$library")" != stop ] || exit 1
+mkdir "$out" && cp "$library" "$out/library"
+"#;
+
+    /// A writer a stopped join left behind cannot change what the next join publishes: what it was told to
+    /// write is a folder of its own run, never the framework and never the next run's folder, so its late
+    /// writes land there, and the framework holds the next join's library and nothing else.
+    #[test]
+    fn a_writer_a_stopped_join_left_cannot_change_what_the_next_join_publishes() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = Scratch::new("xcframework-left-writer");
+        root.write("xcodebuild", STANDIN_XCODEBUILD);
+        fs::set_permissions(root.0.join("xcodebuild"), fs::Permissions::from_mode(0o755)).unwrap();
+        root.write("stopped/lib.a", "stop");
+        root.write("next/lib.a", "next");
+        let framework = Path::new("ios/sdk/Frameworks/Lib.xcframework");
+        let joined = |library: &str| {
+            let turn = Turn::take(&root.0, &|_| {}).unwrap();
+            join(&root.0.join("xcodebuild"), &turn, framework, &[(root.0.join(library), root.0.join("headers"))])
+        };
+        assert!(joined("stopped/lib.a").is_err(), "the stopped run's join fails");
+        joined("next/lib.a").unwrap();
+        let left = PathBuf::from(fs::read_to_string(root.0.join("stopped/outputs")).unwrap().trim());
+        let next = PathBuf::from(fs::read_to_string(root.0.join("next/outputs")).unwrap().trim());
+        assert_ne!(left, next, "two runs were told to write at one path");
+        fs::create_dir_all(&left).unwrap();
+        fs::write(left.join("library"), "late").unwrap();
+        assert_eq!(crate::bindings::files_under(&root.0.join(framework)).unwrap(), [PathBuf::from("library")]);
+        assert_eq!(fs::read_to_string(root.0.join(framework).join("library")).unwrap(), "next");
     }
 }

@@ -196,10 +196,7 @@ pub(crate) fn dump_package(package_dir: &Path, shown: &str) -> Result<Option<ser
     if !package_dir.join("Package.swift").is_file() {
         return Ok(None);
     }
-    let output = Command::new("xcrun")
-        .args(["swift", "package", "dump-package"])
-        .current_dir(package_dir)
-        .output()
+    let output = craftbridge_process::guarded_output_of(Command::new("xcrun").args(["swift", "package", "dump-package"]).current_dir(package_dir))
         .map_err(|error| format!("{shown}: cannot ask SwiftPM for its manifest: {error}"))?;
     if !output.status.success() {
         let text = String::from_utf8_lossy(&output.stderr);
