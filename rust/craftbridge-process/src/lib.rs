@@ -6,8 +6,8 @@
 //! only the process leaves its children running, so the group is what gets signalled, and what is waited
 //! on. A group of its own is also out of reach of the terminal's Ctrl-C, which goes to the terminal's
 //! group, so a [`Group`] is led by a guard, and watched from outside by a sweeper, which end it when the
-//! program that started it ends first; [`guarded_output_of`] runs a program to its end in such a group and
-//! keeps what it printed. A [`rerun`] runs one ignored test of the current test binary again
+//! program that started it ends first; [`guarded_output_of`] runs a program to its end in such a group, led by
+//! its guard alone, and keeps what it printed. A [`rerun`] runs one ignored test of the current test binary again
 //! in a child started with a changed environment, the only way a test can meet variables its own process
 //! must not carry while other tests run beside it, or see how a process of tests ends: the status it ends with,
 //! and what it says after its own exit has set that status. The code lives here once, so a fix reaches every tool

@@ -508,12 +508,13 @@ craftbridge_xtask_exec() {
 # unreaped ones — waits for it to end, so the script never ends ahead of its build, and ends with the
 # build's own status. What the answered process starts of its own stands or falls by how that tool
 # answers, past what one recorded pid can name: `cargo ndk`'s per-target cargos are cargo-ndk's to end,
-# and each process an xtask step starts runs in a process group of its own, which that group's watchers
-# end once xtask has gone (`guarded_output_of`, rust/craftbridge-process): the guard waits for xtask
-# alone, not for them. Arming stands before the launch because a background command is born with the
-# script's answer to cancellation as the script holds it at that moment, and the script answers nothing
-# before its trap has been set: a cancellation landing in the handoff from launch to arming would find no
-# answer standing, end the script on its default disposition alone, and leave the build it started running. So a cancellation that arrives while the child has no
+# and each process an xtask step starts runs in a process group of its own, which that group's own guard
+# kills once xtask has gone (`guarded_output_of`, rust/craftbridge-process, which says what that kill
+# reaches): this wait is for xtask alone, not for them. Arming stands before the launch because a
+# background command is born with the script's answer to cancellation as the script holds it at that
+# moment, and the script answers nothing before its trap has been set: a cancellation landing in the
+# handoff from launch to arming would find no answer standing, end the script on its default disposition
+# alone, and leave the build it started running. So a cancellation that arrives while the child has no
 # number to name it by is kept instead, and the guard ends that child as soon as the recorded `$!`
 # names it. The command must be one the recorded process becomes: an external command, or one of the
 # `craftbridge_*_exec` functions, which end by exec-ing their command and so hand the recorded pid to

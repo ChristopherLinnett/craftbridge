@@ -13,19 +13,26 @@
 //!    new output in place, or the old one, which between the two moves stands whole in its entry while the
 //!    output's own path is empty.
 //!
-//! Everything a run keeps lies in [`FOLDER`], under `rust/target/`, which git ignores, so a stopped run
-//! leaves nothing git would add and nothing the gate's rules read. An entry's name says what it is, and the
-//! `output` file in it names the output it belongs to, as a path from the root. Putting back reads only
-//! those: an output moved aside goes back to its path when nothing stands there, and is removed otherwise;
-//! a staged entry, and one a run was removing, is removed; any other name is left as it is and named. A
-//! `generate --check` repairs nothing: after a stop between the two moves it fails on the files missing
-//! until the next run that writes puts the output back.
+//! Everything a run keeps lies in [`FOLDER`], inside the checkout and outside Cargo's build folder
+//! `rust/target`, which `cargo clean` empties and which may sit on another filesystem. The root `.gitignore`
+//! ignores it, so a stopped run leaves nothing git would add and nothing the gate's rules read. Each move is
+//! a rename, which holds only within one filesystem: the swap assumes that [`FOLDER`] and every output lie on
+//! the checkout's own, as they do unless a folder inside the checkout is mounted from elsewhere. Where one
+//! is, the first move across fails (`EXDEV`), naming both paths, before the output has moved.
+//!
+//! An entry's name says what it is, and the `output` file in it names the output it belongs to, as a path
+//! from the root. Putting back reads only those: an output moved aside goes back to its path when nothing
+//! stands there, and is removed otherwise; one where it cannot be read whether something stands there, at
+//! its path or in its entry, is kept as it is and the turn fails naming it; a staged entry, and one a run
+//! was removing, is removed; any other name is left as it is and named. A `generate --check` repairs
+//! nothing: after a stop between the two moves it fails on the files missing until the next run that writes
+//! puts the output back.
 
 use std::fs::{self, File};
 use std::path::{Component, Path, PathBuf};
 
-/// The folder the swap keeps everything in, as a path from the root: `.gitignore` ignores `rust/target/`.
-pub(crate) const FOLDER: &str = "rust/target/xtask-swap";
+/// The folder the swap keeps everything in, as a path from the root, which the root `.gitignore` ignores.
+pub(crate) const FOLDER: &str = "rust/.xtask-swap";
 
 /// What a turn says before it waits for the turn another run holds, so the wait shows in the run's log.
 const WAITING: &str = "another run in this checkout holds its turn to publish: waiting for it";
@@ -126,7 +133,7 @@ impl Turn {
     /// Move whatever stands at `output` into a new entry marked as its previous one.
     fn aside(&self, output: &Path) -> Result<Option<PathBuf>, String> {
         let at = self.root.join(output);
-        if fs::symlink_metadata(&at).is_err() {
+        if !stands(&at)? {
             return Ok(None);
         }
         let entry = self.entry(Kind::Previous, output)?;
@@ -167,7 +174,7 @@ impl Turn {
             match (entry.file_name().and_then(|name| name.to_str()).and_then(Kind::of), marked(&entry)) {
                 (Some(Kind::Previous), Some(output)) => {
                     let (at, tree) = (self.root.join(&output), tree_of(&entry, &output));
-                    if fs::symlink_metadata(&at).is_err() && fs::symlink_metadata(&tree).is_ok() {
+                    if !stands(&at)? && stands(&tree)? {
                         moved(&tree, &at)?;
                         said(&format!("put back {}, which a stopped run had moved aside", output.display()));
                     }
@@ -180,6 +187,17 @@ impl Turn {
             }
         }
         Ok(())
+    }
+}
+
+/// Whether anything stands at `path`, a link included. A path that is not there is no failure, but one
+/// whose state cannot be read is: nothing is moved or removed on a guess, so what it would decide stays as
+/// it is.
+fn stands(path: &Path) -> Result<bool, String> {
+    match fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(error) => Err(format!("could not read {}: {error}", path.display())),
     }
 }
 
@@ -385,5 +403,75 @@ mod tests {
         second.join().unwrap().unwrap();
         assert_eq!(output_files(&root.0), new_files());
         assert!(hears.try_recv().is_err(), "the second run found nothing left to put back");
+    }
+
+    /// What a run keeps is never in the folder `cargo clean` empties, however that folder is set, so a clean
+    /// between a stopped run and the next cannot take the only copy of an output moved aside.
+    #[test]
+    fn what_a_run_keeps_lies_outside_the_folder_cargo_builds_in() {
+        let root = fs::canonicalize(crate::repo_root()).unwrap();
+        let built_in = fs::canonicalize(crate::meta::target_directory(&root.join("rust")).unwrap()).unwrap();
+        assert!(!root.join(FOLDER).starts_with(&built_in), "{FOLDER} lies in {}, which `cargo clean` empties", built_in.display());
+    }
+
+    /// `path` with its search permission taken away until this is dropped, so a test that fails still
+    /// leaves a tree its scratch can remove.
+    struct Unsearchable(PathBuf);
+
+    impl Unsearchable {
+        fn new(path: PathBuf) -> Self {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).unwrap();
+            Self(path)
+        }
+    }
+
+    impl Drop for Unsearchable {
+        fn drop(&mut self) {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = fs::set_permissions(&self.0, fs::Permissions::from_mode(0o755));
+        }
+    }
+
+    /// An old output moved aside is never put back or removed on a guess: where it cannot be read whether
+    /// it stands in its entry, or whether anything stands at its path, the next turn fails naming what it
+    /// could not read and keeps the entry as it is, and once both can be read the turn after puts it back.
+    #[test]
+    fn an_old_output_whose_state_cannot_be_read_is_kept_and_put_back_once_it_can() {
+        let root = with_old_output("swap-unreadable-previous");
+        let (turn, _) = turn_saying(&root.0);
+        let staged = staged_new(&turn);
+        let previous = turn.aside(Path::new(OUTPUT)).unwrap().unwrap();
+        std::mem::forget(staged);
+        drop(turn);
+        for (folder, unreadable) in [(previous.join(TREE), tree_of(&previous, Path::new(OUTPUT))), (root.0.join("gen"), root.0.join(OUTPUT))] {
+            let hidden = Unsearchable::new(folder);
+            let unread = fs::symlink_metadata(&unreadable).unwrap_err();
+            let refused = Turn::take(&root.0, &|_| {}).err();
+            drop(hidden);
+            assert_eq!(refused, Some(format!("could not read {}: {unread}", unreadable.display())));
+            assert_eq!(fs::read_to_string(previous.join(MARK)).unwrap(), OUTPUT, "the entry was kept under its own name");
+        }
+        let (_next, lines) = turn_saying(&root.0);
+        assert_eq!(output_files(&root.0), old_files());
+        assert_eq!(lines, ["put back gen/generated, which a stopped run had moved aside"]);
+        assert_eq!(entries(&root.0), Vec::<String>::new());
+    }
+
+    /// An output whose state cannot be read is never taken for one that is missing: the publish fails
+    /// naming it, before anything is moved, and the output stands as it was.
+    #[test]
+    fn an_output_whose_state_cannot_be_read_is_left_as_it_is() {
+        let root = with_old_output("swap-unreadable-output");
+        let (turn, _) = turn_saying(&root.0);
+        let staged = staged_new(&turn);
+        let output = root.0.join(OUTPUT);
+        let hidden = Unsearchable::new(root.0.join("gen"));
+        let unread = fs::symlink_metadata(&output).unwrap_err();
+        let refused = turn.publish(staged);
+        drop(hidden);
+        assert_eq!(refused, Err(format!("could not read {}: {unread}", output.display())));
+        assert_eq!(output_files(&root.0), old_files());
+        assert_eq!(entries(&root.0), Vec::<String>::new());
     }
 }

@@ -82,7 +82,7 @@ mod tests {
 
     /// A process the step starts ends once the `xtask` that started it is killed, with nothing of its own
     /// to answer the kill: the stand-in's pipe reads to its end well inside its stand, and it never writes
-    /// its late mark. Its group's watchers end it once `xtask` has gone, so this shows that it ends, not
+    /// its late mark. Its group's guard kills it once `xtask` has gone, so this shows that it ends, not
     /// that it ends before anything else can begin; what a later run is given to write is
     /// `crate::swap`'s to keep apart.
     #[test]

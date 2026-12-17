@@ -17,6 +17,11 @@
 /android/samples/**/local.properties
 /android/samples/**/build/
 
+# What `cargo xtask generate` and `cargo xtask xcframework` keep while they put an output in place, and what a
+# stopped run of either leaves for the next to put back: inside the checkout, on its outputs' filesystem, and
+# outside rust/target, which `cargo clean` empties (rust/xtask/src/swap.rs).
+/rust/.xtask-swap/
+
 # Releases a staging run of tools/release.sh keeps, one folder per version, until the owner publishes them, and
 # the figures the owner measured of each version on the phones, `figures/<version>.txt`, which that run reads.
 /release/
