@@ -51,6 +51,7 @@ pub(crate) const EFFECTCRAFT_CRATES: &[&str] = &[
     "effectcraft-script",
     "effectcraft-plugin",
     "effectcraft-raster",
+    "effectcraft-model",
 ];
 
 fn effectcraft_app() -> Result<&'static layers::CraftApp, String> {

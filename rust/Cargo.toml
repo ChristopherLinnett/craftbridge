@@ -106,6 +106,7 @@ effectcraft-expr = { git = "https://github.com/storytold/effectcraft", rev = "c4
 effectcraft-script = { git = "https://github.com/storytold/effectcraft", rev = "c466af1130f08336da8545949154e0c1af0bbfb6" }
 effectcraft-plugin = { git = "https://github.com/storytold/effectcraft", rev = "c466af1130f08336da8545949154e0c1af0bbfb6" }
 effectcraft-raster = { git = "https://github.com/storytold/effectcraft", rev = "c466af1130f08336da8545949154e0c1af0bbfb6" }
+effectcraft-model = { git = "https://github.com/storytold/effectcraft", rev = "c466af1130f08336da8545949154e0c1af0bbfb6" }
 filmcraft-codecs = { git = "https://github.com/storytold/filmcraft", rev = "e7c026a44cbfa7616359aa9b603728f8d13b7012" }
 filmcraft-color = { git = "https://github.com/storytold/filmcraft", rev = "e7c026a44cbfa7616359aa9b603728f8d13b7012" }
 filmcraft-frame = { git = "https://github.com/storytold/filmcraft", rev = "e7c026a44cbfa7616359aa9b603728f8d13b7012" }

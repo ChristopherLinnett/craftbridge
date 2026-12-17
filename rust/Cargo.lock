@@ -1533,6 +1533,7 @@ dependencies = [
  "effectcraft-gpu",
  "effectcraft-host",
  "effectcraft-media",
+ "effectcraft-model",
  "effectcraft-plugin",
  "effectcraft-raster",
  "effectcraft-render",
