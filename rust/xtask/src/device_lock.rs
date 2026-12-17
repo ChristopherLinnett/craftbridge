@@ -200,23 +200,26 @@ mod tests {
     /// test to outwait; the bound the command actually runs it at is `crate::lock_run::GRACE`, named
     /// where it is used alone.
     /// The run ignores every softer signal, so only the kill of the whole group ends it: were the guard
-    /// not to see the ask out, the waiting would error on the gone watcher instead of ending the run.
+    /// not to see the ask out, the waiting would error on the gone guard instead of ending the run. The run
+    /// holds a witness, which ends once every process of it has gone.
     #[test]
     fn a_run_that_ignores_the_ask_is_killed_when_its_grace_is_out() {
         let scratch = Scratch::new("device-lock-grace");
-        let started = scratch.0.join("started");
+        let mut witness = craftbridge_process::Witness::at(scratch.0.join("witness")).unwrap();
         // The loop outlives every soft signal: the script ignores them, and each `sleep 1` it starts
         // inherits them ignored, so only a kill of the whole group ends it.
-        let script = format!("trap '' TERM INT HUP; printf x > {}; while :; do sleep 1; done", started.display());
+        let script = "trap '' TERM INT HUP; exec 3>\"$1\"; printf x >&3; while :; do sleep 1; done";
         let mut command = Command::new("/bin/sh");
-        command.args(["-c", &script]);
+        command.args(["-c", script, "sh"]).arg(witness.path());
         let mut group = craftbridge_process::Group::spawn(&mut command).unwrap();
-        assert!(craftbridge_process::poll_until(PATIENCE, || started.exists()), "the run never started");
+        assert_eq!(witness.said(PATIENCE), Ok(Some(b'x')), "the run never started");
         let grace = Duration::from_secs(2);
         let asked = Instant::now();
         match crate::lock_run::stopped(&mut group, "device CB-GRACE-1", "/bin/sh", grace) {
             Ok(status) => panic!("a run that ignores every ask ended on its own: {status}"),
-            Err(failure) => assert_eq!(failure, "the run for device CB-GRACE-1 did not end within 2 seconds of being asked, and was killed"),
+            Err(failure) => {
+                assert_eq!(failure, format!("the run for device CB-GRACE-1 did not end within 2 seconds of being asked, and {}", craftbridge_process::Killed));
+            }
         }
         // The grace given is the grace waited: neither a kill at once, which leaves the phone uncleaned, nor
         // a wait for some other bound. The upper margin is a hang guard for a slow machine, far below the
@@ -224,7 +227,7 @@ mod tests {
         let waited = asked.elapsed();
         assert!(waited >= grace, "the run was killed {waited:?} after the ask, before its grace was out");
         assert!(waited < grace + Duration::from_secs(60), "the run was killed {waited:?} after the ask, long past its grace");
-        assert_eq!(craftbridge_process::group_has_live_process(group.id()), Ok(false), "a process of the killed run is left running");
+        assert_eq!(witness.ended(PATIENCE), Ok(true), "a process of the killed run is left running");
     }
 
     /// A run whose caller goes while it waits for the device never starts once the device is free, and

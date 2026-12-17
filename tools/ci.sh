@@ -159,8 +159,8 @@ stage_rust_clippy() {
   return "$status"
 }
 stage_rust_test() { compiling test --workspace --locked --message-format=json; }
-# The host tools whose code reads the host they run on: craftbridge-process (the process group's liveness,
-# read from `/proc` on Linux and from `pgrep` elsewhere), the conformance runner and xtask. Their clippy and
+# The host tools whose code reads the host they run on: craftbridge-process (how a process group's end is
+# known, which Linux and macOS each answer their own way), the conformance runner and xtask. Their clippy and
 # lint library runs and their tests are the part of `rust_clippy` and `rust_test` that holds on Linux too,
 # where the whole-workspace stages cannot run (their reasons below), so the hosted Linux job lints and tests
 # the code only Linux compiles (`cfg(target_os = "linux")`): the host tools here, and the core's Linux-only
