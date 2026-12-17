@@ -144,8 +144,8 @@ impl Group {
     }
 
     /// Wait for the process to end and keep what it printed, as [`Child::wait_with_output`] does: the
-    /// command was started with its output piped. The group's watchers stay as they are, so a program
-    /// that ends first still leaves no process of the group running.
+    /// command was started with its output piped. The group's watchers stay as they are, so should this
+    /// program end first, they still end the group, once it has gone.
     pub fn wait_with_output(&mut self) -> std::io::Result<Output> {
         let stderr = self.process.stderr.take();
         let reader = std::thread::spawn(move || {

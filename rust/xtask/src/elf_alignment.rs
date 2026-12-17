@@ -81,12 +81,14 @@ mod tests {
     /// How long a stand-in outlasts anything: it ends itself, so a run that fails leaves nothing.
     const STANDS_FOR: u64 = 20;
 
-    /// A child the step starts ends with the `xtask` that started it, even when `xtask` is killed.
-    /// The stand-in readelf holds the write end of a pipe the test reads, which closes only when the
-    /// stand-in and everything it started are gone, and writes its marker only after `STANDS_FOR`
-    /// seconds: a child that stood on would keep the pipe open and write the marker.
+    /// A child the step starts is ended once the `xtask` that started it is killed. The stand-in
+    /// readelf holds the write end of a pipe the test reads, which closes only when the stand-in and
+    /// everything it started are gone, and writes its marker only after `STANDS_FOR` seconds: a child
+    /// that stood on would keep the pipe open and write the marker. The group's watchers end it after
+    /// `xtask` has gone, so this shows that it ends, long before it would write, and not that it ends
+    /// before anything else can start: `generate` gives no later run a folder such a child may hold.
     #[test]
-    fn a_child_the_step_starts_ends_with_the_xtask_that_started_it() {
+    fn a_child_the_step_starts_is_ended_once_the_xtask_that_started_it_is_killed() {
         let scratch = Scratch::new("elf-child");
         let (alive, late) = (scratch.0.join("alive"), scratch.0.join("late"));
         assert!(Command::new("mkfifo").arg(&alive).status().unwrap().success());
@@ -105,7 +107,7 @@ mod tests {
         assert_eq!(hears.recv_timeout(Duration::from_secs(120)), Ok("started"), "the stand-in never started");
         xtask.kill().unwrap();
         xtask.wait().unwrap();
-        assert_eq!(hears.recv_timeout(Duration::from_secs(STANDS_FOR / 2)), Ok("ended"), "the stand-in outlived the xtask that started it");
+        assert_eq!(hears.recv_timeout(Duration::from_secs(STANDS_FOR / 2)), Ok("ended"), "the stand-in stood on after the xtask that started it was killed");
         assert!(!late.exists(), "the stand-in wrote after its xtask was ended");
     }
 

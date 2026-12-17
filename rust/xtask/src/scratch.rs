@@ -17,14 +17,21 @@ pub(crate) fn create(tag: &str) -> Result<PathBuf, String> {
 /// where a build finds its own dependencies by walking up from its own folder, wherever the temporary
 /// folder would be out of reach of them. The name is unique to this process and this call: the process id
 /// separates concurrent runs, the counter two calls in one clock tick, which test threads make all the
-/// time.
+/// time. The directory itself is made fresh ([`made_fresh`]).
 pub(crate) fn create_in(inside: &Path, tag: &str) -> Result<PathBuf, String> {
     static NEXT: AtomicU64 = AtomicU64::new(0);
     let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|elapsed| elapsed.as_nanos()).unwrap_or(0);
     let serial = NEXT.fetch_add(1, Ordering::Relaxed);
     let dir = inside.join(format!("{}{}-{nanos}-{serial}", prefix(tag), std::process::id()));
-    std::fs::create_dir_all(&dir).map_err(|error| format!("could not create {}: {error}", dir.display()))?;
+    made_fresh(inside, &dir)?;
     Ok(dir)
+}
+
+/// Make `dir`, in `inside`, whose folders are made as needed: `dir` itself is made here and nowhere
+/// before, and one already standing under that name is an error, never shared, so nothing another run
+/// left can be in it.
+fn made_fresh(inside: &Path, dir: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(inside).and_then(|()| std::fs::create_dir(dir)).map_err(|error| format!("could not create {}: {error}", dir.display()))
 }
 
 /// How the name of every scratch `create_in` makes for `tag` begins, so one that outlives its maker can be
@@ -110,5 +117,25 @@ pub(crate) fn copy_tree(from: &std::path::Path, to: &std::path::Path) {
         } else {
             std::fs::copy(entry.path(), &child_to).unwrap();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A folder standing under the name a scratch is given, as one another run left would, is refused
+    /// rather than shared; the folders above a new one are made as needed.
+    #[test]
+    fn a_scratch_is_made_fresh_and_never_shares_a_folder_that_stands() {
+        let inside = Scratch::new("fresh");
+        let taken = inside.0.join("taken");
+        std::fs::create_dir(&taken).unwrap();
+        std::fs::write(taken.join("left"), "another run's").unwrap();
+        let refused = made_fresh(&inside.0, &taken).unwrap_err();
+        assert!(refused.starts_with(&format!("could not create {}: ", taken.display())), "{refused}");
+        let new = inside.0.join("above/new");
+        made_fresh(&inside.0.join("above"), &new).unwrap();
+        assert!(new.is_dir() && std::fs::read_dir(&new).unwrap().next().is_none());
     }
 }

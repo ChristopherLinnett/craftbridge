@@ -8,13 +8,14 @@
 //! its new contents whole. Std has no atomic swap of two folders: a run stopped between the two renames
 //! leaves the directory absent, its old contents whole beside it, and the next `generate` write run puts
 //! them back before it writes anything, while `generate --check` reports the directory missing and
-//! repairs nothing. One write run at a time holds a checkout's turn, and every process it starts ends
-//! with it (`craftbridge_process::guarded_output_of`), so nothing of an ended run writes into the folders
-//! a later run reuses. `generate --check` runs the generators into a scratch copy and
-//! compares it byte for byte with the working tree, so a hand edit or a generator that depends on the
-//! date fails the gate with the file named, and asks git whether every file there is tracked, because a
-//! comparison with the working tree alone would pass files that were never added or that a `.gitignore`
-//! hides.
+//! repairs nothing. One write run at a time holds a checkout's turn, and each run builds its new
+//! contents in a folder of its own, made fresh: a process an ended run started is ended by its group's
+//! watchers only after that run has gone (`craftbridge_process::guarded_output_of`), so it can write
+//! only into its own run's folder, which no later run uses. `generate --check` runs the generators into a
+//! scratch copy and compares it byte for byte with the working tree, so a hand edit or a generator that
+//! depends on the date fails the gate with the file named, and asks git whether every file there is
+//! tracked, because a comparison with the working tree alone would pass files that were never added or
+//! that a `.gitignore` hides.
 //!
 //! Every generator registers itself in [`generators`], in the change that adds it, so the gate regenerates
 //! and compares its files from that change on.
@@ -124,14 +125,15 @@ enum Swap {
 
 /// Write every generator into the directory it owns, one run at a time in a checkout (the turn
 /// [`take_turn`] holds from the first line of repair to the last swap, which is what lets the fixed
-/// names beside each folder belong to one writer): a stopped swap of an earlier run is put right
-/// first, before anything is written anywhere, and then each generator's new contents are built whole
-/// beside the folder it owns and swapped into its place by renames: the old folder is moved aside,
-/// the new one moves in, and the old one goes last. Each tracked folder therefore holds its old
-/// contents whole or its new contents whole, never a mix and never half a copy. Std has no atomic
-/// swap of two folders, so a stop between the two renames leaves the folder absent, with its old
-/// contents whole beside it; the next `generate` write run puts them back before it writes anything,
-/// and `generate --check` reports the folder missing and repairs nothing.
+/// names beside each folder belong to one writer): a stopped swap of an earlier run is put right first,
+/// before anything is written anywhere, and then each generator's new contents are built whole in a
+/// folder of this run's own beside the folder it owns, which no earlier run can hold, and swapped into
+/// its place by renames: the old folder is moved aside, the new one moves in, and the old one goes
+/// last. Each tracked folder therefore holds its old contents whole or its new contents whole, never a
+/// mix and never half a copy. Std has no atomic swap of two folders, so a stop between the two renames
+/// leaves the folder absent, with its old contents whole beside it; the next `generate` write run puts
+/// them back before it writes anything, and `generate --check` reports the folder missing and repairs
+/// nothing.
 fn write_registry(root: &Path, registry: &[Generator]) -> ExitCode {
     write_registry_stopping_at(root, registry, None)
 }
@@ -162,18 +164,27 @@ fn write_registry_in_turn(root: &Path, registry: &[Generator], stop_at: Option<S
     let mut failed = false;
     for generator in registry {
         let to = root.join(generator.output_dir);
-        let staged = sibling_of(&to, SIBLING_NEW);
-        let written = generate_into(generator, &staged).and_then(|()| swap_in(&staged, &to, stop_at));
+        let staging = sibling_of(&to, SIBLING_NEW);
+        // The generator writes into a folder of this run's own, made fresh: a process an ended run
+        // started, which its group's watchers end only after that run has gone, still holds its own
+        // run's folder, never this one.
+        let written =
+            crate::scratch::create_in(&staging, STAGED).and_then(|staged| (generator.generate)(&staged).and_then(|()| swap_in(&staged, &to, stop_at)));
         match written {
-            Ok(()) => println!("generate: {} wrote {}", generator.name, generator.output_dir),
+            Ok(()) => {
+                // The swap emptied it; a folder an ended run's process still writes into keeps it
+                // standing, unread, for the next run's repair.
+                let _ = fs::remove_dir(&staging);
+                println!("generate: {} wrote {}", generator.name, generator.output_dir);
+            }
             Err(error) => {
                 failed = true;
-                // Half-written new contents are nobody's folder; a swap that stopped between its own
-                // moves left no staged folder, and a half-done swap is put right by the next run.
-                let _ = fs::remove_dir_all(&staged);
+                // Half-written new contents are nobody's folder, and nor is anything an ended run left
+                // beside them; a swap that stopped between its own moves is put right by the next run.
+                let _ = fs::remove_dir_all(&staging);
                 // The staging folder's creation was the only reason a generator that failed had any
                 // folder of its own beneath the root: take the parent back too while it holds nothing.
-                if let Some(parent) = staged.parent()
+                if let Some(parent) = staging.parent()
                     && parent.read_dir().is_ok_and(|mut entries| entries.next().is_none())
                 {
                     let _ = fs::remove_dir(parent);
@@ -195,9 +206,14 @@ fn take_turn(root: &Path, waiting: &dyn Fn()) -> Result<fs::File, String> {
     crate::filelock::hold(root)
 }
 
-/// The marker naming each folder a swap keeps beside the folder it replaces.
+/// The marker naming each folder a swap keeps beside the folder it replaces: the staging folder, which
+/// holds a folder of each run's own for its new contents, and the one the old contents wait in. Only
+/// `xtask` itself, holding the turn, moves anything into the second, so one fixed name serves it.
 const SIBLING_NEW: &str = "replacing-new";
 const SIBLING_OLD: &str = "replacing-old";
+
+/// The tag of a run's own folder in the staging folder ([`crate::scratch::create_in`]).
+const STAGED: &str = "staged";
 
 /// The folder named `marker` beside `to`, on the filesystem `to` stands on: a swap's two side
 /// folders are derived from the folder they serve alone, so a half-swap is found again without
@@ -209,9 +225,9 @@ fn sibling_of(to: &Path, marker: &str) -> PathBuf {
 
 /// Put the swap a stopped run left half done right, before anything else touches the folder: the old
 /// contents stand beside an empty place and go back where they belong; the old contents stand beside
-/// a folder that stands, so the swap finished and they are the remainder of it; the new contents
-/// beside a folder that was never touched are a build nobody swapped in. A state this cannot answer
-/// is named rather than written over.
+/// a folder that stands, so the swap finished and they are the remainder of it; the staging folder,
+/// whatever earlier runs left in it, holds builds nobody swapped in, and goes whole with nothing in it
+/// used. A state this cannot answer is named rather than written over.
 fn put_half_swap_right(to: &Path) -> Result<(), String> {
     let kept = sibling_of(to, SIBLING_OLD);
     if kept.exists() {
@@ -564,7 +580,11 @@ mod tests {
             match stop {
                 Swap::Staged => {
                     assert!(holds(&to, "the old one\n", "the old two\n"), "{stop:?}: the folder still holds its old contents whole");
-                    assert!(holds(&new_beside, &new_first, "two\n"), "{stop:?}: the new contents stand whole beside them");
+                    let runs: Vec<PathBuf> = fs::read_dir(&new_beside).unwrap().map(|entry| entry.unwrap().path()).collect();
+                    assert!(
+                        matches!(runs.as_slice(), [run] if holds(run, &new_first, "two\n")),
+                        "{stop:?}: the new contents stand whole beside them, in the run's own folder alone: {runs:?}"
+                    );
                 }
                 Swap::OldAside => {
                     assert!(!to.exists(), "{stop:?}: the place stands empty");
@@ -634,15 +654,15 @@ mod tests {
     }
 
     thread_local! {
-        /// The first run's generator, on that run's own thread: it says it stands in the staging folder,
-        /// then holds there until the test lets it go.
-        static HOLD: std::cell::RefCell<Option<(std::sync::mpsc::Sender<()>, std::sync::mpsc::Receiver<()>)>> = const { std::cell::RefCell::new(None) };
+        /// The first run's generator, on that run's own thread: it says which folder of the staging
+        /// folder it stands in, then holds there until the test lets it go.
+        static HOLD: std::cell::RefCell<Option<(std::sync::mpsc::Sender<PathBuf>, std::sync::mpsc::Receiver<()>)>> = const { std::cell::RefCell::new(None) };
     }
 
     fn holds_staging(out_dir: &Path) -> Result<(), String> {
         fs::write(out_dir.join("who"), "first").map_err(|error| error.to_string())?;
         let (arrived, release) = HOLD.with(|hold| hold.borrow_mut().take()).ok_or("not the first run's thread")?;
-        arrived.send(()).map_err(|error| error.to_string())?;
+        arrived.send(out_dir.to_path_buf()).map_err(|error| error.to_string())?;
         release.recv_timeout(TURN_PATIENCE).map_err(|error| error.to_string())
     }
 
@@ -665,7 +685,7 @@ mod tests {
             HOLD.with(|hold| *hold.borrow_mut() = Some((arrived, released)));
             code(write_registry_in_turn(&path, &first, None, &|| {}))
         });
-        arrival.recv_timeout(TURN_PATIENCE).expect("the first run never reached the staging folder");
+        let staging = arrival.recv_timeout(TURN_PATIENCE).expect("the first run never reached the staging folder");
         let (told, hears) = std::sync::mpsc::channel();
         let (path, told_waiting) = (root.0.clone(), told.clone());
         let second_run = std::thread::spawn(move || {
@@ -676,12 +696,81 @@ mod tests {
             ran
         });
         assert!(matches!(hears.recv_timeout(TURN_PATIENCE), Ok(Second::Waiting)), "the second run did not find the first holding the checkout's turn");
-        let staging = sibling_of(&root.0.join("gen/generated"), SIBLING_NEW);
         assert_eq!(fs::read_to_string(staging.join("who")).unwrap(), "first", "the second run touched the staging folder the first stands in");
         release.send(()).unwrap();
         assert_eq!(first_run.join().unwrap(), 0);
         assert_eq!(second_run.join().unwrap(), 0);
         assert_eq!(fs::read_to_string(root.0.join("gen/generated/who")).unwrap(), "second", "the second run wrote once the first let go");
+    }
+
+    thread_local! {
+        /// The first run's generator, on the test's own thread: where it hands the folder it writes
+        /// into on to a writer of its own, which outlives the run.
+        static HANDS: std::cell::RefCell<Option<std::sync::mpsc::Sender<PathBuf>>> = const { std::cell::RefCell::new(None) };
+        /// The second run's generator, on the same thread: what it does in the middle of its own
+        /// writing, which is to let that writer write and wait until it has.
+        static MEANWHILE: std::cell::RefCell<Option<Box<dyn FnOnce() -> Result<(), String>>>> = const { std::cell::RefCell::new(None) };
+    }
+
+    fn hands_its_folder_on(out_dir: &Path) -> Result<(), String> {
+        fs::write(out_dir.join("who"), "first").map_err(|error| error.to_string())?;
+        let hand = HANDS.with(|hands| hands.borrow_mut().take()).ok_or("not the first run's thread")?;
+        hand.send(out_dir.to_path_buf()).map_err(|error| error.to_string())
+    }
+
+    fn writes_while_the_first_runs_writer_writes(out_dir: &Path) -> Result<(), String> {
+        fs::write(out_dir.join("who"), "second").map_err(|error| error.to_string())?;
+        MEANWHILE.with(|meanwhile| meanwhile.borrow_mut().take()).ok_or("not the second run's thread")?()
+    }
+
+    /// A process a run starts is ended by its group's watchers only once the run has gone, so it can
+    /// still write after the next run has taken the turn. Here the first run ends with its contents
+    /// staged and nothing swapped, as a stop leaves it, while the writer it handed its folder to stands
+    /// on, held, past any watcher's delay, until the middle of the second run's own writing; it then
+    /// makes that folder again, as the codegen does, and writes there. What the second run publishes
+    /// holds the second run's files alone; the writer did write, into its own run's folder, which the
+    /// second run had already discarded unread; and the run after discards what it left there.
+    #[test]
+    fn a_writer_an_ended_run_left_cannot_reach_what_the_next_run_publishes() {
+        let root = Scratch::new("left-writing");
+        let to = root.0.join("gen/generated");
+        let (hand, handed) = std::sync::mpsc::channel();
+        HANDS.with(|hands| *hands.borrow_mut() = Some(hand));
+        let first = vec![Generator { name: "first", output_dir: "gen/generated", generate: hands_its_folder_on }];
+        assert_eq!(code(write_registry_in_turn(&root.0, &first, Some(Swap::Staged), &|| {})), 0);
+        let folder: PathBuf = handed.recv_timeout(TURN_PATIENCE).expect("the first run never handed its folder on");
+        let (let_write, write_now) = std::sync::mpsc::channel::<()>();
+        let (wrote, written) = std::sync::mpsc::channel::<()>();
+        let writes_into = folder.clone();
+        let writer = std::thread::spawn(move || {
+            write_now.recv_timeout(TURN_PATIENCE).expect("the second run never let the writer write");
+            fs::create_dir_all(&writes_into).unwrap();
+            fs::write(writes_into.join("who"), "the first run's writer").unwrap();
+            fs::write(writes_into.join("left"), "the first run's writer").unwrap();
+            wrote.send(()).unwrap();
+        });
+        let (saw, seen) = std::sync::mpsc::channel();
+        let earlier = folder.clone();
+        MEANWHILE.with(|meanwhile| {
+            *meanwhile.borrow_mut() = Some(Box::new(move || {
+                let _ = saw.send(earlier.exists());
+                let_write.send(()).map_err(|error| error.to_string())?;
+                written.recv_timeout(TURN_PATIENCE).map_err(|error| error.to_string())
+            }))
+        });
+        let second = vec![Generator { name: "second", output_dir: "gen/generated", generate: writes_while_the_first_runs_writer_writes }];
+        assert_eq!(code(write_registry_in_turn(&root.0, &second, None, &|| {})), 0);
+        writer.join().unwrap();
+        assert_eq!(
+            collect_tree(&to).unwrap(),
+            Tree::from([("who".to_string(), b"second".to_vec())]),
+            "the first run's writer wrote into what the second run published"
+        );
+        assert_eq!(seen.recv_timeout(TURN_PATIENCE), Ok(false), "the folder the first run wrote into still stood while the second run wrote");
+        assert_eq!(fs::read_to_string(folder.join("left")).unwrap(), "the first run's writer", "the writer wrote, into its own run's folder");
+        let fake = vec![Generator { name: "fake", output_dir: "gen/generated", generate: fake_generator }];
+        assert_eq!(code(write_registry(&root.0, &fake)), 0);
+        assert!(!sibling_of(&to, SIBLING_NEW).exists(), "the next run discards what the writer left, and leaves nothing beside the folder");
     }
 
     /// The turn is taken before the half-done swap is put right, not after: a run that waits behind

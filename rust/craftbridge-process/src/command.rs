@@ -7,10 +7,11 @@ pub fn output_of(command: &mut Command) -> Result<Output, String> {
     command.output().map_err(|error| format!("could not run {}: {error}", command.get_program().to_string_lossy()))
 }
 
-/// [`output_of`] for a program that must not outlive the one that started it: `command` runs in a
-/// process group of its own, watched by a guard and a sweeper, so whatever ends this program ends the
-/// program's whole group with it, children and grandchildren included. Nothing waits for the group
-/// once this program is gone; the watchers end it, and that is all.
+/// [`output_of`] for a program that must not stand on once the one that started it has ended: `command`
+/// runs in a process group of its own, watched by a guard and a sweeper, so whatever ends this program
+/// then ends the program's whole group, children and grandchildren included. The watchers end the group
+/// only once this program has gone, and nothing waits for them, so the group can still write for a
+/// moment after this program has ended.
 pub fn guarded_output_of(command: &mut Command) -> Result<Output, String> {
     let program = command.get_program().to_string_lossy().into_owned();
     command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
