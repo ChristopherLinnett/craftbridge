@@ -21,6 +21,7 @@ use effectcraft_automation::confine::{Access, Confinement};
 use effectcraft_engine::project::Footage;
 use effectcraft_engine::{Importer, PCRAFT_MAX_INPUT, Services, Session, doc_path};
 use serde_json::Value;
+use sha2::{Digest, Sha256};
 
 use crate::hardware::{HardwareChoice, HardwareExporter};
 use crate::{fonts, plugins};
@@ -78,19 +79,16 @@ impl MediaImporter {
         effectcraft_media::MODEL_EXTENSIONS.contains(&extension(path).as_str())
     }
 
-    /// One read of a file of a model, between two readings of the file's [`Stamp`]. The confinement
-    /// refuses a file outside its roots, before anything of it is read, with the error EffectCraft's
-    /// confined services give a read they refuse (`crates/automation/src/confine.rs`,
-    /// `ConfinedServices::read_file`); the services' own bounded read then takes the file only within
-    /// [`read_limit`], and the native services weigh the opened file before reading a byte of it
-    /// (`crates/engine/src/services.rs`, `FsServices::read_file_bounded`).
-    fn read(&self, path: &str) -> std::io::Result<(Vec<u8>, Stamp, Stamp)> {
+    /// One read of a file of a model. The confinement refuses a file outside its roots, before anything of
+    /// it is read, with the error EffectCraft's confined services give a read they refuse
+    /// (`crates/automation/src/confine.rs`, `ConfinedServices::read_file`); the services' own bounded
+    /// read then takes the file only within [`read_limit`], and the native services weigh the opened
+    /// file before reading a byte of it (`crates/engine/src/services.rs`, `FsServices::read_file_bounded`).
+    fn read(&self, path: &str) -> std::io::Result<Vec<u8>> {
         if let Some(confinement) = &self.confinement {
             confinement.check(path, Access::Read).map_err(|error| std::io::Error::new(std::io::ErrorKind::PermissionDenied, error.to_string()))?;
         }
-        let before = self.services.stamp(path);
-        let bytes = self.services.read_file_bounded(path, read_limit(path))?;
-        Ok((bytes, before, self.services.stamp(path)))
+        self.services.read_file_bounded(path, read_limit(path))
     }
 
     /// The reader of the files the model at `model` names, which every load of one probe reads through.
@@ -100,9 +98,9 @@ impl MediaImporter {
 
     /// The bytes of the model file at `path`, read as [`Self::read`] reads; a model file the services do
     /// not read fails as EffectCraft's probe fails one it cannot read. The bytes serve every load of the
-    /// probe, so their stamps tell nothing more.
+    /// probe, so no later read of them is compared.
     fn read_model(&self, path: &str) -> std::result::Result<Vec<u8>, String> {
-        self.read(path).map(|(bytes, ..)| bytes).map_err(|error| effectcraft_media::MediaError::Io(format!("{path}: {error}")).to_string())
+        self.read(path).map_err(|error| effectcraft_media::MediaError::Io(format!("{path}: {error}")).to_string())
     }
 
     /// EffectCraft's probe of the model at `path`, whose file holds `bytes`, over the reader `beside`.
@@ -111,19 +109,15 @@ impl MediaImporter {
     }
 }
 
-/// A file's size and modification time as EffectCraft's services give them, or nothing where they
-/// cannot be read (`crates/engine/src/services.rs`, `Services::stamp`): what tells one reading of a file
-/// from a later one of other bytes, as EffectCraft's own `file.open` tells a project that changed while
-/// it read it (`crates/engine/src/cmd/file.rs`, `open`).
-type Stamp = Option<(u64, u128)>;
-
 /// What the first read of one of a model's files saw, which every later read of the file must see again.
 #[derive(Clone, Copy, PartialEq)]
 enum Seen {
     /// No bytes: the read was refused, by the confinement, the bound or the disk.
     Nothing,
-    /// The file's bytes, read while its stamp stood at this.
-    Read(Stamp),
+    /// The file's bytes, as the SHA-256 of them. The file's stamp (`Services::stamp`) would not tell two
+    /// reads apart: it answers nothing for a file it cannot date (one dated before 1970 among them), two
+    /// answers of nothing are equal, and one size and modification time can hold other bytes.
+    Read([u8; 32]),
 }
 
 /// The reader of the files a model names. Each name is resolved against the model's folder by the
@@ -135,9 +129,9 @@ enum Seen {
 /// must tell of the same files as the item. Keeping each file's bytes for the second load would hold
 /// every file a model names at once, where EffectCraft's own reader keeps none of a file once it has
 /// handed it on. So the reader keeps only what the first read of each file saw ([`Seen`]), and hands
-/// the bytes on. A later read of a file answers as the first did: nothing again, unread, after a
-/// refusal; otherwise the file read again, while its stamp is still the one the first read saw. A file
-/// whose stamp moved, between two reads or during one, answers nothing and fails the load
+/// the bytes on, hashing them as they pass. A later read of a file answers as the first did: nothing
+/// again, unread, after a refusal; otherwise the file read again, while its bytes hash as the first
+/// read's did. A file whose bytes differ, between two reads of it, answers nothing and fails the load
 /// ([`Self::load`]).
 struct Beside<'a> {
     importer: &'a MediaImporter,
@@ -157,8 +151,10 @@ impl Beside<'_> {
         }
         let (bytes, now) = match self.importer.read(&path) {
             Err(_) => (None, Seen::Nothing),
-            Ok((bytes, before, after)) if before == after => (Some(bytes), Seen::Read(after)),
-            Ok(_) => return self.change(path),
+            Ok(bytes) => {
+                let digest = Sha256::digest(&bytes).into();
+                (Some(bytes), Seen::Read(digest))
+            }
         };
         let first = *self.seen.borrow_mut().entry(path.clone()).or_insert(now);
         if first != now {
@@ -554,9 +550,16 @@ pub(crate) mod tests {
         reads: std::sync::Mutex<Vec<Read>>,
         /// The read that writes, the file it writes and what it writes there.
         writing: std::sync::Mutex<Option<(String, String, String)>>,
+        /// The stamp every file answers with, in place of the disk's own, where a test sets one.
+        stamp: Option<Option<(u64, u128)>>,
     }
 
     impl Noted {
+        /// These services, but for the stamp they answer for every file: `stamp`, whatever the file holds.
+        fn stamped(stamp: Option<(u64, u128)>) -> Arc<Self> {
+            Arc::new(Noted { stamp: Some(stamp), ..Noted::default() })
+        }
+
         /// A session whose file services are these.
         fn session(self: &Arc<Self>) -> Session {
             Session { services: self.clone(), ..Session::new() }
@@ -597,6 +600,10 @@ pub(crate) mod tests {
 
         fn write_file(&self, path: &str, _: &[u8]) -> std::io::Result<()> {
             Err(std::io::Error::other(format!("{path}: nothing is written")))
+        }
+
+        fn stamp(&self, path: &str) -> Option<(u64, u128)> {
+            self.stamp.unwrap_or_else(|| effectcraft_engine::FsServices.stamp(path))
         }
     }
 
@@ -681,6 +688,38 @@ pub(crate) mod tests {
         let noted = Arc::new(Noted::default());
         noted.write_after(second, first, "changed");
         assert_eq!(MediaImporter::over(&noted.session()).probe(&path).map(|_| ()), failed(first), "the texture under its second name");
+    }
+
+    /// Two readings of a file are one only when they hold the same bytes, whatever its stamp says: a file
+    /// whose bytes change between an import's two loads fails the import naming it, where the stamp the
+    /// services give the file is the same both times, and where they give none (`None` is no stamp, and
+    /// two of it tell nothing). A file that does not change imports.
+    #[test]
+    fn a_file_of_a_model_is_the_same_file_in_both_loads_only_if_its_bytes_are() {
+        let dir = tempfile::tempdir().unwrap();
+        let model = dir.path().join("card.obj");
+        let named = write_many(&model, 2);
+        let (library, first) = (&named[0], &named[1]);
+        let path = model.to_string_lossy();
+        let (library_bytes, first_bytes) = (std::fs::read(library).unwrap(), std::fs::read(first).unwrap());
+        for stamp in [Some((1, 1)), None] {
+            let unchanged = MediaImporter::over(&Noted::stamped(stamp).session()).probe_noting(&path);
+            assert!(unchanged.is_ok(), "a file that does not change, stamp {stamp:?}: {unchanged:?}");
+            for (read, file) in [(library, library), (first, library), (first, first)] {
+                let noted = Noted::stamped(stamp);
+                noted.write_after(read, file, "# changed\n");
+                let failed = Err(format!("I/O error: {} changed while being read; try again", file.display()));
+                assert_eq!(
+                    MediaImporter::over(&noted.session()).probe_noting(&path).map(|_| ()),
+                    failed,
+                    "stamp {stamp:?}, {} written once {} is read",
+                    file.display(),
+                    read.display()
+                );
+                std::fs::write(library, &library_bytes).unwrap();
+                std::fs::write(first, &first_bytes).unwrap();
+            }
+        }
     }
 
     /// A confined session refuses a file of a model past the bound of its kind before reading a byte of

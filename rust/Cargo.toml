@@ -93,6 +93,9 @@ boa_engine = { version = "0.22", default-features = false }
 # outlives the build that made it, so it must not change with the toolchain or the platform, as std's
 # own hasher may. It resolves to the one copy boa's interner already brings into every build.
 siphasher = "1"
+# craftbridge-effects tells two reads of one file of a 3D model apart by a SHA-256 of the bytes, which no
+# stamp can (AD26). It resolves to the copy the lock already holds.
+sha2 = "0.10"
 
 effectcraft-engine = { git = "https://github.com/storytold/effectcraft", rev = "c466af1130f08336da8545949154e0c1af0bbfb6" }
 effectcraft-host = { git = "https://github.com/storytold/effectcraft", rev = "c466af1130f08336da8545949154e0c1af0bbfb6" }
