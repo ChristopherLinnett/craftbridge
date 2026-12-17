@@ -209,9 +209,7 @@ pub(crate) fn android_guide_sources(root: &Path) -> Result<Vec<crate::guide_samp
 /// turn: a build that fails, or answers into no file at all, is refused in its own words, never read as a
 /// build that compiles no Kotlin.
 fn kotlin_guide_answer(wrapper: &Path, build: &Path, folder: &Path) -> Result<String, String> {
-    let run = Command::new(wrapper)
-        .arg("-p")
-        .arg(build)
+    let run = crate::gradle_run::gradle_command(wrapper, build)
         .args(["--no-daemon", "--continue", "--warning-mode=fail", "--console=plain", "guideKotlin"])
         .env(GUIDE_ANSWERS, folder)
         .output()

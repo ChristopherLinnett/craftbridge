@@ -47,6 +47,7 @@ mod generate;
 mod generated;
 mod git;
 mod gradle_log;
+mod gradle_run;
 mod guide_samples;
 mod home;
 mod hygiene;
@@ -551,12 +552,18 @@ mod tests {
 
     /// The workflow names no stage: its one gate step is `tools/ci.sh --hosted`, which takes each job's stages
     /// from the runner's system, and nothing in it sets that system. A workflow that ran the gate another way
-    /// would choose stages in YAML, where the split tests above cannot see it.
+    /// would choose stages in YAML, where the split tests above cannot see it. A cache key that hashes
+    /// `tools/ci.sh` reads the file and runs nothing, so the arguments of a `hashFiles` call are not read as a run.
     #[test]
     fn the_workflow_runs_the_hosted_gate_and_names_no_stage() {
         let workflow = std::fs::read_to_string(crate::repo_root().join(".github/workflows/ci.yml")).unwrap();
         let code: Vec<&str> = workflow.lines().map(str::trim).filter(|line| !line.starts_with('#')).collect();
-        let gate: Vec<&&str> = code.iter().filter(|line| line.contains("ci.sh") && !line.starts_with("- name:")).collect();
+        let outside_hashes = |line: &str| {
+            let mut parts = line.split("hashFiles(");
+            let first = parts.next().unwrap_or_default().to_string();
+            first + &parts.map(|part| part.split_once(')').map_or(part, |(_, rest)| rest)).collect::<String>()
+        };
+        let gate: Vec<&&str> = code.iter().filter(|line| outside_hashes(line).contains("ci.sh") && !line.starts_with("- name:")).collect();
         assert_eq!(gate, [&"run: tools/ci.sh --hosted"], "the workflow runs the gate other than as `tools/ci.sh --hosted`");
         assert!(code.iter().all(|line| !line.contains("RUNNER_OS")), "the workflow sets or reads the runner's system, which only the runner may");
     }

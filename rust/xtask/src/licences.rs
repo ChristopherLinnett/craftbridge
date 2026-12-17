@@ -361,10 +361,8 @@ fn gradle_resolved_modules(root: &Path) -> Result<Vec<String>, String> {
 /// Runs the SDK's Gradle wrapper, the one Gradle every build of the repository runs on, on the build at `project`
 /// (named `shown` in a message) for `tasks`, and answers the modules they print.
 fn ask_gradle(sdk: &Path, project: &Path, shown: &str, tasks: &[&str]) -> Result<Vec<String>, String> {
-    let output = std::process::Command::new(sdk.join("gradlew"))
+    let output = crate::gradle_run::gradle_command(&sdk.join("gradlew"), project)
         .current_dir(sdk)
-        .arg("-p")
-        .arg(project)
         .args(["--quiet", "--no-daemon", "--console=plain"])
         .args(tasks)
         .output()
