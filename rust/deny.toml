@@ -43,6 +43,7 @@ allow-git = [
     "https://github.com/storytold/effectcraft",
     "https://github.com/storytold/filmcraft",
     "https://github.com/storytold/craft-libs",
+    "https://github.com/storytold/craft-ai-integrations",
     "https://github.com/storytold/egui.git",
     "https://github.com/storytold/winit.git",
     "https://github.com/storytold/vectorcraft.git",
