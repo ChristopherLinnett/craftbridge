@@ -81,13 +81,17 @@ jobs:
             ~/.cargo/git/db/
           key: cargo-${{ runner.os }}-${{ hashFiles('rust/**/Cargo.lock') }}
           restore-keys: cargo-${{ runner.os }}-
+      # The key hashes every file that decides what Gradle resolves: each build's and sample's build files and
+      # Gradle properties under android/, and tools/ci.sh, whose task lists choose the configurations that
+      # resolve. An exact hit therefore holds everything the run's builds ask for, and the gate runs them offline.
       - name: Cache Gradle's downloads
+        id: gradle-cache
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches/
             ~/.gradle/wrapper/
-          key: gradle-${{ runner.os }}-${{ hashFiles('android/sdk/**/*.gradle.kts', 'android/sdk/**/*.versions.toml', 'android/sdk/**/gradle-wrapper.properties') }}
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle.kts', 'android/**/*.versions.toml', 'android/**/gradle-wrapper.properties', 'android/**/gradle.properties', 'tools/ci.sh') }}
           restore-keys: gradle-${{ runner.os }}-
       # SwiftPM fetches only the published packages ios/sdk/Package.resolved records; while the package takes
       # none, there is no such file and nothing to cache.
@@ -178,4 +182,6 @@ jobs:
           tools/update-upstream.sh "$rev"
 
       - name: The gate, tools/ci.sh
+        env:
+          CRAFTBRIDGE_GRADLE_OFFLINE: ${{ steps.gradle-cache.outputs.cache-hit == 'true' && '1' || '' }}
         run: tools/ci.sh --hosted

@@ -578,10 +578,14 @@ swift_suite_on() {
 # One run of Gradle, through android/sdk's wrapper, on one build of the repository, its log kept for
 # `cargo xtask skipped-tasks`: `android_gradle <log> <build folder> <task>…`, the folder from android/sdk. One
 # wrapper (one Gradle version, §5) runs every build, the SDK's and each sample's.
+# CRAFTBRIDGE_GRADLE_OFFLINE, when non-empty, adds `--offline` to every run: hosted CI sets it when its Gradle
+# cache is an exact hit on the key of every build file, so no repository is asked for what the cache holds. It
+# changes only where Gradle may download from, never what a check reads; a local run leaves it unset.
 android_gradle() {
-  local log="$1" project="$2"
+  local log="$1" project="$2" offline=()
   shift 2
-  (cd android/sdk && ./gradlew -p "$project" --no-daemon --continue --warning-mode=fail --console=plain "$@") | tee -a "$log"
+  [ -z "${CRAFTBRIDGE_GRADLE_OFFLINE:-}" ] || offline=(--offline)
+  (cd android/sdk && ./gradlew -p "$project" ${offline[@]+"${offline[@]}"} --no-daemon --continue --warning-mode=fail --console=plain "$@") | tee -a "$log"
 }
 # What every Android build's modules are checked with; the SDK's also compiles its instrumented checks, and a
 # sample builds no instrumented-test APK.
