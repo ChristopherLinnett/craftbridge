@@ -409,8 +409,12 @@ pub(crate) fn lacks_capability(why: &str) -> bool {
 /// command's own failure. The engine's few disk refusals worded otherwise stay that row too: a
 /// parameter refusal (`BadParams`) is sorted before this, and a wider match on `cannot` would take
 /// in its refusals of what a file holds ("cannot import …").
+///
+/// `file.open` (`crates/engine/src/cmd/file.rs`, `open`) reads a project's bytes and their stamp again
+/// while another process keeps writing the file, and gives up with "{path} changed while opening; try again": the disk would not give a
+/// stable read, which a caller may retry, so it is this row too.
 fn is_refused_by_the_disk(why: &str) -> bool {
-    why.starts_with("cannot read ") || why.starts_with("cannot write ")
+    why.starts_with("cannot read ") || why.starts_with("cannot write ") || why.ends_with(" changed while opening; try again")
 }
 
 /// Whether a command's refusal is one of the engine's "the thing you named is not there" sentences
@@ -603,6 +607,7 @@ mod tests {
             ("file.saveAs", "cannot write /c/locked/doc.ecproj: Permission denied (os error 13)"),
             ("file.open", "cannot read /c/missing.ecproj: No such file or directory (os error 2)"),
             ("file.newProject", "cannot read the new project template /c/t.ecproj: No such file or directory (os error 2)"),
+            ("file.open", "/c/busy.ecproj changed while opening; try again"),
         ] {
             match map_engine(EngineError::Other(why.into()), &call(command, &params)) {
                 CraftError::Io { message } => assert_eq!(message, why, "the refusal keeps the engine's words"),

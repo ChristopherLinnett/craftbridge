@@ -88,11 +88,13 @@ fn answer_with(server: &mut McpServer, folder: Option<&Path>, line: &str, filter
 /// Answer a message as the server does, a batch message by message. The server assembles a batch's
 /// replies the same way: notifications answer nothing, and a batch that answers nothing is not
 /// answered. Each message is one call: a tool call that succeeded and opened a project checks its
-/// media before it is answered ([`crate::open_check`]).
+/// media before it is answered ([`crate::open_check`]). A message of a batch that is itself a batch
+/// is answered by the server's own reading of it ([`inside_a_batch`]), never split here.
 fn handle(server: &mut McpServer, folder: Option<&Path>, message: &Value, filter: Filter) -> Option<Value> {
     match message {
         Value::Array(batch) if !batch.is_empty() => {
-            let replies: Vec<Value> = batch.iter().filter_map(|inner| handle(server, folder, inner, filter)).collect();
+            let replies: Vec<Value> =
+                batch.iter().filter_map(|inner| if inner.is_array() { inside_a_batch(server, inner) } else { handle(server, folder, inner, filter) }).collect();
             (!replies.is_empty()).then_some(Value::Array(replies))
         }
         _ => match withheld_in(message) {
@@ -104,6 +106,17 @@ fn handle(server: &mut McpServer, folder: Option<&Path>, message: &Value, filter
                 reply
             }
         },
+    }
+}
+
+/// The server's reply to a message of a batch that is itself a batch: the one reply the server writes
+/// for a message of a batch that is no object, which it reads by handing it as the only message of a
+/// batch of its own (`craft_jsonrpc::process_legacy`, which `McpServer::handle` reads a message
+/// through). The reply is the server's own, so no wording or code of it is written here.
+fn inside_a_batch(server: &mut McpServer, message: &Value) -> Option<Value> {
+    match server.handle(&Value::Array(vec![message.clone()]))? {
+        Value::Array(mut replies) if replies.len() == 1 => replies.pop(),
+        other => Some(other),
     }
 }
 
@@ -407,6 +420,46 @@ pub(crate) mod tests {
         assert_eq!(replies.len(), 2);
         for reply in &replies {
             assert!(family_names(&answer_of(reply)).len() < family_names(&raw_listing()).len(), "each reply of a batch is trimmed");
+        }
+    }
+
+    /// A message of a batch that is itself a batch is answered as the server's own reading of a batch
+    /// answers a message that is no object, whatever the inner batch holds, and the batch's other
+    /// messages are answered as before.
+    #[test]
+    fn a_batch_inside_a_batch_is_answered_as_the_server_answers_it() {
+        let listing = call("list_fonts", json!({}));
+        let refused = |inner: &Value| {
+            let outer = json!([inner, listing]);
+            let reply = answer_with(&mut server(), None, &outer.to_string(), passes_through).unwrap_or_default();
+            serde_json::from_str::<Vec<Value>>(&reply).unwrap_or_default()
+        };
+        for inner in [json!([listing]), json!([]), json!([[listing]]), json!([listing, listing])] {
+            let replies = refused(&inner);
+            assert_eq!(replies.len(), 2, "one reply for the inner batch and one for the other message: {inner}");
+            let words = replies[0].pointer("/error/message").and_then(Value::as_str);
+            assert_eq!(words, Some("message must be an object"), "{inner}");
+            assert_eq!(replies[0].pointer("/error/code"), Some(&json!(-32600)), "{inner}");
+            assert_eq!(replies[0].get("id"), Some(&Value::Null), "{inner}");
+            assert!(replies[1].pointer("/result/content").is_some(), "the batch's other message is answered as before: {}", replies[1]);
+        }
+        let alone = answer_with(&mut server(), None, &json!([[listing]]).to_string(), passes_through).unwrap_or_default();
+        assert_eq!(
+            serde_json::from_str::<Value>(&alone).unwrap_or_default(),
+            server().handle(&json!([[listing]])).unwrap_or_default(),
+            "the door's answer is the server's own"
+        );
+    }
+
+    /// An empty batch, a notification and a response are answered as the server answers them, alone and
+    /// among a batch's messages.
+    #[test]
+    fn an_empty_batch_a_notification_and_a_response_are_answered_as_before() {
+        let notification = json!({ "jsonrpc": "2.0", "method": "notifications/initialized" });
+        let response = json!({ "jsonrpc": "2.0", "id": 1, "result": {} });
+        for line in [json!([]), notification.clone(), response.clone(), json!([notification, response]), json!([notification, [], response])] {
+            let through_the_door = answer_with(&mut server(), None, &line.to_string(), passes_through);
+            assert_eq!(through_the_door, server().handle_line(&line.to_string()), "{line}");
         }
     }
 
