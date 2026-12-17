@@ -410,8 +410,36 @@ mod tests {
     #[test]
     fn what_a_run_keeps_lies_outside_the_folder_cargo_builds_in() {
         let root = fs::canonicalize(crate::repo_root()).unwrap();
-        let built_in = fs::canonicalize(crate::meta::target_directory(&root.join("rust")).unwrap()).unwrap();
+        let built_in = resolved(&crate::meta::target_directory(&root.join("rust")).unwrap());
         assert!(!root.join(FOLDER).starts_with(&built_in), "{FOLDER} lies in {}, which `cargo clean` empties", built_in.display());
+    }
+
+    /// `path` with its nearest existing ancestor resolved as the file system names it and the rest joined on,
+    /// since the folder Cargo reports need not exist yet (a build sent elsewhere by `--target-dir`, which
+    /// `cargo metadata` does not hear of), while a link above it must still compare as where it leads.
+    fn resolved(path: &std::path::Path) -> PathBuf {
+        let mut missing = Vec::new();
+        let mut at = path;
+        loop {
+            if let Ok(real) = fs::canonicalize(at) {
+                return missing.iter().rev().fold(real, |whole, part| whole.join(part));
+            }
+            match (at.parent(), at.file_name()) {
+                (Some(up), Some(name)) => {
+                    missing.push(name.to_owned());
+                    at = up;
+                }
+                _ => return path.to_path_buf(),
+            }
+        }
+    }
+
+    /// A folder that does not exist yet is named under its existing ancestor as the file system resolves it.
+    #[test]
+    fn a_folder_not_yet_made_resolves_through_its_existing_ancestor() {
+        let made = Scratch::new("swap-resolved");
+        let real = fs::canonicalize(&made.0).unwrap();
+        assert_eq!(resolved(&made.0.join("not").join("yet")), real.join("not").join("yet"));
     }
 
     /// `path` with its search permission taken away until this is dropped, so a test that fails still
