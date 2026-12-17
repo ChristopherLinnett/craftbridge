@@ -78,36 +78,111 @@ impl MediaImporter {
         effectcraft_media::MODEL_EXTENSIONS.contains(&extension(path).as_str())
     }
 
-    /// One file of a model. The confinement refuses a file outside its roots with the error EffectCraft's
+    /// One read of a file of a model, between two readings of the file's [`Stamp`]. The confinement
+    /// refuses a file outside its roots, before anything of it is read, with the error EffectCraft's
     /// confined services give a read they refuse (`crates/automation/src/confine.rs`,
     /// `ConfinedServices::read_file`); the services' own bounded read then takes the file only within
     /// [`read_limit`], and the native services weigh the opened file before reading a byte of it
     /// (`crates/engine/src/services.rs`, `FsServices::read_file_bounded`).
-    fn read(&self, path: &str) -> std::io::Result<Vec<u8>> {
+    fn read(&self, path: &str) -> std::io::Result<(Vec<u8>, Stamp, Stamp)> {
         if let Some(confinement) = &self.confinement {
             confinement.check(path, Access::Read).map_err(|error| std::io::Error::new(std::io::ErrorKind::PermissionDenied, error.to_string()))?;
         }
-        self.services.read_file_bounded(path, read_limit(path))
+        let before = self.services.stamp(path);
+        let bytes = self.services.read_file_bounded(path, read_limit(path))?;
+        Ok((bytes, before, self.services.stamp(path)))
     }
 
-    /// The reader of the files the model at `model` names. Each name is resolved against the model's
-    /// folder by the engine's rule for a path a document stores (`crates/engine/src/footage/doc_path.rs`,
-    /// `resolve`), which is the resolution EffectCraft's own reader makes, and read as [`Self::read`]
-    /// reads. A name the rule does not follow and a read the services refuse both answer nothing. Each
-    /// name is read once and its answer kept, so every load over one reader sees the same bytes, or the
-    /// same refusal, of each file, however the disk changes between the loads.
-    fn beside(&self, model: &str) -> impl Fn(&str) -> Option<Vec<u8>> {
-        let answers: RefCell<HashMap<String, Option<Vec<u8>>>> = RefCell::default();
-        move |name| {
-            let read = || doc_path::resolve(name, Some(model)).ok().and_then(|file| self.read(&file.to_string_lossy()).ok());
-            answers.borrow_mut().entry(name.to_string()).or_insert_with(read).clone()
-        }
+    /// The reader of the files the model at `model` names, which every load of one probe reads through.
+    fn beside<'a>(&'a self, model: &'a str) -> Beside<'a> {
+        Beside { importer: self, model, seen: RefCell::default(), changed: RefCell::default() }
     }
 
     /// The bytes of the model file at `path`, read as [`Self::read`] reads; a model file the services do
-    /// not read fails as EffectCraft's probe fails one it cannot read.
+    /// not read fails as EffectCraft's probe fails one it cannot read. The bytes serve every load of the
+    /// probe, so their stamps tell nothing more.
     fn read_model(&self, path: &str) -> std::result::Result<Vec<u8>, String> {
-        self.read(path).map_err(|error| effectcraft_media::MediaError::Io(format!("{path}: {error}")).to_string())
+        self.read(path).map(|(bytes, ..)| bytes).map_err(|error| effectcraft_media::MediaError::Io(format!("{path}: {error}")).to_string())
+    }
+
+    /// EffectCraft's probe of the model at `path`, whose file holds `bytes`, over the reader `beside`.
+    fn probe_over(path: &str, bytes: &[u8], beside: &Beside) -> std::result::Result<Footage, String> {
+        beside.load(|reader| effectcraft_media::probe_model(path, bytes, reader).map_err(|error| error.to_string()))
+    }
+}
+
+/// A file's size and modification time as EffectCraft's services give them, or nothing where they
+/// cannot be read (`crates/engine/src/services.rs`, `Services::stamp`): what tells one reading of a file
+/// from a later one of other bytes, as EffectCraft's own `file.open` tells a project that changed while
+/// it read it (`crates/engine/src/cmd/file.rs`, `open`).
+type Stamp = Option<(u64, u128)>;
+
+/// What the first read of one of a model's files saw, which every later read of the file must see again.
+#[derive(Clone, Copy, PartialEq)]
+enum Seen {
+    /// No bytes: the read was refused, by the confinement, the bound or the disk.
+    Nothing,
+    /// The file's bytes, read while its stamp stood at this.
+    Read(Stamp),
+}
+
+/// The reader of the files a model names. Each name is resolved against the model's folder by the
+/// engine's rule for a path a document stores (`crates/engine/src/footage/doc_path.rs`, `resolve`), which
+/// is the resolution EffectCraft's own reader makes, and read as [`MediaImporter::read`] reads; a name the
+/// rule does not follow and a refused read both answer nothing.
+///
+/// An import loads a model twice over one reader ([`MediaImporter::probe_noting`]), and the note it gives
+/// must tell of the same files as the item. Keeping each file's bytes for the second load would hold
+/// every file a model names at once, where EffectCraft's own reader keeps none of a file once it has
+/// handed it on. So the reader keeps only what the first read of each file saw ([`Seen`]), and hands
+/// the bytes on. A later read of a file answers as the first did: nothing again, unread, after a
+/// refusal; otherwise the file read again, while its stamp is still the one the first read saw. A file
+/// whose stamp moved, between two reads or during one, answers nothing and fails the load
+/// ([`Self::load`]).
+struct Beside<'a> {
+    importer: &'a MediaImporter,
+    model: &'a str,
+    /// What the first read of each file saw, by its resolved path.
+    seen: RefCell<HashMap<String, Seen>>,
+    /// The first file found changed since the first read of it.
+    changed: RefCell<Option<String>>,
+}
+
+impl Beside<'_> {
+    /// The bytes of the file `name` names, answered as the reader's own doc says.
+    fn read(&self, name: &str) -> Option<Vec<u8>> {
+        let path = doc_path::resolve(name, Some(self.model)).ok()?.to_string_lossy().into_owned();
+        if self.seen.borrow().get(&path) == Some(&Seen::Nothing) {
+            return None;
+        }
+        let (bytes, now) = match self.importer.read(&path) {
+            Err(_) => (None, Seen::Nothing),
+            Ok((bytes, before, after)) if before == after => (Some(bytes), Seen::Read(after)),
+            Ok(_) => return self.change(path),
+        };
+        let first = *self.seen.borrow_mut().entry(path.clone()).or_insert(now);
+        if first != now {
+            return self.change(path);
+        }
+        bytes
+    }
+
+    /// Note that the file at `path` changed since the first read of it, which answers nothing.
+    fn change(&self, path: String) -> Option<Vec<u8>> {
+        self.changed.borrow_mut().get_or_insert(path);
+        None
+    }
+
+    /// What `load` answers over this reader, unless a file it read changed since the first read of it:
+    /// then the load fails, whatever it made of the file it was not given, in words that name the file
+    /// and ask for another try, the words EffectCraft's own `file.open` gives a project that changed
+    /// while it read it (`crates/engine/src/cmd/file.rs`, `open`).
+    fn load<T>(&self, load: impl FnOnce(&dyn Fn(&str) -> Option<Vec<u8>>) -> std::result::Result<T, String>) -> std::result::Result<T, String> {
+        let loaded = load(&|name| self.read(name));
+        match self.changed.borrow().as_deref() {
+            Some(file) => Err(effectcraft_media::MediaError::Io(format!("{file} changed while being read; try again")).to_string()),
+            None => loaded,
+        }
     }
 }
 
@@ -116,7 +191,7 @@ impl Importer for MediaImporter {
         if !Self::is_model(path) {
             return effectcraft_media::probe(path).map_err(|error| error.to_string());
         }
-        effectcraft_media::probe_model(path, &self.read_model(path)?, &self.beside(path)).map_err(|error| error.to_string())
+        Self::probe_over(path, &self.read_model(path)?, &self.beside(path))
     }
 
     /// For a model, EffectCraft's `probe_model` keeps what it left out to itself: only its own
@@ -124,18 +199,20 @@ impl Importer for MediaImporter {
     /// (`crates/media/src/probe.rs`, `note_left_out` and `collect_left_out`). The note is the model
     /// loader's own warnings, so the model is loaded through the same reader as the probe's load to read
     /// them, and they are said in the probe's words: the model's path, then each warning, `; ` between
-    /// (`crates/media/src/probe.rs`, `probe_model`). The reader keeps what it read, so both loads see the
-    /// same files and the note tells of the files the footage was made from. A model the loader refuses
-    /// fails in the probe's words for that, before the probe loads it again.
+    /// (`crates/media/src/probe.rs`, `probe_model`). The reader answers both loads alike, or fails the
+    /// import ([`Beside`]), so the note tells of the files the footage was made from. A model the loader
+    /// refuses fails in the probe's words for that, before the probe loads it again.
     fn probe_noting(&self, path: &str) -> std::result::Result<(Footage, Option<String>), String> {
         if !Self::is_model(path) {
             return effectcraft_media::probe_noting(path).map_err(|error| error.to_string());
         }
         let (bytes, beside) = (self.read_model(path)?, self.beside(path));
-        let warnings = effectcraft_model::load(path, &bytes, &beside)
-            .map(|model| model.warnings)
-            .map_err(|error| effectcraft_media::MediaError::Decode(format!("{path}: {error}")).to_string())?;
-        let footage = effectcraft_media::probe_model(path, &bytes, &beside).map_err(|error| error.to_string())?;
+        let warnings = beside.load(|reader| {
+            effectcraft_model::load(path, &bytes, reader)
+                .map(|model| model.warnings)
+                .map_err(|error| effectcraft_media::MediaError::Decode(format!("{path}: {error}")).to_string())
+        })?;
+        let footage = Self::probe_over(path, &bytes, &beside)?;
         Ok((footage, (!warnings.is_empty()).then(|| format!("{path}: {}", warnings.join("; ")))))
     }
 }
@@ -470,12 +547,13 @@ pub(crate) mod tests {
 
     /// File services over the disk that note every read asked of them. A read is EffectCraft's native
     /// one, but for a file over a mebibyte that the read would take whole: a test's large files are
-    /// sparse, and such a read would fill memory with zeros, so it is refused unread. The file set to
-    /// appear is not found at its first read and is written just after, so every later read finds it.
+    /// sparse, and such a read would fill memory with zeros, so it is refused unread. A test may have
+    /// a file written once a read of one file is answered ([`Noted::write_after`]).
     #[derive(Default)]
     struct Noted {
         reads: std::sync::Mutex<Vec<Read>>,
-        appearing: std::sync::Mutex<Option<(String, String)>>,
+        /// The read that writes, the file it writes and what it writes there.
+        writing: std::sync::Mutex<Option<(String, String, String)>>,
     }
 
     impl Noted {
@@ -489,18 +567,20 @@ pub(crate) mod tests {
             self.reads.lock().unwrap().clone()
         }
 
+        /// Once the first read of `read` is answered, and before the reader has its answer, write
+        /// `contents` at `file`: the file `read` itself, which changes it while it is read, or another.
+        fn write_after(&self, read: &Path, file: &Path, contents: &str) {
+            let [read, file] = [read, file].map(|path| path.to_string_lossy().into_owned());
+            *self.writing.lock().unwrap() = Some((read, file, contents.to_string()));
+        }
+
         /// The answer to a read of `path` asked with `bound`, which `read` makes, noted.
         fn answer(&self, path: &str, bound: Option<u64>, read: impl FnOnce() -> std::io::Result<Vec<u8>>) -> std::io::Result<Vec<u8>> {
-            let appears = self.appearing.lock().unwrap().take_if(|(file, _)| file.as_str() == path);
             let large = std::fs::metadata(path).is_ok_and(|meta| meta.len() > 1 << 20 && bound.is_none_or(|max| meta.len() <= max));
-            let answer = match appears {
-                Some((file, contents)) => {
-                    std::fs::write(file, contents).unwrap();
-                    Err(std::io::ErrorKind::NotFound.into())
-                }
-                None if large => Err(std::io::Error::other(format!("{path}: a large file is not read whole"))),
-                None => read(),
-            };
+            let answer = if large { Err(std::io::Error::other(format!("{path}: a large file is not read whole"))) } else { read() };
+            if let Some((_, file, contents)) = self.writing.lock().unwrap().take_if(|(reading, ..)| reading.as_str() == path) {
+                std::fs::write(file, contents).unwrap();
+            }
             self.reads.lock().unwrap().push((path.to_string(), bound, answer.as_ref().map_or(0, Vec::len)));
             answer
         }
@@ -520,24 +600,87 @@ pub(crate) mod tests {
         }
     }
 
-    /// Every file a probe of a model reads, the model's own and each it names, is read once, through
-    /// the session's services, and asked for bounded: by a probe without a note, as a footage check
-    /// makes, and by an import's, whose two loads share the one reading of each file.
+    /// Write at `model` an OBJ whose material library `card.mtl` names `count` textures, and write the
+    /// library and each texture beside it, a texture's bytes of a length of its own and no image. Answers
+    /// the files the model names in the order a load reads them: the library, then each texture.
+    fn write_many(model: &Path, count: u8) -> Vec<std::path::PathBuf> {
+        let folder = model.parent().unwrap();
+        let (library, textures) = (folder.join("card.mtl"), (0..count).map(|at| format!("t{at}.png")).collect::<Vec<_>>());
+        write_card(model, "card.mtl", &library, &textures.iter().map(String::as_str).collect::<Vec<_>>());
+        let textures = textures.iter().zip(0..count).map(|(texture, at)| {
+            let file = folder.join(texture);
+            std::fs::write(&file, vec![at; 1024 * (usize::from(at) + 1)]).unwrap();
+            file
+        });
+        std::iter::once(library).chain(textures).collect()
+    }
+
+    /// Every file a probe of a model reads, the model's own and each of the many it names, is read through
+    /// the session's services, asked for bounded, and each file the model names is read once by each load:
+    /// once by a probe without a note, as a footage check makes, and twice by an import's, whose second
+    /// load is answered by reads of its own, not by the bytes the first was handed.
     #[test]
-    fn every_file_of_a_model_is_read_once_through_the_services_bounded() {
+    fn every_file_of_a_model_is_read_through_the_services_bounded_once_by_each_load() {
         let dir = tempfile::tempdir().unwrap();
-        let (model, buffer) = (dir.path().join("model.gltf"), dir.path().join("tri.bin"));
-        write_triangle(&model, "tri.bin", &buffer);
+        let model = dir.path().join("card.obj");
+        let named = write_many(&model, 8);
         let path = model.to_string_lossy();
         let read = |file: &Path| (file.to_string_lossy().into_owned(), Some(MODEL_READ_MAX_BYTES), std::fs::read(file).unwrap().len());
-        for probe in [
-            |importer: &dyn Importer, path: &str| importer.probe(path).map(|_| ()),
-            |importer: &dyn Importer, path: &str| importer.probe_noting(path).map(|_| ()),
-        ] {
+        let load: Vec<Read> = named.iter().map(|file| read(file)).collect();
+        let probes: [(fn(&dyn Importer, &str) -> std::result::Result<(), String>, usize); 2] =
+            [(|importer, path| importer.probe(path).map(|_| ()), 1), (|importer, path| importer.probe_noting(path).map(|_| ()), 2)];
+        for (probe, loads) in probes {
             let noted = Arc::new(Noted::default());
             probe(MediaImporter::over(&noted.session()).as_ref(), &path).expect("the model is probed");
-            assert_eq!(noted.reads(), [read(&model), read(&buffer)]);
+            let reads: Vec<Read> = std::iter::once(read(&model)).chain(load.iter().cycle().take(load.len() * loads).cloned()).collect();
+            assert_eq!(noted.reads(), reads, "{loads} loads");
         }
+    }
+
+    /// The reader of a model's files keeps none of the bytes it hands on: once each of the many files a
+    /// model names has been handed on, whole, and is gone from the disk, the reader has no byte of any of
+    /// them to answer with.
+    #[test]
+    fn the_reader_of_a_models_files_keeps_none_of_the_bytes_it_hands_on() {
+        let dir = tempfile::tempdir().unwrap();
+        let model = dir.path().join("card.obj");
+        let named = write_many(&model, 16);
+        let names: Vec<String> = named.iter().map(|file| file.file_name().unwrap().to_string_lossy().into_owned()).collect();
+        let importer = MediaImporter { services: Arc::new(effectcraft_engine::FsServices), confinement: None };
+        let path = model.to_string_lossy();
+        let beside = importer.beside(&path);
+        let handed: Vec<Option<Vec<u8>>> = names.iter().map(|name| beside.read(name)).collect();
+        assert_eq!(handed, named.iter().map(|file| std::fs::read(file).ok()).collect::<Vec<_>>());
+        for file in &named {
+            std::fs::remove_file(file).unwrap();
+        }
+        let kept: usize = names.iter().filter_map(|name| beside.read(name)).map(|bytes| bytes.len()).sum();
+        assert_eq!(kept, 0, "bytes the reader answers with once every file it read is gone");
+    }
+
+    /// A file of a model that changes once a probe has read it fails the probe, in words that name it,
+    /// so no probe tells of two readings of one file: in an import, a file changed while it is read, and
+    /// one changed after it was read, before the import's second load reads it again; in a footage
+    /// check's one load, a file the model names twice, by two names, changed between the two reads.
+    #[test]
+    fn a_file_of_a_model_that_changes_once_read_fails_the_probe_by_name() {
+        let dir = tempfile::tempdir().unwrap();
+        let model = dir.path().join("card.obj");
+        let named = write_many(&model, 2);
+        let (library, first, second) = (&named[0], &named[1], &named[2]);
+        let path = model.to_string_lossy();
+        let failed = |file: &Path| Err(format!("I/O error: {} changed while being read; try again", file.display()));
+        let written = std::fs::read_to_string(library).unwrap();
+        for read in [library, first] {
+            let noted = Arc::new(Noted::default());
+            noted.write_after(read, library, &format!("{written}# changed\n"));
+            assert_eq!(MediaImporter::over(&noted.session()).probe_noting(&path).map(|_| ()), failed(library), "written once {} is read", read.display());
+            std::fs::write(library, &written).unwrap();
+        }
+        write_card(&model, "card.mtl", library, &["t0.png", "t1.png", "./t0.png"]);
+        let noted = Arc::new(Noted::default());
+        noted.write_after(second, first, "changed");
+        assert_eq!(MediaImporter::over(&noted.session()).probe(&path).map(|_| ()), failed(first), "the texture under its second name");
     }
 
     /// A confined session refuses a file of a model past the bound of its kind before reading a byte of
@@ -582,7 +725,7 @@ pub(crate) mod tests {
         let written = std::fs::read_to_string(&library).unwrap();
         std::fs::remove_file(&library).unwrap();
         let noted = Arc::new(Noted::default());
-        *noted.appearing.lock().unwrap() = Some((library.to_string_lossy().into_owned(), written));
+        noted.write_after(&library, &library, &written);
         let path = model.to_string_lossy();
         let probed = MediaImporter::over(&noted.session()).probe_noting(&path);
         assert!(library.exists(), "the library appears once it is first read");
