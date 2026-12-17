@@ -19,23 +19,23 @@
 # they moved to, and the list's retired entries apart from the live ones, each with the upstream commit
 # that replaced it; 4, the API surface and the facades regenerated and diffed against the surface the tree
 # held; 5, the gate, each stage in turn of
-#   tools/ci.sh rules rust_fmt rust_clippy rust_test conformance rust_mobile rust_deny generated swift_format duplicates
-# — every stage the new pin, its lock and the regenerated files can fail that runs with no device, no
-# Linux runner, no XCFramework and no Gradle, its conformance stage comparing the new revision's command
-# line with the corpus; hosted CI runs the rest on the update's pull request, each left out for a reason
-# rust/xtask/src/update.rs gives; 6, the record appended to docs/upstream-updates.md, whose gate line
-# names the stages that failed and whose recheck lines the person completes; 7, every version of
-# android/sdk/gradle/libs.versions.toml and of the Gradle wrapper that has a newer release, for a change
-# of its own. A run on the revision the tree already holds stops after step 2: it fetches only what the
-# cache lacks, and looks up no release. Its last line names what steps 1 and 2 wrote back, a generated
-# table edited by hand among them, and says that nothing changed only when they wrote no byte.
+#   tools/ci.sh doctor rules rust_fmt rust_clippy rust_test conformance rust_mobile rust_deny generated plan_views guide_samples swift_format swift_build swift_lint android android_samples shell duplicates
+# — every stage but those that need a device or a Linux runner, its conformance stage comparing the new
+# revision's command line with the corpus; hosted CI runs the rest on the update's pull request, each
+# left out for a reason rust/xtask/src/update.rs gives; 6, the record appended to
+# docs/upstream-updates.md, whose gate line names the stages that failed and whose recheck lines the
+# person completes; 7, every version of android/sdk/gradle/libs.versions.toml and of the Gradle wrapper
+# that has a newer release, for a change of its own. A run on the revision the tree already holds stops
+# after step 2: it fetches only what the cache lacks, and looks up no release. Its last line names what
+# steps 1 and 2 wrote back, a generated table edited by hand among them, and says that nothing changed
+# only when they wrote no byte.
 #
 # Exit codes: 0 for an update that stands, up to date, clean or with adaptations to recheck; 2 for a
 # breaking API change, which makes the next release a major version; 1 for a failed gate, which the
 # run's output names, and for a step that could not finish; 64 for a misused script. A step from 1 to 4
-# that cannot finish first puts rust/Cargo.toml and rust/Cargo.lock back as they were before step 1 and
-# names what it put back, so the tree holds the old pin again and a run on the same revision takes the
-# revision afresh; from the gate on, the tree keeps the new pin.
+# that cannot finish first puts rust/Cargo.toml, rust/Cargo.lock and every generator's folder back as
+# they were before step 1 and names what it put back, so the tree holds the old pin again and a run on
+# the same revision takes the revision afresh; from the gate on, the tree keeps the new pin.
 #
 # Running the script again on the revision the tree already holds changes nothing byte for byte in a tree
 # the script wrote; where it does write, its last line names what it wrote back. On a machine without the

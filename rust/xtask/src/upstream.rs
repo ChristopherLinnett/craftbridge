@@ -1169,8 +1169,9 @@ pub(crate) const MANIFEST: &str = "rust/Cargo.toml";
 /// The lock steps 1 and 2 start again from upstream's and have Cargo resolve, as a path from the root.
 pub(crate) const LOCK: &str = "rust/Cargo.lock";
 
-/// Every file steps 1 and 2 may write, the files their [`Written`] record names: what [`Kept`] keeps, so a
-/// file they wrote that this list left out would not be put back.
+/// Every file steps 1 and 2 may write, the files their [`Written`] record names: what the update keeps of
+/// them before step 1 (`crate::update::Kept`), so a file they wrote that this list left out would not be
+/// put back.
 pub(crate) const PIN_FILES: [&str; 2] = [MANIFEST, LOCK];
 
 /// What steps 1 and 2 wrote into the tree, as the rewrite recorded it. The pin's own line and the update's
@@ -1194,58 +1195,6 @@ impl Written {
         let parts: Vec<String> = self.parts.iter().map(|part| part.name()).collect();
         let lock = if self.seeded { format!(" and {LOCK}, started from upstream's and resolved") } else { String::new() };
         Some(format!("{MANIFEST} ({}){lock}", parts.join(", ")))
-    }
-}
-
-/// Each of [`PIN_FILES`] as a tree held it when it was kept: its bytes, or none where the tree held no such
-/// file. Steps 1 and 2 move the pin before step 4 regenerates the surface from it, and a run on the revision
-/// the tree holds stops as up to date, so a run that stopped between the two would leave the new pin beside
-/// the old surface, which no later run would compare: the update keeps these before step 1 and puts them
-/// back when it stops before its gate.
-#[derive(Debug)]
-pub(crate) struct Kept(Vec<(&'static str, Option<Vec<u8>>)>);
-
-impl Kept {
-    /// Each of [`PIN_FILES`] as `root` holds it now; a file that cannot be read stops the run before the
-    /// pin moves, since it could not be put back.
-    pub(crate) fn take(root: &Path) -> Result<Self, String> {
-        PIN_FILES
-            .into_iter()
-            .map(|file| bytes_at(root, file).map(|bytes| (file, bytes)).map_err(|error| format!("cannot keep {file} before the pin moves: {error}")))
-            .collect::<Result<_, _>>()
-            .map(Self)
-    }
-
-    /// Write back, byte for byte, each file `root` does not hold as it was kept, and remove each the tree
-    /// held none of when it was kept: the files put back, then each that could not be, with why, both in
-    /// [`PIN_FILES`]' order. A file that cannot be read now is written back too, since nothing says it is
-    /// as it was.
-    pub(crate) fn put_back(&self, root: &Path) -> (Vec<&'static str>, Vec<String>) {
-        let (mut put, mut failed) = (Vec::new(), Vec::new());
-        for (file, kept) in &self.0 {
-            if bytes_at(root, file).is_ok_and(|now| now == *kept) {
-                continue;
-            }
-            let path = root.join(file);
-            let written = match kept {
-                Some(bytes) => std::fs::write(&path, bytes),
-                None => std::fs::remove_file(&path),
-            };
-            match written {
-                Ok(()) => put.push(*file),
-                Err(error) => failed.push(format!("{file} ({error})")),
-            }
-        }
-        (put, failed)
-    }
-}
-
-/// The bytes `root` holds at `file`, or none where it holds no such file.
-fn bytes_at(root: &Path, file: &str) -> std::io::Result<Option<Vec<u8>>> {
-    match std::fs::read(root.join(file)) {
-        Ok(bytes) => Ok(Some(bytes)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(error),
     }
 }
 
@@ -1782,7 +1731,7 @@ mod tests {
         let fixture = hand_edited_patch("upstream-kept");
         let before = Scratch::new("upstream-kept-before");
         crate::scratch::copy_tree(&fixture.tree.0, &before.0);
-        let kept = Kept::take(&fixture.tree.0).unwrap();
+        let kept = crate::update::Kept::take(&fixture.tree.0).unwrap();
         let cache = Cache::at(fixture.cache.0.clone()).unwrap();
         let (_, written) = pin_from(&fixture.tree.0, &cache, fixture.full.get(..8).unwrap(), &fixture.full).unwrap();
         assert_eq!(written, Written { parts: vec![Part::Patch], seeded: true }, "the run wrote the manifest and resolved a new lock");

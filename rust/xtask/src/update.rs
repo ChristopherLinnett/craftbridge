@@ -14,9 +14,9 @@
 //! for steps 1 and 2, and looks up no release. It changes nothing in a tree the script wrote, and its last
 //! line names whatever steps 1 and 2 did write, read from their own record ([`crate::upstream::Written`]),
 //! so a generated table edited by hand and put back is never passed over. A run that stops in steps 1 to 4
-//! puts back the files steps 1 and 2 write, kept before step 1 ([`crate::upstream::Kept`]); from step 5 on
-//! it keeps the new pin. Every step sits behind [`Steps`], so the order, the states and the exit codes are
-//! tested with steps that only record what was asked of them.
+//! puts back everything they write, kept before step 1 ([`Kept`]); from step 5 on it keeps the new pin.
+//! Every step sits behind [`Steps`], so the order, the states and the exit codes are tested with steps that
+//! only record what was asked of them.
 
 use crate::adaptations::{Adaptation, Comparison, Repository, Revisions};
 use crate::effects_api::SurfaceDiff;
@@ -99,8 +99,8 @@ impl Outcome {
 
 /// What each step of the update does, so the order and the endings can be tested without a gate.
 pub(crate) trait Steps {
-    /// The repository the steps write in, where the files steps 1 and 2 may write are kept before step 1
-    /// and put back.
+    /// The repository the steps write in, where what steps 1 to 4 may write is kept before step 1 and put
+    /// back.
     fn root(&self) -> &Path;
     /// Before anything moves: the revisions the tree holds, with the adaptations list checked against
     /// them, the revisions the Craft libraries its places name are built at kept for step 3, and the
@@ -230,27 +230,156 @@ fn report(old: &Revs, new: &Revs, comparison: &Comparison, surface: &SurfaceDiff
 /// holds the pin stops as up to date, so the steps after the failure would never run.
 const UNFINISHED: &str = "the tree holds the new pin and the surface regenerated for it, and a run on the revision the tree holds stops as up to date: put back what this run changed (git status names it) before running it again";
 
-/// What a run that stopped in steps 1 to 4 says once what was kept before step 1 is put back: the files
+/// Everything steps 1 to 4 may write, as paths from the root: the files steps 1 and 2 write, and the folder of
+/// every generator step 4 runs, each of which `generate` publishes as that generator succeeds, so a step 4
+/// that fails can leave some of them written for the new pin.
+fn written_before_the_gate() -> Vec<&'static str> {
+    let registry = crate::generate::generators();
+    crate::upstream::PIN_FILES.into_iter().chain(registry.iter().map(|generator| generator.output_dir)).collect()
+}
+
+/// What a path of the tree holds.
+#[derive(Debug, PartialEq, Eq)]
+enum Held {
+    Nothing,
+    File(Vec<u8>),
+    /// A folder: every folder under it, and every file under it with its bytes, by their paths from it.
+    Folder {
+        folders: BTreeSet<PathBuf>,
+        files: BTreeMap<PathBuf, Vec<u8>>,
+    },
+}
+
+impl Held {
+    /// What `path` holds now. A symbolic link is read as what it names, as the tree's checks refuse one.
+    fn at(path: &Path) -> std::io::Result<Self> {
+        let metadata = match std::fs::symlink_metadata(path) {
+            Ok(metadata) => metadata,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Self::Nothing),
+            Err(error) => return Err(error),
+        };
+        if !metadata.is_dir() {
+            return std::fs::read(path).map(Self::File);
+        }
+        let (mut folders, mut files) = (BTreeSet::new(), BTreeMap::new());
+        let mut pending = vec![path.to_path_buf()];
+        while let Some(folder) = pending.pop() {
+            for entry in std::fs::read_dir(&folder)? {
+                let entry = entry?;
+                let inside = entry.path();
+                let from_path = inside.strip_prefix(path).map(Path::to_path_buf).unwrap_or_else(|_| inside.clone());
+                if entry.file_type()?.is_dir() {
+                    folders.insert(from_path);
+                    pending.push(inside);
+                } else {
+                    files.insert(from_path, std::fs::read(&inside)?);
+                }
+            }
+        }
+        Ok(Self::Folder { folders, files })
+    }
+
+    /// Make `path` hold this again, byte for byte: a file that stands there is written over, and anything
+    /// else that stands there goes before this is written.
+    fn put_at(&self, path: &Path) -> std::io::Result<()> {
+        let standing = match std::fs::symlink_metadata(path) {
+            Ok(metadata) => Some(metadata),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
+            Err(error) => return Err(error),
+        };
+        if let (Self::File(bytes), Some(metadata)) = (self, &standing)
+            && metadata.is_file()
+        {
+            return std::fs::write(path, bytes);
+        }
+        match standing {
+            Some(metadata) if metadata.is_dir() => std::fs::remove_dir_all(path)?,
+            Some(_) => std::fs::remove_file(path)?,
+            None => {}
+        }
+        match self {
+            Self::Nothing => Ok(()),
+            Self::File(bytes) => std::fs::write(path, bytes),
+            Self::Folder { folders, files } => {
+                std::fs::create_dir_all(path)?;
+                for folder in folders {
+                    std::fs::create_dir_all(path.join(folder))?;
+                }
+                files.iter().try_for_each(|(file, bytes)| std::fs::write(path.join(file), bytes))
+            }
+        }
+    }
+}
+
+/// Everything steps 1 to 4 may write ([`written_before_the_gate`]), as the tree held it when it was kept.
+/// Steps 1 and 2 move the pin before step 4 regenerates the surface from it, and a run on the revision the
+/// tree holds stops as up to date, so a run that stopped between the two would leave the new pin beside the
+/// old surface, or beside a surface step 4 had only partly regenerated, which no later run would compare:
+/// the update keeps these before step 1 and puts them back when it stops before its gate.
+pub(crate) struct Kept(Vec<(&'static str, Held)>);
+
+impl Kept {
+    /// Each path of [`written_before_the_gate`] as the tree at `root` holds it now; one that cannot be read
+    /// stops the run before the pin moves, since it could not be put back.
+    pub(crate) fn take(root: &Path) -> Result<Self, String> {
+        written_before_the_gate()
+            .into_iter()
+            .map(|path| Held::at(&root.join(path)).map(|held| (path, held)).map_err(|error| format!("cannot keep {path} before the pin moves: {error}")))
+            .collect::<Result<_, _>>()
+            .map(Self)
+    }
+
+    /// Put back, byte for byte, each path the tree at `root` does not hold as it was kept: the paths put
+    /// back, then each that could not be, with why, both in the order they were kept. A path that cannot
+    /// be read now is put back too, since nothing says it is as it was.
+    pub(crate) fn put_back(&self, root: &Path) -> (Vec<&'static str>, Vec<String>) {
+        let (mut put, mut failed) = (Vec::new(), Vec::new());
+        for (path, kept) in &self.0 {
+            let place = root.join(path);
+            if Held::at(&place).is_ok_and(|now| now == *kept) {
+                continue;
+            }
+            match kept.put_at(&place) {
+                Ok(()) => put.push(*path),
+                Err(error) => failed.push(format!("{path} ({error})")),
+            }
+        }
+        (put, failed)
+    }
+}
+
+/// `items` as a sentence lists them: `a`, `a and b`, `a, b and c`.
+fn spoken<T: AsRef<str>>(items: &[T]) -> String {
+    match items.split_last() {
+        Some((last, [])) => last.as_ref().to_string(),
+        Some((last, rest)) => format!("{} and {}", rest.iter().map(AsRef::as_ref).collect::<Vec<&str>>().join(", "), last.as_ref()),
+        None => String::new(),
+    }
+}
+
+/// What a run that stopped in steps 1 to 4 says once what was kept before step 1 is put back: the paths
 /// written back, or that none needed it; and each that could not be written back, which is then a person's
 /// to put back, since a run on the revision the tree holds would stop as up to date.
-fn put_back(kept: &crate::upstream::Kept, root: &Path) -> String {
+fn put_back(kept: &Kept, root: &Path) -> String {
     let afresh = "the tree holds the old pin, so a run again takes the revision afresh";
     match kept.put_back(root) {
-        (put, failed) if failed.is_empty() && put.is_empty() => format!("nothing to put back in {}: {afresh}", crate::upstream::PIN_FILES.join(" and ")),
-        (put, failed) if failed.is_empty() => format!("put back {} from what was kept before step 1: {afresh}", put.join(" and ")),
+        (put, failed) if failed.is_empty() && put.is_empty() => {
+            format!("nothing to put back, since what steps 1 to 4 write is as it was before step 1: {afresh}")
+        }
+        (put, failed) if failed.is_empty() => format!("put back {} from what was kept before step 1: {afresh}", spoken(&put)),
         (put, failed) => format!(
             "{}could not put back {}: write each back from git (git status names it) before running the update again, which stops as up to date on the revision the tree holds",
-            if put.is_empty() { String::new() } else { format!("put back {}; ", put.join(" and ")) },
-            failed.join(" and ")
+            if put.is_empty() { String::new() } else { format!("put back {}; ", spoken(&put)) },
+            spoken(&failed)
         ),
     }
 }
 
 /// Take `rev`, step by step, and say how it ended. A step that fails in steps 1 to 4 puts back what was
-/// kept of the files steps 1 and 2 write ([`crate::upstream::Kept`] says why).
+/// kept of everything they write ([`Kept`] says why).
 pub(crate) fn update(steps: &dyn Steps, rev: &str) -> Result<Outcome, String> {
     let old = steps.before()?;
-    let kept = crate::upstream::Kept::take(steps.root())?;
+    let kept = Kept::take(steps.root())?;
     match through_the_regeneration(steps, rev, &old) {
         Ok(Regenerated::UpToDate(outcome)) => Ok(outcome),
         Ok(Regenerated::Moved { new, comparison, surface }) => {
@@ -491,43 +620,50 @@ fn listed_revisions(crates: &[crate::meta::Crate], list: &[Adaptation]) -> Resul
     Ok(revisions)
 }
 
-/// The gate's stages an update runs (plan §24, step 5), in `tools/ci.sh`'s own order, so `rules` reads the
-/// new lock before a stage compiles anything it holds: every stage whose verdict the new pin, its lock and
-/// the files regenerated from it can change, and that the machine runs as the update's other stages do,
-/// with no device, no Linux runner, no XCFramework and no Gradle. They are `rules`, which holds the pin's
-/// own rules and the duplicate-crate check over the new lock; the workspace's formatting, lints and tests
-/// at the new revision; `conformance`, the new revision's command line against the plug-in; `rust_mobile`,
-/// the phones' type-checks; `rust_deny`, the new lock's licences, bans and sources; `generated`;
-/// `swift_format`, which reads the regenerated Swift; and `duplicates`, which every local change runs
-/// (AGENTS §12). Never the whole gate: hosted CI runs that on the update's pull request, and every stage
-/// left to it has its reason in `LEFT_OUT`, below, whose test places each stage the gate gains in one or
-/// the other.
-const GATE_STAGES: [&str; 10] =
-    ["rules", "rust_fmt", "rust_clippy", "rust_test", "conformance", "rust_mobile", "rust_deny", "generated", "swift_format", "duplicates"];
+/// The gate's stages an update runs (plan §24, step 5), in `tools/ci.sh`'s own order, so the doctor and
+/// `rules` come before any stage compiles what the new lock holds: every stage but those that need a device
+/// or a Linux runner, which the machine taking an update has neither of. A pin move is rare, and what it
+/// breaks — the workspace at the new revision, the conformance corpus, the generated surface, the facades
+/// and the samples built over them on both platforms — costs less to catch before its pull request than on
+/// it. Never the whole gate: hosted CI runs that on the update's pull request, and every stage left to it
+/// has its reason in `LEFT_OUT`, below, whose test places each stage the gate gains in one or the other.
+const GATE_STAGES: [&str; 18] = [
+    "doctor",
+    "rules",
+    "rust_fmt",
+    "rust_clippy",
+    "rust_test",
+    "conformance",
+    "rust_mobile",
+    "rust_deny",
+    "generated",
+    "plan_views",
+    "guide_samples",
+    "swift_format",
+    "swift_build",
+    "swift_lint",
+    "android",
+    "android_samples",
+    "shell",
+    "duplicates",
+];
 
 /// Why the update's gate leaves each other stage of `tools/ci.sh` to hosted CI: the stages, and their one
-/// reason. The Linux job's stages are parts of the whole-workspace stages the update runs on macOS, which
-/// `rust_mobile` and `generated` need.
+/// reason, a device or a Linux runner. The update runs on macOS, which `rust_mobile`, `generated` and the
+/// Swift stages need, so the Linux job's stages, parts of the whole-workspace stages the update runs, would
+/// read nothing more there.
 #[cfg(test)]
-const LEFT_OUT: [(&[&str], &str); 9] = [
-    (&["doctor"], "it reads this machine's tools and the files that pin them, none of which an update writes"),
+const LEFT_OUT: [(&[&str], &str); 4] = [
     (
         &["rust_host_clippy", "rust_core_clippy"],
-        "the hosted Linux job's parts of rust_clippy, which the update runs whole: apart, they lint the code only Linux compiles, which compiles to nothing on macOS",
+        "the hosted Linux job's parts of rust_clippy, which the update runs whole: they need a Linux runner, where the code only Linux compiles meets the lints",
     ),
-    (&["rust_host_test"], "the host tools' tests, which rust_test runs whole: apart, on the hosted Linux job, they test the code only Linux compiles"),
+    (&["rust_host_test"], "the host tools' tests, which rust_test runs whole: they need a Linux runner, where the code only Linux compiles is tested"),
     (
         &["rust_core_memory"],
-        "the core's memory tests, which rust_test runs whole: apart, on the hosted Linux job, the live one reads the figure a Linux kernel answers",
+        "the core's memory tests, which rust_test runs whole: they need a Linux runner, where the live one reads the figure a Linux kernel answers",
     ),
-    (&["plan_views"], "it rebuilds the plan's views from plan/, where an update writes nothing"),
-    (&["shell"], "it reads the shell scripts, none of which an update writes"),
     (&["swift_test"], "it runs the Swift suite on an iOS Simulator, a device, which the hosted macOS job boots for itself"),
-    (
-        &["swift_build", "swift_lint", "guide_samples"],
-        "each takes the XCFramework, the native library built for release for every Apple slice (tools/build-xcframework.sh), a build of the whole engine no stage of the update makes, which the hosted macOS job makes once for all three",
-    ),
-    (&["android", "android_samples"], "they build the Android library and its samples with Gradle, on a JDK no stage of the update needs"),
 ];
 
 /// The steps as a real run does them, in the repository at `root`.
@@ -717,7 +853,19 @@ mod tests {
         assert_eq!(listed(&GATE_STAGES), GATE_STAGES, "every stage the update names is one the gate runs, never a group");
         assert_eq!(every.iter().filter(|stage| GATE_STAGES.contains(&stage.as_str())).collect::<Vec<_>>(), GATE_STAGES, "in the whole gate's order");
         assert!(GATE_STAGES.len() < every.len(), "the update runs part of the gate, never the whole of it");
-        for stage in ["rules", "rust_test", "conformance", "rust_mobile", "rust_deny", "generated"] {
+        for stage in [
+            "rules",
+            "rust_test",
+            "conformance",
+            "rust_mobile",
+            "rust_deny",
+            "generated",
+            "swift_build",
+            "swift_lint",
+            "guide_samples",
+            "android",
+            "android_samples",
+        ] {
             assert!(GATE_STAGES.contains(&stage), "plan §24's step names {stage}");
         }
     }
@@ -777,10 +925,34 @@ mod tests {
         std::fs::write(tree.join(file), new_pin_text(file)).unwrap();
     }
 
-    /// Put a folder where the tree's lock is, which no file can be read from or written to.
-    fn lock_made_a_folder(tree: &Path) {
-        std::fs::remove_file(tree.join(crate::upstream::LOCK)).unwrap();
-        std::fs::create_dir(tree.join(crate::upstream::LOCK)).unwrap();
+    /// Put a file where the tree's `rust` folder is, so no path under it can be read or written, whoever
+    /// runs the test.
+    fn rust_made_a_file(tree: &Path) {
+        std::fs::remove_dir_all(tree.join("rust")).unwrap();
+        std::fs::write(tree.join("rust"), "a file where the folder was\n").unwrap();
+    }
+
+    /// The text the fake's tree holds in each generator's folder before the run.
+    fn old_generated_text(folder: &str) -> String {
+        format!("the old pin's {folder}\n")
+    }
+
+    /// A fake regeneration that writes the folders of the first two generators, as `generate` publishes
+    /// each generator as it succeeds: each folder's files replaced by a new one in a new folder.
+    fn writes_two_folders(tree: &Path) {
+        for generator in crate::generate::generators().iter().take(2) {
+            let folder = tree.join(generator.output_dir);
+            if folder.exists() {
+                std::fs::remove_dir_all(&folder).unwrap();
+            }
+            std::fs::create_dir_all(folder.join("nested")).unwrap();
+            std::fs::write(folder.join("nested/new.txt"), "regenerated for the new pin\n").unwrap();
+        }
+    }
+
+    /// The first generator's folder that lies outside `rust/`.
+    fn outside_rust() -> &'static str {
+        crate::generate::generators().iter().map(|generator| generator.output_dir).find(|folder| !folder.starts_with("rust/")).unwrap()
     }
 
     /// A fake pin step that writes both of the pin's files, as one that moves the pin and starts the lock
@@ -800,6 +972,8 @@ mod tests {
         written: Written,
         /// What the pin step does to the tree before it answers, or fails.
         pin_writes: fn(&Path),
+        /// What the regeneration does to the tree before it answers, or fails.
+        surface_writes: fn(&Path),
         recheck: Vec<Recheck>,
         moved: Vec<Moved>,
         retired: Vec<Retired>,
@@ -819,12 +993,16 @@ mod tests {
             for file in crate::upstream::PIN_FILES {
                 tree.write(file, old_pin_text(file));
             }
+            for generator in crate::generate::generators() {
+                tree.write(&format!("{}/old.txt", generator.output_dir), old_generated_text(generator.output_dir));
+            }
             Self {
                 tree,
                 held: revs("1"),
                 taken: revs("2"),
                 written: Written::default(),
                 pin_writes: writes_both,
+                surface_writes: |_| {},
                 recheck: Vec::new(),
                 moved: Vec::new(),
                 retired: Vec::new(),
@@ -878,6 +1056,7 @@ mod tests {
             Ok(Comparison { recheck: self.recheck.clone(), moved: self.moved.clone(), retired: self.retired.clone() })
         }
         fn surface(&self) -> Result<SurfaceDiff, String> {
+            (self.surface_writes)(&self.tree.0);
             self.called("surface")?;
             Ok(SurfaceDiff { breaking: self.breaking, report: if self.breaking { "removed command anim.addKeyframe".to_string() } else { String::new() } })
         }
@@ -1588,7 +1767,7 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
         let cases: [(&'static str, fn(&Path), String); 3] = [
             ("adaptations", writes_both, format!("put back rust/Cargo.toml and rust/Cargo.lock from what was kept before step 1: {AFRESH}")),
             ("pin", |tree| new_pin(tree, crate::upstream::MANIFEST), format!("put back rust/Cargo.toml from what was kept before step 1: {AFRESH}")),
-            ("pin", |_| {}, format!("nothing to put back in rust/Cargo.toml and rust/Cargo.lock: {AFRESH}")),
+            ("pin", |_| {}, format!("nothing to put back, since what steps 1 to 4 write is as it was before step 1: {AFRESH}")),
         ];
         for (failing, pin_writes, said) in cases {
             let mut fake = Fake::new();
@@ -1615,32 +1794,54 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
         assert_eq!(fake.differences_from(&before), Vec::<String>::new());
     }
 
-    /// A file that cannot be written back is named with the system's reason, beside the files that were,
-    /// and is the one thing left for a person to put back; a file that cannot be read before the pin moves
-    /// stops the run there, since it could not be put back.
+    /// A regeneration that wrote some generators' folders before it failed, as `generate` publishes each
+    /// generator as it succeeds, has each put back with the pin's files: one rewritten, and one the tree
+    /// held none of, which goes again; a folder the run left alone needs nothing.
     #[test]
-    fn a_file_that_cannot_be_put_back_is_named_and_left_to_a_person() {
+    fn a_regeneration_that_wrote_some_folders_before_it_failed_has_them_put_back_too() {
+        let registry = crate::generate::generators();
+        let (first, second) = (registry[0].output_dir, registry[1].output_dir);
         let mut fake = Fake::new();
         fake.fails = Some("surface");
-        fake.pin_writes = |tree| {
-            new_pin(tree, crate::upstream::MANIFEST);
-            lock_made_a_folder(tree);
-        };
+        fake.surface_writes = writes_two_folders;
+        std::fs::remove_dir_all(fake.tree.0.join(second)).unwrap();
+        let before = fake.snapshot();
+        assert_eq!(
+            update(&fake, "2").unwrap_err(),
+            format!(
+                "the surface step failed\nupstream: put back rust/Cargo.toml, rust/Cargo.lock, {first} and {second} from what was kept before step 1: {AFRESH}"
+            )
+        );
+        assert_eq!(fake.differences_from(&before), Vec::<String>::new(), "the tree is byte for byte as it was before the run");
+        assert!(!fake.tree.0.join(first).join("nested").exists() && !fake.tree.0.join(second).exists(), "no folder the run made stays");
+    }
+
+    /// A path that cannot be written back is named with the system's reason, beside the paths that were,
+    /// and is the one thing left for a person to put back; a path that cannot be read before the pin moves
+    /// stops the run there, since it could not be put back.
+    #[test]
+    fn a_path_that_cannot_be_put_back_is_named_and_left_to_a_person() {
+        let mut fake = Fake::new();
+        fake.fails = Some("surface");
+        fake.pin_writes = rust_made_a_file;
+        fake.surface_writes = |tree| std::fs::write(tree.join(outside_rust()).join("old.txt"), "regenerated for the new pin\n").unwrap();
         let error = update(&fake, "2").unwrap_err();
-        assert!(error.starts_with("the surface step failed\nupstream: put back rust/Cargo.toml; could not put back rust/Cargo.lock ("), "{error}");
+        let outside = outside_rust();
+        assert!(error.starts_with(&format!("the surface step failed\nupstream: put back {outside}; could not put back rust/Cargo.toml (")), "{error}");
+        assert!(error.contains("), rust/Cargo.lock ("), "{error}");
         assert!(
             error.ends_with(
                 "): write each back from git (git status names it) before running the update again, which stops as up to date on the revision the tree holds"
             ),
             "{error}"
         );
-        assert_eq!(fake.holds(crate::upstream::MANIFEST), old_pin_text(crate::upstream::MANIFEST));
+        assert_eq!(fake.holds(&format!("{outside}/old.txt")), old_generated_text(outside));
         let mut unreadable = Fake::new();
         unreadable.pin_writes = |_| {};
-        lock_made_a_folder(&unreadable.tree.0);
+        rust_made_a_file(&unreadable.tree.0);
         let ended = update(&unreadable, "2");
         assert_eq!(*unreadable.calls.borrow(), ["before"], "the pin never moves");
-        assert!(ended.as_ref().is_err_and(|error| error.starts_with("cannot keep rust/Cargo.lock before the pin moves: ")), "{ended:?}");
+        assert!(ended.as_ref().is_err_and(|error| error.starts_with("cannot keep rust/Cargo.toml before the pin moves: ")), "{ended:?}");
     }
 
     /// A step from the gate on that cannot finish, a stage of the gate that cannot run or the record that
