@@ -24,6 +24,8 @@ effectcraft-render.workspace = true
 effectcraft-time.workspace = true
 effectcraft-text.workspace = true
 effectcraft-media.workspace = true
+# The model loader whose warnings an import of a 3D model says it left out (AD26).
+effectcraft-model.workspace = true
 effectcraft-expr.workspace = true
 effectcraft-script.workspace = true
 effectcraft-plugin.workspace = true
@@ -40,6 +42,8 @@ image.workspace = true
 symphonia.workspace = true
 # The name of a staged copy, a hash of what it holds that no toolchain changes (src/staging.rs).
 siphasher.workspace = true
+# The digest that tells two reads of one file of a 3D model apart without keeping the bytes (AD26).
+sha2.workspace = true
 # The plugin hands the core's wgpu device to the compositor and installs its failure callbacks,
 # which speak wgpu's own types (plan §17); the version is the workspace's, shared with the core.
 wgpu.workspace = true
