@@ -73,6 +73,7 @@ mod scan;
 mod scratch;
 mod simulator;
 mod sources;
+mod swap;
 mod swift_api;
 mod swift_bindings;
 mod swift_format;
@@ -754,22 +755,50 @@ mod tests {
         );
     }
 
-    /// The stand-in `cargo` the tests below start a builder with, first on its PATH. Everything it would
-    /// signal through stands before the record it writes of starting — its own trap, and the sleep and
-    /// neighbour it starts as its children and names through its own handles — so a builder that reads
-    /// that record and ends the build the moment it sees it finds a build able to answer, not one still
-    /// on the default dispositions of a fresh process. It stands in a build by waiting on its own bounded
-    /// sleep; if anything signals it, its own trap writes that it was ended and it writes nothing after
-    /// that, ends the sleep it started through its own handle, and ends — so a record that runs past
-    /// `terminated` is a stand-in that was never signalled and ran to its own bound, and a script that
-    /// left it running would end before its own record was finished. Given an exit status to stand in
-    /// for, nothing stands to be ended: the stand-in records its own start, which is what a script's run
-    /// was, and takes that status, which is how a build that fails, and a script that is never stopped,
-    /// are pinned.
+    /// The stand-in `cargo` the tests below start a builder with, first on its PATH, and the `xtask` it
+    /// builds: one script, which answers as the tool its own name says, so a call is recorded as that tool
+    /// and its first word (`cargo build`, `xtask pins`). Told a call to stand on
+    /// (`CRAFTBRIDGE_STANDIN_STEP`), it walks every other call as the real tool would leave a builder to go
+    /// on: a build leaves this script as the xtask binary under the `--target-dir` it is given, an ndk build
+    /// writes the library under its `-o` folder for each `-t` target, and `xtask pins` and `xtask
+    /// sdk-library` answer in the shapes xtask answers, so the script's own parsing is what runs; each
+    /// walked call is recorded as `ran <call>`. Told nothing, it stands on every call, which is the first.
+    /// Everything a standing call would signal through stands before the record it writes of starting — its
+    /// own trap, and the sleep and neighbour it starts as its children and names through its own handles —
+    /// so a builder that reads that record and ends the build the moment it sees it finds a build able to
+    /// answer, not one still on the default dispositions of a fresh process. It stands by waiting on its own
+    /// bounded sleep; if anything signals it, its own trap writes that it was ended and it writes nothing
+    /// after that, ends the sleep it started through its own handle, waits for its neighbour, and ends with
+    /// the status `CRAFTBRIDGE_STANDIN_ENDED` names (143 by default) — so a record that runs past
+    /// `terminated` is a stand-in that was never signalled and ran to its own bound, and a script that left
+    /// it running would end before its own record was finished. Given an exit status to stand in for,
+    /// nothing stands to be ended: the standing call records its own start, which is what a script's run
+    /// was, and takes that status, which is how a step that fails, and a script that is never stopped, are
+    /// pinned.
     const STANDING_CARGO: &str = r#"#!/usr/bin/env bash
 rec="$CRAFTBRIDGE_STANDIN_RECORD"
+call="$(basename "$0") ${1:-}"
+if [ -n "${CRAFTBRIDGE_STANDIN_STEP:-}" ] && [ "$call" != "$CRAFTBRIDGE_STANDIN_STEP" ]; then
+  echo "ran $call" >> "$rec"
+  last="" dir="" out="" targets=""
+  for word in "$@"; do
+    case "$last" in
+      --target-dir) dir="$word" ;;
+      -o) out="$word" ;;
+      -t) targets="$targets $word" ;;
+    esac
+    last="$word"
+  done
+  case "$call" in
+    "cargo build") mkdir -p "$dir/debug" && cp "$0" "$dir/debug/xtask" ;;
+    "cargo ndk") for target in $targets; do mkdir -p "$out/$target" && : > "$out/$target/libstandin.so"; done ;;
+    "xtask pins") printf '%s\n' rust-target=aarch64-linux-android android-target=aarch64-linux-android android-compileSdk=35 android-minSdk=26 android-buildTools=35.0.0 jdk=17 ;;
+    "xtask sdk-library") printf '%s\n' package=craftbridge-standin android-file=libstandin.so ;;
+  esac
+  exit 0
+fi
 if [ -n "${CRAFTBRIDGE_STANDIN_EXIT:-}" ]; then
-  echo "started $*" >> "$rec"
+  echo "started $call" >> "$rec"
   exit "$CRAFTBRIDGE_STANDIN_EXIT"
 fi
 neighbour_pid=""
@@ -779,8 +808,8 @@ if [ -n "${CRAFTBRIDGE_STANDIN_NEIGHBOUR:-}" ]; then
 fi
 sleep 30 &
 sleep_pid=$!
-trap 'echo terminated >> "$rec"; kill "$sleep_pid" 2>/dev/null || :; wait "$sleep_pid" 2>/dev/null || :; if [ -n "$neighbour_pid" ]; then wait "$neighbour_pid" 2>/dev/null || :; fi; exit 143' TERM INT HUP
-echo "started $*" >> "$rec"
+trap 'echo terminated >> "$rec"; kill "$sleep_pid" 2>/dev/null || :; wait "$sleep_pid" 2>/dev/null || :; if [ -n "$neighbour_pid" ]; then wait "$neighbour_pid" 2>/dev/null || :; fi; exit "${CRAFTBRIDGE_STANDIN_ENDED:-143}"' TERM INT HUP
+echo "started $call" >> "$rec"
 wait "$sleep_pid"
 echo ended-on-own-bound >> "$rec"
 "#;
@@ -857,6 +886,31 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
             Self { scratch, record, marker }
         }
 
+        /// The same stand-ins, and a copy of the tree a builder runs in whole: its scripts and the files
+        /// of `tools/` they read, an empty `rust/`, a stand-in `cargo-ndk` for the Android builder's check
+        /// that one is installed, and a stand-in NDK of the major `tools/env.sh` pins, read by running the
+        /// shell that sets it, holding the one `llvm-readelf` the script finds. A run in the copy writes its
+        /// libraries and its run folder there alone, and the work tree keeps every byte.
+        fn walking(tag: &str) -> Self {
+            use std::os::unix::fs::PermissionsExt;
+            let standin = Self::new(tag);
+            let tools = crate::repo_root().join("tools");
+            for name in ["build-android.sh", "build-xcframework.sh", "env.sh", "refused-switches.tsv"] {
+                standin.scratch.write(&format!("tree/tools/{name}"), std::fs::read(tools.join(name)).unwrap());
+            }
+            standin.scratch.mkdir("tree/rust");
+            standin.scratch.write("bin/cargo-ndk", "#!/bin/sh\nexit 0\n");
+            std::fs::set_permissions(standin.scratch.0.join("bin/cargo-ndk"), std::fs::Permissions::from_mode(0o755)).unwrap();
+            let major = craftbridge_process::output_of(
+                std::process::Command::new("bash").args(["-c", "source \"$1\" && printf %s \"$CRAFTBRIDGE_NDK_MAJOR\"", "bash"]).arg(tools.join("env.sh")),
+            )
+            .unwrap();
+            let major = String::from_utf8(major.stdout).unwrap();
+            assert!(!major.is_empty(), "tools/env.sh names no NDK major");
+            standin.scratch.write(&format!("android/ndk/{major}.0/toolchains/llvm/prebuilt/host/bin/llvm-readelf"), "");
+            standin
+        }
+
         /// The cleared environment every stand-in run starts on: nothing below what a bare build run
         /// needs — its PATH leads at the stand-in cargo — and the record and marker the stand-ins
         /// write through, so a fact is a standing file and never a snapshot taken around a running one.
@@ -880,9 +934,26 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
         /// script signals reaches nothing the test did not start. How long the stand-in's bound or a
         /// neighbour is given to answer is bounded by the stand-ins themselves, never by a sleep here.
         fn start(&self, bash: &std::path::Path, script: &str, build_exit: Option<u8>) -> std::process::Child {
+            Self::spawned(self.cleared(bash, &crate::repo_root().join("tools").join(script)), build_exit)
+        }
+
+        /// Run the copy's `tools/<script>` with `args`, as [`Self::start`] runs the work tree's, its
+        /// stand-ins walking every call but `step`, which stands, or takes `exit` when one is given; a
+        /// standing step ended by a signal ends with [`STEP_ENDED_WITH`].
+        fn walk(&self, bash: &std::path::Path, script: &str, args: &[&str], step: &str, exit: Option<u8>) -> std::process::Child {
+            let mut command = self.cleared(bash, &self.scratch.0.join("tree/tools").join(script));
+            command
+                .args(args)
+                .env("ANDROID_HOME", self.scratch.0.join("android"))
+                .env("CRAFTBRIDGE_STANDIN_STEP", step)
+                .env("CRAFTBRIDGE_STANDIN_ENDED", STEP_ENDED_WITH.to_string());
+            Self::spawned(command, exit)
+        }
+
+        /// Start `command` in a process group of its own, its standing call taking `exit` when one is given.
+        fn spawned(mut command: std::process::Command, exit: Option<u8>) -> std::process::Child {
             use std::os::unix::process::CommandExt;
-            let mut command = self.cleared(bash, &crate::repo_root().join("tools").join(script));
-            if let Some(exit) = build_exit {
+            if let Some(exit) = exit {
                 command.env("CRAFTBRIDGE_STANDIN_EXIT", exit.to_string());
             }
             command.process_group(0);
@@ -908,15 +979,17 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
         /// paced by the ending itself, not by a sleep here — sent through the test's own handle alone,
         /// and answered with the script's status once it has ended.
         fn ended_under(&self, bash: &std::path::Path, script: &str) -> std::process::ExitStatus {
-            let mut child = self.start(bash, script, None);
-            assert!(
-                craftbridge_process::poll_until(std::time::Duration::from_secs(30), || self.started()),
-                "{script}: the stand-in cargo never saw a build start"
-            );
+            self.ended(self.start(bash, script, None), script)
+        }
+
+        /// End `child`, a run of the test's own, once its stand-in stands, through the test's own handle
+        /// alone, and answer with the status it ended by; `shown` is how a failure names the run.
+        fn ended(&self, mut child: std::process::Child, shown: &str) -> std::process::ExitStatus {
+            assert!(craftbridge_process::poll_until(std::time::Duration::from_secs(30), || self.standing()), "{shown}: the stand-in never stood");
             let sent = craftbridge_process::output_of(std::process::Command::new("kill").args(["-s", "TERM", &child.id().to_string()])).unwrap();
             assert!(
                 sent.status.success(),
-                "{script}: the ending signal did not reach the run the test started: {}",
+                "{shown}: the ending signal did not reach the run the test started: {}",
                 String::from_utf8_lossy(&sent.stderr).trim()
             );
             child.wait().unwrap()
@@ -1024,6 +1097,73 @@ echo "guard returned" >> "$CRAFTBRIDGE_STANDIN_RECORD"
                     "{script} under {}: the status the script ended by can be only the build's, so the build must have run",
                     bash.display()
                 );
+            }
+        }
+    }
+
+    /// The status a standing step's stand-in ends by when it is signalled, which nothing else in a run ends
+    /// by: a script that ends by it has it from that step's own end, which it waited for.
+    const STEP_ENDED_WITH: u8 = 171;
+
+    /// Each builder's steps that start a process, in order, as the stand-ins record them: today's steps,
+    /// written out so a run that is never stopped is held to them, and so a stop is aimed at each in turn.
+    const BUILDER_STEPS: [(&str, &[&str]); 2] = [
+        ("build-android.sh", &["cargo build", "xtask pins", "xtask sdk-library", "cargo ndk", "xtask elf-alignment", "xtask generate"]),
+        ("build-xcframework.sh", &["cargo build", "xtask generate", "xtask xcframework"]),
+    ];
+
+    /// A builder sent SIGTERM during any step that starts a process ends that step's process, waits for it,
+    /// and signals nothing else: the script ends with the status the step's stand-in ended by, which it can
+    /// have only from that process's own end; the stand-in's record ends where its trap ends it, so it wrote
+    /// nothing after; and the neighbour it started beside it, in the script's own process group, was never
+    /// signalled. Every step of each builder is stopped in turn, under every bash the gate runs, and a step
+    /// run outside the guard fails by the builder's and the step's names.
+    #[test]
+    fn a_builder_stopped_during_a_step_ends_that_step_s_process_waits_for_it_and_signals_nothing_else() {
+        for (script, steps) in BUILDER_STEPS {
+            for step in steps {
+                for bash in the_bashes_the_gate_runs_under() {
+                    let shown = format!("{script} under {}, stopped during its {step} step", bash.display());
+                    let standin = StoppedBuildStandin::walking("stopped-step");
+                    let status = standin.ended(standin.walk(&bash, script, &[], step, None), &shown);
+                    assert_eq!(status.code(), Some(STEP_ENDED_WITH.into()), "{shown}: the script must end with the status that step's process ended by");
+                    let lines = standin.record_lines();
+                    let ending = [format!("started {step}"), "terminated".to_string()];
+                    assert_eq!(
+                        lines.get(lines.len().saturating_sub(2)..),
+                        Some(&ending[..]),
+                        "{shown}: that step's process was ended and wrote nothing after: {lines:?}"
+                    );
+                    assert_eq!(standin.neighbour_note().as_deref(), Some("alive"), "{shown}: nothing but that step's process may be signalled");
+                }
+            }
+        }
+    }
+
+    /// A builder that is never stopped runs today's steps, in today's order, and ends as they do: it passes
+    /// when every step passes, `--keep-bindings` leaving out the regeneration alone, and a step that fails
+    /// ends the script with that step's own status, no step after it running.
+    #[test]
+    fn a_builder_never_stopped_runs_today_s_steps_in_order_and_ends_with_their_status() {
+        for (script, steps) in BUILDER_STEPS {
+            let kept: Vec<&str> = steps.iter().copied().filter(|step| *step != "xtask generate").collect();
+            for bash in the_bashes_the_gate_runs_under() {
+                for (args, walked) in [(&[][..], steps.to_vec()), (&["--keep-bindings"][..], kept.clone())] {
+                    let shown = format!("{script} {} under {}", args.join(" "), bash.display());
+                    let standin = StoppedBuildStandin::walking("walked-steps");
+                    let status = standin.walk(&bash, script, args, "no call a builder makes", None).wait().unwrap();
+                    assert_eq!(status.code(), Some(0), "{shown}: every step passed, so the script passes");
+                    let ran: Vec<String> = walked.iter().map(|step| format!("ran {step}")).collect();
+                    assert_eq!(standin.record_lines(), ran, "{shown}");
+                }
+                let failing = steps[steps.len() - 2];
+                let shown = format!("{script} under {}, its {failing} step failing", bash.display());
+                let standin = StoppedBuildStandin::walking("failed-step");
+                let status = standin.walk(&bash, script, &[], failing, Some(3)).wait().unwrap();
+                assert_eq!(status.code(), Some(3), "{shown}: the script ends with the status of the step that failed");
+                let mut ran: Vec<String> = steps.iter().take_while(|step| **step != failing).map(|step| format!("ran {step}")).collect();
+                ran.push(format!("started {failing}"));
+                assert_eq!(standin.record_lines(), ran, "{shown}: no step after the one that failed runs");
             }
         }
     }

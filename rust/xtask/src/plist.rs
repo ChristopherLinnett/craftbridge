@@ -8,10 +8,7 @@ use std::process::Command;
 /// The property list `file`, as `plutil -convert json` gives it. A file plutil cannot read, or a machine with
 /// no plutil, is an error naming the file.
 pub(crate) fn read_as_json(file: &Path) -> Result<serde_json::Value, String> {
-    let output = Command::new("plutil")
-        .args(["-convert", "json", "-o", "-"])
-        .arg(file)
-        .output()
+    let output = craftbridge_process::guarded_output_of(Command::new("plutil").args(["-convert", "json", "-o", "-"]).arg(file))
         .map_err(|error| format!("cannot run plutil on {}: {error}", file.display()))?;
     if !output.status.success() {
         return Err(format!("plutil cannot read {}: {}", file.display(), String::from_utf8_lossy(&output.stderr).trim()));

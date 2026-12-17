@@ -5,7 +5,7 @@ use std::io::Read;
 use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::os::unix::process::CommandExt;
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, Command, ExitStatus, Output, Stdio};
 use std::time::{Duration, Instant};
 
 /// Longest a group is given to end once it has been killed: a kill ends a process at once, so a group
@@ -20,10 +20,12 @@ const SWEEPER_NAME: &str = "sweeper";
 /// What a group's guard runs. It reads its end of a socket whose other end only the program that started
 /// the group holds, and which that program never writes, so `read` returns only once the kernel closes the
 /// program's end as the program ends, however it ends; then it kills its own process group, which it leads.
-/// That one kill can leave a process of the group running, which the sweeper ([`sweeper_script`]) ends. It
-/// ignores the signals a softer stop sends ([`signal_group`]): the program may ask its group to end its own
-/// way, and the guard, which leads the group and so hears that request too, stays to kill what is left
-/// should the program itself go first.
+/// It names that group as its own, `0`, from inside it and while it still runs, so the kill reaches this
+/// group and no other, however long the program has been gone. That one kill can leave a process of the
+/// group running, which the sweeper ([`sweeper_script`]) of a group that has one ends. It ignores the signals
+/// a softer stop sends ([`signal_group`]): the program may ask its group to end its own way, and the guard,
+/// which leads the group and so hears that request too, stays to kill what is left should the program
+/// itself go first.
 const GUARD: &str = "trap '' INT TERM HUP; read -r held; kill -s KILL 0";
 
 /// What the sweeper of the group `group` runs. It waits as the guard does, on a socket of its own, then kills
@@ -34,10 +36,13 @@ const GUARD: &str = "trap '' INT TERM HUP; read -r held; kill -s KILL 0";
 /// reaches, so it asks its shell for no job control, which dash and zsh, either of which `/bin/sh` may be,
 /// refuse without a terminal. A kill fails once the group is gone, or, on macOS, holds only processes that
 /// have exited (Linux signals a zombie, so there a kill fails only once every process of the group has been
-/// reaped, as the system does for a group whose program is gone): stopping there keeps every kill on this
-/// group, whose id stays its own while any process of it is left. For the same reason this program stops a
-/// group's sweeper before it reaps the group's guard, whose id, the group's, is free to be another's once the
-/// guard is reaped.
+/// reaped, as the system does for a group whose program is gone), and the sweeper stops there. While this
+/// program runs it holds the group's guard unreaped, and with it the group's id, so it stops a group's
+/// sweeper before it reaps the guard, whose id, the group's, is free to be another's once the guard is
+/// reaped. Once this program has gone, nothing holds that id: the system reaps the guard as soon as its kill
+/// ends it, so once the group's last process has gone too the id is free, and the kill that finds the group
+/// gone, sent after a pause in which it ended, can reach another group the system has given that id since. A
+/// group nothing may signal so is started with its guard alone ([`Group::spawn_unswept`]).
 fn sweeper_script(group: u32) -> String {
     format!("read -r held; while kill -s KILL -- -{group}; do sleep {}; done", POLL.as_secs_f64())
 }
@@ -111,36 +116,76 @@ fn reaped(group: u32, members: &mut [&mut Child]) -> Result<bool, String> {
 }
 
 /// A process started in a process group of its own, which a guard leads: everything the process starts
-/// joins the group, and [`Group::stop`] ends the group whole. The guard and a sweeper outside the group end
-/// it too should the program that started it end first, however that ends (a Ctrl-C, which a terminal sends
-/// to its own group and so no longer to this one, or a kill no handler sees), since the kernel then closes
-/// this program's ends of their sockets.
+/// joins the group, and [`Group::stop`] ends the group whole. The guard, and a sweeper outside the group where
+/// it has one, end it too should the program that started it end first, however that ends (a Ctrl-C, which a
+/// terminal sends to its own group and so no longer to this one, or a kill no handler sees), since the kernel
+/// then closes this program's ends of their sockets.
 pub struct Group {
     process: Child,
     guard: Child,
-    sweeper: Child,
-    /// This program's ends of the guard's and the sweeper's sockets, in that order, held and never written:
-    /// their closing is what wakes the watchers, and a watcher's end closing, as it exits, is what this
-    /// program's end reads as the stream's end.
-    held: [UnixStream; 2],
+    /// The sweeper, which [`Group::spawn`] starts and [`Group::spawn_unswept`] does not.
+    sweeper: Option<Child>,
+    /// This program's ends of the guard's socket and of the sweeper's where there is one, in that order, held
+    /// and never written: their closing is what wakes the watchers, and a watcher's end closing, as it exits,
+    /// is what this program's end reads as the stream's end.
+    held: Vec<UnixStream>,
     stopped: bool,
 }
 
 impl Group {
-    /// Start `command` in a new process group, led by its guard and watched by its sweeper.
+    /// Start `command` in a new process group, led by its guard and watched by its sweeper. Once this
+    /// program has gone, the sweeper's last kill can reach the group's id after the group has ended, when it
+    /// may be another's ([`sweeper_script`]).
     pub fn spawn(command: &mut Command) -> std::io::Result<Self> {
-        let (held, reads) = sockets()?;
-        for end in &held {
-            // Read only to learn whether its watcher has gone, which must never wait.
-            end.set_nonblocking(true)?;
-        }
-        let (process, guard, sweeper) = guarded([SCRIPT_SHELL; 2], command, reads)?;
-        Ok(Self { process, guard, sweeper, held, stopped: false })
+        Self::watched(command, true)
+    }
+
+    /// Start `command` in a new process group led by its guard alone, for a group nothing may signal by its id
+    /// once this program has gone, which a sweeper cannot promise ([`sweeper_script`]): the guard's one kill,
+    /// from inside the group, is then the only signal it is sent. On macOS that kill can miss a process forking
+    /// at that instant, as the sweeper's doc says, which then runs on until it ends by itself.
+    pub(crate) fn spawn_unswept(command: &mut Command) -> std::io::Result<Self> {
+        Self::watched(command, false)
+    }
+
+    /// Start `command` in a new process group led by its guard, and watched by a sweeper when `swept`.
+    fn watched(command: &mut Command, swept: bool) -> std::io::Result<Self> {
+        let (guard_held, guard_reads) = socket()?;
+        let (sweeper_held, sweeper_reads) = swept.then(socket).transpose()?.unzip();
+        let (process, guard, sweeper) = guarded((SCRIPT_SHELL, guard_reads), sweeper_reads.map(|reads| (SCRIPT_SHELL, reads)), command)?;
+        Ok(Self { process, guard, sweeper, held: std::iter::once(guard_held).chain(sweeper_held).collect(), stopped: false })
     }
 
     /// The group's id, which is its guard's process id: the guard leads it.
     pub fn id(&self) -> u32 {
         self.guard.id()
+    }
+
+    /// Wait for the process, started with its output piped, to end, and keep what it printed, as
+    /// [`Child::wait_with_output`] does: its error output is read on a thread of its own while this reads
+    /// the rest, so a process that fills one pipe while the other is read never stalls. A failure, a thread
+    /// the system will not start or a read that fails, stops the whole group before it is returned: the
+    /// process may have ended by then, which the drop would take for an end of its own, and so leave what
+    /// the process started running.
+    pub(crate) fn wait_with_output(&mut self) -> std::io::Result<Output> {
+        self.wait_with_output_reading_on(std::thread::Builder::new())
+    }
+
+    /// [`Group::wait_with_output`], reading the error output on a thread `reader` starts.
+    fn wait_with_output_reading_on(&mut self, reader: std::thread::Builder) -> std::io::Result<Output> {
+        self.output_read_on(reader).map_err(|error| match self.stop() {
+            Ok(()) => error,
+            Err(stopping) => std::io::Error::other(format!("{error}; stopping its process group then failed too: {stopping}")),
+        })
+    }
+
+    /// What the process printed and its status, its error output read on a thread `reader` starts.
+    fn output_read_on(&mut self, reader: std::thread::Builder) -> std::io::Result<Output> {
+        let stderr = self.process.stderr.take();
+        let reading = reader.spawn(move || read_all(stderr))?;
+        let stdout = read_all(self.process.stdout.take())?;
+        let stderr = reading.join().map_err(|_| std::io::Error::other("the reader of the process's error output panicked"))??;
+        Ok(Output { status: self.process.wait()?, stdout, stderr })
     }
 
     /// The process's exit status once it has ended, as [`Child::try_wait`] gives it. A watcher that has gone
@@ -151,8 +196,7 @@ impl Group {
         if let Some(status) = self.process.try_wait()? {
             return Ok(Some(status));
         }
-        let [guard, sweeper] = &self.held;
-        for (name, held) in [(GUARD_NAME, guard), (SWEEPER_NAME, sweeper)] {
+        for (name, held) in [GUARD_NAME, SWEEPER_NAME].into_iter().zip(&self.held) {
             if has_gone(held)? {
                 return Err(std::io::Error::other(format!("the process group's {name} has gone while its process still runs")));
             }
@@ -172,7 +216,7 @@ impl Group {
         self.stopped = true;
         let group = self.id();
         end(group, &mut [&mut self.process])?;
-        stop_watcher(&mut self.sweeper);
+        self.sweeper.iter_mut().for_each(stop_watcher);
         stop_watcher(&mut self.guard);
         Ok(())
     }
@@ -195,15 +239,24 @@ fn has_gone(held: &UnixStream) -> std::io::Result<bool> {
     }
 }
 
+/// Everything `pipe` holds until its writers close it; nothing for no pipe.
+fn read_all(pipe: Option<impl Read>) -> std::io::Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    if let Some(mut pipe) = pipe {
+        pipe.read_to_end(&mut bytes)?;
+    }
+    Ok(bytes)
+}
+
 /// The shell the crate's scripts run in: a group's watchers, and the signal [`signal_group`] sends.
 const SCRIPT_SHELL: &str = "/bin/sh";
 
-/// A socket for each of a group's watchers, the guard's and then the sweeper's: this program's ends, which
-/// it holds and never writes, and the ends the watchers read.
-fn sockets() -> std::io::Result<([UnixStream; 2], [UnixStream; 2])> {
-    let (guard_held, guard_reads) = UnixStream::pair()?;
-    let (sweeper_held, sweeper_reads) = UnixStream::pair()?;
-    Ok(([guard_held, sweeper_held], [guard_reads, sweeper_reads]))
+/// A socket for one of a group's watchers: this program's end, which it holds and never writes, and reads
+/// only to learn whether its watcher has gone, which must never wait; and the end the watcher reads.
+fn socket() -> std::io::Result<(UnixStream, UnixStream)> {
+    let (held, reads) = UnixStream::pair()?;
+    held.set_nonblocking(true)?;
+    Ok((held, reads))
 }
 
 /// Start the watcher `name`, `script` in `shell`, reading `reads` and leading a process group of its own.
@@ -225,20 +278,23 @@ fn stop_watcher(watcher: &mut Child) {
     let _ = watcher.wait();
 }
 
-/// Start a group's guard, in the first of `shells` and reading the first of `reads`, leading a group of its
-/// own; then its sweeper, in the second shell and reading the second; then `command` in the guard's group, in
-/// that order. A shell for each lets a test make either watcher's start fail. Both watchers start
-/// first, so a watcher that cannot start fails the process before it runs, and the process never runs
+/// Start a group's guard, in the shell `guard` names and reading its socket, leading a group of its own; then
+/// its sweeper, where `sweeper` names one, in its own shell and reading its own socket; then `command` in the
+/// guard's group, in that order. A shell for each lets a test make either watcher's start fail. The watchers
+/// start first, so a watcher that cannot start fails the process before it runs, and the process never runs
 /// unwatched. std's sockets are closed on exec, so neither the process nor anything it starts holds this
 /// program's ends, which would keep a watcher waiting after the program had gone. On macOS std can only mark
 /// a socket close-on-exec just after making it, so a process another thread of this program starts in that
 /// instant holds a copy, and the watchers then wait for that process to end as well: a program whose
 /// watchers must answer for it alone makes its groups while none of its other threads starts a process.
-fn guarded(shells: [&str; 2], command: &mut Command, reads: [UnixStream; 2]) -> std::io::Result<(Child, Child, Child)> {
-    let ([guard_shell, sweeper_shell], [guard_reads, sweeper_reads]) = (shells, reads);
+fn guarded(
+    (guard_shell, guard_reads): (&str, UnixStream),
+    sweeper: Option<(&str, UnixStream)>,
+    command: &mut Command,
+) -> std::io::Result<(Child, Child, Option<Child>)> {
     let mut guard = watcher(guard_shell, GUARD_NAME, GUARD, guard_reads)?;
     let group = guard.id();
-    let mut sweeper = match watcher(sweeper_shell, SWEEPER_NAME, &sweeper_script(group), sweeper_reads) {
+    let mut sweeper = match sweeper.map(|(shell, reads)| watcher(shell, SWEEPER_NAME, &sweeper_script(group), reads)).transpose() {
         Ok(sweeper) => sweeper,
         Err(error) => {
             stop_watcher(&mut guard);
@@ -248,7 +304,7 @@ fn guarded(shells: [&str; 2], command: &mut Command, reads: [UnixStream; 2]) -> 
     match i32::try_from(group).map_err(std::io::Error::other).and_then(|group| command.process_group(group).spawn()) {
         Ok(process) => Ok((process, guard, sweeper)),
         Err(error) => {
-            stop_watcher(&mut sweeper);
+            sweeper.iter_mut().for_each(stop_watcher);
             stop_watcher(&mut guard);
             Err(error)
         }
@@ -264,7 +320,7 @@ impl Drop for Group {
         if !matches!(self.process.try_wait(), Ok(Some(_))) {
             let _ = self.stop();
         }
-        stop_watcher(&mut self.sweeper);
+        self.sweeper.iter_mut().for_each(stop_watcher);
         stop_watcher(&mut self.guard);
     }
 }
@@ -311,26 +367,31 @@ mod tests {
         assert!(poll_until(STUCK_AFTER, || pids_of(group).len() == count), "{script}: the group never ran {count} processes");
     }
 
-    /// Start `script` in a guarded group, and once the group runs `count` live processes let go of this
+    /// Start `script` in a group `start` makes, and once the group runs `count` live processes let go of this
     /// program's ends of its watchers' sockets, as a program that ends does: whether its watchers then ended
     /// the group. Whatever they left is killed, and the process and the guard are reaped, as the system reaps
-    /// what an ended program started; the sweeper must then end by itself, the group being gone.
-    fn ended_by_its_watchers(script: &str, count: usize) -> bool {
-        let (held, reads) = sockets().unwrap();
-        let (mut process, mut guard, mut sweeper) = guarded([SCRIPT_SHELL; 2], Command::new("sh").args(["-c", script]), reads).unwrap();
-        let group = guard.id();
-        wait_for_processes(group, count, script);
-        drop(held);
-        let ended = poll_until(STUCK_AFTER, || !group_has_live_process(group).unwrap());
+    /// what an ended program started; a sweeper must then end by itself, the group being gone.
+    fn ended_by_its_watchers(start: fn(&mut Command) -> std::io::Result<Group>, script: &str, count: usize) -> bool {
+        let mut group = start(Command::new("sh").args(["-c", script])).unwrap();
+        let id = group.id();
+        wait_for_processes(id, count, script);
+        group.held.clear();
+        let ended = poll_until(STUCK_AFTER, || !group_has_live_process(id).unwrap());
         if !ended {
-            signal_group(group, "KILL").unwrap();
+            signal_group(id, "KILL").unwrap();
         }
-        process.wait().unwrap();
-        guard.wait().unwrap();
-        let swept = poll_until(STUCK_AFTER, || sweeper.try_wait().unwrap().is_some());
-        stop_watcher(&mut sweeper);
+        group.process.wait().unwrap();
+        group.guard.wait().unwrap();
+        let swept = poll_until(STUCK_AFTER, || group.sweeper.iter_mut().all(|sweeper| sweeper.try_wait().unwrap().is_some()));
         assert!(swept, "{script}: the sweeper ran on after its group had gone");
         ended
+    }
+
+    /// [`guarded`], with a guard in the first of `shells` and a sweeper in the second, and this program's ends
+    /// of their sockets, which the test holds.
+    fn guarded_in([guard_shell, sweeper_shell]: [&str; 2], command: &mut Command) -> (std::io::Result<(Child, Child, Option<Child>)>, [UnixStream; 2]) {
+        let ((guard_held, guard_reads), (sweeper_held, sweeper_reads)) = (socket().unwrap(), socket().unwrap());
+        (guarded((guard_shell, guard_reads), Some((sweeper_shell, sweeper_reads)), command), [guard_held, sweeper_held])
     }
 
     /// A process group is signalled quietly and correctly whatever state it is in: a live one is killed, one
@@ -442,7 +503,7 @@ mod tests {
             assert!(!group_has_live_process(id).unwrap(), "a process of the group is still alive: {script}");
             assert_eq!(group.try_wait().unwrap().map(|status| status.success()), Some(false), "the process was reaped: {script}");
             assert!(group.guard.try_wait().unwrap().is_some(), "and so was its guard: {script}");
-            assert!(group.sweeper.try_wait().unwrap().is_some(), "and its sweeper: {script}");
+            assert!(group.sweeper.as_mut().unwrap().try_wait().unwrap().is_some(), "and its sweeper: {script}");
         }
     }
 
@@ -452,7 +513,20 @@ mod tests {
     #[test]
     fn a_group_whose_program_ends_is_ended_by_its_guard() {
         for (script, count) in outlasting_scripts() {
-            assert!(ended_by_its_watchers(&script, count + 1), "its watchers did not end its group when its program let go: {script}");
+            assert!(ended_by_its_watchers(Group::spawn, &script, count + 1), "its watchers did not end its group when its program let go: {script}");
+        }
+    }
+
+    /// A group its guard alone watches, as a guarded run's is (`guarded_output_of`), has no watcher outside
+    /// it, so nothing of this program's is left to signal its id once the program has gone, and the guard's
+    /// one kill ends it whole when its program ends, whatever it runs.
+    #[test]
+    fn a_group_its_guard_alone_watches_is_ended_by_that_guard_with_nothing_outside_it() {
+        let unswept = Group::spawn_unswept(&mut Command::new("true")).unwrap();
+        assert!(unswept.sweeper.is_none() && unswept.held.len() == 1, "a group its guard alone watches has a watcher outside it");
+        drop(unswept);
+        for (script, count) in outlasting_scripts() {
+            assert!(ended_by_its_watchers(Group::spawn_unswept, &script, count + 1), "its guard did not end its group when its program let go: {script}");
         }
     }
 
@@ -470,7 +544,10 @@ mod tests {
         let script = format!("sleep {OUTLASTING} & while :; do sleep {OUTLASTING} & p=$!; kill -s KILL $p; wait $p; done");
         for end in 1..=FORKING_ENDS {
             // The guard, the shell and its first child; the sweeper is in a group of its own.
-            assert!(ended_by_its_watchers(&script, 3), "end {end}: the watchers left a process of their group running when its program let go while it forked");
+            assert!(
+                ended_by_its_watchers(Group::spawn, &script, 3),
+                "end {end}: the watchers left a process of their group running when its program let go while it forked"
+            );
         }
     }
 
@@ -512,7 +589,7 @@ mod tests {
     /// process of the group running. The group is whole still, and stopping it ends it.
     #[test]
     fn a_sweeper_that_ends_before_its_process_is_an_error_and_the_group_still_stops() {
-        let (told, _) = told_of_a_killed_watcher(|group| group.sweeper.id());
+        let (told, _) = told_of_a_killed_watcher(|group| group.sweeper.as_ref().unwrap().id());
         assert_eq!(told, "the process group's sweeper has gone while its process still runs");
     }
 
@@ -527,13 +604,10 @@ mod tests {
             // dropped: a process that was started has written by then, and one never started has not, with no
             // wait for either.
             let (mut written, writes) = std::io::pipe().unwrap();
-            let (held, reads) = sockets().unwrap();
-            for end in &held {
-                end.set_nonblocking(true).unwrap();
-            }
             let mut command = Command::new("sh");
             command.args(["-c", "echo ran"]).stdout(writes);
-            let error = guarded(shells, &mut command, reads).err().map(|error| error.to_string()).unwrap_or_default();
+            let (started, held) = guarded_in(shells, &mut command);
+            let error = started.err().map(|error| error.to_string()).unwrap_or_default();
             drop(command);
             let mut ran = String::new();
             written.read_to_string(&mut ran).unwrap();
@@ -551,12 +625,9 @@ mod tests {
     /// for that id once this program ends.
     #[test]
     fn a_step_that_cannot_start_leaves_no_watcher_waiting() {
-        let (held, reads) = sockets().unwrap();
-        for end in &held {
-            end.set_nonblocking(true).unwrap();
-        }
         let mut command = Command::new("/craftbridge-no-such-binary");
-        assert!(guarded([SCRIPT_SHELL; 2], &mut command, reads).is_err(), "a step that cannot start is an error");
+        let (started, held) = guarded_in([SCRIPT_SHELL; 2], &mut command);
+        assert!(started.is_err(), "a step that cannot start is an error");
         let gone = poll_until(STUCK_AFTER, || held.iter().all(|end| has_gone(end).unwrap()));
         assert!(gone, "a watcher was still waiting after the step that could not start had failed: its end of the socket never closed");
     }
@@ -591,14 +662,14 @@ mod tests {
     #[test]
     fn a_group_that_ends_leaves_no_watcher() {
         let mut ended = Group::spawn(&mut Command::new("true")).unwrap();
-        let (id, sweeper) = (ended.id(), ended.sweeper.id());
+        let (id, sweeper) = (ended.id(), ended.sweeper.as_ref().unwrap().id());
         assert!(poll_until(STUCK_AFTER, || ended.try_wait().unwrap().is_some_and(|status| status.success())), "the process never ended");
         drop(ended);
         assert_eq!(state_of(id), "", "the guard of a group whose process ended was left behind");
         assert_eq!(state_of(sweeper), "", "the sweeper of a group whose process ended was left behind");
         let script = format!("sleep {OUTLASTING}; true");
         let mut killed = Group::spawn(Command::new("sh").args(["-c", &script])).unwrap();
-        let (id, sweeper) = (killed.id(), killed.sweeper.id());
+        let (id, sweeper) = (killed.id(), killed.sweeper.as_ref().unwrap().id());
         wait_for_processes(id, 3, &script);
         signal_group(id, "KILL").unwrap();
         let answered = poll_until(STUCK_AFTER, || killed.try_wait().is_ok_and(|status| status.is_some_and(|status| !status.success())));
@@ -607,6 +678,37 @@ mod tests {
         assert_eq!(state_of(id), "", "the guard of a group killed from outside was left unreaped");
         assert_eq!(state_of(sweeper), "", "the sweeper of a group killed from outside was left behind");
         assert!(!group_has_live_process(id).unwrap(), "a process of the group is still alive");
+    }
+
+    /// A failure to collect the output is an error, never a panic, and stops the whole group before it is
+    /// returned, even once the process has ended, which the drop would take for an end of its own and so
+    /// leave what the process started running. The failure here is a thread for the error output the system
+    /// will not start, since none grants a thread a stack of an exbibyte; the process is a shell that leaves
+    /// a child holding a pipe and exits, and the pipe reads to its end only once that child is gone.
+    #[test]
+    fn a_failure_to_collect_the_output_is_an_error_and_stops_the_group_its_ended_process_left() {
+        let held = std::env::temp_dir().join(format!("craftbridge-process-collecting-{}", std::process::id()));
+        let _ = std::fs::remove_file(&held);
+        assert!(output_of(Command::new("mkfifo").arg(&held)).unwrap().status.success());
+        let script = format!("exec 3<>\"$1\"; sleep {OUTLASTING} >/dev/null 2>&1 & exit 0");
+        let mut group = Group::spawn(Command::new("sh").args(["-c", &script, "sh"]).arg(&held).stdout(Stdio::piped()).stderr(Stdio::piped())).unwrap();
+        let (told, hears) = std::sync::mpsc::channel();
+        let reading = held.clone();
+        std::thread::spawn(move || {
+            let mut pipe = std::fs::File::open(&reading).unwrap();
+            told.send("opened").unwrap();
+            let _ = pipe.read_to_end(&mut Vec::new());
+            let _ = told.send("closed");
+        });
+        let opened = hears.recv_timeout(STUCK_AFTER);
+        let exited = poll_until(STUCK_AFTER, || group.try_wait().unwrap().is_some());
+        let refused = group.wait_with_output_reading_on(std::thread::Builder::new().stack_size(usize::MAX / 16));
+        let closed = hears.recv_timeout(STUCK_AFTER);
+        group.stop().unwrap();
+        let _ = std::fs::remove_file(&held);
+        assert_eq!((opened, exited), (Ok("opened"), true), "the shell never opened its pipe and exited");
+        assert!(refused.is_err(), "a reader that cannot start is an error: {refused:?}");
+        assert_eq!(closed, Ok("closed"), "what the ended shell left in its group ran on after the error was returned");
     }
 
     /// A group already gone is stopped without complaint: a leader that exited and was not yet reaped, and

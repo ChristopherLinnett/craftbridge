@@ -485,6 +485,15 @@ craftbridge_xtask_build_exec() {
   export CARGO_BUILD_BUILD_DIR="$CARGO_TARGET_DIR"
   craftbridge_cargo_exec_in "${2:-$CRAFTBRIDGE_ROOT/rust}" build --package xtask --locked --quiet --target-dir "$1"
 }
+# A step of the xtask that build wrote, in the exec form craftbridge_guarded_run needs:
+# `craftbridge_xtask_exec <folder> <step…>` becomes the binary Cargo wrote under `debug/` of the
+# `--target-dir` it was given, so the process the guard records is that xtask, named by its path and
+# never by a name the shell could answer with another command.
+craftbridge_xtask_exec() {
+  local folder="$1"
+  shift
+  exec "$folder/debug/xtask" "$@"
+}
 
 # A build the script can end with itself: `craftbridge_guarded_run <command…>` arms the script against
 # cancellation first — traps TERM, INT and HUP — and only then starts the command as a background job of
@@ -498,8 +507,10 @@ craftbridge_xtask_build_exec() {
 # shell's own job list being what says, at the moment of answering, which pids are still this script's
 # unreaped ones — waits for it to end, so the script never ends ahead of its build, and ends with the
 # build's own status. What the answered process starts of its own stands or falls by how that tool
-# answers: `cargo ndk`'s per-target cargos, or a `cargo xtask`'s own cargo, are the tool that started
-# them to end, past what one recorded pid can name. Arming stands before the launch because a
+# answers, past what one recorded pid can name: `cargo ndk`'s per-target cargos are cargo-ndk's to end,
+# and each process an xtask step starts runs in a process group of its own, which that group's own guard
+# kills once xtask has gone (`guarded_output_of`, rust/craftbridge-process, which says what that kill
+# reaches): this wait is for xtask alone, not for them. Arming stands before the launch because a
 # background command is born with the script's answer to cancellation as the script holds it at that
 # moment, and the script answers nothing before its trap has been set: a cancellation landing in the
 # handoff from launch to arming would find no answer standing, end the script on its default disposition

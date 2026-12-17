@@ -31,15 +31,15 @@ regenerate="$(craftbridge_regenerates_bindings "$@")" || exit 64
 # shared binary this script is starting (tools/env.sh).
 work="$(mktemp -d "${TMPDIR:-/tmp}/craftbridge-xcframework.XXXXXX")"
 craftbridge_remove_on_exit "$work"
-# The xtask this script builds is guarded: a run of it that is ended ends that build with it,
-# as tools/env.sh says where the guard stands.
+# Every step of this script that starts a process is guarded, the xtask build and each xtask step alike: a
+# run of it that is ended ends that step's process with it and waits for it, as tools/env.sh says where the
+# guard stands.
 craftbridge_guarded_run craftbridge_xtask_build_exec "$work"
-xtask="$work/debug/xtask"
 
-if [ "$regenerate" = yes ]; then "$xtask" generate; fi
+if [ "$regenerate" = yes ]; then craftbridge_guarded_run craftbridge_xtask_exec "$work" generate; fi
 # The device slice is built for the CPU target tools/env.sh sets once for every build for the iOS device,
 # and says why, so the library that ships is the code the gate's iOS clippy and the device runner compile;
 # xtask hands the variable on to the cargo it starts.
 craftbridge_ios_target_env aarch64-apple-ios
-"$xtask" xcframework
+craftbridge_guarded_run craftbridge_xtask_exec "$work" xcframework
 craftbridge_passed=1
