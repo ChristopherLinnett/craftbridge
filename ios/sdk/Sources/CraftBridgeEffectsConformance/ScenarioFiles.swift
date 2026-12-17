@@ -1,6 +1,7 @@
 // What a scenario's own folder takes before a step's calls are made: the folders of the app the step runs
-// in, the fixtures placed there, and the folder and the files' texts written into a request's parameters.
-// Every runner of the corpus stages a scenario this way, so the staging is written once, beside the model.
+// in, the fixtures placed there, and the folder, the files' texts and what the answer before a request holds
+// written into its parameters. Every runner of the corpus stages a scenario this way, so the staging is
+// written once, beside the model.
 
 import CraftBridge
 import Foundation
@@ -55,6 +56,24 @@ extension JSONValue {
         }
     }
 
+    /// The value at `pointer` (RFC 6901), if the document holds one.
+    public func value(at pointer: String) -> JSONValue? {
+        guard let keys = Self.pointerTokens(pointer) else { return nil }
+        var found = self
+        for key in keys {
+            switch found {
+            case .object(let fields):
+                guard let next = fields[key] else { return nil }
+                found = next
+            case .array(let items):
+                guard let at = Int(key), items.indices.contains(at) else { return nil }
+                found = items[at]
+            default: return nil
+            }
+        }
+        return found
+    }
+
     /// The keys and indexes a pointer (RFC 6901) names, in order, each with its escapes read: none for the
     /// empty pointer, which names the whole document, and nil for a text that is no pointer, since every
     /// other pointer starts with a slash.
@@ -69,17 +88,22 @@ extension JSONValue {
 
 extension Call {
     /// The parameters the request `method` is sent with from the scenario's folder `folder`: `params` with
-    /// the folder's path written wherever they say `<container>`, and under each key of `files` the text
-    /// `read` answers for the file that key names, which is the file's own unless the caller reads another
-    /// way.
+    /// the folder's path written wherever they say `<container>`, under each key of `files` the text `read`
+    /// answers for the file that key names, which is the file's own unless the caller reads another way, and
+    /// under each key of `fromAnswer` the value at its pointer (RFC 6901) of `answer`, the answer of the
+    /// request just before it in its step, so a call names what that request answered as it answered it.
     ///
     /// - Throws: ``CraftError/InvalidParams(detail:)`` for parameters that take a file and are no object,
-    ///   and ``CraftError/Io(detail:)`` for a file that does not read.
+    ///   ``CraftError/Io(detail:)`` for a file that does not read, and ``RunnerFailure`` for parameters that
+    ///   take from an answer and are no object, or an answer that holds nothing at a pointer, or none: the
+    ///   corpus then names a value the plug-in did not answer, which is no failure of the plug-in's.
     public static func parameters(
         of method: String,
         _ params: JSONValue,
         files: [String: String],
         in folder: URL,
+        taking fromAnswer: [String: String],
+        from answer: JSONValue?,
         reading read: (URL) throws -> String = { try String(contentsOf: $0, encoding: .utf8) }
     ) throws -> JSONValue {
         var sent = params.replacing(containerMarker, with: folder.path(percentEncoded: false))
@@ -94,6 +118,17 @@ extension Call {
             }
             sent = .object(fields)
         }
-        return sent
+        guard !fromAnswer.isEmpty else { return sent }
+        guard case .object(var fields) = sent else {
+            throw RunnerFailure(description: "`\(method)`: parameters that take from an answer must be a table")
+        }
+        for (name, pointer) in fromAnswer {
+            guard let taken = answer?.value(at: pointer) else {
+                let held = (try? answer?.jsonText()) ?? "none"
+                throw RunnerFailure(description: "the answer before the call holds nothing at \"\(pointer)\": \(held)")
+            }
+            fields[name] = taken
+        }
+        return .object(fields)
     }
 }

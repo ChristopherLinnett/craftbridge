@@ -71,14 +71,16 @@ internal enum class FrameFormat {
 /** One call on the plug-in's app. */
 internal sealed class Call {
     /**
-     * A request of the engine's method table, with the files whose text it takes as parameters, and the
-     * way its progress is heard when it reports any.
+     * A request of the engine's method table, with the files whose text it takes as parameters, the way its
+     * progress is heard when it reports any, and the parameters it takes from the answer of the request just
+     * before it in its step, each by its pointer (RFC 6901) in that answer.
      */
     data class Request(
         val method: String,
         val params: JSONValue,
         val files: Map<String, String>,
         val progress: Stop?,
+        val fromAnswer: Map<String, String>,
     ) : Call()
 
     /** A frame, written to [out]. */
@@ -229,6 +231,19 @@ private class Table(
             else -> throw RunnerFailure("the key `$key` holds ${value.shown}, not a table")
         }
 
+    /**
+     * The texts of the table at [key] by their names, none when the key is not there: each the [what] its [entry]
+     * holds, and an entry holding anything else refused as such.
+     */
+    fun textsOf(
+        key: String,
+        entry: String,
+        what: String,
+    ): Map<String, String> =
+        entriesOf(key).mapValues { (name, text) ->
+            (text as? JSONValue.Text)?.value ?: throw RunnerFailure("the $entry `$name` holds ${text.shown}, not $what")
+        }
+
     fun flag(key: String): Boolean? =
         when (val value = entries[key]) {
             null -> null
@@ -295,7 +310,7 @@ private fun decodeCall(value: JSONValue): Call {
         tableOf(
             value,
             mapOf(
-                "request" to setOf("kind", "method", "params", "files", "progress"),
+                "request" to setOf("kind", "method", "params", "files", "progress", "from_answer"),
                 "frame" to setOf("kind", "params", "format", "out"),
                 "mcp" to setOf("kind"),
             ),
@@ -306,11 +321,9 @@ private fun decodeCall(value: JSONValue): Call {
             Call.Request(
                 method = table.text("method"),
                 params = params,
-                files =
-                    table.entriesOf("files").mapValues { (name, path) ->
-                        (path as? JSONValue.Text)?.value ?: throw RunnerFailure("the file `$name` holds ${path.shown}, not a path")
-                    },
+                files = table.textsOf("files", "file", "a path"),
                 progress = table.value("progress")?.let(::decodeStop),
+                fromAnswer = table.textsOf("from_answer", "parameter", "a pointer"),
             )
         }
 

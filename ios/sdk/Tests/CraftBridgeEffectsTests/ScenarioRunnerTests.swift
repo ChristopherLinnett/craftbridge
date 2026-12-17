@@ -347,6 +347,48 @@ private let scenarioFolders = runFolder(scenarioFoldersName)
         #expect(read.failures.isEmpty && read.steps == 1 && read.checks == 1, "\(read.failures)")
     }
 
+    /// A `run` of two `comp.new` steps answers each step's `{comp}`, the parameters `comp.info` takes, and leaves
+    /// the second composition the active one: a call given the first step's answer as its `params` describes
+    /// the first, where a call that took nothing would describe the active one. A value the answer does not
+    /// hold is the runner's failure, never the plug-in's.
+    @Test func aParameterTakenFromAnAnswerIsTheValueTheRequestBeforeAnsweredThere() async throws {
+        let made = """
+            [[scenario.step.call]]
+            kind = "request"
+            method = "run"
+            params = { steps = [\
+            { command = "comp.new", params = { name = "First", width = 8, height = 6 } }, \
+            { command = "comp.new", params = { name = "Second", width = 8, height = 6 } }] }
+
+            """
+        func info(_ pointer: String) -> String {
+            """
+            [[scenario.step.call]]
+            kind = "request"
+            method = "exec"
+            params = { command = "comp.info" }
+            from_answer = { params = "\(pointer)" }
+
+            """
+        }
+        let named = "[[scenario.expect]]\nstep = 0\npointer = \"/name\"\nequals = \"First\"\n"
+        let taken = await ScenarioRunner(root: scenarioFolders).run(
+            try scenario(calls: made + info("/0/result"), named))
+        #expect(taken.failures.isEmpty && taken.checks == 1, "\(taken.failures)")
+        let missing = await ScenarioRunner(root: scenarioFolders).run(try scenario(calls: made + info("/nope")))
+        let said = missing.failures.first ?? "none"
+        #expect(
+            missing.failures.count == 1
+                && said.hasPrefix(#"step 0: the answer before the call holds nothing at "/nope": [{"#), "\(said)")
+        let first = await ScenarioRunner(root: scenarioFolders).run(try scenario(calls: info("")))
+        #expect(first.failures == [#"step 0: the answer before the call holds nothing at "": none"#])
+        let listed =
+            "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"exec\"\nparams = [1]\n"
+            + "from_answer = { params = \"\" }\n"
+        let refused = await ScenarioRunner(root: scenarioFolders).run(try scenario(calls: made + listed))
+        #expect(refused.failures == ["step 0: `exec`: parameters that take from an answer must be a table"])
+    }
+
     @Test func aFileTheScenarioNamesThatCannotBeReadOrWrittenIsThePlugInsFailureInItsOwnWords() async throws {
         let comp = """
             [[scenario.step.call]]
@@ -481,7 +523,7 @@ private let scenarioFolders = runFolder(scenarioFoldersName)
     private func stopping(at fraction: String?) throws -> Stop {
         let progress = fraction.map { "{ cancel_at = \($0) }" } ?? "{}"
         let call = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"export\"\nprogress = \(progress)\n"
-        guard case .request(_, _, _, let stop?)? = try scenario(calls: call).steps.first?.calls.first else {
+        guard case .request(_, _, _, let stop?, _)? = try scenario(calls: call).steps.first?.calls.first else {
             throw RunnerFailure(description: "no stop in \(progress)")
         }
         return stop

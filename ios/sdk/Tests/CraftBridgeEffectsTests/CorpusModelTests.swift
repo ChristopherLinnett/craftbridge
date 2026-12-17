@@ -40,11 +40,11 @@ import Testing
         #expect(scenario.steps.count == 1 && scenario.expects.isEmpty && scenario.folders.isEmpty)
         let step = try #require(scenario.steps.first)
         #expect(step.host == nil && step.stdin.isEmpty && step.calls.count == 1)
-        guard case .request("info", let params, let files, let stop)? = step.calls.first else {
+        guard case .request("info", let params, let files, let stop, let fromAnswer)? = step.calls.first else {
             Issue.record("the step's call is not the request of `info`: \(step.calls)")
             return
         }
-        #expect(params == [:] && files.isEmpty && stop == nil)
+        #expect(params == [:] && files.isEmpty && stop == nil && fromAnswer.isEmpty)
     }
 
     @Test func aKeyOrAKindTheRunnerDoesNotReadIsRefusedNotIgnored() {
@@ -89,7 +89,7 @@ import Testing
     @Test func theKeysEachKindOfCheckHasAreRead() throws {
         let text =
             corpus(
-                "progress = { cancel_at = 0.5 }\nfiles = { script = \"a.jsonl\" }",
+                "progress = { cancel_at = 0.5 }\nfiles = { script = \"a.jsonl\" }\nfrom_answer = { comp = \"/comp\" }",
                 step: "args = [\"x\"]\nfails = true\nstdin = [\"l\"]")
                 + """
                 [[scenario.expect]]
@@ -127,11 +127,11 @@ import Testing
         let scenario = try #require(try Corpus(toml: text).scenarios.first)
         let step = try #require(scenario.steps.first)
         #expect(step.stdin == ["l"])
-        guard case .request(_, _, let files, let stop)? = step.calls.first else {
+        guard case .request(_, _, let files, let stop, let fromAnswer)? = step.calls.first else {
             Issue.record("no request: \(step.calls)")
             return
         }
-        #expect(files == ["script": "a.jsonl"] && stop?.cancelAt == 0.5)
+        #expect(files == ["script": "a.jsonl"] && stop?.cancelAt == 0.5 && fromAnswer == ["comp": "/comp"])
         let expect = try #require(scenario.expects.first)
         #expect((expect.step, expect.output, expect.pointer, expect.equals) == (0, 1, "/a", 90))
         #expect(scenario.sames.count == 1 && scenario.compares.map(\.actual) == ["a.png", "a.mp4"])
@@ -156,7 +156,7 @@ import Testing
                 )
             ).scenarios.first
         )
-        guard case .request(_, let params, _, _)? = scenario.steps.first?.calls.first else {
+        guard case .request(_, let params, _, _, _)? = scenario.steps.first?.calls.first else {
             Issue.record("no request")
             return
         }
@@ -180,7 +180,7 @@ import Testing
     @Test func aCallIsStoppedAtTheFractionOfItsFramesAndNeverBeforeItHasSaidHowManyItHas() throws {
         func stop(_ fraction: String) throws -> Stop {
             let scenario = try #require(try Corpus(toml: corpus("progress = \(fraction)")).scenarios.first)
-            guard case .request(_, _, _, let stop?)? = scenario.steps.first?.calls.first else {
+            guard case .request(_, _, _, let stop?, _)? = scenario.steps.first?.calls.first else {
                 throw RunnerFailure(description: "no stop in \(fraction)")
             }
             return stop

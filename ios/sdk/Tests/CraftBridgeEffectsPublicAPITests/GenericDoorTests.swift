@@ -44,6 +44,12 @@ enum Answer: Equatable, Sendable, CustomStringConvertible {
         case .refused(let error): "refused: \(error)"
         }
     }
+
+    /// The reply, or nil for a picture or a refusal: what a call after it takes from.
+    var reply: JSONValue? {
+        guard case .reply(let reply) = self else { return nil }
+        return reply
+    }
 }
 
 /// One call as it was made: the door it goes through, the method it asks, what the corpus's rules name its
@@ -106,7 +112,7 @@ private struct Replay {
         var made: [Made] = []
         do {
             for call in step.doorCalls {
-                guard let one = try await make(call, on: engine) else { continue }
+                guard let one = try await make(call, on: engine, after: made.last?.answer.reply) else { continue }
                 made.append(one)
                 if case .refused = one.answer { break }
             }
@@ -133,20 +139,24 @@ private struct Replay {
         try JSONValue(readingJSON: try params.writtenAsJSON())
     }
 
-    /// `call` as it was made on `engine`, or nil for a call that goes through no door.
-    private func make(_ call: Call, on engine: EffectsEngine) async throws -> Made? {
+    /// `call` as it was made on `engine` after the call that answered `before`, or nil for a call that goes
+    /// through no door.
+    private func make(_ call: Call, on engine: EffectsEngine, after before: JSONValue?) async throws -> Made? {
         guard let (door, method) = door(of: call), let measuredAs = call.measuredAs,
-            let (answer, typed) = try await answer(to: call, on: engine)
+            let (answer, typed) = try await answer(to: call, on: engine, after: before)
         else { return nil }
         return Made(door: door, method: method, measuredAs: measuredAs, typed: typed, answer: answer)
     }
 
-    /// What `call` answers on `engine`, and whether a typed call made it, or nil for a call that goes through
-    /// no door.
-    private func answer(to call: Call, on engine: EffectsEngine) async throws -> (Answer, typed: Bool)? {
+    /// What `call` answers on `engine` after the call that answered `before`, and whether a typed call made it,
+    /// or nil for a call that goes through no door.
+    private func answer(to call: Call, on engine: EffectsEngine, after before: JSONValue?) async throws
+        -> (Answer, typed: Bool)?
+    {
         switch call {
-        case .request(let method, let params, let files, nil):
-            let sent = try Call.parameters(of: method, params, files: files, in: container)
+        case .request(let method, let params, let files, nil, let fromAnswer):
+            let sent = try Call.parameters(
+                of: method, params, files: files, in: container, taking: fromAnswer, from: before)
             let typed = route == .typed ? typedRequest(method, sent) : nil
             let answer = try await answered {
                 if let typed { return .reply(try await typed(engine)) }
@@ -158,8 +168,9 @@ private struct Replay {
                 return .reply(try await engine.request(method, try handed(sent)))
             }
             return (answer, typed != nil)
-        case .request(let method, let params, let files, let stop?):
-            let sent = try Call.parameters(of: method, params, files: files, in: container)
+        case .request(let method, let params, let files, let stop?, let fromAnswer):
+            let sent = try Call.parameters(
+                of: method, params, files: files, in: container, taking: fromAnswer, from: before)
             let typed = route == .typed ? typedJob(method, sent) : nil
             let hearing = Hearing(stop: stop)
             let progress: ProgressHandler = { done, total, _ in hearing.hear(done: done, total: total) }
@@ -212,8 +223,8 @@ private let coveredMethods: Set<String> = [
 /// The door a call goes through, and the method it asks, or nil for a line of MCP, which goes through none.
 private func door(of call: Call) -> (door: Door, method: String)? {
     switch call {
-    case .request(let method, _, _, nil): (.request, method)
-    case .request(let method, _, _, _?): (.job, method)
+    case .request(let method, _, _, nil, _): (.request, method)
+    case .request(let method, _, _, _?, _): (.job, method)
     case .frame: (.frame, frameMethod)
     case .mcp: nil
     }
@@ -223,11 +234,13 @@ private func door(of call: Call) -> (door: Door, method: String)? {
 private let anywhere = URL(filePath: "/", directoryHint: .isDirectory)
 
 /// Whether a typed call spells `call`, read from the corpus alone: a parameter a file holds is a text,
-/// whatever the file says.
+/// whatever the file says, and one an answer gives is left out.
 private func isSpelt(_ call: Call) throws -> Bool {
     switch call {
-    case .request(let method, let params, let files, let stop):
-        let sent = try Call.parameters(of: method, params, files: files, in: anywhere) { _ in "" }
+    case .request(let method, let params, let files, let stop, _):
+        let sent = try Call.parameters(of: method, params, files: files, in: anywhere, taking: [:], from: nil) {
+            _ in ""
+        }
         return stop == nil ? typedRequest(method, sent) != nil : typedJob(method, sent) != nil
     case .frame(let params, _, _):
         return TypedFrame(params) != nil
@@ -241,9 +254,9 @@ private func isSpelt(_ call: Call) throws -> Bool {
 /// tests or of the typed call, and never a request quietly held to nothing.
 private func whyTheDoorAlone(makes call: Call) -> String? {
     switch call {
-    case .request(let method, _, _, _) where !coveredMethods.contains(method):
+    case .request(let method, _, _, _, _) where !coveredMethods.contains(method):
         "no typed call asks `\(method)`"
-    case .request("export", let params, _, _) where params["output"] == nil:
+    case .request("export", let params, _, _, _) where params["output"] == nil:
         "the typed `export` names the file it writes, and an export of the project's own queue names none"
     case .frame(let params, _, _) where params["template"] != nil:
         "the typed `frame` has no argument for a template"

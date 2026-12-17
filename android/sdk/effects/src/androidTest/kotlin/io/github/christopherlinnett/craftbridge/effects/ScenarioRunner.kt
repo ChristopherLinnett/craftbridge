@@ -212,7 +212,7 @@ internal class ScenarioRunner(
             var printed: List<JSONValue> = emptyList()
             for (call in step.calls) {
                 try {
-                    printed = make(call, engine, folder, step.stdin)
+                    printed = make(call, engine, folder, step.stdin, printed.firstOrNull())
                 } catch (refused: CraftException) {
                     return Printed(listOf(documentOf(refused)), refused, rendersOn)
                 }
@@ -224,12 +224,13 @@ internal class ScenarioRunner(
         }
     }
 
-    /** One call's answer as the documents its step prints. */
+    /** One call's answer as the documents its step prints, made after the call that answered [before]. */
     private suspend fun make(
         call: Call,
         engine: EffectsEngine,
         folder: File,
         input: List<String>,
+        before: JSONValue?,
     ): List<JSONValue> {
         val at = folder.path
         return when (call) {
@@ -250,6 +251,7 @@ internal class ScenarioRunner(
                         }
                     sent = JSONValue.Object(fields + (name to JSONValue.Text(text)))
                 }
+                sent = taking(call, sent, before)
                 val stop = call.progress
                 listOf(if (stop == null) engine.request(call.method, sent) else Listening(stop).run(call.method, sent, engine))
             }
@@ -278,6 +280,30 @@ internal class ScenarioRunner(
                 input.mapNotNull { line -> engine.mcp(line.replace(CONTAINER, at))?.let(::jsonValueOf) }
             }
         }
+    }
+
+    /**
+     * [sent], the parameters of [call], with each parameter its `from_answer` names given the value at its
+     * pointer (RFC 6901) of [before], the answer of the request just before it in its step: so a call names
+     * what that request answered as it answered it. An answer that holds nothing there, or none, and
+     * parameters that are no object, fail as the runner's own failure: the corpus names a value the plug-in
+     * did not answer, which is no failure of the plug-in's.
+     */
+    private fun taking(
+        call: Call.Request,
+        sent: JSONValue,
+        before: JSONValue?,
+    ): JSONValue {
+        if (call.fromAnswer.isEmpty()) return sent
+        val fields =
+            (sent as? JSONValue.Object)?.entries
+                ?: throw RunnerFailure("`${call.method}`: parameters that take from an answer must be a table")
+        val taken =
+            call.fromAnswer.mapValues { (_, pointer) ->
+                before?.valueAt(pointer)
+                    ?: throw RunnerFailure("the answer before the call holds nothing at \"$pointer\": ${before?.let(::jsonText) ?: "none"}")
+            }
+        return JSONValue.Object(fields + taken)
     }
 
     internal companion object {

@@ -92,7 +92,7 @@ extension Call {
     /// every such method's.
     var measuredAs: String? {
         switch self {
-        case .request(let method, _, _, nil): method
+        case .request(let method, _, _, nil, _): method
         case .request: "a render"
         case .frame: "a frame"
         case .mcp: nil

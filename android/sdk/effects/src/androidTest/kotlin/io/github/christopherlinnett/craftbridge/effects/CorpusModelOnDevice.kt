@@ -84,6 +84,8 @@ private fun refusedCorpora(): List<Pair<String, String>> =
             "the file `script` holds 1, not a path",
         corpusOfOneStep().replace("method = \"info\"", "method = \"info\"\nfiles = [\"a.jsonl\"]") to
             "the key `files` holds [\"a.jsonl\"], not a table",
+        corpusOfOneStep().replace("method = \"info\"", "method = \"info\"\nfrom_answer = { comp = 1 }") to
+            "the parameter `comp` holds 1, not a pointer",
         corpusOfOneStep() + "[[scenario.compare]]\nkind = \"pixels\"\nactual = \"a\"\nreference = \"a\"\ntolerance = 256\n" to
             "the key `tolerance` holds 256, not a level from 0 to 255",
         corpusOfOneStep() + "[[scenario.compare]]\nkind = \"pixels\"\nactual = \"a\"\nreference = \"a\"\ncap = -1\n" to
@@ -98,7 +100,7 @@ private fun refusedCorpora(): List<Pair<String, String>> =
 /** The keys each kind of check has, written in one corpus. */
 private val everyKey =
     corpusOfOneStep(
-        "progress = { cancel_at = 0.5 }\nfiles = { script = \"a.jsonl\" }",
+        "progress = { cancel_at = 0.5 }\nfiles = { script = \"a.jsonl\" }\nfrom_answer = { comp = \"/comp\" }",
         step = "args = [\"x\"]\nfails = true\nstdin = [\"l\"]",
     ) +
         """
@@ -157,7 +159,7 @@ internal val corpusModelChecks: List<Case> =
             ) { "the scenario holds more than its step" }
             val step = scenario.steps.single()
             require(step.host == null && step.stdin.isEmpty() && step.calls.size == 1) { "the step holds more than its call: $step" }
-            agreed(step.calls.single(), Call.Request("info", JSONValue.Object(emptyMap()), emptyMap(), null), "the step's call")
+            agreed(step.calls.single(), Call.Request("info", JSONValue.Object(emptyMap()), emptyMap(), null, emptyMap()), "the step's call")
         },
         Case("a key or a kind the runner does not read is refused, not ignored") {
             for ((text, why) in refusedCorpora()) {
@@ -172,6 +174,7 @@ internal val corpusModelChecks: List<Case> =
             val call = step.calls.single() as Call.Request
             agreed(call.files, mapOf("script" to "a.jsonl"), "the call's files")
             agreed(call.progress, Stop(0.5), "the call's stop")
+            agreed(call.fromAnswer, mapOf("comp" to "/comp"), "what the call takes from the answer before it")
             val expect = scenario.expects.single()
             agreed(listOf(expect.step, expect.output, expect.pointer, expect.equals), listOf(0, 1, "/a", num(90.0)), "the expectation")
             agreed(scenario.sames.size, 1, "the comparisons of output")

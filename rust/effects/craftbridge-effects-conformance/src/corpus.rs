@@ -138,7 +138,9 @@ pub(crate) enum FrameFormat {
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub(crate) enum Call {
     /// `CraftApp::request`: the method and its parameters; each `files` entry puts the text of a file
-    /// in the parameter of that name. With `progress` the call is `CraftApp::request_with_progress`, which
+    /// in the parameter of that name, and each `from_answer` entry the value at that pointer (RFC 6901)
+    /// of the answer of the request just before it in the step, so a call names what that request
+    /// answered as it answered it. With `progress` the call is `CraftApp::request_with_progress`, which
     /// is how `export` and `template.render` run.
     Request {
         method: String,
@@ -148,6 +150,8 @@ pub(crate) enum Call {
         files: BTreeMap<String, String>,
         #[serde(default)]
         progress: Option<Progress>,
+        #[serde(default)]
+        from_answer: BTreeMap<String, String>,
     },
     /// `CraftApp::frame`: the frame written to `out`.
     Frame {
@@ -360,11 +364,20 @@ fn scenario_errors(scenario: &Scenario) -> Vec<String> {
         if !scenario.sides.runs_oracle() && !step.args.is_empty() {
             errors.push(format!("{id}: step {index} has `args`, but the scenario runs on the plug-in alone"));
         }
-        for call in &step.calls {
+        for (place, call) in step.calls.iter().enumerate() {
             if let Call::Request { progress: Some(Progress { cancel_at: Some(at) }), .. } = call
                 && !(*at > 0.0 && *at <= 1.0)
             {
                 errors.push(format!("{id}: step {index} cancels at {at}, which must be a fraction of the frames above 0 and up to 1"));
+            }
+            // Every runner keeps the answer of the request before a call, and a line of MCP or a frame is no
+            // request: a phone's runner that leaves one out would take from another answer than this one does.
+            let before = place.checked_sub(1).and_then(|before| step.calls.get(before));
+            if let Call::Request { from_answer, .. } = call
+                && !from_answer.is_empty()
+                && !matches!(before, Some(Call::Request { .. }))
+            {
+                errors.push(format!("{id}: step {index}, call {place} takes from the answer of the request before it, and none is before it"));
             }
         }
         let mut inside = step.host.plugins.iter().map(String::as_str).chain(step.calls.iter().flat_map(call_paths));
@@ -555,6 +568,24 @@ reference_frame = 0
             assert!(errors(&with(&format!("{{ cancel_at = {outside} }}"))).contains("which must be a fraction of the frames above 0 and up to 1"), "{outside}");
         }
         assert!(errors(&with("{ cancel_after = 0.5 }")).contains("does not parse"));
+    }
+
+    #[test]
+    fn a_call_takes_from_the_answer_of_a_request_just_before_it_and_from_nothing_else() {
+        let taking = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"exec\"\nfrom_answer = { params = \"\" }\n";
+        let after = |before: &str| GOOD.replace("method = \"info\"\n", &format!("method = \"info\"\n{before}{taking}"));
+        let corpus = Corpus::parse(&after("")).expect("a call after a request takes from its answer");
+        let calls = corpus.scenarios.first().and_then(|scenario| scenario.steps.first()).map(|step| step.calls.as_slice());
+        assert!(
+            matches!(calls, Some([Call::Request { from_answer: none, .. }, Call::Request { from_answer: taken, .. }])
+                if none.is_empty() && taken.get("params").map(String::as_str) == Some("")),
+            "{calls:?}"
+        );
+        let refused = "step 0, call 1 takes from the answer of the request before it, and none is before it";
+        assert!(errors(&after("[[scenario.step.call]]\nkind = \"mcp\"\n")).contains(&refused.replace("call 1", "call 2")));
+        let first = GOOD.replace("method = \"info\"\n", "method = \"info\"\nfrom_answer = { params = \"\" }\n");
+        assert!(errors(&first).contains(&refused.replace("call 1", "call 0")), "{}", errors(&first));
+        assert!(errors(&after("").replace("from_answer = { params = \"\" }", "from_answer = { params = 1 }")).contains("does not parse"));
     }
 
     #[test]

@@ -98,7 +98,7 @@ pub(crate) fn run(plan: &str, stdin: &str, container: &Path, config: PathBuf) ->
     }
     let mut printed = String::new();
     for call in &plan.calls {
-        match make(&mut app, call, stdin, container, &hold) {
+        match make(&mut app, call, &printed, stdin, container, &hold) {
             Ok(text) => printed = text,
             Err(Unanswered::Plugin(error)) => return Ok(failure(&error).to_string()),
             Err(Unanswered::Runner(why)) => return Err(why),
@@ -107,10 +107,10 @@ pub(crate) fn run(plan: &str, stdin: &str, container: &Path, config: PathBuf) ->
     Ok(printed)
 }
 
-/// One call's answer as the text its step prints.
-fn make(app: &mut EffectCraftApp, call: &Call, stdin: &str, container: &Path, hold: &Hold) -> Result<String, Unanswered> {
+/// One call's answer as the text its step prints, made after the call that printed `before`.
+fn make(app: &mut EffectCraftApp, call: &Call, before: &str, stdin: &str, container: &Path, hold: &Hold) -> Result<String, Unanswered> {
     match call {
-        Call::Request { method, params, files, progress } => {
+        Call::Request { method, params, files, progress, from_answer } => {
             let mut params = params.clone();
             for (name, path) in files {
                 let text = std::fs::read_to_string(container.join(path)).map_err(|error| CraftError::io(format!("cannot read {path}: {error}")))?;
@@ -118,6 +118,12 @@ fn make(app: &mut EffectCraftApp, call: &Call, stdin: &str, container: &Path, ho
                     Some(object) => object.insert(name.clone(), Value::String(text)),
                     None => return Err(CraftError::invalid_params(format!("`{method}`: parameters that take a file must be an object")).into()),
                 };
+            }
+            for (name, pointer) in from_answer {
+                let taken = answered(before, pointer).map_err(Unanswered::Runner)?;
+                let object =
+                    params.as_object_mut().ok_or_else(|| Unanswered::Runner(format!("`{method}`: parameters that take from an answer must be a table")))?;
+                object.insert(name.clone(), taken);
             }
             match progress {
                 None => Ok(app.request(method, params)?.to_string()),
@@ -139,6 +145,18 @@ fn make(app: &mut EffectCraftApp, call: &Call, stdin: &str, container: &Path, ho
         }
         Call::Mcp {} => Ok(stdin.lines().filter_map(|line| app.mcp(line)).collect::<Vec<_>>().join("\n")),
     }
+}
+
+/// The value at `pointer` (RFC 6901) of the answer the request before a call printed, `before`. An answer
+/// that holds nothing there fails the step as the runner's failure: the plug-in answered what it answered,
+/// and the corpus named a value it does not hold.
+fn answered(before: &str, pointer: &str) -> Result<Value, String> {
+    let answer = crate::documents::stream(before)?.into_iter().next();
+    answer
+        .as_ref()
+        .and_then(|answer| answer.pointer(pointer))
+        .cloned()
+        .ok_or_else(|| format!("the answer before the call holds nothing at {pointer:?}: {before}"))
 }
 
 /// A call that runs long: its answer, with the listener of the call told to stop once `progress` says so,
@@ -215,6 +233,29 @@ mod tests {
         let answer = run(&plan("", frame), "", scratch.path(), scratch.path().join(".config")).expect("runs");
         assert_eq!(serde_json::from_str::<Value>(&answer).expect("JSON"), serde_json::json!({"width": 8, "height": 6}));
         assert_eq!(image::open(&out).expect("a PNG").to_rgba8().dimensions(), (8, 6));
+    }
+
+    /// A `run` of two `comp.new` steps answers each step's `{comp}`, the parameters `comp.info` takes, and leaves
+    /// the second composition the active one: a call given the first step's answer as its `params` describes the
+    /// first, where a call that took nothing would describe the active one. A value the answer does not hold
+    /// fails the step as the runner's failure, never as the plug-in's.
+    #[test]
+    fn a_parameter_taken_from_an_answer_is_the_value_the_request_before_answered_there() {
+        let made = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"run\"\nparams = { steps = [{ command = \"comp.new\", params = { name = \"First\", width = 8, height = 6 } }, { command = \"comp.new\", params = { name = \"Second\", width = 8, height = 6 } }] }\n";
+        let info = |pointer: &str| {
+            format!(
+                "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"exec\"\nparams = {{ command = \"comp.info\" }}\nfrom_answer = {{ params = \"{pointer}\" }}\n"
+            )
+        };
+        let (_scratch, answer) = printed("", &format!("{made}{}", info("/0/result")), "");
+        let described: Value = serde_json::from_str(&answer.expect("runs")).expect("JSON");
+        assert_eq!((described["id"].as_u64(), described["name"].as_str()), (Some(1), Some("First")), "{described}");
+        let (_scratch, missing) = printed("", &format!("{made}{}", info("/nope")), "");
+        let why = missing.expect_err("the runner's failure");
+        assert!(why.starts_with("the answer before the call holds nothing at \"/nope\": [{"), "{why}");
+        let listed = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"exec\"\nparams = [1]\nfrom_answer = { params = \"\" }\n";
+        let (_scratch, refused) = printed("", &format!("{made}{listed}"), "");
+        assert_eq!(refused, Err("`exec`: parameters that take from an answer must be a table".to_string()));
     }
 
     #[test]

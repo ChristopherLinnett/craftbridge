@@ -8,6 +8,17 @@ import CraftBridge
 import Foundation
 import TOMLDecoder
 
+/// A failure of the runner, not of the plug-in: the scenario cannot be judged.
+public struct RunnerFailure: Error, Equatable, CustomStringConvertible {
+    /// Why the scenario cannot be judged.
+    public let description: String
+
+    /// The failure `description` says.
+    public init(description: String) {
+        self.description = description
+    }
+}
+
 /// A key of any table, so the table's own keys can be listed.
 private struct AnyKey: CodingKey {
     let stringValue: String
@@ -251,9 +262,11 @@ public enum FrameFormat: String, Decodable, Sendable {
 
 /// One call on the plug-in's app.
 public enum Call: Decodable, Sendable {
-    /// A request of the engine's method table, with the files whose text it takes as parameters, and the
-    /// way its progress is heard when it reports any.
-    case request(method: String, params: JSONValue, files: [String: String], progress: Stop?)
+    /// A request of the engine's method table, with the files whose text it takes as parameters, the way
+    /// its progress is heard when it reports any, and the parameters it takes from the answer of the request
+    /// just before it in its step, each by its pointer (RFC 6901) in that answer.
+    case request(
+        method: String, params: JSONValue, files: [String: String], progress: Stop?, fromAnswer: [String: String])
     /// A frame, written to `out`.
     case frame(params: JSONValue, format: FrameFormat, out: String)
     /// Every line of the step's input, each reply a document of the output.
@@ -261,6 +274,7 @@ public enum Call: Decodable, Sendable {
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
         case kind, method, params, files, progress, format, out
+        case fromAnswer = "from_answer"
     }
 
     private enum Kind: String, Decodable { case request, frame, mcp }
@@ -270,7 +284,7 @@ public enum Call: Decodable, Sendable {
         let kind = try decoder.table(CodingKeys.self, allowing: names(CodingKeys.self)).decode(Kind.self, forKey: .kind)
         let known: Set<String>
         switch kind {
-        case .request: known = ["kind", "method", "params", "files", "progress"]
+        case .request: known = ["kind", "method", "params", "files", "progress", "from_answer"]
         case .frame: known = ["kind", "params", "format", "out"]
         case .mcp: known = ["kind"]
         }
@@ -282,7 +296,8 @@ public enum Call: Decodable, Sendable {
                 method: try table.decode(String.self, forKey: .method),
                 params: params,
                 files: try table.decodeIfPresent([String: String].self, forKey: .files) ?? [:],
-                progress: try table.decodeIfPresent(Stop.self, forKey: .progress)
+                progress: try table.decodeIfPresent(Stop.self, forKey: .progress),
+                fromAnswer: try table.decodeIfPresent([String: String].self, forKey: .fromAnswer) ?? [:]
             )
         case .frame:
             self = .frame(

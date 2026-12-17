@@ -44,6 +44,7 @@ mod tests {
                 params: serde_json::json!({"path": "<container>/x"}),
                 files: Default::default(),
                 progress: None,
+                from_answer: Default::default(),
             }],
         }
     }
