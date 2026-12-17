@@ -4,12 +4,16 @@
 //!
 //! The run belongs to the process that started the command, its caller: a run still waiting when its
 //! caller has gone never starts, and one running is asked to end (`TERM` to its process group, which a
-//! run's own cleanup answers) and is killed once [`GRACE`] is out. The lock is let go only once the run
-//! has ended, so the next run never meets this one's cleanup. The program runs in a process group of
-//! its own whose guard ends it should this command go first, so a kill of this command itself leaves
-//! nothing of the run behind either, bar what `craftbridge_process::Group` says that guard's one kill can
-//! miss, though nothing then cleans up after it; and the system lets go of the lock however this command
-//! ends.
+//! run's own cleanup answers) and is killed once [`GRACE`] is out, as far as `craftbridge_process::Killed`
+//! says. The lock is let go only once the run has ended, so the next run never meets this one's cleanup.
+//!
+//! The program runs in a process group of its own whose guard kills it should this command go first,
+//! however it goes, though nothing then cleans up after the run. The system lets go of the lock as such a
+//! command ends, so the next run can start before the guard's kill has landed; and on macOS that kill can
+//! miss a child a process of the run forks at its instant, which then runs on beside the next run until it
+//! ends by itself (`craftbridge_process::Group`), with nothing left to tell of it. And whichever way the run
+//! ends, a process of it running as another user, which neither this command nor its guard may signal,
+//! outlives it.
 //!
 //! The program is told it holds the lock by a variable naming the lock and this command's process id,
 //! which a program checks against its own parent — the one fact no inherited or exported variable can
@@ -21,7 +25,7 @@ use std::io::Write;
 use std::os::unix::process::parent_id;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, ExitStatus};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 /// How often the wait for the program looks again, at the program and at the caller.
 const POLL: Duration = Duration::from_millis(20);
@@ -122,18 +126,19 @@ fn ended(group: &mut Group, program: &str) -> Result<Option<ExitStatus>, String>
 
 /// Stop the run of a caller that has gone: its process group is asked to end, as a terminal's Ctrl-C asks
 /// the run in its foreground, so the run's own cleanup runs while this command still holds the lock,
-/// and whatever has not ended once `grace` is out is killed. The command gives the run [`GRACE`] — the
-/// bound a real cleanup needs room for; `grace` is a parameter so its test can outwait it without
-/// waiting out the bound itself.
+/// and whatever has not ended once `grace` is out is killed, which the failure reports in the stop's own
+/// words. The command gives the run [`GRACE`] — the bound a real cleanup needs room for; `grace` is a
+/// parameter so its test can outwait it without waiting out the bound itself.
 pub(crate) fn stopped(group: &mut Group, subject: &str, program: &str, grace: Duration) -> Result<ExitStatus, String> {
     group.signal("TERM")?;
-    let deadline = Instant::now() + grace;
-    while Instant::now() < deadline {
-        if let Some(status) = ended(group, program)? {
-            return Ok(status);
-        }
-        std::thread::sleep(POLL);
+    let mut status = Ok(None);
+    craftbridge_process::poll_until(grace, || {
+        status = ended(group, program);
+        !matches!(status, Ok(None))
+    });
+    if let Some(status) = status? {
+        return Ok(status);
     }
-    group.stop()?;
-    Err(format!("the run for {subject} did not end within {} seconds of being asked, and was killed", grace.as_secs()))
+    let killed = group.stop()?;
+    Err(format!("the run for {subject} did not end within {} seconds of being asked, and {killed}", grace.as_secs()))
 }

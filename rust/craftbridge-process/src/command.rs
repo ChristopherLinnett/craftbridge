@@ -14,7 +14,7 @@ pub fn output_of(command: &mut Command) -> Result<Output, String> {
 /// what that kill can miss). Nothing waits for that kill, so the group can run on for that moment after this
 /// program has ended. A process that ends by itself takes only its guard with it: anything it started that
 /// still runs then is no longer watched and runs on until it ends by itself. A failure to collect the output
-/// stops the whole group before the error is returned.
+/// stops the group ([`Group::stop`]) before the error is returned.
 pub fn guarded_output_of(command: &mut Command) -> Result<Output, String> {
     let program = command.get_program().to_string_lossy().into_owned();
     let failed = |error: std::io::Error| format!("could not run {program}: {error}");

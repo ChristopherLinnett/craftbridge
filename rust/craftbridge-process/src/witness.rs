@@ -46,18 +46,19 @@ impl Witness {
     }
 
     /// The next byte a process wrote, waiting up to `within`; none once every writer has gone, or when none
-    /// came in time.
+    /// came in time. A `within` past what the clock can count is an error.
     pub fn said(&mut self, within: Duration) -> Result<Option<u8>, String> {
-        match self.next(Instant::now() + within)? {
+        match self.next(self.deadline(within)?)? {
             Some(Some(byte)) => Ok(Some(byte)),
             _ => Ok(None),
         }
     }
 
     /// Whether every process that opened the pipe has ended within `within`, reading past whatever they
-    /// still write. A pipe no process ever opened has not ended.
+    /// still write. A pipe no process ever opened has not ended. A `within` past what the clock can count is
+    /// an error.
     pub fn ended(&mut self, within: Duration) -> Result<bool, String> {
-        let deadline = Instant::now() + within;
+        let deadline = self.deadline(within)?;
         loop {
             match self.next(deadline)? {
                 Some(Some(_)) => continue,
@@ -65,6 +66,11 @@ impl Witness {
                 None => return Ok(false),
             }
         }
+    }
+
+    /// The instant `within` from now, or an error naming a wait longer than the clock can count.
+    fn deadline(&self, within: Duration) -> Result<Instant, String> {
+        crate::poll::deadline(within).ok_or_else(|| format!("cannot wait {within:?} for {}: the clock counts no instant that far ahead", self.path.display()))
     }
 
     /// What the reader heard next, waiting until `deadline`: a byte, the end, or nothing in time.
@@ -148,6 +154,15 @@ pub(crate) mod tests {
         child.wait().unwrap();
         assert_eq!(witness.ended(WITHIN), Ok(true), "the pipe never ended once its writer had gone");
         assert_eq!(witness.said(WITHIN), Ok(None), "an ended pipe says nothing more");
+    }
+
+    /// A wait too long for the clock to count is refused, naming the wait and the pipe, never a panic.
+    #[test]
+    fn a_wait_past_what_the_clock_counts_is_refused() {
+        let mut witness = witness();
+        let refused = format!("cannot wait {:?} for {}: the clock counts no instant that far ahead", Duration::MAX, witness.path().display());
+        assert_eq!(witness.said(Duration::MAX), Err(refused.clone()));
+        assert_eq!(witness.ended(Duration::MAX), Err(refused));
     }
 
     /// A pipe no process opened has not ended, and dropping its witness lets its reader go and removes it.

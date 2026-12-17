@@ -34,9 +34,11 @@ pub(crate) fn config_folder(folder: &Path) -> PathBuf {
     folder.join(".config")
 }
 
-/// A binary run as a step. A step that outlives `timeout` is killed with everything it started, so a
-/// hung export fails the gate instead of holding it, and leaves no helper running on the machine; and so
-/// is a step the runner leaves running when it is interrupted or killed itself.
+/// A binary run as a step. A step that outlives `timeout` is killed with everything it started, as far as
+/// `craftbridge_process::Killed` says, so a hung export fails the gate instead of holding it, and leaves no
+/// helper the runner may signal running on the machine; and so is a step the runner leaves running when it
+/// is interrupted or killed itself, bar what `craftbridge_process::Group` says its guard's one kill can
+/// miss.
 pub(crate) struct Cli {
     pub(crate) binary: PathBuf,
     pub(crate) timeout: Duration,
@@ -93,11 +95,11 @@ impl Cli {
             match step.try_wait().map_err(|error| format!("cannot wait for {}: {error}", self.binary.display()))? {
                 Some(status) => break status,
                 None if started.elapsed() >= self.timeout => {
-                    // The step may have ended in the meantime; either way its whole group is gone and the
-                    // step reaped before this answers.
+                    // The step may have ended in the meantime; either way its group is killed and the step
+                    // reaped before this answers, which says as much as the stop knows and no more.
                     let seconds = self.timeout.as_secs();
                     return match step.stop() {
-                        Ok(()) => Err(format!("did not finish within {seconds} s and was stopped")),
+                        Ok(killed) => Err(format!("did not finish within {seconds} s, and {killed}")),
                         Err(error) => Err(format!("did not finish within {seconds} s and could not be stopped: {error}")),
                     };
                 }
@@ -115,7 +117,7 @@ impl Cli {
 #[cfg(unix)]
 mod tests {
     use super::*;
-    use craftbridge_process::Witness;
+    use craftbridge_process::{Killed, Witness};
 
     /// How long the step the timeout test stops would run if nothing stopped it: longer than any bound a
     /// stop gives its group, so an orphan a stop missed is caught while it still runs — one that ended
@@ -183,7 +185,7 @@ mod tests {
         let started = Instant::now();
         let error = cli.invoke(&dir, &[], &[]).err().unwrap_or_default();
         let elapsed = started.elapsed();
-        assert!(error.contains("was stopped"), "{error}");
+        assert_eq!(error, format!("did not finish within 0 s, and {Killed}"));
         // The step starts after `started` and cannot end by itself sooner than `OUTLASTING_STEP` after it,
         // so a return before then is the runner's stop: a slow start, the first-run scan included, delays
         // only the step, and the kill reaches a step held by the scan at once.
@@ -231,7 +233,7 @@ mod tests {
         ];
         for body in bodies {
             let (error, ended) = a_cut_short_step(&body);
-            assert!(error.contains("was stopped"), "{body}: {error}");
+            assert!(error.ends_with(&format!(", and {Killed}")), "{body}: {error}");
             assert!(ended, "{body}: a process of the step ran on after the runner answered");
         }
     }

@@ -217,7 +217,9 @@ mod tests {
         let asked = Instant::now();
         match crate::lock_run::stopped(&mut group, "device CB-GRACE-1", "/bin/sh", grace) {
             Ok(status) => panic!("a run that ignores every ask ended on its own: {status}"),
-            Err(failure) => assert_eq!(failure, "the run for device CB-GRACE-1 did not end within 2 seconds of being asked, and was killed"),
+            Err(failure) => {
+                assert_eq!(failure, format!("the run for device CB-GRACE-1 did not end within 2 seconds of being asked, and {}", craftbridge_process::Killed));
+            }
         }
         // The grace given is the grace waited: neither a kill at once, which leaves the phone uncleaned, nor
         // a wait for some other bound. The upper margin is a hang guard for a slow machine, far below the
