@@ -6,16 +6,17 @@
 //! 3. name the live adaptations whose upstream items the revision change touches, and list the list's
 //!    retired entries apart ([`crate::adaptations`]),
 //! 4. regenerate the API surface and diff it against the one the tree held ([`crate::effects_api`]),
-//! 5. run the gate, the conformance suite with it,
+//! 5. run the gate's stages [`GATE_STAGES`] one by one, the conformance suite among them,
 //! 6. append the record to `docs/upstream-updates.md`,
 //! 7. name every version with a newer release ([`crate::versions`]).
 //!
 //! A run on the revision the tree already holds stops after step 2: it fetches only what the cache lacks
 //! for steps 1 and 2, and looks up no release. It changes nothing in a tree the script wrote, and its last
 //! line names whatever steps 1 and 2 did write, read from their own record ([`crate::upstream::Written`]),
-//! so a generated table edited by hand and put back is never passed over. Every step sits behind [`Steps`],
-//! so the order, the states and the exit codes are tested with steps that only record what was asked of
-//! them.
+//! so a generated table edited by hand and put back is never passed over. A run that stops in steps 1 to 4
+//! puts back the files steps 1 and 2 write, kept before step 1 ([`crate::upstream::Kept`]); from step 5 on
+//! it keeps the new pin. Every step sits behind [`Steps`], so the order, the states and the exit codes are
+//! tested with steps that only record what was asked of them.
 
 use crate::adaptations::{Adaptation, Comparison, Repository, Revisions};
 use crate::effects_api::SurfaceDiff;
@@ -98,6 +99,9 @@ impl Outcome {
 
 /// What each step of the update does, so the order and the endings can be tested without a gate.
 pub(crate) trait Steps {
+    /// The repository the steps write in, where the files steps 1 and 2 may write are kept before step 1
+    /// and put back.
+    fn root(&self) -> &Path;
     /// Before anything moves: the revisions the tree holds, with the adaptations list checked against
     /// them, the revisions the Craft libraries its places name are built at kept for step 3, and the
     /// surface kept for step 4.
@@ -108,8 +112,8 @@ pub(crate) trait Steps {
     fn adaptations(&self, old: &Revs, new: &Revs) -> Result<Comparison, String>;
     /// Step 4: regenerate, and diff against the surface kept in [`Steps::before`].
     fn surface(&self) -> Result<SurfaceDiff, String>;
-    /// Step 5: did the gate pass?
-    fn gate(&self) -> Result<bool, String>;
+    /// Step 5, one stage of [`GATE_STAGES`] at a time: did `stage` pass?
+    fn stage(&self, stage: &'static str) -> Result<bool, String>;
     /// Step 6.
     fn record(&self, section: &str) -> Result<(), String>;
     /// Step 7.
@@ -131,15 +135,25 @@ fn up_to_date(revision: &str, written: &Written) -> String {
     }
 }
 
+/// The command that runs the stages of the update's gate, which the record names so a person can run it
+/// again.
+fn gate_command() -> String {
+    format!("tools/ci.sh {}", GATE_STAGES.join(" "))
+}
+
 /// The section of `docs/upstream-updates.md` for one update. How each adaptation was resolved is the
-/// recheck's to write, and the section says where.
-fn section(old: &Revs, new: &Revs, comparison: &Comparison, surface: &SurfaceDiff, gate_passed: bool) -> String {
+/// recheck's to write, and the section says where. Its gate line names the stages that failed, none when it
+/// passed, and the command of the stages the gate ran, so it says what "passed" covers.
+fn section(old: &Revs, new: &Revs, comparison: &Comparison, surface: &SurfaceDiff, failed: &[&str]) -> String {
     let mut text = format!("## {} to {}\n\n", short(&old.effectcraft), short(&new.effectcraft));
     text.push_str(&format!(
         "- From: EffectCraft `{}`, FilmCraft `{}`\n- To: EffectCraft `{}`, FilmCraft `{}`\n",
         old.effectcraft, old.filmcraft, new.effectcraft, new.filmcraft
     ));
-    text.push_str(&format!("- Gate: {}\n", if gate_passed { "passed" } else { "failed" }));
+    match failed {
+        [] => text.push_str(&format!("- Gate: passed (`{}`)\n", gate_command())),
+        _ => text.push_str(&format!("- Gate: failed in {} (`{}`)\n", failed.join(", "), gate_command())),
+    }
     text.push_str(&format!("- API: {}\n\n", if surface.breaking { "breaking change: the next release is a major version" } else { "compatible" }));
     text.push_str("### Adaptations\n\n");
     if comparison.recheck.is_empty() {
@@ -174,8 +188,8 @@ fn section(old: &Revs, new: &Revs, comparison: &Comparison, surface: &SurfaceDif
 }
 
 /// What to print: the list's retired entries apart, then the live adaptations to recheck with their
-/// diffs, the API change, the gate, and the versions.
-fn report(old: &Revs, new: &Revs, comparison: &Comparison, surface: &SurfaceDiff, gate_passed: bool, newer: Option<&[Newer]>) -> String {
+/// diffs, the API change, the gate's stages that failed, and the versions.
+fn report(old: &Revs, new: &Revs, comparison: &Comparison, surface: &SurfaceDiff, failed: &[&str], newer: Option<&[Newer]>) -> String {
     let mut text = format!("upstream: EffectCraft {} to {}\n", short(&old.effectcraft), short(&new.effectcraft));
     for retired in &comparison.retired {
         text.push_str(&format!("upstream: retired: {} replaced upstream by {}\n", retired.id, retired.replaced_by));
@@ -199,8 +213,8 @@ fn report(old: &Revs, new: &Revs, comparison: &Comparison, surface: &SurfaceDiff
     if !surface.report.is_empty() {
         text.push_str(&format!("{}\n", surface.report));
     }
-    if !gate_passed {
-        text.push_str("upstream: GATE FAILED: the failing stages and scenarios are above; the tree holds the new pin\n");
+    if !failed.is_empty() {
+        text.push_str(&format!("upstream: GATE FAILED in {}, whose output above names what failed; the tree holds the new pin\n", failed.join(", ")));
     }
     for newer in newer.unwrap_or_default() {
         text.push_str(&format!("upstream: newer release: {}\n", newer.line()));
@@ -211,28 +225,66 @@ fn report(old: &Revs, new: &Revs, comparison: &Comparison, surface: &SurfaceDiff
     text
 }
 
-/// Said beside the failure of any step from the pin on. Such a failure can leave the tree holding the new
-/// pin, and a run on a tree that holds it stops as up to date, so the steps after it would never run.
-const UNFINISHED: &str = "steps 1 and 2 may have moved the pin, and a run on the revision the tree holds stops as up to date: put back what this run changed (git status names it) before running it again";
+/// Said beside the failure of a step from the gate on. The tree then holds the new pin and the surface
+/// regenerated for it, which the run keeps, as it keeps them for a gate that failed; a run on a tree that
+/// holds the pin stops as up to date, so the steps after the failure would never run.
+const UNFINISHED: &str = "the tree holds the new pin and the surface regenerated for it, and a run on the revision the tree holds stops as up to date: put back what this run changed (git status names it) before running it again";
 
-/// Take `rev`, step by step, and say how it ended.
-pub(crate) fn update(steps: &dyn Steps, rev: &str) -> Result<Outcome, String> {
-    let old = steps.before()?;
-    from_the_pin(steps, rev, &old).map_err(|error| format!("{error}\nupstream: {UNFINISHED}"))
+/// What a run that stopped in steps 1 to 4 says once what was kept before step 1 is put back: the files
+/// written back, or that none needed it; and each that could not be written back, which is then a person's
+/// to put back, since a run on the revision the tree holds would stop as up to date.
+fn put_back(kept: &crate::upstream::Kept, root: &Path) -> String {
+    let afresh = "the tree holds the old pin, so a run again takes the revision afresh";
+    match kept.put_back(root) {
+        (put, failed) if failed.is_empty() && put.is_empty() => format!("nothing to put back in {}: {afresh}", crate::upstream::PIN_FILES.join(" and ")),
+        (put, failed) if failed.is_empty() => format!("put back {} from what was kept before step 1: {afresh}", put.join(" and ")),
+        (put, failed) => format!(
+            "{}could not put back {}: write each back from git (git status names it) before running the update again, which stops as up to date on the revision the tree holds",
+            if put.is_empty() { String::new() } else { format!("put back {}; ", put.join(" and ")) },
+            failed.join(" and ")
+        ),
+    }
 }
 
-/// Every step from the pin on, which is where a failure can leave the tree changed.
-fn from_the_pin(steps: &dyn Steps, rev: &str, old: &Revs) -> Result<Outcome, String> {
+/// Take `rev`, step by step, and say how it ended. A step that fails in steps 1 to 4 puts back what was
+/// kept of the files steps 1 and 2 write ([`crate::upstream::Kept`] says why).
+pub(crate) fn update(steps: &dyn Steps, rev: &str) -> Result<Outcome, String> {
+    let old = steps.before()?;
+    let kept = crate::upstream::Kept::take(steps.root())?;
+    match through_the_regeneration(steps, rev, &old) {
+        Ok(Regenerated::UpToDate(outcome)) => Ok(outcome),
+        Ok(Regenerated::Moved { new, comparison, surface }) => {
+            from_the_gate(steps, &old, &new, &comparison, &surface).map_err(|error| format!("{error}\nupstream: {UNFINISHED}"))
+        }
+        Err(error) => Err(format!("{error}\nupstream: {}", put_back(&kept, steps.root()))),
+    }
+}
+
+/// Where steps 1 to 4 leave a run.
+enum Regenerated {
+    /// The tree already held the revision, so the run ends here, as this says.
+    UpToDate(Outcome),
+    /// The pin moved to `new`: step 3's comparison and step 4's diff.
+    Moved { new: Revs, comparison: Comparison, surface: SurfaceDiff },
+}
+
+/// Steps 1 to 4: the pin, the adaptations and the regeneration.
+fn through_the_regeneration(steps: &dyn Steps, rev: &str, old: &Revs) -> Result<Regenerated, String> {
     let (new, written) = steps.pin(rev)?;
     if old.same_as(&new) {
-        return Ok(Outcome { state: State::UpToDate, report: up_to_date(&new.effectcraft, &written), unchecked: None });
+        return Ok(Regenerated::UpToDate(Outcome { state: State::UpToDate, report: up_to_date(&new.effectcraft, &written), unchecked: None }));
     }
     let comparison = steps.adaptations(old, &new)?;
     let surface = steps.surface()?;
-    let gate_passed = steps.gate()?;
-    steps.record(&section(old, &new, &comparison, &surface, gate_passed))?;
-    if !gate_passed {
-        return Ok(Outcome { state: State::GateFailed, report: report(old, &new, &comparison, &surface, false, None), unchecked: None });
+    Ok(Regenerated::Moved { new, comparison, surface })
+}
+
+/// Steps 5 to 7, on the tree the regeneration left.
+fn from_the_gate(steps: &dyn Steps, old: &Revs, new: &Revs, comparison: &Comparison, surface: &SurfaceDiff) -> Result<Outcome, String> {
+    let failed = gate(steps)?;
+    steps.record(&section(old, new, comparison, surface, &failed))?;
+    if !failed.is_empty() {
+        return Ok(Outcome { state: State::GateFailed, report: report(old, new, comparison, surface, &failed, None), unchecked: None });
     }
     let (newer, unchecked) = match steps.versions() {
         Ok(newer) => (Some(newer), None),
@@ -245,7 +297,19 @@ fn from_the_pin(steps: &dyn Steps, rev: &str, old: &Revs) -> Result<Outcome, Str
     } else {
         State::Recheck
     };
-    Ok(Outcome { state, report: report(old, &new, &comparison, &surface, true, newer.as_deref()), unchecked })
+    Ok(Outcome { state, report: report(old, new, comparison, surface, &[], newer.as_deref()), unchecked })
+}
+
+/// Step 5: each stage of [`GATE_STAGES`] in turn, every one even after one fails, so one run names every
+/// stage that fails; the stages that failed, none when the gate passed.
+fn gate(steps: &dyn Steps) -> Result<Vec<&'static str>, String> {
+    let mut failed = Vec::new();
+    for stage in GATE_STAGES {
+        if !steps.stage(stage)? {
+            failed.push(stage);
+        }
+    }
+    Ok(failed)
 }
 
 /// The caches of the official repositories read for two revisions: what [`Revisions`] asks of git.
@@ -427,12 +491,44 @@ fn listed_revisions(crates: &[crate::meta::Crate], list: &[Adaptation]) -> Resul
     Ok(revisions)
 }
 
-/// The gate's stages an update runs (plan §24, step 5): `conformance`, the new revision's CLI against the
-/// plug-in; `rust_mobile`, the phones' type-checks; and `rules`, which holds the duplicate-crate check and
-/// the pin's own rules over the new lock, with `duplicates`, which a local change always runs beside
-/// `rules` (AGENTS §12). Never the whole gate: an update is a local change, and the whole gate is hosted
-/// CI's.
-const GATE_STAGES: [&str; 4] = ["rules", "duplicates", "conformance", "rust_mobile"];
+/// The gate's stages an update runs (plan §24, step 5), in `tools/ci.sh`'s own order, so `rules` reads the
+/// new lock before a stage compiles anything it holds: every stage whose verdict the new pin, its lock and
+/// the files regenerated from it can change, and that the machine runs as the update's other stages do,
+/// with no device, no Linux runner, no XCFramework and no Gradle. They are `rules`, which holds the pin's
+/// own rules and the duplicate-crate check over the new lock; the workspace's formatting, lints and tests
+/// at the new revision; `conformance`, the new revision's command line against the plug-in; `rust_mobile`,
+/// the phones' type-checks; `rust_deny`, the new lock's licences, bans and sources; `generated`;
+/// `swift_format`, which reads the regenerated Swift; and `duplicates`, which every local change runs
+/// (AGENTS §12). Never the whole gate: hosted CI runs that on the update's pull request, and every stage
+/// left to it has its reason in `LEFT_OUT`, below, whose test places each stage the gate gains in one or
+/// the other.
+const GATE_STAGES: [&str; 10] =
+    ["rules", "rust_fmt", "rust_clippy", "rust_test", "conformance", "rust_mobile", "rust_deny", "generated", "swift_format", "duplicates"];
+
+/// Why the update's gate leaves each other stage of `tools/ci.sh` to hosted CI: the stages, and their one
+/// reason. The Linux job's stages are parts of the whole-workspace stages the update runs on macOS, which
+/// `rust_mobile` and `generated` need.
+#[cfg(test)]
+const LEFT_OUT: [(&[&str], &str); 9] = [
+    (&["doctor"], "it reads this machine's tools and the files that pin them, none of which an update writes"),
+    (
+        &["rust_host_clippy", "rust_core_clippy"],
+        "the hosted Linux job's parts of rust_clippy, which the update runs whole: apart, they lint the code only Linux compiles, which compiles to nothing on macOS",
+    ),
+    (&["rust_host_test"], "the host tools' tests, which rust_test runs whole: apart, on the hosted Linux job, they test the code only Linux compiles"),
+    (
+        &["rust_core_memory"],
+        "the core's memory tests, which rust_test runs whole: apart, on the hosted Linux job, the live one reads the figure a Linux kernel answers",
+    ),
+    (&["plan_views"], "it rebuilds the plan's views from plan/, where an update writes nothing"),
+    (&["shell"], "it reads the shell scripts, none of which an update writes"),
+    (&["swift_test"], "it runs the Swift suite on an iOS Simulator, a device, which the hosted macOS job boots for itself"),
+    (
+        &["swift_build", "swift_lint", "guide_samples"],
+        "each takes the XCFramework, the native library built for release for every Apple slice (tools/build-xcframework.sh), a build of the whole engine no stage of the update makes, which the hosted macOS job makes once for all three",
+    ),
+    (&["android", "android_samples"], "they build the Android library and its samples with Gradle, on a JDK no stage of the update needs"),
+];
 
 /// The steps as a real run does them, in the repository at `root`.
 struct Live {
@@ -466,6 +562,10 @@ impl Drop for Live {
 }
 
 impl Steps for Live {
+    fn root(&self) -> &Path {
+        &self.root
+    }
+
     fn before(&self) -> Result<Revs, String> {
         let old = self.revs()?;
         let cache = crate::upstream::Cache::create()?;
@@ -534,13 +634,13 @@ impl Steps for Live {
         crate::effects_api::diff(&self.root, &kept.join("api-surface.json"), &self.root.join(crate::effects_api::SURFACE_FILE))
     }
 
-    fn gate(&self) -> Result<bool, String> {
+    fn stage(&self, stage: &'static str) -> Result<bool, String> {
         std::process::Command::new(self.root.join("tools/ci.sh"))
-            .args(GATE_STAGES)
+            .arg(stage)
             .current_dir(&self.root)
             .status()
             .map(|status| status.success())
-            .map_err(|error| format!("cannot run tools/ci.sh: {error}"))
+            .map_err(|error| format!("cannot run tools/ci.sh {stage}: {error}"))
     }
 
     fn record(&self, section: &str) -> Result<(), String> {
@@ -599,42 +699,115 @@ mod tests {
         Revs { effectcraft: format!("{effectcraft:0<40}"), filmcraft: "d5ead4ba".to_string() }
     }
 
-    /// The stages `tools/ci.sh --list` names for `stages`: the gate's own answer to which stages a
-    /// selection runs, which refuses a stage it does not know.
+    /// The stages `tools/ci.sh --list` names for `stages`, in the order it would run them: the gate's own
+    /// answer to which stages a selection runs, which refuses a stage it does not know.
     fn listed(stages: &[&str]) -> Vec<String> {
         let output =
             std::process::Command::new("bash").arg(crate::repo_root().join("tools/ci.sh")).arg("--list").args(stages).env_remove("RUNNER_OS").output().unwrap();
         assert!(output.status.success(), "{}", String::from_utf8_lossy(&output.stderr));
-        let mut stages: Vec<String> = String::from_utf8_lossy(&output.stdout).split_whitespace().map(str::to_string).collect();
-        stages.sort();
-        stages
+        String::from_utf8_lossy(&output.stdout).split_whitespace().map(str::to_string).collect()
     }
 
-    /// The update's gate is the gate's own stages its step names, each one the gate knows, and fewer
+    /// The update's gate is the gate's own stages its step names, each one the gate knows, in the order
+    /// the whole gate runs them, so `rules` comes before any stage that compiles the workspace, and fewer
     /// than the whole gate, which no local run makes.
     #[test]
     fn the_updates_gate_runs_the_stages_its_step_names_and_never_the_whole_gate() {
-        let mut named: Vec<String> = GATE_STAGES.iter().map(|stage| stage.to_string()).collect();
-        named.sort();
-        assert_eq!(listed(&GATE_STAGES), named, "every stage the update names is one the gate runs");
-        assert!(listed(&GATE_STAGES).len() < listed(&[]).len(), "the update runs part of the gate, never the whole of it");
-        for stage in ["rules", "conformance", "rust_mobile"] {
+        let every = listed(&[]);
+        assert_eq!(listed(&GATE_STAGES), GATE_STAGES, "every stage the update names is one the gate runs, never a group");
+        assert_eq!(every.iter().filter(|stage| GATE_STAGES.contains(&stage.as_str())).collect::<Vec<_>>(), GATE_STAGES, "in the whole gate's order");
+        assert!(GATE_STAGES.len() < every.len(), "the update runs part of the gate, never the whole of it");
+        for stage in ["rules", "rust_test", "conformance", "rust_mobile", "rust_deny", "generated"] {
             assert!(GATE_STAGES.contains(&stage), "plan §24's step names {stage}");
         }
     }
 
-    /// Steps that record what they were asked and answer from fixtures.
+    /// Every stage `tools/ci.sh` runs is in the update's gate or has one reason in [`LEFT_OUT`], never
+    /// both and never two, and every name there is a stage, so a stage the gate gains, or one moved between
+    /// its hosted jobs, cannot leave the update's gate and hosted CI apart unnoticed.
+    #[test]
+    fn every_stage_of_the_gate_is_in_the_updates_gate_or_left_out_for_one_reason() {
+        let every = listed(&[]);
+        let mut problems = Vec::new();
+        for stage in &every {
+            let reasons = LEFT_OUT.iter().filter(|(stages, _)| stages.contains(&stage.as_str())).count();
+            match (GATE_STAGES.contains(&stage.as_str()), reasons) {
+                (true, 0) | (false, 1) => {}
+                (false, 0) => problems.push(format!("{stage} is a stage of tools/ci.sh in neither GATE_STAGES nor LEFT_OUT")),
+                (true, _) => problems.push(format!("{stage} is in GATE_STAGES and LEFT_OUT gives it a reason too")),
+                (false, many) => problems.push(format!("LEFT_OUT gives {stage} {many} reasons")),
+            }
+        }
+        for (stages, reason) in LEFT_OUT {
+            if stages.is_empty() || reason.trim().is_empty() {
+                problems.push(format!("LEFT_OUT holds an entry with no stage or no reason: {stages:?}: {reason:?}"));
+            }
+            for stage in stages.iter().filter(|stage| !every.iter().any(|known| known == *stage)) {
+                problems.push(format!("LEFT_OUT gives a reason for {stage}, which is no stage of tools/ci.sh"));
+            }
+        }
+        assert!(problems.is_empty(), "{problems:#?}");
+    }
+
+    /// The script's header, plan §24 and the maintainer's guide name the stages the gate runs as the record
+    /// does, by the command that runs them.
+    #[test]
+    fn the_script_the_plan_and_the_guide_name_the_stages_the_gate_runs() {
+        for document in ["tools/update-upstream.sh", "plan/EFFECTCRAFT-PLUGIN-PORT-SCOPING.md", "docs/updating.md"] {
+            let text = std::fs::read_to_string(crate::repo_root().join(document)).unwrap();
+            assert!(text.contains(&gate_command()), "{document} does not name the update's gate as `{}`", gate_command());
+        }
+    }
+
+    /// The text the fake's tree holds in `file` before its pin step writes.
+    fn old_pin_text(file: &str) -> String {
+        format!("the old pin's {file}\n")
+    }
+
+    /// The text the fake's pin step writes into `file`.
+    fn new_pin_text(file: &str) -> String {
+        format!("the new pin's {file}\n")
+    }
+
+    /// What a run that stopped in steps 1 to 4 says of the tree once it is put back.
+    const AFRESH: &str = "the tree holds the old pin, so a run again takes the revision afresh";
+
+    /// Write the new pin's text of `file` into the fake's tree.
+    fn new_pin(tree: &Path, file: &str) {
+        std::fs::write(tree.join(file), new_pin_text(file)).unwrap();
+    }
+
+    /// Put a folder where the tree's lock is, which no file can be read from or written to.
+    fn lock_made_a_folder(tree: &Path) {
+        std::fs::remove_file(tree.join(crate::upstream::LOCK)).unwrap();
+        std::fs::create_dir(tree.join(crate::upstream::LOCK)).unwrap();
+    }
+
+    /// A fake pin step that writes both of the pin's files, as one that moves the pin and starts the lock
+    /// again does.
+    fn writes_both(tree: &Path) {
+        for file in crate::upstream::PIN_FILES {
+            new_pin(tree, file);
+        }
+    }
+
+    /// Steps that record what they were asked and answer from fixtures, in a scratch tree that holds the
+    /// old pin's files.
     struct Fake {
+        tree: crate::scratch::Scratch,
         held: Revs,
         taken: Revs,
         written: Written,
+        /// What the pin step does to the tree before it answers, or fails.
+        pin_writes: fn(&Path),
         recheck: Vec<Recheck>,
         moved: Vec<Moved>,
         retired: Vec<Retired>,
         breaking: bool,
-        gate: bool,
+        /// The gate's stages that fail.
+        failing: Vec<&'static str>,
         versions: Result<Vec<Newer>, String>,
-        /// The step that fails, when one does.
+        /// The step that fails, or the gate's stage that cannot run, when one does.
         fails: Option<&'static str>,
         calls: RefCell<Vec<&'static str>>,
         recorded: RefCell<Vec<String>>,
@@ -642,15 +815,21 @@ mod tests {
 
     impl Fake {
         fn new() -> Self {
+            let tree = crate::scratch::Scratch::new("update-fake");
+            for file in crate::upstream::PIN_FILES {
+                tree.write(file, old_pin_text(file));
+            }
             Self {
+                tree,
                 held: revs("1"),
                 taken: revs("2"),
                 written: Written::default(),
+                pin_writes: writes_both,
                 recheck: Vec::new(),
                 moved: Vec::new(),
                 retired: Vec::new(),
                 breaking: false,
-                gate: true,
+                failing: Vec::new(),
                 versions: Ok(Vec::new()),
                 fails: None,
                 calls: RefCell::default(),
@@ -661,14 +840,36 @@ mod tests {
             self.calls.borrow_mut().push(step);
             if self.fails == Some(step) { Err(format!("the {step} step failed")) } else { Ok(()) }
         }
+        /// The tree as it stands, copied, to compare with after a run.
+        fn snapshot(&self) -> crate::scratch::Scratch {
+            let copy = crate::scratch::Scratch::new("update-fake-before");
+            crate::scratch::copy_tree(&self.tree.0, &copy.0);
+            copy
+        }
+        /// What differs between the tree and `snapshot`, none when the two are byte for byte the same.
+        fn differences_from(&self, snapshot: &crate::scratch::Scratch) -> Vec<String> {
+            crate::generate::tree_differences(&snapshot.0, &self.tree.0, "the tree before the run", "the tree after it").unwrap()
+        }
+        /// What the tree holds at `file`.
+        fn holds(&self, file: &str) -> String {
+            std::fs::read_to_string(self.tree.0.join(file)).unwrap()
+        }
+        /// Whether the tree holds every file of the pin's as the fake's pin step writes it.
+        fn holds_the_new_pin(&self) -> bool {
+            crate::upstream::PIN_FILES.into_iter().all(|file| self.holds(file) == new_pin_text(file))
+        }
     }
 
     impl Steps for Fake {
+        fn root(&self) -> &Path {
+            &self.tree.0
+        }
         fn before(&self) -> Result<Revs, String> {
             self.called("before")?;
             Ok(self.held.clone())
         }
         fn pin(&self, _: &str) -> Result<(Revs, Written), String> {
+            (self.pin_writes)(&self.tree.0);
             self.called("pin")?;
             Ok((self.taken.clone(), self.written.clone()))
         }
@@ -680,9 +881,9 @@ mod tests {
             self.called("surface")?;
             Ok(SurfaceDiff { breaking: self.breaking, report: if self.breaking { "removed command anim.addKeyframe".to_string() } else { String::new() } })
         }
-        fn gate(&self) -> Result<bool, String> {
-            self.called("gate")?;
-            Ok(self.gate)
+        fn stage(&self, stage: &'static str) -> Result<bool, String> {
+            self.called(stage)?;
+            Ok(!self.failing.contains(&stage))
         }
         fn record(&self, section: &str) -> Result<(), String> {
             self.called("record")?;
@@ -724,7 +925,8 @@ mod tests {
 
     /// A run on the revision the tree holds whose steps 1 and 2 put back a table edited by hand still stops
     /// as up to date, and its last line names what they wrote, from their own record, never "nothing
-    /// changed": each part written alone, the layout alone among them, and several at once.
+    /// changed": each part written alone, the layout alone among them, and several at once. What they wrote
+    /// stays, since it is the tables as the script writes them.
     #[test]
     fn a_run_on_the_revision_the_tree_holds_names_each_table_it_rewrote() {
         use crate::upstream::Part;
@@ -735,6 +937,7 @@ mod tests {
             let outcome = update(&fake, "1").unwrap();
             assert_eq!((outcome.state, outcome.code()), (State::UpToDate, 0));
             assert_eq!(*fake.calls.borrow(), ["before", "pin"], "the run still stops after step 2");
+            assert!(fake.holds_the_new_pin(), "what steps 1 and 2 rewrote is kept");
             outcome.report
         };
         for (part, name) in crate::upstream::NAMED_PARTS {
@@ -802,14 +1005,22 @@ mod tests {
         assert!(fake.calls.borrow().contains(&"adaptations"), "{:?}", fake.calls.borrow());
     }
 
+    /// The steps in order: those before the gate, then each of `GATE_STAGES` in turn, then `after`.
+    fn in_order(after: &[&'static str]) -> Vec<&'static str> {
+        ["before", "pin", "adaptations", "surface"].into_iter().chain(GATE_STAGES).chain(after.iter().copied()).collect()
+    }
+
+    /// A clean update runs every step, every stage of its gate among them, and its record's gate line
+    /// says that the gate passed and names the stages it ran, by the command that runs them again.
     #[test]
     fn a_clean_update_runs_every_step_in_order_and_records_it() {
         let fake = Fake::new();
         let outcome = update(&fake, "2").unwrap();
         assert_eq!((outcome.state, outcome.code()), (State::Clean, 0));
-        assert_eq!(*fake.calls.borrow(), ["before", "pin", "adaptations", "surface", "gate", "record", "versions"]);
+        assert_eq!(*fake.calls.borrow(), in_order(&["record", "versions"]));
         let recorded = fake.recorded.borrow().join("");
-        assert!(recorded.contains("- Gate: passed") && recorded.contains("- API: compatible") && recorded.contains("None named."), "{recorded}");
+        assert!(recorded.contains("- API: compatible") && recorded.contains("None named."), "{recorded}");
+        assert!(recorded.contains(&format!("\n- Gate: passed (`{}`)\n", gate_command())), "{recorded}");
         assert!(outcome.report.contains("every version of the Android build is at its newest release"), "{}", outcome.report);
     }
 
@@ -863,15 +1074,30 @@ mod tests {
         assert!(recorded.contains("breaking change") && recorded.contains("```text\nremoved command anim.addKeyframe\n```\n"), "{recorded}");
     }
 
+    /// A stage of the gate that fails, `rust_test` here, fails the gate after every other stage has run:
+    /// the run ends with exit 1, its report and its record name the stage, the record says "Gate: failed",
+    /// no version is looked up, and the tree keeps the new pin. Two stages that fail are both named.
     #[test]
-    fn a_failed_gate_stops_the_run_with_its_failure_recorded_and_no_version_lookup() {
+    fn a_failing_stage_fails_the_gate_names_it_and_keeps_the_new_pin() {
         let mut fake = Fake::new();
-        fake.gate = false;
+        fake.failing = vec!["rust_test"];
         fake.breaking = true;
         let outcome = update(&fake, "2").unwrap();
         assert_eq!((outcome.state, outcome.code()), (State::GateFailed, 1), "a failing gate outranks a breaking change");
-        assert!(!fake.calls.borrow().contains(&"versions"));
-        assert!(fake.recorded.borrow().join("").contains("- Gate: failed"));
+        assert_eq!(*fake.calls.borrow(), in_order(&["record"]), "every stage runs, the ones after the failing one too, and no version is looked up");
+        assert!(
+            outcome.report.ends_with("upstream: GATE FAILED in rust_test, whose output above names what failed; the tree holds the new pin\n"),
+            "{}",
+            outcome.report
+        );
+        let recorded = fake.recorded.borrow().join("");
+        assert!(recorded.contains(&format!("\n- Gate: failed in rust_test (`{}`)\n", gate_command())), "{recorded}");
+        assert!(fake.holds_the_new_pin(), "a gate that failed after the regeneration keeps the new pin");
+        let mut two = Fake::new();
+        two.failing = vec!["generated", "rust_test"];
+        let outcome = update(&two, "2").unwrap();
+        assert!(outcome.report.contains("upstream: GATE FAILED in rust_test, generated, whose output"), "in the gate's order: {}", outcome.report);
+        assert!(two.recorded.borrow().join("").contains("\n- Gate: failed in rust_test, generated (`"), "{:?}", two.recorded.borrow());
     }
 
     #[test]
@@ -1159,7 +1385,7 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
         );
         assert_eq!(found.recheck.iter().map(|recheck| recheck.id.as_str()).collect::<Vec<_>>(), ["AD1"], "the live adaptation whose lines changed");
         assert_eq!(found.retired, [Retired { id: "AD4".to_string(), replaced_by: "0d1e2f3a4b5c".to_string() }], "the retired entry, named apart");
-        let printed = report(&revs("1"), &revs("2"), &found, &SurfaceDiff { breaking: false, report: String::new() }, true, None);
+        let printed = report(&revs("1"), &revs("2"), &found, &SurfaceDiff { breaking: false, report: String::new() }, &[], None);
         assert_eq!(
             printed.lines().filter(|line| line.contains("AD4")).collect::<Vec<_>>(),
             ["upstream: retired: AD4 replaced upstream by 0d1e2f3a4b5c"],
@@ -1253,7 +1479,7 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
                 list.iter().filter(|entry| entry.relies.iter().flat_map(|item| &item.at).any(holds)).map(|entry| entry.id.as_str()).collect();
             assert_eq!(found.recheck.iter().map(|recheck| recheck.id.as_str()).collect::<BTreeSet<_>>(), expected, "{file} line {line}: {found:?}");
             assert!(found.moved.is_empty(), "{file} line {line}: a line changed in place moves nothing: {found:?}");
-            let printed = report(&revs("old"), &revs("new"), &found, &SurfaceDiff { breaking: false, report: String::new() }, true, None);
+            let printed = report(&revs("old"), &revs("new"), &found, &SurfaceDiff { breaking: false, report: String::new() }, &[], None);
             assert_eq!(rechecked(&printed), expected, "the report for a change to {file} line {line}: {printed}");
         }
     }
@@ -1333,18 +1559,107 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
         assert!(cut.is_empty(), "command-line places that are not whole code at the pin: {cut:#?}");
     }
 
+    /// A regeneration that fails after the pin moved, which a run on the same revision would otherwise
+    /// never compare again, puts back every file steps 1 and 2 wrote: the tree is byte for byte as it was
+    /// before the run, and the error names what was put back.
     #[test]
-    fn a_step_that_fails_from_the_pin_on_says_how_to_run_the_update_again() {
+    fn a_regeneration_that_fails_puts_back_every_file_the_pin_wrote() {
         let mut fake = Fake::new();
         fake.fails = Some("surface");
+        let before = fake.snapshot();
         let failed = update(&fake, "2");
-        assert!(failed.as_ref().is_err_and(|error| error.contains("the surface step failed") && error.contains(UNFINISHED)), "{failed:?}");
         assert_eq!(code_of(&failed), 1);
+        assert_eq!(
+            failed.unwrap_err(),
+            format!("the surface step failed\nupstream: put back rust/Cargo.toml and rust/Cargo.lock from what was kept before step 1: {AFRESH}"),
+            "the error names what was put back and leaves nothing to put back by hand"
+        );
+        assert_eq!(fake.differences_from(&before), Vec::<String>::new(), "the tree is byte for byte as it was before the run");
+        assert_eq!(*fake.calls.borrow(), ["before", "pin", "adaptations", "surface"]);
         assert!(fake.recorded.borrow().is_empty(), "nothing is recorded for a run that did not finish");
+        assert_eq!(code_of(&update(&Fake::new(), "2")), 0);
+    }
+
+    /// The same for a comparison of the adaptations that fails after the pin moved, and for a pin step that
+    /// fails itself, after writing the manifest alone or before writing anything: each file it wrote is put
+    /// back and named, and the tree is byte for byte as it was.
+    #[test]
+    fn a_comparison_or_a_pin_that_fails_puts_back_what_the_pin_wrote() {
+        let cases: [(&'static str, fn(&Path), String); 3] = [
+            ("adaptations", writes_both, format!("put back rust/Cargo.toml and rust/Cargo.lock from what was kept before step 1: {AFRESH}")),
+            ("pin", |tree| new_pin(tree, crate::upstream::MANIFEST), format!("put back rust/Cargo.toml from what was kept before step 1: {AFRESH}")),
+            ("pin", |_| {}, format!("nothing to put back in rust/Cargo.toml and rust/Cargo.lock: {AFRESH}")),
+        ];
+        for (failing, pin_writes, said) in cases {
+            let mut fake = Fake::new();
+            fake.fails = Some(failing);
+            fake.pin_writes = pin_writes;
+            let before = fake.snapshot();
+            assert_eq!(update(&fake, "2").unwrap_err(), format!("the {failing} step failed\nupstream: {said}"));
+            assert_eq!(fake.differences_from(&before), Vec::<String>::new(), "{failing}: the tree is byte for byte as it was");
+            assert!(fake.recorded.borrow().is_empty());
+        }
+    }
+
+    /// A file of the pin's the tree did not hold before the run is removed again, so the tree is as it was.
+    #[test]
+    fn a_file_the_tree_lacked_before_the_pin_is_removed_again() {
+        let mut fake = Fake::new();
+        fake.fails = Some("surface");
+        std::fs::remove_file(fake.tree.0.join(crate::upstream::LOCK)).unwrap();
+        let before = fake.snapshot();
+        assert_eq!(
+            update(&fake, "2").unwrap_err(),
+            format!("the surface step failed\nupstream: put back rust/Cargo.toml and rust/Cargo.lock from what was kept before step 1: {AFRESH}")
+        );
+        assert_eq!(fake.differences_from(&before), Vec::<String>::new());
+    }
+
+    /// A file that cannot be written back is named with the system's reason, beside the files that were,
+    /// and is the one thing left for a person to put back; a file that cannot be read before the pin moves
+    /// stops the run there, since it could not be put back.
+    #[test]
+    fn a_file_that_cannot_be_put_back_is_named_and_left_to_a_person() {
+        let mut fake = Fake::new();
+        fake.fails = Some("surface");
+        fake.pin_writes = |tree| {
+            new_pin(tree, crate::upstream::MANIFEST);
+            lock_made_a_folder(tree);
+        };
+        let error = update(&fake, "2").unwrap_err();
+        assert!(error.starts_with("the surface step failed\nupstream: put back rust/Cargo.toml; could not put back rust/Cargo.lock ("), "{error}");
+        assert!(
+            error.ends_with(
+                "): write each back from git (git status names it) before running the update again, which stops as up to date on the revision the tree holds"
+            ),
+            "{error}"
+        );
+        assert_eq!(fake.holds(crate::upstream::MANIFEST), old_pin_text(crate::upstream::MANIFEST));
+        let mut unreadable = Fake::new();
+        unreadable.pin_writes = |_| {};
+        lock_made_a_folder(&unreadable.tree.0);
+        let ended = update(&unreadable, "2");
+        assert_eq!(*unreadable.calls.borrow(), ["before"], "the pin never moves");
+        assert!(ended.as_ref().is_err_and(|error| error.starts_with("cannot keep rust/Cargo.lock before the pin moves: ")), "{ended:?}");
+    }
+
+    /// A step from the gate on that cannot finish, a stage of the gate that cannot run or the record that
+    /// cannot be written, leaves the tree holding the new pin, as a failed gate does, and says what to do
+    /// before running the update again; before the pin, nothing has moved and nothing more is said.
+    #[test]
+    fn a_step_from_the_gate_on_that_cannot_finish_keeps_the_new_pin_and_says_so() {
+        for failing in ["rust_test", "record"] {
+            let mut fake = Fake::new();
+            fake.fails = Some(failing);
+            let failed = update(&fake, "2");
+            assert_eq!(code_of(&failed), 1);
+            assert_eq!(failed.unwrap_err(), format!("the {failing} step failed\nupstream: {UNFINISHED}"));
+            assert_eq!(fake.calls.borrow().last(), Some(&failing), "the run stops at the step that cannot finish");
+            assert!(fake.holds_the_new_pin(), "{failing}: the tree keeps the new pin");
+        }
         let mut early = Fake::new();
         early.fails = Some("before");
-        assert!(update(&early, "2").is_err_and(|error| !error.contains(UNFINISHED)), "before the pin nothing has moved");
-        assert_eq!(code_of(&update(&Fake::new(), "2")), 0);
+        assert_eq!(update(&early, "2").unwrap_err(), "the before step failed", "before the pin nothing has moved");
     }
 
     #[test]

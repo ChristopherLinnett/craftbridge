@@ -1163,6 +1163,16 @@ pub(crate) fn pin(root: &Path, rev: &str) -> Result<(String, Written), String> {
     pin_from(root, &cache, rev, &full)
 }
 
+/// The manifest steps 1 and 2 write their tables into, as a path from the root.
+pub(crate) const MANIFEST: &str = "rust/Cargo.toml";
+
+/// The lock steps 1 and 2 start again from upstream's and have Cargo resolve, as a path from the root.
+pub(crate) const LOCK: &str = "rust/Cargo.lock";
+
+/// Every file steps 1 and 2 may write, the files their [`Written`] record names: what [`Kept`] keeps, so a
+/// file they wrote that this list left out would not be put back.
+pub(crate) const PIN_FILES: [&str; 2] = [MANIFEST, LOCK];
+
 /// What steps 1 and 2 wrote into the tree, as the rewrite recorded it. The pin's own line and the update's
 /// closing line are both read from it, so neither can say that nothing changed after a rewrite, which
 /// would hide the hand edit the rewrite just undid.
@@ -1182,18 +1192,70 @@ impl Written {
             return None;
         }
         let parts: Vec<String> = self.parts.iter().map(|part| part.name()).collect();
-        let lock = if self.seeded { " and rust/Cargo.lock, started from upstream's and resolved" } else { "" };
-        Some(format!("rust/Cargo.toml ({}){lock}", parts.join(", ")))
+        let lock = if self.seeded { format!(" and {LOCK}, started from upstream's and resolved") } else { String::new() };
+        Some(format!("{MANIFEST} ({}){lock}", parts.join(", ")))
+    }
+}
+
+/// Each of [`PIN_FILES`] as a tree held it when it was kept: its bytes, or none where the tree held no such
+/// file. Steps 1 and 2 move the pin before step 4 regenerates the surface from it, and a run on the revision
+/// the tree holds stops as up to date, so a run that stopped between the two would leave the new pin beside
+/// the old surface, which no later run would compare: the update keeps these before step 1 and puts them
+/// back when it stops before its gate.
+#[derive(Debug)]
+pub(crate) struct Kept(Vec<(&'static str, Option<Vec<u8>>)>);
+
+impl Kept {
+    /// Each of [`PIN_FILES`] as `root` holds it now; a file that cannot be read stops the run before the
+    /// pin moves, since it could not be put back.
+    pub(crate) fn take(root: &Path) -> Result<Self, String> {
+        PIN_FILES
+            .into_iter()
+            .map(|file| bytes_at(root, file).map(|bytes| (file, bytes)).map_err(|error| format!("cannot keep {file} before the pin moves: {error}")))
+            .collect::<Result<_, _>>()
+            .map(Self)
+    }
+
+    /// Write back, byte for byte, each file `root` does not hold as it was kept, and remove each the tree
+    /// held none of when it was kept: the files put back, then each that could not be, with why, both in
+    /// [`PIN_FILES`]' order. A file that cannot be read now is written back too, since nothing says it is
+    /// as it was.
+    pub(crate) fn put_back(&self, root: &Path) -> (Vec<&'static str>, Vec<String>) {
+        let (mut put, mut failed) = (Vec::new(), Vec::new());
+        for (file, kept) in &self.0 {
+            if bytes_at(root, file).is_ok_and(|now| now == *kept) {
+                continue;
+            }
+            let path = root.join(file);
+            let written = match kept {
+                Some(bytes) => std::fs::write(&path, bytes),
+                None => std::fs::remove_file(&path),
+            };
+            match written {
+                Ok(()) => put.push(*file),
+                Err(error) => failed.push(format!("{file} ({error})")),
+            }
+        }
+        (put, failed)
+    }
+}
+
+/// The bytes `root` holds at `file`, or none where it holds no such file.
+fn bytes_at(root: &Path, file: &str) -> std::io::Result<Option<Vec<u8>>> {
+    match std::fs::read(root.join(file)) {
+        Ok(bytes) => Ok(Some(bytes)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) => Err(error),
     }
 }
 
 /// The line steps 1 and 2 print for `written`, the pin spelt `spelling` and in full `full`.
 fn pinned_line(spelling: &str, full: &str, filmcraft_rev: &str, written: &Written) -> String {
     match written.rewrote() {
-        None => format!("rust/Cargo.toml already holds effectcraft {spelling} ({full}), filmcraft {filmcraft_rev} and their tables: nothing written"),
+        None => format!("{MANIFEST} already holds effectcraft {spelling} ({full}), filmcraft {filmcraft_rev} and their tables: nothing written"),
         Some(what) if written.seeded => format!("pinned effectcraft {spelling} ({full}), filmcraft {filmcraft_rev}: rewrote {what}"),
         Some(what) => {
-            format!("rewrote {what} for effectcraft {spelling} ({full}); the pins and the [patch] tables name what they named, so rust/Cargo.lock is unchanged")
+            format!("rewrote {what} for effectcraft {spelling} ({full}); the pins and the [patch] tables name what they named, so {LOCK} is unchanged")
         }
     }
 }
@@ -1204,8 +1266,8 @@ fn pin_from(root: &Path, cache: &Cache, rev: &str, full: &str) -> Result<(String
     let upstream_manifest = cache.file(full, "Cargo.toml")?;
     let upstream_lock = cache.file(full, "Cargo.lock")?;
     let filmcraft_rev = upstream_filmcraft_rev(&upstream_manifest)?;
-    let manifest_path = root.join("rust/Cargo.toml");
-    let ours = std::fs::read_to_string(&manifest_path).map_err(|error| format!("cannot read rust/Cargo.toml: {error}"))?;
+    let manifest_path = root.join(MANIFEST);
+    let ours = std::fs::read_to_string(&manifest_path).map_err(|error| format!("cannot read {MANIFEST}: {error}"))?;
     let spelling = rev_text(&ours, full, rev, cache);
     let regenerated = regenerate(&ours, &upstream_manifest, &spelling, &filmcraft_rev)?;
     let done = |written: Written| (pinned_line(&spelling, full, &filmcraft_rev, &written), written);
@@ -1214,13 +1276,13 @@ fn pin_from(root: &Path, cache: &Cache, rev: &str, full: &str) -> Result<(String
     if regenerated.text == ours {
         return Ok(done(Written::default()));
     }
-    std::fs::write(&manifest_path, &regenerated.text).map_err(|error| format!("cannot write rust/Cargo.toml: {error}"))?;
+    std::fs::write(&manifest_path, &regenerated.text).map_err(|error| format!("cannot write {MANIFEST}: {error}"))?;
     let seeded = !keeps_lock(&ours, &regenerated.text, &spelling, &filmcraft_rev);
     let written = Written { parts: regenerated.parts, seeded };
     if !seeded {
         return Ok(done(written));
     }
-    std::fs::write(root.join("rust/Cargo.lock"), &upstream_lock).map_err(|error| format!("cannot write rust/Cargo.lock: {error}"))?;
+    std::fs::write(root.join(LOCK), &upstream_lock).map_err(|error| format!("cannot write {LOCK}: {error}"))?;
     // Resolve CraftBridge's own crates on top of the copied lock (D-21): versions upstream locked
     // stay locked; only what CraftBridge adds beyond them resolves fresh.
     let output = crate::pin::cargo_in(&root.join("rust"))?
@@ -1710,6 +1772,26 @@ mod tests {
         assert_eq!(std::fs::read_to_string(fixture.tree.0.join("rust/Cargo.toml")).unwrap(), fixture.script, "the table is back as the script writes it");
         let lock = std::fs::read_to_string(fixture.tree.0.join("rust/Cargo.lock")).unwrap();
         assert!(lock.contains("# upstream's lock") && lock.contains("name = \"patched\""), "started from upstream's and resolved by Cargo: {lock}");
+    }
+
+    /// Every file steps 1 and 2 write, Cargo's resolve included, is one of [`PIN_FILES`]: after a run that
+    /// rewrote the manifest and started the lock again, putting back what was kept before it leaves the
+    /// tree byte for byte as it was, and names both files.
+    #[test]
+    fn what_was_kept_before_the_pin_puts_back_everything_it_wrote() {
+        let fixture = hand_edited_patch("upstream-kept");
+        let before = Scratch::new("upstream-kept-before");
+        crate::scratch::copy_tree(&fixture.tree.0, &before.0);
+        let kept = Kept::take(&fixture.tree.0).unwrap();
+        let cache = Cache::at(fixture.cache.0.clone()).unwrap();
+        let (_, written) = pin_from(&fixture.tree.0, &cache, fixture.full.get(..8).unwrap(), &fixture.full).unwrap();
+        assert_eq!(written, Written { parts: vec![Part::Patch], seeded: true }, "the run wrote the manifest and resolved a new lock");
+        assert_eq!(kept.put_back(&fixture.tree.0), (vec![MANIFEST, LOCK], Vec::new()));
+        assert_eq!(
+            crate::generate::tree_differences(&before.0, &fixture.tree.0, "the tree before the pin", "the tree put back").unwrap(),
+            Vec::<String>::new()
+        );
+        assert_eq!(kept.put_back(&fixture.tree.0), (Vec::new(), Vec::new()), "a tree as it was kept has nothing to put back");
     }
 
     /// The lock stays only while nothing Cargo's resolution reads moves: a profile alone, or the way a
