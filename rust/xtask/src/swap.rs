@@ -1,6 +1,7 @@
-//! Putting an output `cargo xtask` writes in place: each generator's folder (`crate::generate`) and the
-//! XCFramework the Swift package links (`crate::xcframework`) go in through this one swap. This is the
-//! contract a stopped run leaves, in the order a run meets it.
+//! Putting an output `cargo xtask` writes in place: each generator's folder (`crate::generate`), the
+//! XCFramework the Swift package links (`crate::xcframework`), and what an update puts back as it was
+//! before it moved the pin (`crate::update`) go in through this one swap. This is the contract a stopped
+//! run leaves, in the order a run meets it.
 //!
 //! 1. [`Turn::take`] waits for the checkout's turn, the system's lock on [`FOLDER`], so two runs in one
 //!    checkout never publish at once, and holds it until the run drops it after its last swap. Holding it,
@@ -13,6 +14,8 @@
 //!    new output in place, or the old one, which between the two moves stands whole in its entry while the
 //!    output's own path is empty. A publish whose second move fails moves the old output back before it
 //!    fails; where that move fails too, the old output stays whole in its entry for the next turn to put back.
+//!    A file put over a file goes in with one rename instead, which replaces it whole, so it is never
+//!    missing. [`Turn::remove`] takes an output out by the first move, then removes its entry.
 //!
 //! Everything a run keeps lies in [`FOLDER`], inside the checkout and outside Cargo's build folder
 //! `rust/target`, which `cargo clean` empties and which may sit on another filesystem. The root `.gitignore`
@@ -36,7 +39,7 @@ use std::path::{Component, Path, PathBuf};
 pub(crate) const FOLDER: &str = "rust/.xtask-swap";
 
 /// What a turn says before it waits for the turn another run holds, so the wait shows in the run's log.
-const WAITING: &str = "another run in this checkout holds its turn to publish: waiting for it";
+pub(crate) const WAITING: &str = "another run in this checkout holds its turn to publish: waiting for it";
 
 /// The file in an entry naming the output it belongs to.
 const MARK: &str = "output";
@@ -119,6 +122,11 @@ impl Turn {
         Ok(turn)
     }
 
+    /// The checkout whose turn this is.
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
+    }
+
     /// A fresh entry for `output`, a path from the root.
     pub(crate) fn stage(&self, output: &Path) -> Result<Staged, String> {
         Ok(Staged { entry: self.entry(Kind::Staged, output)?, output: output.to_path_buf() })
@@ -126,8 +134,14 @@ impl Turn {
 
     /// Put `staged`'s tree in place of its output, keeping the old output aside until the new one stands.
     pub(crate) fn publish(&self, staged: Staged) -> Result<(), String> {
-        let previous = self.aside(&staged.output)?;
         let at = self.root.join(&staged.output);
+        let file = |path: &Path| standing(path).map(|metadata| metadata.is_some_and(|metadata| metadata.is_file()));
+        if file(&staged.tree())? && file(&at)? {
+            // The output is never missing, as it is between the two moves below: `rust/Cargo.toml` missing
+            // for that instant would leave no `cargo xtask` able to build and put it back.
+            return moved(&staged.tree(), &at);
+        }
+        let previous = self.aside(&staged.output)?;
         if let Err(failed) = moved(&staged.tree(), &at) {
             // The new output did not go in, so the old one goes back; where it cannot, it stays whole in its
             // entry, which the next turn puts back, and the output's path is empty until then.
@@ -143,6 +157,12 @@ impl Turn {
             });
         }
         previous.map_or(Ok(()), |previous| self.discard(&previous))
+    }
+
+    /// Take whatever stands at `output` out, as a publish takes an old output out: moved aside into an entry
+    /// of its own, then removed, so a stop leaves it gone or for the next turn to put back whole.
+    pub(crate) fn remove(&self, output: &Path) -> Result<(), String> {
+        self.aside(output)?.map_or(Ok(()), |previous| self.discard(&previous))
     }
 
     /// Move whatever stands at `output` into a new entry marked as its previous one.
@@ -209,15 +229,28 @@ impl Turn {
     }
 }
 
-/// Whether anything stands at `path`, a link included. A path that is not there is no failure, but one
-/// whose state cannot be read is: nothing is moved or removed on a guess, so what it would decide stays as
-/// it is.
-fn stands(path: &Path) -> Result<bool, String> {
+/// What stands at `path`, a link included, if anything does. A path that is not there is no failure, but
+/// one whose state cannot be read is: nothing is moved or removed on a guess, so what it would decide stays
+/// as it is.
+fn standing(path: &Path) -> Result<Option<fs::Metadata>, String> {
     match fs::symlink_metadata(path) {
-        Ok(_) => Ok(true),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Ok(metadata) => Ok(Some(metadata)),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(error) => Err(format!("could not read {}: {error}", path.display())),
     }
+}
+
+/// Whether anything stands at `path` ([`standing`]).
+fn stands(path: &Path) -> Result<bool, String> {
+    standing(path).map(|metadata| metadata.is_some())
+}
+
+/// Leave `output` as a publish whose new output could not go in, nor its old one go back, leaves it, and as
+/// a run stopped between the two moves does: whole in an entry of its own, its path empty, for the next turn
+/// to put back.
+#[cfg(test)]
+pub(crate) fn left_aside(turn: &Turn, output: &Path) {
+    turn.aside(output).unwrap();
 }
 
 /// Whether `path` names a place inside the repository: a path from the root that never climbs out of it.
@@ -254,7 +287,7 @@ fn moved(from: &Path, to: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::scratch::Scratch;
+    use crate::scratch::{Scratch, Withheld};
     use std::sync::{Mutex, mpsc};
     use std::time::Duration;
 
@@ -468,26 +501,6 @@ mod tests {
         assert_eq!(resolved(&made.0.join("not").join("yet")), real.join("not").join("yet"));
     }
 
-    /// `path` with its permissions set to `mode` until this is dropped, which gives back the ones it had, so
-    /// a test that fails still leaves a tree its scratch can remove. A folder at `0o600` cannot be searched;
-    /// a file at `0o000` cannot be read.
-    struct Withheld(PathBuf, fs::Permissions);
-
-    impl Withheld {
-        fn new(path: PathBuf, mode: u32) -> Self {
-            use std::os::unix::fs::PermissionsExt;
-            let had = fs::metadata(&path).unwrap().permissions();
-            fs::set_permissions(&path, fs::Permissions::from_mode(mode)).unwrap();
-            Self(path, had)
-        }
-    }
-
-    impl Drop for Withheld {
-        fn drop(&mut self) {
-            let _ = fs::set_permissions(&self.0, self.1.clone());
-        }
-    }
-
     /// An old output moved aside is never put back or removed on a guess: where it cannot be read whether
     /// it stands in its entry, or whether anything stands at its path, the next turn fails naming what it
     /// could not read and keeps the entry as it is, and once both can be read the turn after puts it back.
@@ -566,5 +579,22 @@ mod tests {
         assert!(refused.as_ref().is_err_and(|failed| failed.starts_with("could not move ")), "{refused:?}");
         assert_eq!(output_files(&root.0), old_files());
         assert_eq!(entries(&root.0), Vec::<String>::new());
+    }
+
+    /// A file put over a file goes in with the one rename that replaces it, never through an entry aside, in
+    /// which it would be missing between two moves: it goes in even where the swap's folder takes no new
+    /// entry.
+    #[test]
+    fn a_file_put_over_a_file_replaces_it_in_one_move() {
+        let root = Scratch::new("swap-file");
+        root.write("rust/Cargo.toml", "old\n");
+        let (turn, _) = turn_saying(&root.0);
+        let staged = turn.stage(Path::new("rust/Cargo.toml")).unwrap();
+        fs::write(staged.tree(), "new\n").unwrap();
+        let closed = Withheld::new(root.0.join(FOLDER), 0o500);
+        let published = turn.publish(staged);
+        drop(closed);
+        assert_eq!(published, Ok(()));
+        assert_eq!(fs::read_to_string(root.0.join("rust/Cargo.toml")).unwrap(), "new\n");
     }
 }

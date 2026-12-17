@@ -68,6 +68,29 @@ impl Drop for Scratch {
     }
 }
 
+/// `path` with its permissions set to `mode` until this is dropped, which gives back the ones it had, so
+/// a test that fails still leaves a tree its scratch can remove. A folder at `0o600` cannot be searched, one
+/// at `0o500` takes no new name; a file at `0o000` cannot be read.
+#[cfg(test)]
+pub(crate) struct Withheld(PathBuf, std::fs::Permissions);
+
+#[cfg(test)]
+impl Withheld {
+    pub(crate) fn new(path: PathBuf, mode: u32) -> Self {
+        use std::os::unix::fs::PermissionsExt;
+        let had = std::fs::metadata(&path).unwrap().permissions();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+        Self(path, had)
+    }
+}
+
+#[cfg(test)]
+impl Drop for Withheld {
+    fn drop(&mut self) {
+        let _ = std::fs::set_permissions(&self.0, self.1.clone());
+    }
+}
+
 /// A copy of this repository's `rust/` tree in which a violation can be planted without touching the
 /// real one. A real tree is what proves a rule: a synthetic fixture cannot show that a file in a crate
 /// the table really marks, found by the walk that really runs, is reported. The scratch stands in for the

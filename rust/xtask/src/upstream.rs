@@ -1731,16 +1731,17 @@ mod tests {
         let fixture = hand_edited_patch("upstream-kept");
         let before = Scratch::new("upstream-kept-before");
         crate::scratch::copy_tree(&fixture.tree.0, &before.0);
+        let turn = crate::swap::Turn::take(&fixture.tree.0, &|_| {}).unwrap();
         let kept = crate::update::Kept::take(&fixture.tree.0).unwrap();
         let cache = Cache::at(fixture.cache.0.clone()).unwrap();
         let (_, written) = pin_from(&fixture.tree.0, &cache, fixture.full.get(..8).unwrap(), &fixture.full).unwrap();
         assert_eq!(written, Written { parts: vec![Part::Patch], seeded: true }, "the run wrote the manifest and resolved a new lock");
-        assert_eq!(kept.put_back(&fixture.tree.0), (vec![MANIFEST, LOCK], Vec::new()));
+        assert_eq!(kept.put_back(&turn), (vec![MANIFEST, LOCK], Vec::new()));
         assert_eq!(
             crate::generate::tree_differences(&before.0, &fixture.tree.0, "the tree before the pin", "the tree put back").unwrap(),
             Vec::<String>::new()
         );
-        assert_eq!(kept.put_back(&fixture.tree.0), (Vec::new(), Vec::new()), "a tree as it was kept has nothing to put back");
+        assert_eq!(kept.put_back(&turn), (Vec::new(), Vec::new()), "a tree as it was kept has nothing to put back");
     }
 
     /// The lock stays only while nothing Cargo's resolution reads moves: a profile alone, or the way a

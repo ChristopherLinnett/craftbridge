@@ -56,16 +56,38 @@ pub(crate) fn generators() -> Vec<Generator> {
 
 /// Run `cargo xtask generate`, with or without `--check`.
 pub(crate) fn run(root: &Path, check: bool) -> ExitCode {
-    let say = |line: &str| println!("generate: {line}");
+    if check {
+        return registered().map_or(ExitCode::from(1), |registry| check_against_registry(root, &registry, &say));
+    }
+    match crate::swap::Turn::take(root, &say) {
+        Ok(turn) => write_under(&turn),
+        Err(error) => {
+            say(&error);
+            ExitCode::from(1)
+        }
+    }
+}
+
+/// Write every generator's folder under `turn`, the checkout's turn its caller holds: an update holds its
+/// own from before it keeps the tree until its regeneration has ended or what it kept is back, and a second
+/// take of the turn in one process would wait on itself.
+pub(crate) fn write_under(turn: &crate::swap::Turn) -> ExitCode {
+    registered().map_or(ExitCode::from(1), |registry| write_registry(turn, &registry, &say))
+}
+
+/// What a run says, a line at a time.
+fn say(line: &str) {
+    println!("generate: {line}");
+}
+
+/// The registry, when nothing makes it unsafe to run: otherwise each of its problems is said, and none.
+fn registered() -> Option<Vec<Generator>> {
     let registry = generators();
     let problems = registry_problems(&registry);
-    if !problems.is_empty() {
-        for problem in problems {
-            say(&problem);
-        }
-        return ExitCode::from(1);
+    for problem in &problems {
+        say(problem);
     }
-    if check { check_against_registry(root, &registry, &say) } else { write_registry(root, &registry, &say) }
+    problems.is_empty().then_some(registry)
 }
 
 /// Say, after the line of the generator that ended the run, each generator of `later` that did not run,
@@ -118,16 +140,9 @@ fn registry_problems(registry: &[Generator]) -> Vec<String> {
 /// first, put in place of the committed directory only once the generator succeeded, so a generator that
 /// fails leaves the committed files as they were rather than deleted. The first that fails ends the run, so
 /// its folder and every later one's stay as committed, while the folders of those that succeeded before it
-/// stay as written. The checkout's turn is held from before anything is staged until the last generator is
-/// in place (`crate::swap`).
-fn write_registry(root: &Path, registry: &[Generator], say: &dyn Fn(&str)) -> ExitCode {
-    let turn = match crate::swap::Turn::take(root, say) {
-        Ok(turn) => turn,
-        Err(error) => {
-            say(&error);
-            return ExitCode::from(1);
-        }
-    };
+/// stay as written. `turn`, the checkout's turn (`crate::swap`), is held from before anything is staged until
+/// the last generator is in place.
+fn write_registry(turn: &crate::swap::Turn, registry: &[Generator], say: &dyn Fn(&str)) -> ExitCode {
     let mut rest = registry;
     while let Some((generator, later)) = rest.split_first() {
         rest = later;
@@ -216,12 +231,35 @@ fn check_in(root: &Path, registry: &[Generator], scratch: &Path, say: &dyn Fn(&s
 /// `.DS_Store`, which the comparison skips too. Outside a git checkout there is no commit to compare with,
 /// so there is nothing to report; inside one, a git that cannot answer is an error, never an empty answer,
 /// or the check would pass files nobody looked at.
-fn uncommitted(root: &Path, output_dir: &str) -> Result<Vec<String>, String> {
+pub(crate) fn uncommitted(root: &Path, output_dir: &str) -> Result<Vec<String>, String> {
+    untracked(root, &[output_dir], &[])
+}
+
+/// The files under `folders` that `git ls-files --others` with `options` lists, bar the names no rule
+/// counts, as [`uncommitted`] says.
+fn untracked(root: &Path, folders: &[&str], options: &[&str]) -> Result<Vec<String>, String> {
     if !crate::git::is_checkout(root) {
         return Ok(Vec::new());
     }
-    let files = crate::git::listed(root, &["ls-files", "-z", "--others", "--", output_dir])?;
+    let args: Vec<&str> = ["ls-files", "-z", "--others"].iter().chain(options).chain(&["--"]).chain(folders).copied().collect();
+    let files = crate::git::listed(root, &args)?;
     Ok(files.into_iter().filter(|file| !file.rsplit('/').next().is_some_and(|name| crate::layout::IGNORED_NAMES.contains(&name))).collect())
+}
+
+/// Mark for git each file of a generator's folder git neither tracks nor ignores, as `git add
+/// --intent-to-add` does, so the check reads it as tracked: the files marked. An update runs this once its
+/// regeneration has put every folder in place, when each such file is one a generator writes at the new
+/// revision, and the change that takes the update commits it. The check itself reads as before: it fails on
+/// a file git ignores, which stays unmarked, on a file no generator writes, and on one that differs, and
+/// hosted CI's checkout holds no untracked file at all.
+pub(crate) fn mark_new_files(root: &Path) -> Result<Vec<String>, String> {
+    let folders: Vec<&str> = generators().iter().map(|generator| generator.output_dir).collect();
+    let new = untracked(root, &folders, &["--exclude-standard"])?;
+    if !new.is_empty() {
+        let args: Vec<&str> = ["add", "--intent-to-add", "--"].into_iter().chain(new.iter().map(String::as_str)).collect();
+        crate::git::output(root, &args)?;
+    }
+    Ok(new)
 }
 
 /// A generator's own output, so a generator that left a file from a previous run in place cannot hide it
@@ -389,6 +427,11 @@ mod tests {
     /// Says nothing: for the tests that read only a run's exit code and files.
     fn quiet(_: &str) {}
 
+    /// A write of `registry` in `root` under a turn of its own, as `run` takes one.
+    fn written(root: &Path, registry: &[Generator], say: &dyn Fn(&str)) -> ExitCode {
+        write_registry(&crate::swap::Turn::take(root, &quiet).unwrap(), registry, say)
+    }
+
     /// Every line a run says, in order.
     #[derive(Default)]
     struct Said(std::cell::RefCell<Vec<String>>);
@@ -430,7 +473,7 @@ mod tests {
             root.write(&format!("gen/{folder}/generated/committed.txt"), "committed\n");
         }
         let said = Said::default();
-        assert_eq!(code(write_registry(&root.0, &three(not_building), &|line| said.line(line))), 1);
+        assert_eq!(code(written(&root.0, &three(not_building), &|line| said.line(line))), 1);
         assert_eq!(said.lines(), ["first wrote gen/first/generated", "second: the codegen crate does not build", "not run, since second failed: third"]);
         assert!(root.0.join("gen/first/generated/nested/second.txt").exists(), "the generator before the failure stays written");
         for folder in ["second", "third"] {
@@ -472,7 +515,7 @@ mod tests {
         let root = Scratch::new("no-failure");
         let registry = three(fake_generator);
         let said = Said::default();
-        assert_eq!(code(write_registry(&root.0, &registry, &|line| said.line(line))), 0);
+        assert_eq!(code(written(&root.0, &registry, &|line| said.line(line))), 0);
         assert_eq!(said.lines(), ["first wrote gen/first/generated", "second wrote gen/second/generated", "third wrote gen/third/generated"]);
         let said = Said::default();
         assert_eq!(code(check_against_registry(&root.0, &registry, &|line| said.line(line))), 0);
@@ -523,7 +566,7 @@ mod tests {
         let registry = vec![Generator { name: "failing", output_dir: "gen/generated", generate: failing }];
         assert_eq!(code(check_against_registry(&root.0, &registry, &quiet)), 1);
         assert!(!root.0.join("gen").exists(), "a failed generator must not write into the repository");
-        assert_eq!(code(write_registry(&root.0, &registry, &quiet)), 1);
+        assert_eq!(code(written(&root.0, &registry, &quiet)), 1);
     }
 
     #[test]
@@ -588,12 +631,12 @@ mod tests {
         let root = Scratch::new("write-failing");
         root.write("conformance/generated/first.txt", "committed\n");
         let registry = vec![Generator { name: "failing", output_dir: "conformance/generated", generate: failing }];
-        assert_eq!(code(write_registry(&root.0, &registry, &quiet)), 1);
+        assert_eq!(code(written(&root.0, &registry, &quiet)), 1);
         assert_eq!(fs::read_to_string(root.0.join("conformance/generated/first.txt")).unwrap(), "committed\n");
         assert!(!root.0.join("conformance/generated/half.txt").exists());
         // A generator that succeeds replaces the directory with exactly what it wrote.
         let registry = vec![Generator { name: "fake", output_dir: "conformance/generated", generate: fake_generator }];
-        assert_eq!(code(write_registry(&root.0, &registry, &quiet)), 0);
+        assert_eq!(code(written(&root.0, &registry, &quiet)), 0);
         assert!(root.0.join("conformance/generated/nested/second.txt").exists() && !root.0.join("conformance/generated/half.txt").exists());
     }
 
