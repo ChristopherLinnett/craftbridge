@@ -42,7 +42,7 @@ extension EffectsEngine.EditCommands {
 
     /// Copy.
     ///
-    /// The engine describes its parameters as: {layers?} (keyframes, effects or shape items when they are selected)
+    /// The engine describes its parameters as: {layers?} (layers in selection order; keyframes, effects or shape items when they are selected)
     ///
     /// - Parameters:
     ///   - layers: The key `layers`: layers?
@@ -125,7 +125,7 @@ extension EffectsEngine.EditCommands {
 
     /// Cut.
     ///
-    /// The engine describes its parameters as: {layers?} (keyframes, effects or shape items when they are selected)
+    /// The engine describes its parameters as: {layers?} (layers in selection order; keyframes, effects or shape items when they are selected)
     ///
     /// - Parameters:
     ///   - layers: The key `layers`: layers?
@@ -211,17 +211,19 @@ extension EffectsEngine.EditCommands {
 
     /// History.
     ///
-    /// The engine describes its parameters as: {steps?: n (undo n steps), redo?: n}
+    /// The engine describes its parameters as: {steps?: n (undo n steps), redo?: n, expect?: state id (refused when it is not the current state)}
     ///
     /// - Parameters:
     ///   - steps: The key `steps`: steps?: n (undo n steps)
     ///   - redo: The key `redo`: redo?: n
+    ///   - expect: The key `expect`: expect?: state id (refused when it is not the current state)
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func history(
         steps: Double? = nil,
         redo: Double? = nil,
+        expect: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -229,6 +231,7 @@ extension EffectsEngine.EditCommands {
             [
                 "steps": steps?.jsonValue,
                 "redo": redo?.jsonValue,
+                "expect": expect?.jsonValue,
             ],
             extra: extra
         )
@@ -289,7 +292,7 @@ extension EffectsEngine.EditCommands {
 
     /// Paste.
     ///
-    /// The engine describes its parameters as: {} (layers, keyframes at the CTI, effects, shape items into the selected shape layers, or property links / expressions)
+    /// The engine describes its parameters as: {} (layers above the topmost selected layer, in copy order; keyframes at the CTI, effects, shape items into the selected shape layers, or property links / expressions)
     ///
     /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
@@ -448,17 +451,25 @@ extension EffectsEngine.EditCommands {
 
     /// Redo.
     ///
-    /// The engine describes its parameters as: {}
+    /// The engine describes its parameters as: {steps?: how many (default 1; stops early when nothing is left to redo, the answer counts them), expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current state)}
     ///
-    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Parameters:
+    ///   - steps: The key `steps`: steps?: how many (default 1; stops early when nothing is left to redo, the answer counts them)
+    ///   - expect: The key `expect`: expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current state)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func redo(
+        steps: JSONValue? = nil,
+        expect: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "edit.redo",
-            [:],
+            [
+                "steps": steps?.jsonValue,
+                "expect": expect?.jsonValue,
+            ],
             extra: extra
         )
     }
@@ -521,17 +532,25 @@ extension EffectsEngine.EditCommands {
 
     /// Undo.
     ///
-    /// The engine describes its parameters as: {}
+    /// The engine describes its parameters as: {steps?: how many (default 1; stops early when the history runs out, the answer counts them), expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current state)}
     ///
-    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Parameters:
+    ///   - steps: The key `steps`: steps?: how many (default 1; stops early when the history runs out, the answer counts them)
+    ///   - expect: The key `expect`: expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current state)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func undo(
+        steps: JSONValue? = nil,
+        expect: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "edit.undo",
-            [:],
+            [
+                "steps": steps?.jsonValue,
+                "expect": expect?.jsonValue,
+            ],
             extra: extra
         )
     }

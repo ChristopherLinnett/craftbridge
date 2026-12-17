@@ -966,7 +966,8 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
     }
 
     /// A resolved graph to put fixture crates into: one app crate of EffectCraft depending on two copies
-    /// of one library package, which the app builds at two revisions at once.
+    /// of one library package, which the app builds at two revisions at once, and one app crate of
+    /// FilmCraft building craft-video at a revision other than EffectCraft's.
     fn split_graph() -> Vec<crate::meta::Crate> {
         let krate = |name: &str, id: &str, source: Option<&str>, manifest_path: &str, depends_on: &[&str]| crate::meta::Crate {
             name: name.to_string(),
@@ -1012,20 +1013,34 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
                 "/c/checkouts/craft-libs-hash/cccc/crates/video/Cargo.toml",
                 &[],
             ),
+            krate(
+                "filmcraft-codecs",
+                "fc#1",
+                Some("git+https://github.com/storytold/filmcraft?rev=ff#ff"),
+                "/c/checkouts/filmcraft-hash/ff/crates/codecs/Cargo.toml",
+                &["video-two"],
+            ),
+            krate(
+                "craft-video",
+                "video-two",
+                Some("git+https://github.com/storytold/craft-libs?rev=dddd#dddd"),
+                "/c/checkouts/craft-libs-hash/dddd/crates/video/Cargo.toml",
+                &[],
+            ),
         ]
     }
 
-    /// A list reading one place of EffectCraft's build of the libraries at the named file.
-    fn effectcraft_place(file: &str) -> Vec<Adaptation> {
+    /// A list reading one place of `app`'s build of the libraries at the named file.
+    fn app_place(app: &str, file: &str) -> Vec<Adaptation> {
         crate::adaptations::parse(&format!(
-            "[[adaptation]]\nid = \"AD1\"\ncrate = \"c\"\nrepository = \"storytold/effectcraft\"\ndepends = [\n  {{ item = \"a\", at = [{{ repository = \"storytold/craft-libs\", file = \"{file}\" }}] }},\n]\n"
+            "[[adaptation]]\nid = \"AD1\"\ncrate = \"c\"\nrepository = \"{app}\"\ndepends = [\n  {{ item = \"a\", at = [{{ repository = \"storytold/craft-libs\", file = \"{file}\" }}] }},\n]\n"
         ))
         .unwrap()
     }
 
     /// A place in the Craft libraries is read at the revision the entry's app builds the package holding
-    /// it at, which the resolved graph says: in the workspace, each app builds craft-media at a revision
-    /// of its own, and each list names which app's build its places sit in.
+    /// it at, which the resolved graph says: in the workspace, each app's list reads a place in
+    /// craft-media at a revision the lock holds.
     #[test]
     fn the_libraries_are_read_at_the_revision_each_app_builds_the_package_holding_the_place_at() {
         let crates = crate::meta::read(&crate::repo_root().join("rust"), crate::meta::Graph::Resolved).unwrap();
@@ -1041,7 +1056,19 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
         let at = |side: Repository, package: &str| revisions.iter().find(|(known, _)| *known == side).and_then(|(_, read_at)| read_at.get(package).cloned());
         let (film, effects) = (Repository::FilmcraftLibraries, Repository::EffectcraftLibraries);
         assert!(at(film, "craft-media").is_some() && at(effects, "craft-media").is_some(), "both apps' lists read a place in craft-media");
-        assert_ne!(at(film, "craft-media"), at(effects, "craft-media"), "each app builds craft-media at its own revision");
+    }
+
+    /// Each app's place in a package is read at the revision that app builds the package at, told from
+    /// the other app's by the graph alone, whether or not the pin has the two apps agree.
+    #[test]
+    fn each_apps_place_is_read_at_its_own_revision_of_the_package() {
+        assert_eq!(read_at("storytold/effectcraft", "crates/video/src/lib.rs"), ["cccc".to_string()]);
+        assert_eq!(read_at("storytold/filmcraft", "crates/video/src/lib.rs"), ["dddd".to_string()]);
+    }
+
+    /// The revisions `app`'s place at `file` in the libraries is read at, over the fixture graph.
+    fn read_at(app: &str, file: &str) -> Vec<String> {
+        listed_revisions(&split_graph(), &app_place(app, file)).unwrap().into_iter().flat_map(|(_, read_at)| read_at.into_values()).collect()
     }
 
     /// A package the app builds at two revisions leaves a place in it unable to say which it is read at,
@@ -1050,14 +1077,10 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
     #[test]
     fn a_package_built_at_two_revisions_refuses_a_place_in_it_and_says_nothing_about_the_others() {
         let crates = split_graph();
-        let refused = listed_revisions(&crates, &effectcraft_place("crates/audio/src/lib.rs")).unwrap_err();
+        let refused = listed_revisions(&crates, &app_place("storytold/effectcraft", "crates/audio/src/lib.rs")).unwrap_err();
         assert!(refused.contains("craft-audio") && refused.contains("aaaa") && refused.contains("bbbb") && refused.contains("effectcraft"), "{refused}");
         assert_eq!(
-            listed_revisions(&crates, &effectcraft_place("crates/video/src/lib.rs"))
-                .unwrap()
-                .into_iter()
-                .flat_map(|(_, read_at)| read_at.into_values())
-                .collect::<Vec<_>>(),
+            read_at("storytold/effectcraft", "crates/video/src/lib.rs"),
             ["cccc".to_string()],
             "a split in one package leaves a place in another readable at its one revision"
         );
@@ -1066,7 +1089,7 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
     /// A place no library package holds has no revision it could be read at, and is refused too.
     #[test]
     fn a_place_no_library_package_holds_is_refused() {
-        let refused = listed_revisions(&split_graph(), &effectcraft_place("crates/nonesuch/src/lib.rs")).unwrap_err();
+        let refused = listed_revisions(&split_graph(), &app_place("storytold/effectcraft", "crates/nonesuch/src/lib.rs")).unwrap_err();
         assert!(refused.contains("crates/nonesuch/src/lib.rs") && refused.contains("no Craft library package holds"), "{refused}");
     }
 

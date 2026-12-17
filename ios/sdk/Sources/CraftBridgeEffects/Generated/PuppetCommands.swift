@@ -41,7 +41,7 @@ extension EffectsEngine.PuppetCommands {
 
     /// Add Puppet Pin.
     ///
-    /// The engine describes its parameters as: {layer?, kind?: position|advanced|bend|starch|overlap, position: [x,y] (effect space), time? (s) | frame?, mesh?: uid, newMesh?, density?, expansion?, triangles?}
+    /// The engine describes its parameters as: {layer?, kind?: position|advanced|bend|starch|overlap, position: [x,y] (effect space), time? (s) | frame?, mesh?: uid, newMesh?, density?, expansion?, triangles?, merge?}
     ///
     /// - Parameters:
     ///   - layer: The key `layer`: layer?
@@ -54,6 +54,7 @@ extension EffectsEngine.PuppetCommands {
     ///   - density: The key `density`: density?
     ///   - expansion: The key `expansion`: expansion?
     ///   - triangles: The key `triangles`: triangles?
+    ///   - merge: The key `merge`: merge?
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
@@ -68,6 +69,7 @@ extension EffectsEngine.PuppetCommands {
         density: JSONValue? = nil,
         expansion: JSONValue? = nil,
         triangles: JSONValue? = nil,
+        merge: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -83,6 +85,7 @@ extension EffectsEngine.PuppetCommands {
                 "density": density?.jsonValue,
                 "expansion": expansion?.jsonValue,
                 "triangles": triangles?.jsonValue,
+                "merge": merge?.jsonValue,
             ],
             extra: extra
         )
@@ -198,7 +201,7 @@ extension EffectsEngine.PuppetCommands {
 
     /// Move Puppet Pin.
     ///
-    /// The engine describes its parameters as: {layer?, pin: uid | name, position: [x,y], time? | frame?, merge?}
+    /// The engine describes its parameters as: {layer?, pin: uid | name, position: [x,y], time? | frame?, merge?, place?, madeMesh?: uid (the mesh the press that placed the pin made; removed when the placement leaves it empty)}
     ///
     /// - Parameters:
     ///   - layer: The key `layer`: layer?
@@ -207,6 +210,8 @@ extension EffectsEngine.PuppetCommands {
     ///   - time: The key `time`: time? | frame?
     ///   - frame: The key `frame`: time? | frame?
     ///   - merge: The key `merge`: merge?
+    ///   - place: The key `place`: place?
+    ///   - madeMesh: The key `madeMesh`: madeMesh?: uid (the mesh the press that placed the pin made; removed when the placement leaves it empty)
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
@@ -217,6 +222,8 @@ extension EffectsEngine.PuppetCommands {
         time: JSONValue? = nil,
         frame: JSONValue? = nil,
         merge: JSONValue? = nil,
+        place: JSONValue? = nil,
+        madeMesh: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -228,6 +235,8 @@ extension EffectsEngine.PuppetCommands {
                 "time": time?.jsonValue,
                 "frame": frame?.jsonValue,
                 "merge": merge?.jsonValue,
+                "place": place?.jsonValue,
+                "madeMesh": madeMesh?.jsonValue,
             ],
             extra: extra
         )

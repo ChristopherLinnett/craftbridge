@@ -223,6 +223,31 @@ extension EffectsEngine.ViewCommands {
         public static let custom = SimulateOutputProfile(rawValue: "custom")
     }
 
+    /// Activate Pane.
+    ///
+    /// The engine describes its parameters as: {position: 0..3 (a pane the view layout shows: top-left, top-right, bottom-left, bottom-right), comp?} → {position, view}
+    ///
+    /// - Parameters:
+    ///   - position: The key `position`: position: 0..3 (a pane the view layout shows: top-left, top-right, bottom-left, bottom-right)
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The engine's reply.
+    /// - Throws: Whatever the engine refuses the call with.
+    public func activatePane(
+        position: JSONValue,
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) async throws -> JSONValue {
+        try await self.engine.command(
+            "view.activatePane",
+            [
+                "position": position.jsonValue,
+                "comp": comp?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Add Guide.
     ///
     /// The engine describes its parameters as: {orientation?: vertical|horizontal, position? (comp px, or percent with percent: true), percent?: bool}
@@ -594,7 +619,7 @@ extension EffectsEngine.ViewCommands {
 
     /// 3D View State.
     ///
-    /// The engine describes its parameters as: {comp?} → current 3D view, view camera, active camera layer, lights
+    /// The engine describes its parameters as: {comp?} → current 3D view (the active pane's), activePosition, view of each position, view camera, active camera layer, lights
     ///
     /// - Parameters:
     ///   - comp: The key `comp`: comp?
@@ -704,7 +729,7 @@ extension EffectsEngine.ViewCommands {
 
     /// Switch View Layout.
     ///
-    /// The engine describes its parameters as: {views: 1|2|4}
+    /// The engine describes its parameters as: {views: 1|2|4} (2 views show the left and right panes: the right one becomes active when the active pane is not shown)
     ///
     /// - Parameters:
     ///   - views: The key `views`: views: 1|2|4
@@ -1027,17 +1052,19 @@ extension EffectsEngine.ViewCommands {
 
     /// Set View of Pane.
     ///
-    /// The engine describes its parameters as: {pane: 0 (main) | 1 | 2 | 3, view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, comp?}
+    /// The engine describes its parameters as: {pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1), position?: 0..3 (top-left, top-right, bottom-left, bottom-right; instead of pane), view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, comp?} → {position, view, views, positions, activePosition, pane (when given)}
     ///
     /// - Parameters:
-    ///   - pane: The key `pane`: pane: 0 (main) | 1 | 2 | 3
+    ///   - pane: The key `pane`: pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1)
+    ///   - position: The key `position`: position?: 0..3 (top-left, top-right, bottom-left, bottom-right; instead of pane)
     ///   - view: The key `view`: view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3
     ///   - comp: The key `comp`: comp?
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func setPaneView(
-        pane: JSONValue,
+        pane: JSONValue? = nil,
+        position: JSONValue? = nil,
         view: SetPaneViewView,
         comp: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -1045,7 +1072,8 @@ extension EffectsEngine.ViewCommands {
         try await self.engine.command(
             "view.setPaneView",
             [
-                "pane": pane.jsonValue,
+                "pane": pane?.jsonValue,
+                "position": position?.jsonValue,
                 "view": view.jsonValue,
                 "comp": comp?.jsonValue,
             ],

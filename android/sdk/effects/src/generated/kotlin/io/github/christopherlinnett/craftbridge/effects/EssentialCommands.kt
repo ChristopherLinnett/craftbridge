@@ -271,23 +271,26 @@ public class EssentialCommands internal constructor(
     /**
      * Essential Properties of a precomp layer.
      *
-     * The engine describes its parameters as: {layer}
+     * The engine describes its parameters as: {instance? | layer}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
-     * @param layer The key `layer`: layer
+     * @param instance The key `instance`: instance? | layer
+     * @param layer The key `layer`: instance? | layer
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
      */
     public suspend fun instance(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue,
+        instance: JSONValue? = null,
+        layer: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "essential.instance",
             extra,
-            "layer" to layer.jsonValue,
+            "instance" to instance?.jsonValue,
+            "layer" to layer?.jsonValue,
         )
 
     /**
@@ -383,10 +386,11 @@ public class EssentialCommands internal constructor(
     /**
      * Push Override Values to Source.
      *
-     * The engine describes its parameters as: {layer, control? (default: all overridden)}
+     * The engine describes its parameters as: {instance? | layer, control? (default: all overridden)}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
-     * @param layer The key `layer`: layer
+     * @param instance The key `instance`: instance? | layer
+     * @param layer The key `layer`: instance? | layer
      * @param control The key `control`: control? (default: all overridden)
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
@@ -394,14 +398,16 @@ public class EssentialCommands internal constructor(
      */
     public suspend fun pushToComp(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue,
+        instance: JSONValue? = null,
+        layer: JSONValue? = null,
         control: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "essential.pushToComp",
             extra,
-            "layer" to layer.jsonValue,
+            "instance" to instance?.jsonValue,
+            "layer" to layer?.jsonValue,
             "control" to control?.jsonValue,
         )
 
@@ -461,10 +467,11 @@ public class EssentialCommands internal constructor(
     /**
      * Revert.
      *
-     * The engine describes its parameters as: {layer, control? (default: all overridden)}
+     * The engine describes its parameters as: {instance? | layer, control? (default: all overridden)}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
-     * @param layer The key `layer`: layer
+     * @param instance The key `instance`: instance? | layer
+     * @param layer The key `layer`: instance? | layer
      * @param control The key `control`: control? (default: all overridden)
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
@@ -472,24 +479,27 @@ public class EssentialCommands internal constructor(
      */
     public suspend fun revert(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue,
+        instance: JSONValue? = null,
+        layer: JSONValue? = null,
         control: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "essential.revert",
             extra,
-            "layer" to layer.jsonValue,
+            "instance" to instance?.jsonValue,
+            "layer" to layer?.jsonValue,
             "control" to control?.jsonValue,
         )
 
     /**
      * Set Essential Property.
      *
-     * The engine describes its parameters as: {layer, control: id|name, value | item (media)}
+     * The engine describes its parameters as: {instance? | layer, control: id|name, value | item (media)}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
-     * @param layer The key `layer`: layer
+     * @param instance The key `instance`: instance? | layer
+     * @param layer The key `layer`: instance? | layer
      * @param control The key `control`: control: id|name
      * @param value The key `value`: value | item (media)
      * @param item The key `item`: value | item (media)
@@ -499,7 +509,8 @@ public class EssentialCommands internal constructor(
      */
     public suspend fun set(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue,
+        instance: JSONValue? = null,
+        layer: JSONValue? = null,
         control: ItemReference,
         value: JSONValue? = null,
         item: JSONValue? = null,
@@ -508,7 +519,8 @@ public class EssentialCommands internal constructor(
         this.engine.command(
             "essential.set",
             extra,
-            "layer" to layer.jsonValue,
+            "instance" to instance?.jsonValue,
+            "layer" to layer?.jsonValue,
             "control" to control.jsonValue,
             "value" to value?.jsonValue,
             "item" to item?.jsonValue,

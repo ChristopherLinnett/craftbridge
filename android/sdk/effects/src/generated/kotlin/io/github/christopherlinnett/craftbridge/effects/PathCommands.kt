@@ -19,11 +19,13 @@ public class PathCommands internal constructor(
     /**
      * Convert To Bezier Path.
      *
-     * The engine describes its parameters as: {layer?, mask?}
+     * The engine describes its parameters as: {layer?, layers?, mask?, items?: [uid]}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layer The key `layer`: layer?
+     * @param layers The key `layers`: layers?
      * @param mask The key `mask`: mask?
+     * @param items The key `items`: items?: [uid]
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -31,14 +33,18 @@ public class PathCommands internal constructor(
     public suspend fun convertToBezier(
         vararg namedOnly: NamedArguments,
         layer: JSONValue? = null,
+        layers: JSONValue? = null,
         mask: JSONValue? = null,
+        items: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "path.convertToBezier",
             extra,
             "layer" to layer?.jsonValue,
+            "layers" to layers?.jsonValue,
             "mask" to mask?.jsonValue,
+            "items" to items?.jsonValue,
         )
 
     /**

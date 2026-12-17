@@ -15,6 +15,26 @@ public class ScriptuiCommands internal constructor(
     internal val engine: EffectsEngine,
 ) {
     /**
+     * Script File Dialogs.
+     *
+     * The engine describes its parameters as: {} → [{id, host, kind: open|save|folder, prompt, exts, label, any, many, start, shown}]:
+     *  the file dialogs scripts wait on (File.openDialog, File.saveDialog, Folder.selectDialog…)
+     *
+     * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+     * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+     * @return The engine's reply.
+     * @throws kotlin.Throwable Whatever the engine refuses the call with.
+     */
+    public suspend fun fileDialogs(
+        vararg namedOnly: NamedArguments,
+        extra: Map<String, JSONValue>? = null,
+    ): JSONValue =
+        this.engine.command(
+            "scriptui.fileDialogs",
+            extra,
+        )
+
+    /**
      * Script Window Controls.
      *
      * The engine describes its parameters as: {window?: id | title} → {id, title, kind, root: {id, type, name, text, value, checked,

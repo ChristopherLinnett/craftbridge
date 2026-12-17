@@ -475,6 +475,29 @@
           "type": "json"
         },
         {
+          "doc": "mode?: towardsCursor|toCursor|toCameraPoi (alias toCameraTarget; default: along the view axis)",
+          "name": "mode",
+          "required": false,
+          "type": "enum",
+          "values": [
+            "towardsCursor",
+            "toCursor",
+            "toCameraPoi"
+          ]
+        },
+        {
+          "doc": "cursor? [x,y]",
+          "name": "cursor",
+          "required": false,
+          "type": "vec2"
+        },
+        {
+          "doc": "point? [x,y,z]",
+          "name": "point",
+          "required": false,
+          "type": "vec3"
+        },
+        {
           "doc": "layer?",
           "name": "layer",
           "required": false,
@@ -488,7 +511,7 @@
         }
       ],
       "label": "Dolly Camera",
-      "params": "{amount (px, + = forward), layer?, merge?}",
+      "params": "{amount (px, + = forward), mode?: towardsCursor|toCursor|toCameraPoi (alias toCameraTarget; default: along the view axis), cursor? [x,y], point? [x,y,z], layer?, merge?} — returns `pivot` (null: the point of interest or, without mode, the view axis)",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -667,6 +690,29 @@
           "type": "json"
         },
         {
+          "doc": "mode?: aroundCursor|aroundScene|aroundCameraPoi (default; alias aroundCameraTarget)",
+          "name": "mode",
+          "required": false,
+          "type": "enum",
+          "values": [
+            "aroundCursor",
+            "aroundScene",
+            "aroundCameraPoi"
+          ]
+        },
+        {
+          "doc": "cursor? [x,y] comp px",
+          "name": "cursor",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "point? [x,y,z] pivot",
+          "name": "point",
+          "required": false,
+          "type": "json"
+        },
+        {
           "doc": "layer?",
           "name": "layer",
           "required": false,
@@ -680,7 +726,7 @@
         }
       ],
       "label": "Orbit Camera",
-      "params": "{yaw|dx deg, pitch|dy deg, layer?, merge?} — current 3D view (camera layer in Active Camera)",
+      "params": "{yaw|dx deg, pitch|dy deg, mode?: aroundCursor|aroundScene|aroundCameraPoi (default; alias aroundCameraTarget), cursor? [x,y] comp px, point? [x,y,z] pivot, layer?, merge?} — current 3D view (camera layer in Active Camera); returns `pivot`, the world point used (null when the tool works about the point of interest)",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -723,6 +769,28 @@
           "type": "json"
         },
         {
+          "doc": "mode?: underCursor|cameraPoi (default; alias toCameraTarget)",
+          "name": "mode",
+          "required": false,
+          "type": "enum",
+          "values": [
+            "underCursor",
+            "cameraPoi"
+          ]
+        },
+        {
+          "doc": "cursor? [x,y]",
+          "name": "cursor",
+          "required": false,
+          "type": "vec2"
+        },
+        {
+          "doc": "point? [x,y,z]",
+          "name": "point",
+          "required": false,
+          "type": "vec3"
+        },
+        {
           "doc": "layer?",
           "name": "layer",
           "required": false,
@@ -736,7 +804,7 @@
         }
       ],
       "label": "Pan Camera",
-      "params": "{dx, dy (comp px), layer?, merge?}",
+      "params": "{dx, dy (comp px), mode?: underCursor|cameraPoi (default; alias toCameraTarget), cursor? [x,y], point? [x,y,z], layer?, merge?} — returns `pivot` (null: the point of interest)",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -2063,7 +2131,7 @@
         }
       ],
       "label": "Copy",
-      "params": "{layers?} (keyframes, effects or shape items when they are selected)",
+      "params": "{layers?} (layers in selection order; keyframes, effects or shape items when they are selected)",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -2120,7 +2188,7 @@
         }
       ],
       "label": "Cut",
-      "params": "{layers?} (keyframes, effects or shape items when they are selected)",
+      "params": "{layers?} (layers in selection order; keyframes, effects or shape items when they are selected)",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -2195,10 +2263,16 @@
           "name": "redo",
           "required": false,
           "type": "number"
+        },
+        {
+          "doc": "expect?: state id (refused when it is not the current state)",
+          "name": "expect",
+          "required": false,
+          "type": "json"
         }
       ],
       "label": "History",
-      "params": "{steps?: n (undo n steps), redo?: n}",
+      "params": "{steps?: n (undo n steps), redo?: n, expect?: state id (refused when it is not the current state)}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -2223,10 +2297,16 @@
           "name": "steps",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "expect?: state id (refused when it is not the current state)",
+          "name": "expect",
+          "required": false,
+          "type": "json"
         }
       ],
       "label": "Go to History State",
-      "params": "{index? (from edit.history.list) | id? | steps? (negative = back along the line)}",
+      "params": "{index? (from edit.history.list) | id? | steps? (negative = back along the line), expect?: state id (refused when it is not the current state)}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -2294,7 +2374,7 @@
       "journal": true,
       "keys": [],
       "label": "Paste",
-      "params": "{} (layers, keyframes at the CTI, effects, shape items into the selected shape layers, or property links / expressions)",
+      "params": "{} (layers above the topmost selected layer, in copy order; keyframes at the CTI, effects, shape items into the selected shape layers, or property links / expressions)",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -2420,9 +2500,22 @@
     {
       "id": "edit.redo",
       "journal": true,
-      "keys": [],
+      "keys": [
+        {
+          "doc": "steps?: how many (default 1; stops early when nothing is left to redo, the answer counts them)",
+          "name": "steps",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current state)",
+          "name": "expect",
+          "required": false,
+          "type": "json"
+        }
+      ],
       "label": "Redo",
-      "params": "{}",
+      "params": "{steps?: how many (default 1; stops early when nothing is left to redo, the answer counts them), expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current state)}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -2463,9 +2556,22 @@
     {
       "id": "edit.undo",
       "journal": true,
-      "keys": [],
+      "keys": [
+        {
+          "doc": "steps?: how many (default 1; stops early when the history runs out, the answer counts them)",
+          "name": "steps",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current state)",
+          "name": "expect",
+          "required": false,
+          "type": "json"
+        }
+      ],
       "label": "Undo",
-      "params": "{}",
+      "params": "{steps?: how many (default 1; stops early when the history runs out, the answer counts them), expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current state)}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -3428,14 +3534,20 @@
       "journal": false,
       "keys": [
         {
-          "doc": "layer",
+          "doc": "instance? | layer",
+          "name": "instance",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "instance? | layer",
           "name": "layer",
-          "required": true,
+          "required": false,
           "type": "json"
         }
       ],
       "label": "Essential Properties of a precomp layer",
-      "params": "{layer}",
+      "params": "{instance? | layer}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -3540,9 +3652,15 @@
       "journal": true,
       "keys": [
         {
-          "doc": "layer",
+          "doc": "instance? | layer",
+          "name": "instance",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "instance? | layer",
           "name": "layer",
-          "required": true,
+          "required": false,
           "type": "json"
         },
         {
@@ -3553,7 +3671,7 @@
         }
       ],
       "label": "Push Override Values to Source",
-      "params": "{layer, control? (default: all overridden)}",
+      "params": "{instance? | layer, control? (default: all overridden)}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -3612,9 +3730,15 @@
       "journal": true,
       "keys": [
         {
-          "doc": "layer",
+          "doc": "instance? | layer",
+          "name": "instance",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "instance? | layer",
           "name": "layer",
-          "required": true,
+          "required": false,
           "type": "json"
         },
         {
@@ -3625,7 +3749,7 @@
         }
       ],
       "label": "Revert",
-      "params": "{layer, control? (default: all overridden)}",
+      "params": "{instance? | layer, control? (default: all overridden)}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -3634,9 +3758,15 @@
       "journal": true,
       "keys": [
         {
-          "doc": "layer",
+          "doc": "instance? | layer",
+          "name": "instance",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "instance? | layer",
           "name": "layer",
-          "required": true,
+          "required": false,
           "type": "json"
         },
         {
@@ -3659,7 +3789,7 @@
         }
       ],
       "label": "Set Essential Property",
-      "params": "{layer, control: id|name, value | item (media)}",
+      "params": "{instance? | layer, control: id|name, value | item (media)}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -4266,13 +4396,19 @@
           "type": "bool"
         },
         {
+          "doc": "preserveSequenceRuns?: bool (with alphabetical, sort within numbered runs and keep them separate)",
+          "name": "preserveSequenceRuns",
+          "required": false,
+          "type": "bool"
+        },
+        {
           "doc": "frameRate?: fps (image sequences; default Settings ▸ Import ▸ Sequence Footage)",
           "name": "frameRate",
           "required": false,
           "type": "number"
         },
         {
-          "doc": "importAs?: footage|composition|compositionLayerSizes (Photoshop, PDF, Illustrator and EPS files)",
+          "doc": "importAs?: footage|composition|compositionLayerSizes (Photoshop, PhotoCraft, PDF, Illustrator and EPS files)",
           "name": "importAs",
           "required": false,
           "type": "enum",
@@ -4320,7 +4456,7 @@
         }
       ],
       "label": "File...",
-      "params": "{paths: [string] (files or folders), sequence?: bool (the Sequence checkbox: true imports numbered stills of one run as one image sequence, one picked file bringing its whole run and several picked files that range; default false: picked or dropped files import as stills, as in After Effects; folders' runs import as sequences; false imports stills and a folder's files individually), alphabetical?: bool (Force Alphabetical Order: every image of that type in the folder, by name), frameRate?: fps (image sequences; default Settings ▸ Import ▸ Sequence Footage), importAs?: footage|composition|compositionLayerSizes (Photoshop, PDF, Illustrator and EPS files), layer?: name|index (footage of one Photoshop layer), page?: number from 1 (PDF / Illustrator page), drag?: bool (dropped files: Settings ▸ Import ▸ Default Drag Import As; files import as stills unless sequence), addToComp?: bool (also add them to the active comp, at time?, index?, position? as in layer.addItem), newComp?: bool (make one new composition of the footage and solids imported, as file.newCompFromSelection with single; a layered file imported as a composition is that composition and gets no other; takes precedence over addToComp), background?: bool (probe the files in a background job, jobs.list / jobs.wait; returns {job})}",
+      "params": "{paths: [string] (files or folders), sequence?: bool (the Sequence checkbox: true imports numbered stills of one run as one image sequence, one picked file bringing its whole run and several picked files that range; default false: picked or dropped files import as stills, as in After Effects; folders' runs import as sequences; false imports stills and a folder's files individually), alphabetical?: bool (Force Alphabetical Order: every image of that type in the folder, by name), preserveSequenceRuns?: bool (with alphabetical, sort within numbered runs and keep them separate), frameRate?: fps (image sequences; default Settings ▸ Import ▸ Sequence Footage), importAs?: footage|composition|compositionLayerSizes (Photoshop, PhotoCraft, PDF, Illustrator and EPS files), layer?: name|index (footage of one Photoshop layer), page?: number from 1 (PDF / Illustrator page), drag?: bool (dropped files: Settings ▸ Import ▸ Default Drag Import As; files import as stills unless sequence), addToComp?: bool (also add them to the active comp, at time?, index?, position? as in layer.addItem), newComp?: bool (make one new composition of the footage and solids imported, as file.newCompFromSelection with single; a layered file imported as a composition is that composition and gets no other; takes precedence over addToComp), background?: bool (probe the files in a background job, jobs.list / jobs.wait; returns {job})}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -4534,7 +4670,7 @@
           "type": "number"
         }
       ],
-      "label": "Adobe Premiere Pro Project...",
+      "label": "Timeline Interchange File...",
       "params": "{path (.xml Final Cut Pro XML from Premiere Pro or .fcpxml .otio .edl .aaf .omf), format?: auto|xml|fcpxml|otio|edl|aaf|omf, edlFrameRate?: number}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
@@ -6201,9 +6337,32 @@
     {
       "id": "keys.delete",
       "journal": true,
-      "keys": [],
+      "keys": [
+        {
+          "doc": "keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are)",
+          "name": "keys",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "timeBase?: layer|comp",
+          "name": "timeBase",
+          "required": false,
+          "type": "enum",
+          "values": [
+            "layer",
+            "comp"
+          ]
+        },
+        {
+          "doc": "comp?",
+          "name": "comp",
+          "required": false,
+          "type": "json"
+        }
+      ],
       "label": "Delete Keyframes",
-      "params": "{}",
+      "params": "{keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are), timeBase?: layer|comp, comp?}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -6338,10 +6497,32 @@
           "name": "roving",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are)",
+          "name": "keys",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "timeBase?: layer|comp",
+          "name": "timeBase",
+          "required": false,
+          "type": "enum",
+          "values": [
+            "layer",
+            "comp"
+          ]
+        },
+        {
+          "doc": "comp?",
+          "name": "comp",
+          "required": false,
+          "type": "json"
         }
       ],
       "label": "Keyframe Interpolation...",
-      "params": "{interpolation?: linear|bezier|continuousBezier|autoBezier|hold, in?|out?: linear|bezier|hold, autoBezier?, continuous?, spatial?: linear|bezier|continuousBezier|autoBezier, roving?}",
+      "params": "{interpolation?: linear|bezier|continuousBezier|autoBezier|hold, in?|out?: linear|bezier|hold, autoBezier?, continuous?, spatial?: linear|bezier|continuousBezier|autoBezier, roving?, keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are), timeBase?: layer|comp, comp?}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -6514,7 +6695,7 @@
       "journal": true,
       "keys": [
         {
-          "doc": "keys: [{layer, prop: uid | path (or `path`), time (layer s by default)}]",
+          "doc": "keys: [{layer, prop: uid | path (or `path`), time (layer s by default) | index (0-based stored key, instead of time)}]",
           "name": "keys",
           "required": true,
           "type": "json"
@@ -6546,10 +6727,16 @@
           "name": "selectProperties",
           "required": false,
           "type": "bool"
+        },
+        {
+          "doc": "comp? (only the active composition)",
+          "name": "comp",
+          "required": false,
+          "type": "json"
         }
       ],
       "label": "Select Keyframes",
-      "params": "{keys: [{layer, prop: uid | path (or `path`), time (layer s by default)}], timeBase?: layer|comp, add?, toggle?: bool (Shift+click: in or out of the selection), selectProperties?: bool (their properties and layers too, as a Timeline click does)}",
+      "params": "{keys: [{layer, prop: uid | path (or `path`), time (layer s by default) | index (0-based stored key, instead of time)}], timeBase?: layer|comp, add?, toggle?: bool (Shift+click: in or out of the selection), selectProperties?: bool (their properties and layers too, as a Timeline click does), comp? (only the active composition)}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -7009,10 +7196,32 @@
           "name": "continuous",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are)",
+          "name": "keys",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "timeBase?: layer|comp",
+          "name": "timeBase",
+          "required": false,
+          "type": "enum",
+          "values": [
+            "layer",
+            "comp"
+          ]
+        },
+        {
+          "doc": "comp?",
+          "name": "comp",
+          "required": false,
+          "type": "json"
         }
       ],
       "label": "Keyframe Velocity...",
-      "params": "{inSpeed?, inInfluence? %, outSpeed?, outInfluence? % (numbers or per-dimension arrays), continuous?}",
+      "params": "{inSpeed?, inInfluence? %, outSpeed?, outInfluence? % (numbers or per-dimension arrays), continuous?, keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are), timeBase?: layer|comp, comp?}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -7197,6 +7406,12 @@
           "type": "json"
         },
         {
+          "doc": "fitToLayer? (use the full image or video layer bounds instead of rect)",
+          "name": "fitToLayer",
+          "required": false,
+          "type": "json"
+        },
+        {
           "doc": "roundness? (a rounded rectangle's corner radius in px; default 20)",
           "name": "roundness",
           "required": false,
@@ -7210,7 +7425,7 @@
         }
       ],
       "label": "New Mask",
-      "params": "{layer?, shape?: rect|ellipse|rounded|polygon|star, rect? [x,y,w,h] (layer space; a polygon or star fits its width), roundness? (a rounded rectangle's corner radius in px; default 20), mode?}",
+      "params": "{layer?, shape?: rect|ellipse|rounded|polygon|star, rect? [x,y,w,h] (layer space; a polygon or star fits its width), fitToLayer? (use the full image or video layer bounds instead of rect), roundness? (a rounded rectangle's corner radius in px; default 20), mode?}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -7235,10 +7450,16 @@
           "name": "group",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "paint?: bool",
+          "name": "paint",
+          "required": false,
+          "type": "bool"
         }
       ],
       "label": "Add (Shape)",
-      "params": "{layer?, kind: group|rect|ellipse|star|polygon|path|fill|stroke|gfill|gstroke|trim|repeater|round|offset|pucker|twist|zigzag|wiggle|wiggler|merge|frontColor|bevelColor|sideColor|backColor, group?: uid|path} → {uid, path} (frontColor…backColor: the group's Front / Bevel / Side / Back item, which colours that surface of every extruded paint in the group in Advanced 3D)",
+      "params": "{layer?, kind: group|rect|ellipse|star|polygon|path|fill|stroke|gfill|gstroke|trim|repeater|round|offset|pucker|twist|zigzag|wiggle|wiggler|merge|frontColor|bevelColor|sideColor|backColor, group?: uid|path, paint?: bool} → {uid, path} (frontColor…backColor: the group's Front / Bevel / Side / Back item, which colours that surface of every extruded paint in the group in Advanced 3D; merge with paint: Mode Add, below the last path or group, with the Tools bar's Stroke and Fill below it if no paint is there)",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -9857,6 +10078,40 @@
       "withheldByPlugin": false
     },
     {
+      "id": "layer.resetCameraPose",
+      "journal": true,
+      "keys": [
+        {
+          "doc": "layer?",
+          "name": "layer",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "comp?",
+          "name": "comp",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "time?: seconds",
+          "name": "time",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "frame?",
+          "name": "frame",
+          "required": false,
+          "type": "json"
+        }
+      ],
+      "label": "Reset Camera Pose at Current Time",
+      "params": "{layer?, comp?, time?: seconds, frame?}: resets camera position, point of interest, orientation and rotation at the target time using the current lens",
+      "refusedUnderConfinement": false,
+      "withheldByPlugin": false
+    },
+    {
       "id": "layer.revealExpressionErrors",
       "journal": true,
       "keys": [
@@ -9980,7 +10235,7 @@
       "journal": true,
       "keys": [
         {
-          "doc": "layers: [id|name|#n]",
+          "doc": "layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or toggle appends)",
           "name": "layers",
           "required": true,
           "type": "json"
@@ -9999,7 +10254,7 @@
         }
       ],
       "label": "Select Layers",
-      "params": "{layers: [id|name|#n], add?, toggle?}",
+      "params": "{layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or toggle appends), add?, toggle?}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -10135,10 +10390,10 @@
           "type": "json"
         },
         {
-          "doc": "mask: index|uid|name",
+          "doc": "mask: index|uid|@uid|name",
           "name": "mask",
           "required": true,
-          "type": "ref"
+          "type": "json"
         },
         {
           "doc": "mode?",
@@ -10154,7 +10409,7 @@
         }
       ],
       "label": "Mask Mode",
-      "params": "{layer?, mask: index|uid|name, mode?, inverted?}",
+      "params": "{layer?, mask: index|uid|@uid|name, mode?, inverted?}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -10253,7 +10508,19 @@
           "type": "json"
         },
         {
-          "doc": "range?: [start, end] (characters; default all)",
+          "doc": "selected? (every selected, unlocked text layer, none if no layer qualifies; if `layer` names a layer outside the selection, only that layer; not with a range)",
+          "name": "selected",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "layers?: [layer] (those of them that are unlocked text layers, whatever is selected; not with a range)",
+          "name": "layers",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "range?: [start, end] (characters of one layer; default all)",
           "name": "range",
           "required": false,
           "type": "json"
@@ -10717,7 +10984,7 @@
         }
       ],
       "label": "Edit Text",
-      "params": "{layer?, range?: [start, end] (characters; default all), text? (also renames a text layer whose name still follows its text), font?, style?, size?, fill?, stroke?, applyFill?, applyStroke?, strokeWidth?, tracking?, leading?: px|\"auto\", baselineShift? px, hScale? %, vScale? %, tsume? %, fauxBold?, fauxItalic?, allCaps?, smallCaps?, baseline?: normal|superscript|subscript, superscript?, subscript?, kerning?: metrics|optical|number, ligatures?, discretionaryLigatures? (OpenType), contextualAlternates?, stylisticAlternates?, stylisticSets?: [1–20], ss01?, ss02?, ss03?, ss04?, ss05?, ss06?, ss07?, ss08?, ss09?, ss10?, ss11?, ss12?, ss13?, ss14?, ss15?, ss16?, ss17?, ss18?, ss19?, ss20?, swash?, titling?, ordinals?, fractions?, allSmallCaps?, figureStyle?: default|lining|oldStyle, figureWidth?: default|proportional|tabular, figures?, variations?: {tag: value} (variable font axes; null resets), justify?: left|center|right|justifyLeft|justifyCenter|justifyRight|justifyAll, indentLeft?, indentRight?, indentFirst?, spaceBefore?, spaceAfter?, direction?: ltr|rtl, composer?: everyLine|singleLine, hangingPunctuation?, strokeOverFill?, lineJoin?: miter|round|bevel, box?: [x,y,w,h]|null (layer space), vertical?}",
+      "params": "{layer?, selected? (every selected, unlocked text layer, none if no layer qualifies; if `layer` names a layer outside the selection, only that layer; not with a range), layers?: [layer] (those of them that are unlocked text layers, whatever is selected; not with a range), range?: [start, end] (characters of one layer; default all), text? (also renames a text layer whose name still follows its text), font?, style?, size?, fill?, stroke?, applyFill?, applyStroke?, strokeWidth?, tracking?, leading?: px|\"auto\", baselineShift? px, hScale? %, vScale? %, tsume? %, fauxBold?, fauxItalic?, allCaps?, smallCaps?, baseline?: normal|superscript|subscript, superscript?, subscript?, kerning?: metrics|optical|number, ligatures?, discretionaryLigatures? (OpenType), contextualAlternates?, stylisticAlternates?, stylisticSets?: [1–20], ss01?, ss02?, ss03?, ss04?, ss05?, ss06?, ss07?, ss08?, ss09?, ss10?, ss11?, ss12?, ss13?, ss14?, ss15?, ss16?, ss17?, ss18?, ss19?, ss20?, swash?, titling?, ordinals?, fractions?, allSmallCaps?, figureStyle?: default|lining|oldStyle, figureWidth?: default|proportional|tabular, figures?, variations?: {tag: value} (variable font axes; null resets), justify?: left|center|right|justifyLeft|justifyCenter|justifyRight|justifyAll, indentLeft?, indentRight?, indentFirst?, spaceBefore?, spaceAfter?, direction?: ltr|rtl, composer?: everyLine|singleLine, hangingPunctuation?, strokeOverFill?, lineJoin?: miter|round|bevel, box?: [x,y,w,h]|null (layer space), vertical?}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -11473,13 +11740,19 @@
       "journal": true,
       "keys": [
         {
+          "doc": "layer?",
+          "name": "layer",
+          "required": false,
+          "type": "json"
+        },
+        {
           "doc": "layers?",
           "name": "layers",
           "required": false,
           "type": "json"
         },
         {
-          "doc": "op: reset|center|fit|fitWidth|fitHeight|flipH|flipV",
+          "doc": "op: reset|center|fit|fitWidth|fitHeight|flipH|flipV|offsetPosition",
           "name": "op",
           "required": true,
           "type": "enum",
@@ -11490,12 +11763,25 @@
             "fitWidth",
             "fitHeight",
             "flipH",
-            "flipV"
+            "flipV",
+            "offsetPosition"
           ]
+        },
+        {
+          "doc": "delta? [x,y,z] (offsetPosition translates Position and every key in parent space)",
+          "name": "delta",
+          "required": false,
+          "type": "vec3"
+        },
+        {
+          "doc": "merge?",
+          "name": "merge",
+          "required": false,
+          "type": "json"
         }
       ],
       "label": "Transform",
-      "params": "{layers?, op: reset|center|fit|fitWidth|fitHeight|flipH|flipV}",
+      "params": "{layer?, layers?, op: reset|center|fit|fitWidth|fitHeight|flipH|flipV|offsetPosition, delta? [x,y,z] (offsetPosition translates Position and every key in parent space), merge?}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -11915,14 +12201,14 @@
           "type": "json"
         },
         {
-          "doc": "effect?: uid",
+          "doc": "effect?: uid|@uid",
           "name": "effect",
           "required": false,
           "type": "json"
         }
       ],
       "label": "Clear Liquify Mesh",
-      "params": "{layer?, effect?: uid}",
+      "params": "{layer?, effect?: uid|@uid}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -11937,7 +12223,7 @@
           "type": "json"
         },
         {
-          "doc": "effect?: uid",
+          "doc": "effect?: uid|@uid",
           "name": "effect",
           "required": false,
           "type": "json"
@@ -12006,7 +12292,7 @@
         }
       ],
       "label": "Liquify Stroke",
-      "params": "{layer?, effect?: uid, tool?: warp|turbulence|twirlClockwise|twirlCounterclockwise|pucker|bloat|shiftPixels|reflection|clone|reconstruction|freeze|thaw, points: [[x,y],…] (effect space), size?, pressure? (1-100), jitter? (1-100), cloneOffset?: [dx,dy], time? (s) | frame?}",
+      "params": "{layer?, effect?: uid|@uid, tool?: warp|turbulence|twirlClockwise|twirlCounterclockwise|pucker|bloat|shiftPixels|reflection|clone|reconstruction|freeze|thaw, points: [[x,y],…] (effect space), size?, pressure? (1-100), jitter? (1-100), cloneOffset?: [dx,dy], time? (s) | frame?}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -13227,10 +13513,16 @@
           "name": "importableOnly",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "collapseSequences?: each image sequence as one entry",
+          "name": "collapseSequences",
+          "required": false,
+          "type": "json"
         }
       ],
       "label": "List Folder",
-      "params": "{path?, importableOnly?}",
+      "params": "{path?, importableOnly?, collapseSequences?: each image sequence as one entry}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -13934,14 +14226,26 @@
           "type": "json"
         },
         {
+          "doc": "layers?",
+          "name": "layers",
+          "required": false,
+          "type": "json"
+        },
+        {
           "doc": "mask?",
           "name": "mask",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "items?: [uid]",
+          "name": "items",
           "required": false,
           "type": "json"
         }
       ],
       "label": "Convert To Bezier Path",
-      "params": "{layer?, mask?}",
+      "params": "{layer?, layers?, mask?, items?: [uid]}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -14990,14 +15294,20 @@
           "type": "json"
         },
         {
-          "doc": "index (1-based among its siblings)",
+          "doc": "parent?: destination shape Contents uid",
+          "name": "parent",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "index (1-based in destination; siblings when parent omitted)",
           "name": "index",
           "required": true,
           "type": "json"
         }
       ],
       "label": "Reorder Property Group",
-      "params": "{layer?, prop: uid, index (1-based among its siblings)}",
+      "params": "{layer?, prop: uid, parent?: destination shape Contents uid, index (1-based in destination; siblings when parent omitted)}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -15515,10 +15825,16 @@
           "name": "triangles",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "merge?",
+          "name": "merge",
+          "required": false,
+          "type": "json"
         }
       ],
       "label": "Add Puppet Pin",
-      "params": "{layer?, kind?: position|advanced|bend|starch|overlap, position: [x,y] (effect space), time? (s) | frame?, mesh?: uid, newMesh?, density?, expansion?, triangles?}",
+      "params": "{layer?, kind?: position|advanced|bend|starch|overlap, position: [x,y] (effect space), time? (s) | frame?, mesh?: uid, newMesh?, density?, expansion?, triangles?, merge?}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -15693,10 +16009,22 @@
           "name": "merge",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "place?",
+          "name": "place",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "madeMesh?: uid (the mesh the press that placed the pin made; removed when the placement leaves it empty)",
+          "name": "madeMesh",
+          "required": false,
+          "type": "json"
         }
       ],
       "label": "Move Puppet Pin",
-      "params": "{layer?, pin: uid | name, position: [x,y], time? | frame?, merge?}",
+      "params": "{layer?, pin: uid | name, position: [x,y], time? | frame?, merge?, place?, madeMesh?: uid (the mesh the press that placed the pin made; removed when the placement leaves it empty)}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -16081,6 +16409,12 @@
           "type": "ref"
         },
         {
+          "doc": "comps?: [id|name, …] (one item each, one undo step)",
+          "name": "comps",
+          "required": false,
+          "type": "json"
+        },
+        {
           "doc": "template?: Render Settings template",
           "name": "template",
           "required": false,
@@ -16382,7 +16716,7 @@
         }
       ],
       "label": "Add to Render Queue",
-      "params": "{comp?: id|name, template?: Render Settings template, format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff, output?: path|template, log?: errorsOnly|plusSettings|plusPerFrameInfo, quality?: best|draft|1-100 (jpeg, webm), resolution?: full|half|third|quarter|scale, proxyUse?, effects?, solo?, guideLayers?, colorDepth?, frameBlending?, fieldRender?, pulldown?, motionBlur?, timeSpan?: workArea|comp|custom, start?: s, end?: s, duration?: s, frameRate?: fps|null, skipExisting?: bool, storageOverflow?: bool, channels?: rgb|rgba|alpha, color?, bitrate?: kbps, webmBitrate?, keyframeInterval?, proresProfile?, exrCompression?, exrBitDepth?, profile?, level?, rateControl?, webmCodec?, audioBitrate?, opusApplication?, crop?, resize?, includeProjectLink?, audio?: auto|on|off, sampleRate?, audioChannels?, audioFormat?, loop?: bool (values as in setRenderSettings / setOutputModule)}",
+      "params": "{comp?: id|name, comps?: [id|name, …] (one item each, one undo step), template?: Render Settings template, format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff, output?: path|template, log?: errorsOnly|plusSettings|plusPerFrameInfo, quality?: best|draft|1-100 (jpeg, webm), resolution?: full|half|third|quarter|scale, proxyUse?, effects?, solo?, guideLayers?, colorDepth?, frameBlending?, fieldRender?, pulldown?, motionBlur?, timeSpan?: workArea|comp|custom, start?: s, end?: s, duration?: s, frameRate?: fps|null, skipExisting?: bool, storageOverflow?: bool, channels?: rgb|rgba|alpha, color?, bitrate?: kbps, webmBitrate?, keyframeInterval?, proresProfile?, exrCompression?, exrBitDepth?, profile?, level?, rateControl?, webmCodec?, audioBitrate?, opusApplication?, crop?, resize?, includeProjectLink?, audio?: auto|on|off, sampleRate?, audioChannels?, audioFormat?, loop?: bool (values as in setRenderSettings / setOutputModule)}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -16391,14 +16725,20 @@
       "journal": true,
       "keys": [
         {
-          "doc": "item?|index?",
+          "doc": "item?|index?|items?: [id, …]",
           "name": "item",
           "required": false,
           "type": "json"
         },
         {
-          "doc": "item?|index?",
+          "doc": "item?|index?|items?: [id, …]",
           "name": "index",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "item?|index?|items?: [id, …]",
+          "name": "items",
           "required": false,
           "type": "json"
         },
@@ -16422,7 +16762,7 @@
         }
       ],
       "label": "Apply Template",
-      "params": "{item?|index?, renderSettings?: template name, outputModule?: template name, module?: n}",
+      "params": "{item?|index?|items?: [id, …], renderSettings?: template name, outputModule?: template name, module?: n}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -16497,26 +16837,41 @@
       "journal": true,
       "keys": [
         {
-          "doc": "item?|index?",
+          "doc": "item?|index?|items?: [id, …]",
           "name": "item",
           "required": false,
           "type": "json"
         },
         {
-          "doc": "item?|index?",
+          "doc": "item?|index?|items?: [id, …]",
           "name": "index",
           "required": false,
           "type": "json"
         },
         {
-          "doc": "to: n (1-based)",
+          "doc": "item?|index?|items?: [id, …]",
+          "name": "items",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "to: n (1-based; the moved items stay together)",
           "name": "to",
           "required": true,
           "type": "number"
         }
       ],
       "label": "Move in Render Queue",
-      "params": "{item?|index?, to: n (1-based)}",
+      "params": "{item?|index?|items?: [id, …], to: n (1-based; the moved items stay together)}",
+      "refusedUnderConfinement": false,
+      "withheldByPlugin": false
+    },
+    {
+      "id": "renderQueue.progress",
+      "journal": false,
+      "keys": [],
+      "label": "Render Queue Progress",
+      "params": "{}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -16535,10 +16890,16 @@
           "name": "index",
           "required": false,
           "type": "number"
+        },
+        {
+          "doc": "items?: [id, …]",
+          "name": "items",
+          "required": false,
+          "type": "json"
         }
       ],
       "label": "Remove from Render Queue",
-      "params": "{item?: id, index?: n}",
+      "params": "{item?: id, index?: n, items?: [id, …]}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -16551,10 +16912,16 @@
           "name": "wait",
           "required": false,
           "type": "bool"
+        },
+        {
+          "doc": "allowMissing?: bool (default true; false refuses an item whose footage is missing or unreadable; MCP and the CLI default to false)",
+          "name": "allowMissing",
+          "required": false,
+          "type": "bool"
         }
       ],
       "label": "Render",
-      "params": "{wait?: bool (default true; the UI renders in the background)}",
+      "params": "{wait?: bool (default true; the UI renders in the background), allowMissing?: bool (default true; false refuses an item whose footage is missing or unreadable; MCP and the CLI default to false)}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": true
     },
@@ -16619,14 +16986,20 @@
       "journal": true,
       "keys": [
         {
-          "doc": "item?|index?",
+          "doc": "item?|index?|items?: [id, …]",
           "name": "item",
           "required": false,
           "type": "json"
         },
         {
-          "doc": "item?|index?",
+          "doc": "item?|index?|items?: [id, …]",
           "name": "index",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "item?|index?|items?: [id, …]",
+          "name": "items",
           "required": false,
           "type": "json"
         },
@@ -16643,7 +17016,7 @@
         }
       ],
       "label": "Render Queue: Log",
-      "params": "{item?|index?, log: errorsOnly|plusSettings|plusPerFrameInfo}",
+      "params": "{item?|index?|items?: [id, …], log: errorsOnly|plusSettings|plusPerFrameInfo}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -16668,14 +17041,20 @@
       "journal": true,
       "keys": [
         {
-          "doc": "item?|index?",
+          "doc": "item?|index?|items?: [id, …]",
           "name": "item",
           "required": false,
           "type": "json"
         },
         {
-          "doc": "item?|index?",
+          "doc": "item?|index?|items?: [id, …]",
           "name": "index",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "item?|index?|items?: [id, …]",
+          "name": "items",
           "required": false,
           "type": "json"
         },
@@ -16686,14 +17065,20 @@
           "type": "number"
         },
         {
-          "doc": "path: file path or template like [compName].[fileExtension]",
+          "doc": "path?: file path or template like [compName].[fileExtension]",
           "name": "path",
-          "required": true,
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "folder?: folder (each output keeps its file name)",
+          "name": "folder",
+          "required": false,
           "type": "json"
         }
       ],
       "label": "Output To...",
-      "params": "{item?|index?, module?: n, path: file path or template like [compName].[fileExtension]}",
+      "params": "{item?|index?|items?: [id, …], module?: n, path?: file path or template like [compName].[fileExtension], folder?: folder (each output keeps its file name)}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -16702,14 +17087,20 @@
       "journal": true,
       "keys": [
         {
-          "doc": "item?|index?",
+          "doc": "item?|index?|items?: [id, …]",
           "name": "item",
           "required": false,
           "type": "json"
         },
         {
-          "doc": "item?|index?",
+          "doc": "item?|index?|items?: [id, …]",
           "name": "index",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "item?|index?|items?: [id, …]",
+          "name": "items",
           "required": false,
           "type": "json"
         },
@@ -16987,7 +17378,7 @@
         }
       ],
       "label": "Output Module Settings...",
-      "params": "{item?|index?, module?: n (1 = first), template?: name, format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff, channels?: rgb|rgba|alpha, color?: straight|premultiplied, quality?: 1-100, bitrate?: kbps, webmBitrate?: bool, keyframeInterval?: frames (0 = auto), proresProfile?: proxy|lt|standard|hq|4444|4444xq, exrCompression?: none|rle|zips|zip|piz|pxr24|b44|b44a|dwaa|dwab (OpenEXR, scan lines; default zip; lossy: pxr24 on float, b44/b44a on half, dwaa/dwab), exrBitDepth?: half|float (OpenEXR; default float), profile?: main|main10 (HEVC/AV1), level?: auto|4.1, rateControl?: bitrate|quality, webmCodec?: vp9|av1, audioBitrate?: Opus kbps, opusApplication?: audio|voice, crop?: bool|{useRoi?, roi?, top?, left?, bottom?, right?}, cropTop?, cropLeft?, cropBottom?, cropRight?, resize?: bool|{preset?, width?, height?, lockAspect?, quality?: low|high}, resizeWidth?, resizeHeight?, postRenderAction?: none|import|importAndReplace|setProxy, includeProjectLink?: bool, audio?: auto|on|off, sampleRate?, audioChannels?: mono|stereo, audioFormat?: 16|24|32, loop?: bool, output?}",
+      "params": "{item?|index?|items?: [id, …], module?: n (1 = first), template?: name, format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff, channels?: rgb|rgba|alpha, color?: straight|premultiplied, quality?: 1-100, bitrate?: kbps, webmBitrate?: bool, keyframeInterval?: frames (0 = auto), proresProfile?: proxy|lt|standard|hq|4444|4444xq, exrCompression?: none|rle|zips|zip|piz|pxr24|b44|b44a|dwaa|dwab (OpenEXR, scan lines; default zip; lossy: pxr24 on float, b44/b44a on half, dwaa/dwab), exrBitDepth?: half|float (OpenEXR; default float), profile?: main|main10 (HEVC/AV1), level?: auto|4.1, rateControl?: bitrate|quality, webmCodec?: vp9|av1, audioBitrate?: Opus kbps, opusApplication?: audio|voice, crop?: bool|{useRoi?, roi?, top?, left?, bottom?, right?}, cropTop?, cropLeft?, cropBottom?, cropRight?, resize?: bool|{preset?, width?, height?, lockAspect?, quality?: low|high}, resizeWidth?, resizeHeight?, postRenderAction?: none|import|importAndReplace|setProxy, includeProjectLink?: bool, audio?: auto|on|off, sampleRate?, audioChannels?: mono|stereo, audioFormat?: 16|24|32, loop?: bool, output?}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -17012,26 +17403,32 @@
       "journal": true,
       "keys": [
         {
-          "doc": "item?|index?",
+          "doc": "item?|index?|items?: [id, …]",
           "name": "item",
           "required": false,
           "type": "json"
         },
         {
-          "doc": "item?|index?",
+          "doc": "item?|index?|items?: [id, …]",
           "name": "index",
           "required": false,
           "type": "json"
         },
         {
-          "doc": "render?: bool (toggles)",
+          "doc": "item?|index?|items?: [id, …]",
+          "name": "items",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "render?: bool (toggles the first)",
           "name": "render",
           "required": false,
           "type": "bool"
         }
       ],
       "label": "Render Queue: Render Checkbox",
-      "params": "{item?|index?, render?: bool (toggles)}",
+      "params": "{item?|index?|items?: [id, …], render?: bool (toggles the first)}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -17040,14 +17437,20 @@
       "journal": true,
       "keys": [
         {
-          "doc": "item?|index?",
+          "doc": "item?|index?|items?: [id, …]",
           "name": "item",
           "required": false,
           "type": "json"
         },
         {
-          "doc": "item?|index?",
+          "doc": "item?|index?|items?: [id, …]",
           "name": "index",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "item?|index?|items?: [id, …]",
+          "name": "items",
           "required": false,
           "type": "json"
         },
@@ -17213,7 +17616,7 @@
         }
       ],
       "label": "Render Settings...",
-      "params": "{item?|index?, template?: name, quality?: best|draft, resolution?: full|half|third|quarter|scale, proxyUse?: current|all|comp|none, effects?: current|allOn|allOff, solo?: current|allOff, guideLayers?: current|allOff, colorDepth?: current|8|16|32, frameBlending?: current|onForChecked|offForAll, fieldRender?: off|upper|lower, pulldown?: off|WSSWW|SSWWW|SWWWS|WWWSS|WWSSW, motionBlur?: bool|current|onForChecked|offForAll, timeSpan?: workArea|comp|custom, start?: s, end?: s, duration?: s, frameRate?: fps|null, skipExisting?: bool, storageOverflow?: bool}",
+      "params": "{item?|index?|items?: [id, …], template?: name, quality?: best|draft, resolution?: full|half|third|quarter|scale, proxyUse?: current|all|comp|none, effects?: current|allOn|allOff, solo?: current|allOff, guideLayers?: current|allOff, colorDepth?: current|8|16|32, frameBlending?: current|onForChecked|offForAll, fieldRender?: off|upper|lower, pulldown?: off|WSSWW|SSWWW|SWWWS|WWWSS|WWSSW, motionBlur?: bool|current|onForChecked|offForAll, timeSpan?: workArea|comp|custom, start?: s, end?: s, duration?: s, frameRate?: fps|null, skipExisting?: bool, storageOverflow?: bool}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -17919,6 +18322,43 @@
       "label": "Close Script Window",
       "params": "{window?, result? (a dialog's show() returns it; default 2 = Cancel)}",
       "refusedUnderConfinement": true,
+      "withheldByPlugin": false
+    },
+    {
+      "id": "scriptui.fileDialog",
+      "journal": true,
+      "keys": [
+        {
+          "doc": "id? (from scriptui.fileDialogs; default the only one)",
+          "name": "id",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "host?",
+          "name": "host",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "paths: [path…] | null (cancelled)",
+          "name": "paths",
+          "required": true,
+          "type": "json"
+        }
+      ],
+      "label": "Answer Script File Dialog",
+      "params": "{id? (from scriptui.fileDialogs; default the only one), host?, paths: [path…] | null (cancelled)} → the waiting script goes on with the picked files",
+      "refusedUnderConfinement": true,
+      "withheldByPlugin": false
+    },
+    {
+      "id": "scriptui.fileDialogs",
+      "journal": false,
+      "keys": [],
+      "label": "Script File Dialogs",
+      "params": "{} → [{id, host, kind: open|save|folder, prompt, exts, label, any, many, start, shown}]: the file dialogs scripts wait on (File.openDialog, File.saveDialog, Folder.selectDialog…)",
+      "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
     {
@@ -20551,6 +20991,28 @@
       "withheldByPlugin": false
     },
     {
+      "id": "view.activatePane",
+      "journal": true,
+      "keys": [
+        {
+          "doc": "position: 0..3 (a pane the view layout shows: top-left, top-right, bottom-left, bottom-right)",
+          "name": "position",
+          "required": true,
+          "type": "json"
+        },
+        {
+          "doc": "comp?",
+          "name": "comp",
+          "required": false,
+          "type": "json"
+        }
+      ],
+      "label": "Activate Pane",
+      "params": "{position: 0..3 (a pane the view layout shows: top-left, top-right, bottom-left, bottom-right), comp?} → {position, view}",
+      "refusedUnderConfinement": false,
+      "withheldByPlugin": false
+    },
+    {
       "id": "view.addGuide",
       "journal": true,
       "keys": [
@@ -21038,7 +21500,7 @@
         }
       ],
       "label": "3D View State",
-      "params": "{comp?} → current 3D view, view camera, active camera layer, lights",
+      "params": "{comp?} → current 3D view (the active pane's), activePosition, view of each position, view camera, active camera layer, lights",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -21118,7 +21580,7 @@
         }
       ],
       "label": "Switch View Layout",
-      "params": "{views: 1|2|4}",
+      "params": "{views: 1|2|4} (2 views show the left and right panes: the right one becomes active when the active pane is not shown)",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -21489,9 +21951,15 @@
       "journal": true,
       "keys": [
         {
-          "doc": "pane: 0 (main) | 1 | 2 | 3",
+          "doc": "pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1)",
           "name": "pane",
-          "required": true,
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "position?: 0..3 (top-left, top-right, bottom-left, bottom-right; instead of pane)",
+          "name": "position",
+          "required": false,
           "type": "json"
         },
         {
@@ -21521,7 +21989,7 @@
         }
       ],
       "label": "Set View of Pane",
-      "params": "{pane: 0 (main) | 1 | 2 | 3, view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, comp?}",
+      "params": "{pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1), position?: 0..3 (top-left, top-right, bottom-left, bottom-right; instead of pane), view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, comp?} → {position, view, views, positions, activePosition, pane (when given)}",
       "refusedUnderConfinement": false,
       "withheldByPlugin": false
     },
@@ -21987,8 +22455,8 @@
       "withheldByPlugin": false
     }
   ],
-  "engineVersion": "0.24.1",
-  "pin": "665bfac0b33904b1dcda6de889f43f43a94ad3f8",
+  "engineVersion": "0.26.0",
+  "pin": "c466af1130f08336da8545949154e0c1af0bbfb6",
   "tools": [
     {
       "bridgeOnly": false,
@@ -22008,7 +22476,7 @@
             "type": "string"
           },
           "layer": {
-            "description": "Layer id (from get_comp), \"#n\" (1-based index from the top) or layer name.",
+            "description": "Layer id (from get_comp), \"@id\", \"#n\" or layer name. A bare number is an id, else the 1-based place it spells; \"@id\" is that id and nothing else and is refused when no layer has it (use it for an id kept across calls); \"#n\" is a 1-based place from the top.",
             "type": [
               "integer",
               "string"
@@ -22072,7 +22540,7 @@
             "type": "array"
           },
           "layer": {
-            "description": "Layer id (from get_comp), \"#n\" (1-based index from the top) or layer name.",
+            "description": "Layer id (from get_comp), \"@id\", \"#n\" or layer name. A bare number is an id, else the 1-based place it spells; \"@id\" is that id and nothing else and is refused when no layer has it (use it for an id kept across calls); \"#n\" is a 1-based place from the top.",
             "type": [
               "integer",
               "string"
@@ -22105,6 +22573,18 @@
         "type": "object"
       },
       "name": "add_keyframe",
+      "refusedUnderConfinement": false
+    },
+    {
+      "bridgeOnly": false,
+      "description": "Where this app opens and saves files for agents. Put files the app should open in read_folder (or a folder below it) and find what it saves in write_folder. Both are usually the app's agent folder in Documents/ArtCraft/Agents; the person may have set others. null means the app has no such folder now.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "name": "agent_folders",
       "refusedUnderConfinement": false
     },
     {
@@ -22360,7 +22840,7 @@
             "type": "boolean"
           },
           "layer": {
-            "description": "Layer id (from get_comp), \"#n\" (1-based index from the top) or layer name.",
+            "description": "Layer id (from get_comp), \"@id\", \"#n\" or layer name. A bare number is an id, else the 1-based place it spells; \"@id\" is that id and nothing else and is refused when no layer has it (use it for an id kept across calls); \"#n\" is a 1-based place from the top.",
             "type": [
               "integer",
               "string"
@@ -22405,7 +22885,7 @@
             ]
           },
           "layer": {
-            "description": "Layer id (from get_comp), \"#n\" (1-based index from the top) or layer name.",
+            "description": "Layer id (from get_comp), \"@id\", \"#n\" or layer name. A bare number is an id, else the 1-based place it spells; \"@id\" is that id and nothing else and is refused when no layer has it (use it for an id kept across calls); \"#n\" is a 1-based place from the top.",
             "type": [
               "integer",
               "string"
@@ -22443,10 +22923,14 @@
     },
     {
       "bridgeOnly": false,
-      "description": "The branching undo history (History panel): without arguments lists every state {index, id, label, parent, depth (0 = working line, >0 = branch), current, future}; undoing and then editing keeps the undone states as a branch. With `goto` (an index or id from the listing) jumps to that state, on any branch, without losing the others.",
+      "description": "The branching undo history (History panel): without arguments lists every state {index, id, label, parent, depth (0 = working line, >0 = branch), current, future}; undoing and then editing keeps the undone states as a branch. With `goto` (an index or id from the listing) jumps to that state, on any branch, without losing the others. A state's id is never given to another state of the session. With `expect` (the id of the state you think is current) the jump is made only while that state is the current one.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "expect": {
+            "description": "State id (from history) the call expects to leave; refused, changing nothing, when it is not the current state.",
+            "type": "string"
+          },
           "goto": {
             "description": "State index or id to jump to (edit.history.goto).",
             "type": [
@@ -22561,10 +23045,14 @@
     },
     {
       "bridgeOnly": false,
-      "description": "Redo `steps` undone edits (default 1).",
+      "description": "Redo `steps` undone edits (default 1) in one engine command. Returns {steps (how many were redone: fewer than asked when the history ran out), undoStack}. With `expect` (a state id from `history`) the call is refused, changing nothing, when that state is not the current one; it is checked once, before the first step, and no edit can come between the steps.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "expect": {
+            "description": "State id (from history) the call expects to leave; refused, changing nothing, when it is not the current state.",
+            "type": "string"
+          },
           "steps": {
             "minimum": 1,
             "type": "integer"
@@ -22814,7 +23302,7 @@
             "type": "string"
           },
           "layer": {
-            "description": "Layer id (from get_comp), \"#n\" (1-based index from the top) or layer name.",
+            "description": "Layer id (from get_comp), \"@id\", \"#n\" or layer name. A bare number is an id, else the 1-based place it spells; \"@id\" is that id and nothing else and is refused when no layer has it (use it for an id kept across calls); \"#n\" is a 1-based place from the top.",
             "type": [
               "integer",
               "string"
@@ -23017,10 +23505,14 @@
     },
     {
       "bridgeOnly": false,
-      "description": "Undo the last `steps` edits (default 1). Returns the remaining undo stack.",
+      "description": "Undo the last `steps` edits (default 1) in one engine command. Returns {steps (how many were undone: fewer than asked when the history ran out), undoStack}. With `expect` (a state id from `history`) the call is refused, changing nothing, when that state is not the current one, so an edit another controller made meanwhile is not taken back; it is checked once, before the first step, and no edit can come between the steps.",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
+          "expect": {
+            "description": "State id (from history) the call expects to leave; refused, changing nothing, when it is not the current state.",
+            "type": "string"
+          },
           "steps": {
             "minimum": 1,
             "type": "integer"

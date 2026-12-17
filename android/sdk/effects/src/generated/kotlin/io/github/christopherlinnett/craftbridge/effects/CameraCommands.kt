@@ -6,6 +6,8 @@ package io.github.christopherlinnett.craftbridge.effects
 import io.github.christopherlinnett.craftbridge.core.JSONRepresentable
 import io.github.christopherlinnett.craftbridge.core.JSONValue
 import io.github.christopherlinnett.craftbridge.core.NamedArguments
+import io.github.christopherlinnett.craftbridge.core.Vec2
+import io.github.christopherlinnett.craftbridge.core.Vec3
 import io.github.christopherlinnett.craftbridge.core.jsonValue
 
 /** The `camera` commands. */
@@ -16,6 +18,81 @@ public val EffectsEngine.camera: CameraCommands
 public class CameraCommands internal constructor(
     internal val engine: EffectsEngine,
 ) {
+    /**
+     * The values the engine accepts for the key `mode` of `camera.dolly`.
+     *
+     * @constructor The value of a word, one listed here or one the engine added since; the engine checks it.
+     */
+    @JvmInline
+    public value class DollyMode(
+        /** The word the engine takes for this value. */
+        public val word: String,
+    ) : JSONRepresentable {
+        /** The value as the engine takes it: its word. */
+        override val jsonValue: JSONValue
+            get() = JSONValue.Text(word)
+
+        public companion object {
+            /** The value `towardsCursor`. */
+            public val towardsCursor: DollyMode = DollyMode("towardsCursor")
+
+            /** The value `toCursor`. */
+            public val toCursor: DollyMode = DollyMode("toCursor")
+
+            /** The value `toCameraPoi`. */
+            public val toCameraPoi: DollyMode = DollyMode("toCameraPoi")
+        }
+    }
+
+    /**
+     * The values the engine accepts for the key `mode` of `camera.orbit`.
+     *
+     * @constructor The value of a word, one listed here or one the engine added since; the engine checks it.
+     */
+    @JvmInline
+    public value class OrbitMode(
+        /** The word the engine takes for this value. */
+        public val word: String,
+    ) : JSONRepresentable {
+        /** The value as the engine takes it: its word. */
+        override val jsonValue: JSONValue
+            get() = JSONValue.Text(word)
+
+        public companion object {
+            /** The value `aroundCursor`. */
+            public val aroundCursor: OrbitMode = OrbitMode("aroundCursor")
+
+            /** The value `aroundScene`. */
+            public val aroundScene: OrbitMode = OrbitMode("aroundScene")
+
+            /** The value `aroundCameraPoi`. */
+            public val aroundCameraPoi: OrbitMode = OrbitMode("aroundCameraPoi")
+        }
+    }
+
+    /**
+     * The values the engine accepts for the key `mode` of `camera.pan`.
+     *
+     * @constructor The value of a word, one listed here or one the engine added since; the engine checks it.
+     */
+    @JvmInline
+    public value class PanMode(
+        /** The word the engine takes for this value. */
+        public val word: String,
+    ) : JSONRepresentable {
+        /** The value as the engine takes it: its word. */
+        override val jsonValue: JSONValue
+            get() = JSONValue.Text(word)
+
+        public companion object {
+            /** The value `underCursor`. */
+            public val underCursor: PanMode = PanMode("underCursor")
+
+            /** The value `cameraPoi`. */
+            public val cameraPoi: PanMode = PanMode("cameraPoi")
+        }
+    }
+
     /**
      * The values the engine accepts for the key `configuration` of `camera.stereoRig`.
      *
@@ -209,10 +286,15 @@ public class CameraCommands internal constructor(
     /**
      * Dolly Camera.
      *
-     * The engine describes its parameters as: {amount (px, + = forward), layer?, merge?}
+     * The engine describes its parameters as: {amount (px, + = forward), mode?: towardsCursor|toCursor|toCameraPoi (alias
+     *  toCameraTarget; default: along the view axis), cursor? [x,y], point? [x,y,z], layer?, merge?} — returns `pivot` (null: the point
+     *  of interest or, without mode, the view axis)
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param amount The key `amount`: amount (px, + = forward)
+     * @param mode The key `mode`: mode?: towardsCursor|toCursor|toCameraPoi (alias toCameraTarget; default: along the view axis)
+     * @param cursor The key `cursor`: cursor? [x,y]
+     * @param point The key `point`: point? [x,y,z]
      * @param layer The key `layer`: layer?
      * @param merge The key `merge`: merge?
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
@@ -222,6 +304,9 @@ public class CameraCommands internal constructor(
     public suspend fun dolly(
         vararg namedOnly: NamedArguments,
         amount: JSONValue,
+        mode: DollyMode? = null,
+        cursor: Vec2? = null,
+        point: Vec3? = null,
         layer: JSONValue? = null,
         merge: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -230,6 +315,9 @@ public class CameraCommands internal constructor(
             "camera.dolly",
             extra,
             "amount" to amount.jsonValue,
+            "mode" to mode?.jsonValue,
+            "cursor" to cursor?.jsonValue,
+            "point" to point?.jsonValue,
             "layer" to layer?.jsonValue,
             "merge" to merge?.jsonValue,
         )
@@ -381,14 +469,18 @@ public class CameraCommands internal constructor(
     /**
      * Orbit Camera.
      *
-     * The engine describes its parameters as: {yaw|dx deg, pitch|dy deg, layer?, merge?} — current 3D view (camera layer in Active
-     *  Camera)
+     * The engine describes its parameters as: {yaw|dx deg, pitch|dy deg, mode?: aroundCursor|aroundScene|aroundCameraPoi (default;
+     *  alias aroundCameraTarget), cursor? [x,y] comp px, point? [x,y,z] pivot, layer?, merge?} — current 3D view (camera layer in
+     *  Active Camera); returns `pivot`, the world point used (null when the tool works about the point of interest)
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param yaw The key `yaw`: yaw|dx deg
      * @param dx The key `dx`: yaw|dx deg
      * @param pitch The key `pitch`: pitch|dy deg
      * @param dy The key `dy`: pitch|dy deg
+     * @param mode The key `mode`: mode?: aroundCursor|aroundScene|aroundCameraPoi (default; alias aroundCameraTarget)
+     * @param cursor The key `cursor`: cursor? [x,y] comp px
+     * @param point The key `point`: point? [x,y,z] pivot
      * @param layer The key `layer`: layer?
      * @param merge The key `merge`: merge?
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
@@ -401,6 +493,9 @@ public class CameraCommands internal constructor(
         dx: JSONValue? = null,
         pitch: JSONValue? = null,
         dy: JSONValue? = null,
+        mode: OrbitMode? = null,
+        cursor: JSONValue? = null,
+        point: JSONValue? = null,
         layer: JSONValue? = null,
         merge: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -412,6 +507,9 @@ public class CameraCommands internal constructor(
             "dx" to dx?.jsonValue,
             "pitch" to pitch?.jsonValue,
             "dy" to dy?.jsonValue,
+            "mode" to mode?.jsonValue,
+            "cursor" to cursor?.jsonValue,
+            "point" to point?.jsonValue,
             "layer" to layer?.jsonValue,
             "merge" to merge?.jsonValue,
         )
@@ -444,11 +542,15 @@ public class CameraCommands internal constructor(
     /**
      * Pan Camera.
      *
-     * The engine describes its parameters as: {dx, dy (comp px), layer?, merge?}
+     * The engine describes its parameters as: {dx, dy (comp px), mode?: underCursor|cameraPoi (default; alias toCameraTarget), cursor?
+     *  [x,y], point? [x,y,z], layer?, merge?} — returns `pivot` (null: the point of interest)
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param dx The key `dx`: dx
      * @param dy The key `dy`: dy (comp px)
+     * @param mode The key `mode`: mode?: underCursor|cameraPoi (default; alias toCameraTarget)
+     * @param cursor The key `cursor`: cursor? [x,y]
+     * @param point The key `point`: point? [x,y,z]
      * @param layer The key `layer`: layer?
      * @param merge The key `merge`: merge?
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
@@ -459,6 +561,9 @@ public class CameraCommands internal constructor(
         vararg namedOnly: NamedArguments,
         dx: JSONValue,
         dy: JSONValue,
+        mode: PanMode? = null,
+        cursor: Vec2? = null,
+        point: Vec3? = null,
         layer: JSONValue? = null,
         merge: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -468,6 +573,9 @@ public class CameraCommands internal constructor(
             extra,
             "dx" to dx.jsonValue,
             "dy" to dy.jsonValue,
+            "mode" to mode?.jsonValue,
+            "cursor" to cursor?.jsonValue,
+            "point" to point?.jsonValue,
             "layer" to layer?.jsonValue,
             "merge" to merge?.jsonValue,
         )

@@ -55,11 +55,11 @@ extension EffectsEngine.LiquifyCommands {
 
     /// Clear Liquify Mesh.
     ///
-    /// The engine describes its parameters as: {layer?, effect?: uid}
+    /// The engine describes its parameters as: {layer?, effect?: uid|@uid}
     ///
     /// - Parameters:
     ///   - layer: The key `layer`: layer?
-    ///   - effect: The key `effect`: effect?: uid
+    ///   - effect: The key `effect`: effect?: uid|@uid
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
@@ -80,11 +80,11 @@ extension EffectsEngine.LiquifyCommands {
 
     /// Liquify Stroke.
     ///
-    /// The engine describes its parameters as: {layer?, effect?: uid, tool?: warp|turbulence|twirlClockwise|twirlCounterclockwise|pucker|bloat|shiftPixels|reflection|clone|reconstruction|freeze|thaw, points: [[x,y],…] (effect space), size?, pressure? (1-100), jitter? (1-100), cloneOffset?: [dx,dy], time? (s) | frame?}
+    /// The engine describes its parameters as: {layer?, effect?: uid|@uid, tool?: warp|turbulence|twirlClockwise|twirlCounterclockwise|pucker|bloat|shiftPixels|reflection|clone|reconstruction|freeze|thaw, points: [[x,y],…] (effect space), size?, pressure? (1-100), jitter? (1-100), cloneOffset?: [dx,dy], time? (s) | frame?}
     ///
     /// - Parameters:
     ///   - layer: The key `layer`: layer?
-    ///   - effect: The key `effect`: effect?: uid
+    ///   - effect: The key `effect`: effect?: uid|@uid
     ///   - tool: The key `tool`: tool?: warp|turbulence|twirlClockwise|twirlCounterclockwise|pucker|bloat|shiftPixels|reflection|clone|reconstruction|freeze|thaw
     ///   - points: The key `points`: points: [[x,y],…] (effect space)
     ///   - size: The key `size`: size?

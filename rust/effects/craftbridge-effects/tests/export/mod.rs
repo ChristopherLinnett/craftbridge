@@ -90,6 +90,18 @@ pub(super) fn same_files(plugin: &Path, command_line: &Path) -> Result<usize, St
     Ok(ours.len())
 }
 
+/// An export's answer with what no two runs share, how long the render took (`seconds`) and where that
+/// time went (`timing` and its one line, `timingSummary`), each replaced by one marker where it holds a
+/// value: the answers are then compared on everything else, and still on which of these each side gives.
+pub(super) fn run_times_marked(answer: &mut Value) {
+    let Some(item) = answer.pointer_mut("/rendered/0").and_then(Value::as_object_mut) else { return };
+    for key in ["seconds", "timing", "timingSummary"] {
+        if let Some(value) = item.get_mut(key).filter(|value| !value.is_null()) {
+            *value = json!("<RUN>");
+        }
+    }
+}
+
 /// `request` with `hardware` set.
 fn with_hardware(mut request: Value) -> Value {
     if let Value::Object(fields) = &mut request {
@@ -172,9 +184,8 @@ fn parity(flags: &[Flag], file: &str) -> Result<usize, String> {
     engine.close().map_err(|e| e.to_string())?;
     let mut plugin = exported.answer.map_err(|e| format!("the plugin's export failed: {e}"))?;
 
-    let seconds = |doc: &mut Value| doc.pointer_mut("/rendered/0").and_then(Value::as_object_mut).map(|item| item.remove("seconds"));
-    seconds(&mut command_line);
-    seconds(&mut plugin);
+    run_times_marked(&mut command_line);
+    run_times_marked(&mut plugin);
     scrub(&mut command_line, &[&cli_out]);
     scrub(&mut plugin, &[&plugin_out]);
     if plugin != command_line {

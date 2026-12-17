@@ -17,12 +17,14 @@ public class EditHistoryCommands internal constructor(
     /**
      * Go to History State.
      *
-     * The engine describes its parameters as: {index? (from edit.history.list) | id? | steps? (negative = back along the line)}
+     * The engine describes its parameters as: {index? (from edit.history.list) | id? | steps? (negative = back along the line),
+     *  expect?: state id (refused when it is not the current state)}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param index The key `index`: index? (from edit.history.list) | id? | steps? (negative = back along the line)
      * @param id The key `id`: index? (from edit.history.list) | id? | steps? (negative = back along the line)
      * @param steps The key `steps`: index? (from edit.history.list) | id? | steps? (negative = back along the line)
+     * @param expect The key `expect`: expect?: state id (refused when it is not the current state)
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -32,6 +34,7 @@ public class EditHistoryCommands internal constructor(
         index: JSONValue? = null,
         id: JSONValue? = null,
         steps: JSONValue? = null,
+        expect: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -40,6 +43,7 @@ public class EditHistoryCommands internal constructor(
             "index" to index?.jsonValue,
             "id" to id?.jsonValue,
             "steps" to steps?.jsonValue,
+            "expect" to expect?.jsonValue,
         )
 
     /**

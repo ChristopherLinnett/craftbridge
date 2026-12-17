@@ -40,7 +40,8 @@ public class EditCommands internal constructor(
     /**
      * Copy.
      *
-     * The engine describes its parameters as: {layers?} (keyframes, effects or shape items when they are selected)
+     * The engine describes its parameters as: {layers?} (layers in selection order; keyframes, effects or shape items when they are
+     *  selected)
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layers The key `layers`: layers?
@@ -125,7 +126,8 @@ public class EditCommands internal constructor(
     /**
      * Cut.
      *
-     * The engine describes its parameters as: {layers?} (keyframes, effects or shape items when they are selected)
+     * The engine describes its parameters as: {layers?} (layers in selection order; keyframes, effects or shape items when they are
+     *  selected)
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layers The key `layers`: layers?
@@ -214,11 +216,13 @@ public class EditCommands internal constructor(
     /**
      * History.
      *
-     * The engine describes its parameters as: {steps?: n (undo n steps), redo?: n}
+     * The engine describes its parameters as: {steps?: n (undo n steps), redo?: n, expect?: state id (refused when it is not the
+     *  current state)}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param steps The key `steps`: steps?: n (undo n steps)
      * @param redo The key `redo`: redo?: n
+     * @param expect The key `expect`: expect?: state id (refused when it is not the current state)
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -227,6 +231,7 @@ public class EditCommands internal constructor(
         vararg namedOnly: NamedArguments,
         steps: Double? = null,
         redo: Double? = null,
+        expect: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -234,6 +239,7 @@ public class EditCommands internal constructor(
             extra,
             "steps" to steps?.jsonValue,
             "redo" to redo?.jsonValue,
+            "expect" to expect?.jsonValue,
         )
 
     /**
@@ -292,8 +298,8 @@ public class EditCommands internal constructor(
     /**
      * Paste.
      *
-     * The engine describes its parameters as: {} (layers, keyframes at the CTI, effects, shape items into the selected shape layers, or
-     *  property links / expressions)
+     * The engine describes its parameters as: {} (layers above the topmost selected layer, in copy order; keyframes at the CTI,
+     *  effects, shape items into the selected shape layers, or property links / expressions)
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
@@ -457,20 +463,28 @@ public class EditCommands internal constructor(
     /**
      * Redo.
      *
-     * The engine describes its parameters as: {}
+     * The engine describes its parameters as: {steps?: how many (default 1; stops early when nothing is left to redo, the answer counts
+     *  them), expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current state)}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+     * @param steps The key `steps`: steps?: how many (default 1; stops early when nothing is left to redo, the answer counts them)
+     * @param expect The key `expect`: expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current
+     *  state)
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
      */
     public suspend fun redo(
         vararg namedOnly: NamedArguments,
+        steps: JSONValue? = null,
+        expect: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "edit.redo",
             extra,
+            "steps" to steps?.jsonValue,
+            "expect" to expect?.jsonValue,
         )
 
     /**
@@ -536,19 +550,27 @@ public class EditCommands internal constructor(
     /**
      * Undo.
      *
-     * The engine describes its parameters as: {}
+     * The engine describes its parameters as: {steps?: how many (default 1; stops early when the history runs out, the answer counts
+     *  them), expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current state)}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+     * @param steps The key `steps`: steps?: how many (default 1; stops early when the history runs out, the answer counts them)
+     * @param expect The key `expect`: expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current
+     *  state)
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
      */
     public suspend fun undo(
         vararg namedOnly: NamedArguments,
+        steps: JSONValue? = null,
+        expect: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "edit.undo",
             extra,
+            "steps" to steps?.jsonValue,
+            "expect" to expect?.jsonValue,
         )
 }

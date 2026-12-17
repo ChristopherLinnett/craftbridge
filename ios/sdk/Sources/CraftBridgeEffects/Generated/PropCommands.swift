@@ -230,18 +230,20 @@ extension EffectsEngine.PropCommands {
 
     /// Reorder Property Group.
     ///
-    /// The engine describes its parameters as: {layer?, prop: uid, index (1-based among its siblings)}
+    /// The engine describes its parameters as: {layer?, prop: uid, parent?: destination shape Contents uid, index (1-based in destination; siblings when parent omitted)}
     ///
     /// - Parameters:
     ///   - layer: The key `layer`: layer?
     ///   - prop: The key `prop`: prop: uid
-    ///   - index: The key `index`: index (1-based among its siblings)
+    ///   - parent: The key `parent`: parent?: destination shape Contents uid
+    ///   - index: The key `index`: index (1-based in destination; siblings when parent omitted)
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func moveGroup(
         layer: JSONValue? = nil,
         prop: JSONValue,
+        parent: JSONValue? = nil,
         index: JSONValue,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -250,6 +252,7 @@ extension EffectsEngine.PropCommands {
             [
                 "layer": layer?.jsonValue,
                 "prop": prop.jsonValue,
+                "parent": parent?.jsonValue,
                 "index": index.jsonValue,
             ],
             extra: extra

@@ -578,10 +578,11 @@ extension EffectsEngine.RenderQueueCommands {
 
     /// Add to Render Queue.
     ///
-    /// The engine describes its parameters as: {comp?: id|name, template?: Render Settings template, format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff, output?: path|template, log?: errorsOnly|plusSettings|plusPerFrameInfo, quality?: best|draft|1-100 (jpeg, webm), resolution?: full|half|third|quarter|scale, proxyUse?, effects?, solo?, guideLayers?, colorDepth?, frameBlending?, fieldRender?, pulldown?, motionBlur?, timeSpan?: workArea|comp|custom, start?: s, end?: s, duration?: s, frameRate?: fps|null, skipExisting?: bool, storageOverflow?: bool, channels?: rgb|rgba|alpha, color?, bitrate?: kbps, webmBitrate?, keyframeInterval?, proresProfile?, exrCompression?, exrBitDepth?, profile?, level?, rateControl?, webmCodec?, audioBitrate?, opusApplication?, crop?, resize?, includeProjectLink?, audio?: auto|on|off, sampleRate?, audioChannels?, audioFormat?, loop?: bool (values as in setRenderSettings / setOutputModule)}
+    /// The engine describes its parameters as: {comp?: id|name, comps?: [id|name, …] (one item each, one undo step), template?: Render Settings template, format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff, output?: path|template, log?: errorsOnly|plusSettings|plusPerFrameInfo, quality?: best|draft|1-100 (jpeg, webm), resolution?: full|half|third|quarter|scale, proxyUse?, effects?, solo?, guideLayers?, colorDepth?, frameBlending?, fieldRender?, pulldown?, motionBlur?, timeSpan?: workArea|comp|custom, start?: s, end?: s, duration?: s, frameRate?: fps|null, skipExisting?: bool, storageOverflow?: bool, channels?: rgb|rgba|alpha, color?, bitrate?: kbps, webmBitrate?, keyframeInterval?, proresProfile?, exrCompression?, exrBitDepth?, profile?, level?, rateControl?, webmCodec?, audioBitrate?, opusApplication?, crop?, resize?, includeProjectLink?, audio?: auto|on|off, sampleRate?, audioChannels?, audioFormat?, loop?: bool (values as in setRenderSettings / setOutputModule)}
     ///
     /// - Parameters:
     ///   - comp: The key `comp`: comp?: id|name
+    ///   - comps: The key `comps`: comps?: [id|name, …] (one item each, one undo step)
     ///   - template: The key `template`: template?: Render Settings template
     ///   - format: The key `format`: format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff
     ///   - output: The key `output`: output?: path|template
@@ -631,6 +632,7 @@ extension EffectsEngine.RenderQueueCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func add(
         comp: ItemReference? = nil,
+        comps: JSONValue? = nil,
         template: JSONValue? = nil,
         format: AddFormat? = nil,
         output: JSONValue? = nil,
@@ -681,6 +683,7 @@ extension EffectsEngine.RenderQueueCommands {
             "renderQueue.add",
             [
                 "comp": comp?.jsonValue,
+                "comps": comps?.jsonValue,
                 "template": template?.jsonValue,
                 "format": format?.jsonValue,
                 "output": output?.jsonValue,
@@ -732,11 +735,12 @@ extension EffectsEngine.RenderQueueCommands {
 
     /// Apply Template.
     ///
-    /// The engine describes its parameters as: {item?|index?, renderSettings?: template name, outputModule?: template name, module?: n}
+    /// The engine describes its parameters as: {item?|index?|items?: [id, …], renderSettings?: template name, outputModule?: template name, module?: n}
     ///
     /// - Parameters:
-    ///   - item: The key `item`: item?|index?
-    ///   - index: The key `index`: item?|index?
+    ///   - item: The key `item`: item?|index?|items?: [id, …]
+    ///   - index: The key `index`: item?|index?|items?: [id, …]
+    ///   - items: The key `items`: item?|index?|items?: [id, …]
     ///   - renderSettings: The key `renderSettings`: renderSettings?: template name
     ///   - outputModule: The key `outputModule`: outputModule?: template name
     ///   - module: The key `module`: module?: n
@@ -746,6 +750,7 @@ extension EffectsEngine.RenderQueueCommands {
     public func applyTemplate(
         item: JSONValue? = nil,
         index: JSONValue? = nil,
+        items: JSONValue? = nil,
         renderSettings: JSONValue? = nil,
         outputModule: JSONValue? = nil,
         module: Double? = nil,
@@ -756,6 +761,7 @@ extension EffectsEngine.RenderQueueCommands {
             [
                 "item": item?.jsonValue,
                 "index": index?.jsonValue,
+                "items": items?.jsonValue,
                 "renderSettings": renderSettings?.jsonValue,
                 "outputModule": outputModule?.jsonValue,
                 "module": module?.jsonValue,
@@ -850,18 +856,20 @@ extension EffectsEngine.RenderQueueCommands {
 
     /// Move in Render Queue.
     ///
-    /// The engine describes its parameters as: {item?|index?, to: n (1-based)}
+    /// The engine describes its parameters as: {item?|index?|items?: [id, …], to: n (1-based; the moved items stay together)}
     ///
     /// - Parameters:
-    ///   - item: The key `item`: item?|index?
-    ///   - index: The key `index`: item?|index?
-    ///   - to: The key `to`: to: n (1-based)
+    ///   - item: The key `item`: item?|index?|items?: [id, …]
+    ///   - index: The key `index`: item?|index?|items?: [id, …]
+    ///   - items: The key `items`: item?|index?|items?: [id, …]
+    ///   - to: The key `to`: to: n (1-based; the moved items stay together)
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func move(
         item: JSONValue? = nil,
         index: JSONValue? = nil,
+        items: JSONValue? = nil,
         to: Double,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -870,25 +878,45 @@ extension EffectsEngine.RenderQueueCommands {
             [
                 "item": item?.jsonValue,
                 "index": index?.jsonValue,
+                "items": items?.jsonValue,
                 "to": to.jsonValue,
             ],
             extra: extra
         )
     }
 
+    /// Render Queue Progress.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The engine's reply.
+    /// - Throws: Whatever the engine refuses the call with.
+    public func progress(
+        extra: [String: JSONValue] = [:]
+    ) async throws -> JSONValue {
+        try await self.engine.command(
+            "renderQueue.progress",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Remove from Render Queue.
     ///
-    /// The engine describes its parameters as: {item?: id, index?: n}
+    /// The engine describes its parameters as: {item?: id, index?: n, items?: [id, …]}
     ///
     /// - Parameters:
     ///   - item: The key `item`: item?: id
     ///   - index: The key `index`: index?: n
+    ///   - items: The key `items`: items?: [id, …]
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func remove(
         item: JSONValue? = nil,
         index: Double? = nil,
+        items: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -896,6 +924,7 @@ extension EffectsEngine.RenderQueueCommands {
             [
                 "item": item?.jsonValue,
                 "index": index?.jsonValue,
+                "items": items?.jsonValue,
             ],
             extra: extra
         )
@@ -943,11 +972,12 @@ extension EffectsEngine.RenderQueueCommands {
 
     /// Render Queue: Log.
     ///
-    /// The engine describes its parameters as: {item?|index?, log: errorsOnly|plusSettings|plusPerFrameInfo}
+    /// The engine describes its parameters as: {item?|index?|items?: [id, …], log: errorsOnly|plusSettings|plusPerFrameInfo}
     ///
     /// - Parameters:
-    ///   - item: The key `item`: item?|index?
-    ///   - index: The key `index`: item?|index?
+    ///   - item: The key `item`: item?|index?|items?: [id, …]
+    ///   - index: The key `index`: item?|index?|items?: [id, …]
+    ///   - items: The key `items`: item?|index?|items?: [id, …]
     ///   - log: The key `log`: log: errorsOnly|plusSettings|plusPerFrameInfo
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
@@ -955,6 +985,7 @@ extension EffectsEngine.RenderQueueCommands {
     public func setLog(
         item: JSONValue? = nil,
         index: JSONValue? = nil,
+        items: JSONValue? = nil,
         log: SetLogLog,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -963,6 +994,7 @@ extension EffectsEngine.RenderQueueCommands {
             [
                 "item": item?.jsonValue,
                 "index": index?.jsonValue,
+                "items": items?.jsonValue,
                 "log": log.jsonValue,
             ],
             extra: extra
@@ -993,21 +1025,25 @@ extension EffectsEngine.RenderQueueCommands {
 
     /// Output To.
     ///
-    /// The engine describes its parameters as: {item?|index?, module?: n, path: file path or template like [compName].[fileExtension]}
+    /// The engine describes its parameters as: {item?|index?|items?: [id, …], module?: n, path?: file path or template like [compName].[fileExtension], folder?: folder (each output keeps its file name)}
     ///
     /// - Parameters:
-    ///   - item: The key `item`: item?|index?
-    ///   - index: The key `index`: item?|index?
+    ///   - item: The key `item`: item?|index?|items?: [id, …]
+    ///   - index: The key `index`: item?|index?|items?: [id, …]
+    ///   - items: The key `items`: item?|index?|items?: [id, …]
     ///   - module: The key `module`: module?: n
-    ///   - path: The key `path`: path: file path or template like [compName].[fileExtension]
+    ///   - path: The key `path`: path?: file path or template like [compName].[fileExtension]
+    ///   - folder: The key `folder`: folder?: folder (each output keeps its file name)
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func setOutput(
         item: JSONValue? = nil,
         index: JSONValue? = nil,
+        items: JSONValue? = nil,
         module: Double? = nil,
-        path: JSONValue,
+        path: JSONValue? = nil,
+        folder: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -1015,8 +1051,10 @@ extension EffectsEngine.RenderQueueCommands {
             [
                 "item": item?.jsonValue,
                 "index": index?.jsonValue,
+                "items": items?.jsonValue,
                 "module": module?.jsonValue,
-                "path": path.jsonValue,
+                "path": path?.jsonValue,
+                "folder": folder?.jsonValue,
             ],
             extra: extra
         )
@@ -1024,11 +1062,12 @@ extension EffectsEngine.RenderQueueCommands {
 
     /// Output Module Settings.
     ///
-    /// The engine describes its parameters as: {item?|index?, module?: n (1 = first), template?: name, format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff, channels?: rgb|rgba|alpha, color?: straight|premultiplied, quality?: 1-100, bitrate?: kbps, webmBitrate?: bool, keyframeInterval?: frames (0 = auto), proresProfile?: proxy|lt|standard|hq|4444|4444xq, exrCompression?: none|rle|zips|zip|piz|pxr24|b44|b44a|dwaa|dwab (OpenEXR, scan lines; default zip; lossy: pxr24 on float, b44/b44a on half, dwaa/dwab), exrBitDepth?: half|float (OpenEXR; default float), profile?: main|main10 (HEVC/AV1), level?: auto|4.1, rateControl?: bitrate|quality, webmCodec?: vp9|av1, audioBitrate?: Opus kbps, opusApplication?: audio|voice, crop?: bool|{useRoi?, roi?, top?, left?, bottom?, right?}, cropTop?, cropLeft?, cropBottom?, cropRight?, resize?: bool|{preset?, width?, height?, lockAspect?, quality?: low|high}, resizeWidth?, resizeHeight?, postRenderAction?: none|import|importAndReplace|setProxy, includeProjectLink?: bool, audio?: auto|on|off, sampleRate?, audioChannels?: mono|stereo, audioFormat?: 16|24|32, loop?: bool, output?}
+    /// The engine describes its parameters as: {item?|index?|items?: [id, …], module?: n (1 = first), template?: name, format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff, channels?: rgb|rgba|alpha, color?: straight|premultiplied, quality?: 1-100, bitrate?: kbps, webmBitrate?: bool, keyframeInterval?: frames (0 = auto), proresProfile?: proxy|lt|standard|hq|4444|4444xq, exrCompression?: none|rle|zips|zip|piz|pxr24|b44|b44a|dwaa|dwab (OpenEXR, scan lines; default zip; lossy: pxr24 on float, b44/b44a on half, dwaa/dwab), exrBitDepth?: half|float (OpenEXR; default float), profile?: main|main10 (HEVC/AV1), level?: auto|4.1, rateControl?: bitrate|quality, webmCodec?: vp9|av1, audioBitrate?: Opus kbps, opusApplication?: audio|voice, crop?: bool|{useRoi?, roi?, top?, left?, bottom?, right?}, cropTop?, cropLeft?, cropBottom?, cropRight?, resize?: bool|{preset?, width?, height?, lockAspect?, quality?: low|high}, resizeWidth?, resizeHeight?, postRenderAction?: none|import|importAndReplace|setProxy, includeProjectLink?: bool, audio?: auto|on|off, sampleRate?, audioChannels?: mono|stereo, audioFormat?: 16|24|32, loop?: bool, output?}
     ///
     /// - Parameters:
-    ///   - item: The key `item`: item?|index?
-    ///   - index: The key `index`: item?|index?
+    ///   - item: The key `item`: item?|index?|items?: [id, …]
+    ///   - index: The key `index`: item?|index?|items?: [id, …]
+    ///   - items: The key `items`: item?|index?|items?: [id, …]
     ///   - module: The key `module`: module?: n (1 = first)
     ///   - template: The key `template`: template?: name
     ///   - format: The key `format`: format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff
@@ -1069,6 +1108,7 @@ extension EffectsEngine.RenderQueueCommands {
     public func setOutputModule(
         item: JSONValue? = nil,
         index: JSONValue? = nil,
+        items: JSONValue? = nil,
         module: Double? = nil,
         template: JSONValue? = nil,
         format: SetOutputModuleFormat? = nil,
@@ -1110,6 +1150,7 @@ extension EffectsEngine.RenderQueueCommands {
             [
                 "item": item?.jsonValue,
                 "index": index?.jsonValue,
+                "items": items?.jsonValue,
                 "module": module?.jsonValue,
                 "template": template?.jsonValue,
                 "format": format?.jsonValue,
@@ -1173,18 +1214,20 @@ extension EffectsEngine.RenderQueueCommands {
 
     /// Render Queue: Render Checkbox.
     ///
-    /// The engine describes its parameters as: {item?|index?, render?: bool (toggles)}
+    /// The engine describes its parameters as: {item?|index?|items?: [id, …], render?: bool (toggles the first)}
     ///
     /// - Parameters:
-    ///   - item: The key `item`: item?|index?
-    ///   - index: The key `index`: item?|index?
-    ///   - render: The key `render`: render?: bool (toggles)
+    ///   - item: The key `item`: item?|index?|items?: [id, …]
+    ///   - index: The key `index`: item?|index?|items?: [id, …]
+    ///   - items: The key `items`: item?|index?|items?: [id, …]
+    ///   - render: The key `render`: render?: bool (toggles the first)
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func setRender(
         item: JSONValue? = nil,
         index: JSONValue? = nil,
+        items: JSONValue? = nil,
         render: Bool? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -1193,6 +1236,7 @@ extension EffectsEngine.RenderQueueCommands {
             [
                 "item": item?.jsonValue,
                 "index": index?.jsonValue,
+                "items": items?.jsonValue,
                 "render": render?.jsonValue,
             ],
             extra: extra
@@ -1201,11 +1245,12 @@ extension EffectsEngine.RenderQueueCommands {
 
     /// Render Settings.
     ///
-    /// The engine describes its parameters as: {item?|index?, template?: name, quality?: best|draft, resolution?: full|half|third|quarter|scale, proxyUse?: current|all|comp|none, effects?: current|allOn|allOff, solo?: current|allOff, guideLayers?: current|allOff, colorDepth?: current|8|16|32, frameBlending?: current|onForChecked|offForAll, fieldRender?: off|upper|lower, pulldown?: off|WSSWW|SSWWW|SWWWS|WWWSS|WWSSW, motionBlur?: bool|current|onForChecked|offForAll, timeSpan?: workArea|comp|custom, start?: s, end?: s, duration?: s, frameRate?: fps|null, skipExisting?: bool, storageOverflow?: bool}
+    /// The engine describes its parameters as: {item?|index?|items?: [id, …], template?: name, quality?: best|draft, resolution?: full|half|third|quarter|scale, proxyUse?: current|all|comp|none, effects?: current|allOn|allOff, solo?: current|allOff, guideLayers?: current|allOff, colorDepth?: current|8|16|32, frameBlending?: current|onForChecked|offForAll, fieldRender?: off|upper|lower, pulldown?: off|WSSWW|SSWWW|SWWWS|WWWSS|WWSSW, motionBlur?: bool|current|onForChecked|offForAll, timeSpan?: workArea|comp|custom, start?: s, end?: s, duration?: s, frameRate?: fps|null, skipExisting?: bool, storageOverflow?: bool}
     ///
     /// - Parameters:
-    ///   - item: The key `item`: item?|index?
-    ///   - index: The key `index`: item?|index?
+    ///   - item: The key `item`: item?|index?|items?: [id, …]
+    ///   - index: The key `index`: item?|index?|items?: [id, …]
+    ///   - items: The key `items`: item?|index?|items?: [id, …]
     ///   - template: The key `template`: template?: name
     ///   - quality: The key `quality`: quality?: best|draft
     ///   - resolution: The key `resolution`: resolution?: full|half|third|quarter|scale
@@ -1231,6 +1276,7 @@ extension EffectsEngine.RenderQueueCommands {
     public func setRenderSettings(
         item: JSONValue? = nil,
         index: JSONValue? = nil,
+        items: JSONValue? = nil,
         template: JSONValue? = nil,
         quality: SetRenderSettingsQuality? = nil,
         resolution: JSONValue? = nil,
@@ -1257,6 +1303,7 @@ extension EffectsEngine.RenderQueueCommands {
             [
                 "item": item?.jsonValue,
                 "index": index?.jsonValue,
+                "items": items?.jsonValue,
                 "template": template?.jsonValue,
                 "quality": quality?.jsonValue,
                 "resolution": resolution?.jsonValue,

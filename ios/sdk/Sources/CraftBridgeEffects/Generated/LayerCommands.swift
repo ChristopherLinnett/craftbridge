@@ -763,6 +763,8 @@ extension EffectsEngine.LayerCommands {
         public static let flipH = TransformOp(rawValue: "flipH")
         /// The value `flipV`.
         public static let flipV = TransformOp(rawValue: "flipV")
+        /// The value `offsetPosition`.
+        public static let offsetPosition = TransformOp(rawValue: "offsetPosition")
     }
 
     /// Add Footage to Comp.
@@ -838,12 +840,13 @@ extension EffectsEngine.LayerCommands {
 
     /// New Mask.
     ///
-    /// The engine describes its parameters as: {layer?, shape?: rect|ellipse|rounded|polygon|star, rect? [x,y,w,h] (layer space; a polygon or star fits its width), roundness? (a rounded rectangle's corner radius in px; default 20), mode?}
+    /// The engine describes its parameters as: {layer?, shape?: rect|ellipse|rounded|polygon|star, rect? [x,y,w,h] (layer space; a polygon or star fits its width), fitToLayer? (use the full image or video layer bounds instead of rect), roundness? (a rounded rectangle's corner radius in px; default 20), mode?}
     ///
     /// - Parameters:
     ///   - layer: The key `layer`: layer?
     ///   - shape: The key `shape`: shape?: rect|ellipse|rounded|polygon|star
     ///   - rect: The key `rect`: rect? [x,y,w,h] (layer space; a polygon or star fits its width)
+    ///   - fitToLayer: The key `fitToLayer`: fitToLayer? (use the full image or video layer bounds instead of rect)
     ///   - roundness: The key `roundness`: roundness? (a rounded rectangle's corner radius in px; default 20)
     ///   - mode: The key `mode`: mode?
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
@@ -853,6 +856,7 @@ extension EffectsEngine.LayerCommands {
         layer: JSONValue? = nil,
         shape: AddMaskShape? = nil,
         rect: JSONValue? = nil,
+        fitToLayer: JSONValue? = nil,
         roundness: JSONValue? = nil,
         mode: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -863,6 +867,7 @@ extension EffectsEngine.LayerCommands {
                 "layer": layer?.jsonValue,
                 "shape": shape?.jsonValue,
                 "rect": rect?.jsonValue,
+                "fitToLayer": fitToLayer?.jsonValue,
                 "roundness": roundness?.jsonValue,
                 "mode": mode?.jsonValue,
             ],
@@ -872,12 +877,13 @@ extension EffectsEngine.LayerCommands {
 
     /// Add (Shape).
     ///
-    /// The engine describes its parameters as: {layer?, kind: group|rect|ellipse|star|polygon|path|fill|stroke|gfill|gstroke|trim|repeater|round|offset|pucker|twist|zigzag|wiggle|wiggler|merge|frontColor|bevelColor|sideColor|backColor, group?: uid|path} → {uid, path} (frontColor…backColor: the group's Front / Bevel / Side / Back item, which colours that surface of every extruded paint in the group in Advanced 3D)
+    /// The engine describes its parameters as: {layer?, kind: group|rect|ellipse|star|polygon|path|fill|stroke|gfill|gstroke|trim|repeater|round|offset|pucker|twist|zigzag|wiggle|wiggler|merge|frontColor|bevelColor|sideColor|backColor, group?: uid|path, paint?: bool} → {uid, path} (frontColor…backColor: the group's Front / Bevel / Side / Back item, which colours that surface of every extruded paint in the group in Advanced 3D; merge with paint: Mode Add, below the last path or group, with the Tools bar's Stroke and Fill below it if no paint is there)
     ///
     /// - Parameters:
     ///   - layer: The key `layer`: layer?
     ///   - kind: The key `kind`: kind: group|rect|ellipse|star|polygon|path|fill|stroke|gfill|gstroke|trim|repeater|round|offset|pucker|twist|zigzag|wiggle|wiggler|merge|frontColor|bevelColor|sideColor|backColor
     ///   - group: The key `group`: group?: uid|path
+    ///   - paint: The key `paint`: paint?: bool
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
@@ -885,6 +891,7 @@ extension EffectsEngine.LayerCommands {
         layer: JSONValue? = nil,
         kind: JSONValue,
         group: JSONValue? = nil,
+        paint: Bool? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -893,6 +900,7 @@ extension EffectsEngine.LayerCommands {
                 "layer": layer?.jsonValue,
                 "kind": kind.jsonValue,
                 "group": group?.jsonValue,
+                "paint": paint?.jsonValue,
             ],
             extra: extra
         )
@@ -2626,6 +2634,37 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Reset Camera Pose at Current Time.
+    ///
+    /// The engine describes its parameters as: {layer?, comp?, time?: seconds, frame?}: resets camera position, point of interest, orientation and rotation at the target time using the current lens
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - comp: The key `comp`: comp?
+    ///   - time: The key `time`: time?: seconds
+    ///   - frame: The key `frame`: frame?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The engine's reply.
+    /// - Throws: Whatever the engine refuses the call with.
+    public func resetCameraPose(
+        layer: JSONValue? = nil,
+        comp: JSONValue? = nil,
+        time: JSONValue? = nil,
+        frame: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) async throws -> JSONValue {
+        try await self.engine.command(
+            "layer.resetCameraPose",
+            [
+                "layer": layer?.jsonValue,
+                "comp": comp?.jsonValue,
+                "time": time?.jsonValue,
+                "frame": frame?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Reveal Expression Errors.
     ///
     /// The engine describes its parameters as: {comp?}
@@ -2753,10 +2792,10 @@ extension EffectsEngine.LayerCommands {
 
     /// Select Layers.
     ///
-    /// The engine describes its parameters as: {layers: [id|name|#n], add?, toggle?}
+    /// The engine describes its parameters as: {layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or toggle appends), add?, toggle?}
     ///
     /// - Parameters:
-    ///   - layers: The key `layers`: layers: [id|name|#n]
+    ///   - layers: The key `layers`: layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or toggle appends)
     ///   - add: The key `add`: add?
     ///   - toggle: The key `toggle`: toggle?
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
@@ -2909,11 +2948,11 @@ extension EffectsEngine.LayerCommands {
 
     /// Mask Mode.
     ///
-    /// The engine describes its parameters as: {layer?, mask: index|uid|name, mode?, inverted?}
+    /// The engine describes its parameters as: {layer?, mask: index|uid|@uid|name, mode?, inverted?}
     ///
     /// - Parameters:
     ///   - layer: The key `layer`: layer?
-    ///   - mask: The key `mask`: mask: index|uid|name
+    ///   - mask: The key `mask`: mask: index|uid|@uid|name
     ///   - mode: The key `mode`: mode?
     ///   - inverted: The key `inverted`: inverted?
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
@@ -2921,7 +2960,7 @@ extension EffectsEngine.LayerCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func setMask(
         layer: JSONValue? = nil,
-        mask: ItemReference,
+        mask: JSONValue,
         mode: JSONValue? = nil,
         inverted: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -3002,11 +3041,13 @@ extension EffectsEngine.LayerCommands {
 
     /// Edit Text.
     ///
-    /// The engine describes its parameters as: {layer?, range?: [start, end] (characters; default all), text? (also renames a text layer whose name still follows its text), font?, style?, size?, fill?, stroke?, applyFill?, applyStroke?, strokeWidth?, tracking?, leading?: px|"auto", baselineShift? px, hScale? %, vScale? %, tsume? %, fauxBold?, fauxItalic?, allCaps?, smallCaps?, baseline?: normal|superscript|subscript, superscript?, subscript?, kerning?: metrics|optical|number, ligatures?, discretionaryLigatures? (OpenType), contextualAlternates?, stylisticAlternates?, stylisticSets?: [1–20], ss01?, ss02?, ss03?, ss04?, ss05?, ss06?, ss07?, ss08?, ss09?, ss10?, ss11?, ss12?, ss13?, ss14?, ss15?, ss16?, ss17?, ss18?, ss19?, ss20?, swash?, titling?, ordinals?, fractions?, allSmallCaps?, figureStyle?: default|lining|oldStyle, figureWidth?: default|proportional|tabular, figures?, variations?: {tag: value} (variable font axes; null resets), justify?: left|center|right|justifyLeft|justifyCenter|justifyRight|justifyAll, indentLeft?, indentRight?, indentFirst?, spaceBefore?, spaceAfter?, direction?: ltr|rtl, composer?: everyLine|singleLine, hangingPunctuation?, strokeOverFill?, lineJoin?: miter|round|bevel, box?: [x,y,w,h]|null (layer space), vertical?}
+    /// The engine describes its parameters as: {layer?, selected? (every selected, unlocked text layer, none if no layer qualifies; if `layer` names a layer outside the selection, only that layer; not with a range), layers?: [layer] (those of them that are unlocked text layers, whatever is selected; not with a range), range?: [start, end] (characters of one layer; default all), text? (also renames a text layer whose name still follows its text), font?, style?, size?, fill?, stroke?, applyFill?, applyStroke?, strokeWidth?, tracking?, leading?: px|"auto", baselineShift? px, hScale? %, vScale? %, tsume? %, fauxBold?, fauxItalic?, allCaps?, smallCaps?, baseline?: normal|superscript|subscript, superscript?, subscript?, kerning?: metrics|optical|number, ligatures?, discretionaryLigatures? (OpenType), contextualAlternates?, stylisticAlternates?, stylisticSets?: [1–20], ss01?, ss02?, ss03?, ss04?, ss05?, ss06?, ss07?, ss08?, ss09?, ss10?, ss11?, ss12?, ss13?, ss14?, ss15?, ss16?, ss17?, ss18?, ss19?, ss20?, swash?, titling?, ordinals?, fractions?, allSmallCaps?, figureStyle?: default|lining|oldStyle, figureWidth?: default|proportional|tabular, figures?, variations?: {tag: value} (variable font axes; null resets), justify?: left|center|right|justifyLeft|justifyCenter|justifyRight|justifyAll, indentLeft?, indentRight?, indentFirst?, spaceBefore?, spaceAfter?, direction?: ltr|rtl, composer?: everyLine|singleLine, hangingPunctuation?, strokeOverFill?, lineJoin?: miter|round|bevel, box?: [x,y,w,h]|null (layer space), vertical?}
     ///
     /// - Parameters:
     ///   - layer: The key `layer`: layer?
-    ///   - range: The key `range`: range?: [start, end] (characters; default all)
+    ///   - selected: The key `selected`: selected? (every selected, unlocked text layer, none if no layer qualifies; if `layer` names a layer outside the selection, only that layer; not with a range)
+    ///   - layers: The key `layers`: layers?: [layer] (those of them that are unlocked text layers, whatever is selected; not with a range)
+    ///   - range: The key `range`: range?: [start, end] (characters of one layer; default all)
     ///   - text: The key `text`: text? (also renames a text layer whose name still follows its text)
     ///   - font: The key `font`: font?
     ///   - style: The key `style`: style?
@@ -3082,6 +3123,8 @@ extension EffectsEngine.LayerCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func setText(
         layer: JSONValue? = nil,
+        selected: JSONValue? = nil,
+        layers: JSONValue? = nil,
         range: JSONValue? = nil,
         text: JSONValue? = nil,
         font: JSONValue? = nil,
@@ -3159,6 +3202,8 @@ extension EffectsEngine.LayerCommands {
             "layer.setText",
             [
                 "layer": layer?.jsonValue,
+                "selected": selected?.jsonValue,
+                "layers": layers?.jsonValue,
                 "range": range?.jsonValue,
                 "text": text?.jsonValue,
                 "font": font?.jsonValue,
@@ -3604,24 +3649,33 @@ extension EffectsEngine.LayerCommands {
 
     /// Transform.
     ///
-    /// The engine describes its parameters as: {layers?, op: reset|center|fit|fitWidth|fitHeight|flipH|flipV}
+    /// The engine describes its parameters as: {layer?, layers?, op: reset|center|fit|fitWidth|fitHeight|flipH|flipV|offsetPosition, delta? [x,y,z] (offsetPosition translates Position and every key in parent space), merge?}
     ///
     /// - Parameters:
+    ///   - layer: The key `layer`: layer?
     ///   - layers: The key `layers`: layers?
-    ///   - op: The key `op`: op: reset|center|fit|fitWidth|fitHeight|flipH|flipV
+    ///   - op: The key `op`: op: reset|center|fit|fitWidth|fitHeight|flipH|flipV|offsetPosition
+    ///   - delta: The key `delta`: delta? [x,y,z] (offsetPosition translates Position and every key in parent space)
+    ///   - merge: The key `merge`: merge?
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func transform(
+        layer: JSONValue? = nil,
         layers: JSONValue? = nil,
         op: TransformOp,
+        delta: Vec3? = nil,
+        merge: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.transform",
             [
+                "layer": layer?.jsonValue,
                 "layers": layers?.jsonValue,
                 "op": op.jsonValue,
+                "delta": delta?.jsonValue,
+                "merge": merge?.jsonValue,
             ],
             extra: extra
         )

@@ -246,12 +246,14 @@ public class PropCommands internal constructor(
     /**
      * Reorder Property Group.
      *
-     * The engine describes its parameters as: {layer?, prop: uid, index (1-based among its siblings)}
+     * The engine describes its parameters as: {layer?, prop: uid, parent?: destination shape Contents uid, index (1-based in
+     *  destination; siblings when parent omitted)}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layer The key `layer`: layer?
      * @param prop The key `prop`: prop: uid
-     * @param index The key `index`: index (1-based among its siblings)
+     * @param parent The key `parent`: parent?: destination shape Contents uid
+     * @param index The key `index`: index (1-based in destination; siblings when parent omitted)
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -260,6 +262,7 @@ public class PropCommands internal constructor(
         vararg namedOnly: NamedArguments,
         layer: JSONValue? = null,
         prop: JSONValue,
+        parent: JSONValue? = null,
         index: JSONValue,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -268,6 +271,7 @@ public class PropCommands internal constructor(
             extra,
             "layer" to layer?.jsonValue,
             "prop" to prop.jsonValue,
+            "parent" to parent?.jsonValue,
             "index" to index.jsonValue,
         )
 

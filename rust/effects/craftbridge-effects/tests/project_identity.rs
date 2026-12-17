@@ -25,6 +25,13 @@ use serde_json::{Value, json};
 const REPLACING: [&str; 8] =
     ["file.open", "file.newProject", "file.openDemoProject", "file.closeProject", "templates.create", "file.revert", "file.openRecent", "learn.step"];
 
+/// The replacing commands a batch can carry: the confinement checks the file a revert reads again only
+/// for a call of its own, so it refuses a revert inside a batch before the engine runs it, and that
+/// refusal is pinned in its words by the import door's tests.
+fn replacing_in_a_batch() -> Vec<&'static str> {
+    REPLACING.into_iter().filter(|command| *command != "file.revert").collect()
+}
+
 /// The parameters each replacing command needs: a file for the ones that read or reload a file —
 /// built by [`prepare`] — a known template, and the tutorial step that shows its first move.
 fn call_params(command: &str, scratch: &Scratch) -> Value {
@@ -150,11 +157,11 @@ fn saveundo_project(scratch: &Scratch) -> Result<(EffectCraftApp, std::path::Pat
     Ok((app, path, other))
 }
 
-/// Every replacing command through one route, each on an app of its own: the replacement the route
+/// Every one of `commands` through one route, each on an app of its own: the replacement the route
 /// carried must move the identity, and a command that did not is named with what went wrong.
-fn every_replacing_command_through(route: &dyn Fn(&mut EffectCraftApp, &str, &Value) -> Result<(), String>) -> Result<(), Vec<String>> {
+fn every_replacing_command_through(commands: &[&str], route: &dyn Fn(&mut EffectCraftApp, &str, &Value) -> Result<(), String>) -> Result<(), Vec<String>> {
     let mut failures = Vec::new();
-    for command in REPLACING {
+    for &command in commands {
         let outcome = (|| -> Result<(), String> {
             let scratch = Scratch::new().map_err(|error| format!("a scratch folder: {error}"))?;
             let mut app = scratch.app().map_err(|error| format!("the app starts: {error}"))?;
@@ -173,17 +180,19 @@ fn every_replacing_command_through(route: &dyn Fn(&mut EffectCraftApp, &str, &Va
 
 #[test]
 fn every_replacing_command_through_exec_moves_the_identity() {
-    every_replacing_command_through(&|app, command, params| exec(app, command, params)).expect("each replacement through `exec`: see the report above");
+    every_replacing_command_through(&REPLACING, &|app, command, params| exec(app, command, params))
+        .expect("each replacement through `exec`: see the report above");
 }
 
 #[test]
 fn every_replacing_command_through_run_moves_the_identity() {
-    every_replacing_command_through(&|app, command, params| run_one(app, command, params)).expect("each replacement through `run`: see the report above");
+    every_replacing_command_through(&REPLACING, &|app, command, params| run_one(app, command, params))
+        .expect("each replacement through `run`: see the report above");
 }
 
 #[test]
 fn every_replacing_command_through_the_batch_command_moves_the_identity() {
-    every_replacing_command_through(&|app, command, params| batch_one(app, command, params))
+    every_replacing_command_through(&replacing_in_a_batch(), &|app, command, params| batch_one(app, command, params))
         .expect("each replacement through the batch command: see the report above");
 }
 
@@ -192,13 +201,15 @@ fn every_replacing_command_through_an_mcp_line_moves_the_identity() {
     // The line hands the command to the server, which runs it past every door of the plugin: a
     // plugin that kept an identity of its own instead of reading the engine's would answer the
     // replacements of this line with a value that never moved.
-    every_replacing_command_through(&|app, command, params| mcp_line(app, "execute_command", &json!({"command": command, "params": params})).map(|_| ()))
-        .expect("each replacement through an MCP line: see the report above");
+    every_replacing_command_through(&REPLACING, &|app, command, params| {
+        mcp_line(app, "execute_command", &json!({"command": command, "params": params})).map(|_| ())
+    })
+    .expect("each replacement through an MCP line: see the report above");
 }
 
 #[test]
 fn every_replacing_command_through_an_mcp_batch_line_moves_the_identity() {
-    every_replacing_command_through(&mcp_batch_line).expect("each replacement through an MCP batch line: see the report above");
+    every_replacing_command_through(&replacing_in_a_batch(), &mcp_batch_line).expect("each replacement through an MCP batch line: see the report above");
 }
 
 #[test]

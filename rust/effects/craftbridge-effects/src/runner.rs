@@ -131,7 +131,7 @@ pub(crate) fn export_request(params: &Value) -> Option<&Value> {
 
 /// `export`: queue the request (or take the project's own queue), list every file the render may
 /// write with `list_outputs`, render it in the background, report
-/// its progress every [`PROGRESS_INTERVAL`] and answer `{rendered: [{comp, output, seconds}]}`, or
+/// its progress every [`PROGRESS_INTERVAL`] and answer `{rendered: [{comp, output, seconds, timing, timingSummary}]}`, or
 /// stop the render as soon as `on_progress` answers `false`. A queue lists again the files of the items it
 /// finished however it ends, so the core keeps them when the call does not succeed.
 ///
@@ -341,11 +341,17 @@ fn report(session: &Session, attempted: &[u64]) -> Result<Value> {
     for item in session.project.render_queue.iter().filter(|item| attempted.contains(&item.id)) {
         let name = session.project.item(item.comp).map_or_else(|| "?".to_string(), |comp| comp.name.clone());
         match &item.status {
-            RenderStatus::Done => rendered.push(object([
-                ("comp", Value::from(name)),
-                ("output", Value::from(item.last_output.clone())),
-                ("seconds", Value::from(item.render_time)),
-            ])),
+            RenderStatus::Done => {
+                let timing = serde_json::to_value(&item.last_timing)
+                    .map_err(|error| CraftError::internal(format!("`{RENDER}`: the render's timing cannot be written: {error}")))?;
+                rendered.push(object([
+                    ("comp", Value::from(name)),
+                    ("output", Value::from(item.last_output.clone())),
+                    ("seconds", Value::from(item.render_time)),
+                    ("timing", timing),
+                    ("timingSummary", Value::from(item.last_timing.as_ref().map(|timing| timing.summary()))),
+                ]));
+            }
             RenderStatus::Failed(reason) => {
                 // An export format the build lacks is `Unsupported`, as the same refusal is anywhere.
                 unavailable &= lacks_capability(reason);
@@ -488,7 +494,7 @@ pub(crate) mod tests {
         export(&mut rig.backend, &serde_json::json!({"output": output, "format": "h264"}), &mut |_, _, _| true, &mut unlisted).expect("the export renders");
         assert_eq!(rig.started.load(Ordering::SeqCst), 1, "only the requested item reached the exporter");
         let items = queue(&mut rig);
-        assert_eq!(items, [(1, false, "Unqueued".to_string()), (2, true, "Done".to_string())]);
+        assert_eq!(items, [(1, false, "Unqueued".to_string()), (2, false, "Done".to_string())]);
         assert!(!Path::new(&other).exists());
     }
 
