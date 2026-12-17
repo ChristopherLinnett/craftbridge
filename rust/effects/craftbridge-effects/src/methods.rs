@@ -30,17 +30,21 @@ pub(crate) fn commands(backend: &mut Backend, params: &Value) -> Result<Value> {
 }
 
 /// `exec`: run one command through the door, which may hand it a copy in `folder`, the app's staged
-/// folder, and answer its result.
+/// folder, and answer its result, once an opening has checked the project's media ([`crate::open_check`]).
 pub(crate) fn exec(backend: &mut Backend, folder: &Path, params: &Value) -> Result<Value> {
     let obj = object_params(params, "exec")?;
     reject_unknown(&obj, "exec", &["command", "params"])?;
     let command = string_param(&obj, "command", "exec")?.ok_or_else(|| CraftError::invalid_params("`exec`: needs a `command`"))?;
-    execute(backend, Some(folder), command, step_params(&obj), None)
+    let params = step_params(&obj);
+    let answered = execute(backend, Some(folder), command, params.clone(), None);
+    crate::open_check::after_call(backend, answered.is_ok(), &[(command, params)]);
+    answered
 }
 
 /// `run`: run the steps in order through the door, as `exec` runs one, and answer
 /// `[{command, result}]`, failing at the first step that fails with its index, as the command line
-/// numbers them from zero.
+/// numbers them from zero. The steps are one call: a run whose last opening is not undone by a later
+/// step checks the project's media once, after its last step ([`crate::open_check`]).
 pub(crate) fn run(backend: &mut Backend, folder: &Path, params: &Value) -> Result<Value> {
     let obj = object_params(params, "run")?;
     reject_unknown(&obj, "run", &["steps"])?;
@@ -59,11 +63,13 @@ pub(crate) fn run(backend: &mut Backend, folder: &Path, params: &Value) -> Resul
         parsed.push((command.to_string(), step_params(&obj)));
     }
     let mut results = Vec::with_capacity(parsed.len());
-    for (index, (command, step_params)) in parsed.into_iter().enumerate() {
-        let result = execute(backend, Some(folder), &command, step_params, u32::try_from(index).ok())?;
-        results.push(object([("command", Value::String(command)), ("result", result)]));
-    }
-    Ok(Value::Array(results))
+    let answered = parsed.iter().enumerate().try_for_each(|(index, (command, step_params))| {
+        let result = execute(backend, Some(folder), command, step_params.clone(), u32::try_from(index).ok())?;
+        results.push(object([("command", Value::from(command.as_str())), ("result", result)]));
+        Ok(())
+    });
+    crate::open_check::after_call(backend, answered.is_ok(), &parsed);
+    answered.map(|()| Value::Array(results))
 }
 
 /// One call to EffectCraft, as the mapping needs to know it: what was run, with what parameters,
