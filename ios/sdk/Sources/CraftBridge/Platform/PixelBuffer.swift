@@ -23,7 +23,8 @@ extension Engine {
     ///
     /// - Throws: ``CraftError/InvalidParams(detail:)`` naming what a buffer the engine cannot draw into
     ///   lacks — another format, no IOSurface, a side longer than the device draws, or rows Metal cannot
-    ///   address — and ``CraftError/Gpu(detail:)`` when the engine holds no device to preview on.
+    ///   address — and ``CraftError/Gpu(detail:)`` when the engine holds no device to preview on, its
+    ///   ``CraftError/gpuRefusal`` ``GpuRefusal/noDevice``.
     @MainActor
     public func attachPixelBuffer(_ buffer: CVPixelBuffer) async throws {
         try await withUnretainedAddress(of: buffer) {

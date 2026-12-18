@@ -14,6 +14,8 @@ import UIKit
 private let outdated = CraftError.Gpu(
     detail: "the preview surface changed size or format; it is configured again, so the next frame draws")
 private let noSurface = CraftError.Gpu(detail: "no surface")
+/// What a present answers once the GPU is given up: the device goes first, and the surface with it.
+private let noDevice = CraftError.Gpu(detail: "there is no device to preview on")
 
 /// The targets a stand-in engine was attached to, layers or buffers, the last of which it holds, and the targets
 /// its presents drew into, each in order.
@@ -131,13 +133,44 @@ private func words(_ call: () async throws -> Void) async -> String {
         try await engine.shutDown()
     }
 
+    /// Each refusal of the preview carries its reason on the simulator's real engine: a present after the layer
+    /// changed size answers `surfaceChanged` and the next one draws, a present after the GPU was given up answers
+    /// `noDevice` and one after it came back `noSurface`, and an attach on an engine started on the CPU answers
+    /// `noDevice`. Metal never reports a layer
+    /// lost, and the engine keeps a retain of its own, so a layer the app has let go of is still drawn on: iOS
+    /// answers no `surfaceLost`.
+    @Test func eachRefusalOfThePreviewCarriesItsReason() async throws {
+        let engine = try await started()
+        do {
+            let target = layer()
+            try await engine.attachMetalLayer(target)
+            try await engine.present(params: "{}")
+            target.bounds = CGRect(x: 0, y: 0, width: 24, height: 24)
+            let changed = await #expect(throws: CraftError.self) { try await engine.present(params: "{}") }
+            #expect(changed?.gpuRefusal == .surfaceChanged)
+            try await engine.present(params: "{}")
+        }
+        try await engine.present(params: "{}")
+        try await engine.suspendGpu()
+        let given = await #expect(throws: CraftError.self) { try await engine.present(params: "{}") }
+        #expect(given?.gpuRefusal == .noDevice)
+        #expect(try await engine.resumeGpu() == nil, "the simulator's device is back")
+        let back = await #expect(throws: CraftError.self) { try await engine.present(params: "{}") }
+        #expect(back?.gpuRefusal == .noSurface)
+        try await engine.shutDown()
+        let cpu = try startEffectsEngine(folders: .isolated(previewFolders), gpu: .cpuOnly)
+        let none = await #expect(throws: CraftError.self) { try await cpu.attachMetalLayer(layer()) }
+        #expect(none?.gpuRefusal == .noDevice)
+        try await cpu.shutDown()
+    }
+
     @Test func theLayerIsAttachedAgainAfterTheGpuIsGivenUpAndAskedForAgain() async throws {
         let engine = try await started()
         let target = layer()
         try await engine.attachMetalLayer(target)
         try await engine.present(params: "{}")
         try await engine.suspendGpu()
-        await #expect(throws: noSurface) { try await engine.present(params: "{}") }
+        await #expect(throws: noDevice) { try await engine.present(params: "{}") }
         #expect(try await engine.resumeGpu() == nil, "the simulator's device is back")
         await #expect(throws: noSurface) { try await engine.present(params: "{}") }
         try await engine.attachMetalLayer(target)
@@ -158,7 +191,7 @@ private func words(_ call: () async throws -> Void) async -> String {
         host.post(UIApplication.didEnterBackgroundNotification)
         #expect(
             await eventually { (try? await raw.present(params: "{}")) == nil }, "the GPU and the surface were given up")
-        await #expect(throws: noSurface) { try await raw.present(params: "{}") }
+        await #expect(throws: noDevice) { try await raw.present(params: "{}") }
 
         host.post(UIApplication.willEnterForegroundNotification)
         #expect(
