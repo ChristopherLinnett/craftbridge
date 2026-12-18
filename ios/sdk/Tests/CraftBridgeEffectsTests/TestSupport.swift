@@ -61,7 +61,9 @@ final class FakeEngine: Engine, @unchecked Sendable {
     var mcpReply: String?
     /// What the engine reports of holding a preview surface.
     var holdsPreview = false
-    /// What a present that asks what became of its frame answers, read when the present reaches the engine.
+    /// What a present that asks what became of its frame answers, read when the present reaches the engine. A
+    /// plain present reads it too and drops the answer, so a test that watches the moment a present arrives
+    /// watches both.
     var presentedAnswer: @Sendable () async -> Presented = { .shown }
     /// What a GPU suspend and resume throw, when a test sets it.
     var gpuRefusal: CraftError?
@@ -104,6 +106,7 @@ final class FakeEngine: Engine, @unchecked Sendable {
 
     override func present(params: String) async throws {
         await asked.record("present", try JSONValue(jsonText: params))
+        _ = await presentedAnswer()
     }
 
     override func presentShown(params: String) async throws -> Presented {

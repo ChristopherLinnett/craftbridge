@@ -11,11 +11,10 @@ public final class EffectsEngine: Sendable {
     /// generated namespaces take `engine`.
     let handle: Engine
 
-    /// The layer the engine previews into, attached only when the engine does not hold it already:
-    /// ``preview(_:into:at:)`` goes through it.
+    /// The owner of the engine's one preview slot, which every preview attaches its layer or buffer through.
     let previewTarget: PreviewTarget
 
-    /// The previews of this engine, each attaching its layer and presenting its frame as one step.
+    /// The previews of this engine, each attaching its layer or buffer and presenting its frame as one step.
     let previewTurns = Turns()
 
     /// What the engine does with the GPU and with a running export when the app leaves the foreground:

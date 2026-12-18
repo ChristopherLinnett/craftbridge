@@ -1,9 +1,11 @@
 // A preview into a `CVPixelBuffer` the app owns, on the simulator's real Metal device: the frame is in the
-// buffer's memory, premultiplied and fitted between clear bars, by the time `present` answers, and a buffer the
-// engine cannot draw into, or an engine with no device to draw with, is refused in the core's own words.
+// buffer's memory, premultiplied and fitted between clear bars, by the time the call that draws it answers, made
+// through the core engine or the effects engine, and a buffer the engine cannot draw into, or an engine with no
+// device to draw with, is refused in the core's own words.
 
 import CoreVideo
 import CraftBridge
+import CraftBridgeEffects
 import CraftBridgeFFI
 import Foundation
 import Metal
@@ -20,14 +22,41 @@ private func notBGRA(_ format: OSType) -> CraftError {
             + "the one the preview draws")
 }
 
+/// How a test has the engine draw its frame into a buffer: the core engine's buffer attached through its target
+/// and presented, or the effects engine's preview into the buffer, the plain one or the one that asks what became
+/// of its frame.
+enum BufferPreview: Sendable, CaseIterable {
+    case attachedAndPresented, preview, previewShown
+
+    /// Draws `engine`'s frame into `buffer` this way, through `target`, the owner of the engine's preview slot, and
+    /// answers once the call that draws it has.
+    @MainActor
+    func draw(_ engine: Engine, into buffer: CVPixelBuffer, through target: PreviewTarget) async throws {
+        let effects = EffectsEngine(engine: engine, host: FakeHost(), previewTarget: target)
+        switch self {
+        case .attachedAndPresented:
+            try await target.attach(buffer)
+            try await engine.present(params: "{}")
+        case .preview:
+            try await effects.preview(into: buffer)
+        case .previewShown:
+            let answer = try await effects.previewShown(into: buffer)
+            #expect(answer == .shown, "the frame the buffer holds was answered as not shown")
+        }
+    }
+}
+
 @Suite(Removing(name: bufferFolders)) @MainActor struct PixelBufferPreviewTests {
-    /// A composition 16 by 8, clear but for a half-transparent solid 8 by 4 in its middle, is presented into a
-    /// buffer 16 by 13 that holds 9 in every byte. Read through the buffer's own memory as soon as `present`
-    /// answers, with no wait of the test's own, rows 2 to 9 are the engine's premultiplied frame of the same
-    /// moment, byte for byte, where the core's `fit` places a picture 16 by 8 in 16 by 13 — two rows above it and
-    /// three below, since bars that cannot be equal differ by a row — and every byte of those bars is 0, written
-    /// clear rather than left as the buffer held it.
-    @Test func aBufferOfAnotherAspectHoldsThePremultipliedFrameBetweenClearBarsOnceThePresentAnswers() async throws {
+    /// A composition 16 by 8, clear but for a half-transparent solid 8 by 4 in its middle, is drawn into a buffer
+    /// 16 by 13 that holds 9 in every byte, each way a test has the engine draw into a buffer. Read through the
+    /// buffer's own memory as soon as the call that draws it answers, with no wait of the test's own, rows 2 to 9
+    /// are the engine's premultiplied frame of the same moment, byte for byte, where the core's `fit` places a
+    /// picture 16 by 8 in 16 by 13 — two rows above it and three below, since bars that cannot be equal differ by
+    /// a row — and every byte of those bars is 0, written clear rather than left as the buffer held it.
+    @Test(arguments: BufferPreview.allCases)
+    func aBufferOfAnotherAspectHoldsThePremultipliedFrameBetweenClearBarsOnceThePresentAnswers(
+        _ drawing: BufferPreview
+    ) async throws {
         let engine = try startEffectsEngine(folders: .isolated(bufferFolders), gpu: .preferred)
         try await engine.veil("Holes", width: 16, height: 8, color: "#c84d21", opacity: 50, solid: (8, 4))
         let frame = try await engine.frame(params: #"{"transparent":true}"#, format: .bgra8Premultiplied)
@@ -38,8 +67,7 @@ private func notBGRA(_ format: OSType) -> CraftError {
             alphas.contains(0) && alphas.contains { $0 > 0 && $0 < 255 },
             "the composition has clear and soft pixels to show: \(alphas)")
         let buffer = try pixelBuffer(width: 16, height: 13)
-        try await PreviewTarget(engine: engine).attach(buffer)
-        try await engine.present(params: "{}")
+        try await drawing.draw(engine, into: buffer, through: PreviewTarget(engine: engine))
         let row = 16 * 4
         let clear = { (rows: Int) in [UInt8](repeating: 0, count: rows * row) }
         #expect(bytes(of: buffer) == clear(2) + pixels + clear(3), "the buffer holds another picture")

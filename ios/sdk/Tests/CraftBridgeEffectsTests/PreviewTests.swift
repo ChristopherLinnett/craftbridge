@@ -15,13 +15,68 @@ private let outdated = CraftError.Gpu(
     detail: "the preview surface changed size or format; it is configured again, so the next frame draws")
 private let noSurface = CraftError.Gpu(detail: "no surface")
 
-/// The layer a stand-in engine holds, and the layers its presents drew into, in order.
+/// The targets a stand-in engine was attached to, layers or buffers, the last of which it holds, and the targets
+/// its presents drew into, each in order.
 private actor Held {
-    private(set) var layer: ObjectIdentifier?
+    private(set) var attached: [ObjectIdentifier] = []
     private(set) var presentedInto: [ObjectIdentifier?] = []
 
-    func attach(_ attached: ObjectIdentifier) { layer = attached }
+    var target: ObjectIdentifier? { attached.last }
+
+    func attach(_ target: ObjectIdentifier) { attached.append(target) }
     func presented(into drawn: ObjectIdentifier?) { presentedInto.append(drawn) }
+}
+
+/// A preview target for `fake`, a stand-in no layer or buffer can be attached to, that gives way once before
+/// each attach, so another call has its chance to come between, and then records what it attached in `held`.
+@MainActor
+private func recordingAttaches(of fake: FakeEngine, into held: Held) -> PreviewTarget {
+    PreviewTarget(engine: fake) { attached in
+        await Task.yield()
+        await held.attach(attached.object)
+    }
+}
+
+/// What a preview of these tests draws into.
+enum TargetKind: Sendable, CaseIterable {
+    case layer, buffer
+}
+
+/// A new layer or buffer of `kind` to preview into.
+@MainActor
+private func newTarget(_ kind: TargetKind) throws -> PreviewTarget.Attachment {
+    switch kind {
+    case .layer: .layer(layer())
+    case .buffer: .buffer(try pixelBuffer(width: 16, height: 13))
+    }
+}
+
+extension PreviewTarget.Attachment {
+    /// The layer or buffer the target hands the engine, as the stand-in tells one from another.
+    fileprivate var object: ObjectIdentifier {
+        switch self {
+        case .layer(let layer): ObjectIdentifier(layer)
+        case .buffer(let buffer): ObjectIdentifier(buffer)
+        }
+    }
+
+    /// `engine`'s preview into this layer or buffer that answers what became of its frame.
+    @MainActor
+    fileprivate func previewShown(by engine: EffectsEngine) async throws -> Presented {
+        switch self {
+        case .layer(let layer): try await engine.previewShown(into: layer)
+        case .buffer(let buffer): try await engine.previewShown(into: buffer)
+        }
+    }
+
+    /// `engine`'s preview into this layer or buffer that answers nothing.
+    @MainActor
+    fileprivate func preview(by engine: EffectsEngine) async throws {
+        switch self {
+        case .layer(let layer): try await engine.preview(into: layer)
+        case .buffer(let buffer): try await engine.preview(into: buffer)
+        }
+    }
 }
 
 /// The containers of this suite's engines, removed when the suite ends.
@@ -152,12 +207,13 @@ private func words(_ call: () async throws -> Void) async -> String {
         try await raw.shutDown()
     }
 
-    /// A buffer attached through the target takes the slot from the target's layer, so the next preview of that
-    /// layer attaches it again and draws into it, never into the buffer. The buffer, which a present drew into
-    /// while it held the slot and which then holds 9 in every byte again, still does after the layer's preview,
-    /// and the layer's own surface is the one that draws, which shows as the present after a resize finding it
-    /// outdated.
-    @Test func aLayerPreviewAfterABufferAttachAttachesTheLayerAgainAndDrawsIntoIt() async throws {
+    /// A buffer attached through the target — by the core engine's caller, or by the effects engine's buffer
+    /// preview — takes the slot from the target's layer, so the next preview of that layer attaches it again and
+    /// draws into it, never into the buffer. The buffer, which a present drew into while it held the slot and which
+    /// then holds 9 in every byte again, still does after the layer's preview, and the layer's own surface is the
+    /// one that draws, which shows as the present after a resize finding it outdated.
+    @Test(arguments: BufferPreview.allCases)
+    func aLayerPreviewAfterABufferAttachAttachesTheLayerAgainAndDrawsIntoIt(_ drawing: BufferPreview) async throws {
         let raw = try await started()
         let target = PreviewTarget(engine: raw)
         let engine = EffectsEngine(engine: raw, host: FakeHost(), previewTarget: target)
@@ -165,8 +221,7 @@ private func words(_ call: () async throws -> Void) async -> String {
         try await engine.preview(into: shown)
         let buffer = try pixelBuffer(width: 64, height: 36)
         let untouched = bytes(of: buffer)
-        try await target.attach(buffer)
-        try await raw.present(params: "{}")
+        try await drawing.draw(raw, into: buffer, through: target)
         try #require(bytes(of: buffer) != untouched, "the buffer held the slot, and a present drew into it")
         fill(buffer, with: 9)
         try await engine.preview(into: shown)
@@ -291,58 +346,66 @@ private func words(_ call: () async throws -> Void) async -> String {
         #expect(await requests.all.last?.method == "present", "a preview that asks nothing is a present")
     }
 
-    /// Two previews of one engine into two layers at once each draw into their own layer, and each answer is its
-    /// own layer's: the frame of the one that attached first is presented while the other waits for its turn,
-    /// however long the present takes. The stand-in's present gives the other call every chance to attach first,
-    /// and answers by the layer the engine holds when the present arrives.
-    @Test func twoPreviewsShownIntoTwoLayersAtOnceEachAnswerForTheirOwnLayer() async throws {
-        let (first, second) = (layer(), layer())
-        let firstLayer = ObjectIdentifier(first)
+    /// Two previews of one engine into two targets at once — two layers, or a layer and a buffer in either order,
+    /// the second asking what became of its frame or not — each draw into their own target, and each answer is its
+    /// own target's: the frame of the one that attached first is presented while the other waits for its turn,
+    /// however long the present takes. The stand-in's present, a plain one's too, gives the other call every chance
+    /// to attach first, and answers by the target the engine holds when the present arrives.
+    @Test(arguments: [
+        (TargetKind.layer, TargetKind.layer, true), (.layer, .buffer, true), (.buffer, .layer, true),
+        (.layer, .layer, false), (.layer, .buffer, false), (.buffer, .layer, false),
+    ])
+    func twoPreviewsIntoTwoTargetsAtOnceEachDrawIntoTheirOwnTarget(
+        _ firstKind: TargetKind, _ secondKind: TargetKind, _ secondAsks: Bool
+    ) async throws {
         let held = Held()
         let fake = FakeEngine()
+        let engine = EffectsEngine(
+            engine: fake, host: FakeHost(), previewTarget: recordingAttaches(of: fake, into: held))
+        let (first, second) = (try newTarget(firstKind), try newTarget(secondKind))
+        let firstTarget = first.object
         fake.presentedAnswer = {
             for _ in 0..<200 { await Task.yield() }
-            let layer = await held.layer
-            await held.presented(into: layer)
-            return layer == firstLayer ? .shown : .skipped
+            let target = await held.target
+            await held.presented(into: target)
+            return target == firstTarget ? .shown : .skipped
         }
-        let engine = EffectsEngine(
-            engine: fake, host: FakeHost(),
-            previewTarget: PreviewTarget(engine: fake) { layer in
-                await Task.yield()
-                await held.attach(ObjectIdentifier(layer))
-            })
-        let early = Task { try await engine.previewShown(into: first) }
-        let late = Task { try await engine.previewShown(into: second) }
+        let early = Task { try await first.previewShown(by: engine) }
+        let late = Task { () async throws -> Presented? in
+            guard secondAsks else {
+                try await second.preview(by: engine)
+                return nil
+            }
+            return try await second.previewShown(by: engine)
+        }
         let (answeredFirst, answeredSecond) = try await (early.value, late.value)
-        #expect(answeredFirst == .shown, "the call for the first layer was answered for another layer")
-        #expect(answeredSecond == .skipped, "the call for the second layer was answered for another layer")
+        #expect(answeredFirst == .shown, "the call for the first target was answered for another target")
         #expect(
-            await held.presentedInto == [firstLayer, ObjectIdentifier(second)],
-            "a frame was drawn into the layer of another call")
+            answeredSecond == (secondAsks ? .skipped : nil),
+            "the call for the second target was answered for another target")
+        #expect(
+            await held.presentedInto == [first.object, second.object],
+            "a frame was drawn into the target of another call")
     }
 
-    /// The same turn is taken by the preview that asks nothing, so a plain preview cannot land between a
-    /// `previewShown`'s attach and its present either.
-    @Test func aPlainPreviewTakesItsTurnBesideAPreviewShown() async throws {
-        let (first, second) = (layer(), layer())
+    /// A preview into a buffer attaches it on every call, the one the engine holds already included, where a
+    /// preview into a layer the engine holds attaches nothing: the engine says it holds a surface throughout. The
+    /// layer previewed after the buffer is attached again, since the buffer took the slot from it.
+    @Test func aBufferIsAttachedOnEveryPreviewWhereALayerTheEngineHoldsIsNot() async throws {
         let held = Held()
         let fake = FakeEngine()
-        fake.presentedAnswer = {
-            for _ in 0..<200 { await Task.yield() }
-            await held.presented(into: await held.layer)
-            return .shown
-        }
+        fake.holdsPreview = true
         let engine = EffectsEngine(
-            engine: fake, host: FakeHost(),
-            previewTarget: PreviewTarget(engine: fake) { layer in
-                await Task.yield()
-                await held.attach(ObjectIdentifier(layer))
-            })
-        let shown = Task { try await engine.previewShown(into: first) }
-        let plain = Task { try await engine.preview(into: second) }
-        _ = try await (shown.value, plain.value)
-        #expect(await held.presentedInto == [ObjectIdentifier(first)], "the shown frame went into another layer")
+            engine: fake, host: FakeHost(), previewTarget: recordingAttaches(of: fake, into: held))
+        let (shown, drawn) = (try newTarget(.layer), try newTarget(.buffer))
+        try await shown.preview(by: engine)
+        _ = try await shown.previewShown(by: engine)
+        try await drawn.preview(by: engine)
+        _ = try await drawn.previewShown(by: engine)
+        try await shown.preview(by: engine)
+        #expect(
+            await held.attached == [shown.object, drawn.object, drawn.object, shown.object],
+            "the attaches the previews made, layer and buffer, were not each one's own")
     }
 
     /// A comp the engine does not have is refused in the `frame` call's words, which name it.

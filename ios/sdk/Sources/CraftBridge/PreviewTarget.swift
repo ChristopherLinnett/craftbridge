@@ -27,22 +27,40 @@ import QuartzCore
 /// on the layer the target remembers, whichever reached it last.
 @MainActor
 public final class PreviewTarget {
+    /// What the target hands the engine to preview into.
+    package enum Attachment {
+        /// A layer, which ``attach(_:)-(CAMetalLayer)`` attaches.
+        case layer(CAMetalLayer)
+        /// A pixel buffer, which ``attach(_:)-(CVPixelBuffer)`` attaches.
+        case buffer(CVPixelBuffer)
+
+        /// Attaches this layer or buffer to `engine` as the engine's own attach of it does: what a target does
+        /// with what it hands over, unless a test stands in for the engine.
+        @MainActor
+        package func attach(to engine: Engine) async throws {
+            switch self {
+            case .layer(let layer): try await engine.attachMetalLayer(layer)
+            case .buffer(let buffer): try await engine.attachPixelBuffer(buffer)
+            }
+        }
+    }
+
     private let engine: Engine
-    private let attachLayer: @MainActor (CAMetalLayer) async throws -> Void
+    private let attachToEngine: @MainActor (Attachment) async throws -> Void
     private weak var layer: CAMetalLayer?
     private let turns = Turns()
 
     /// A target for previews of `engine`.
     public convenience nonisolated init(engine: Engine) {
-        self.init(engine: engine) { try await engine.attachMetalLayer($0) }
+        self.init(engine: engine) { try await $0.attach(to: engine) }
     }
 
-    /// A target for previews of `engine` that hands a layer it must attach to `attaching`: a test of a call
-    /// that previews through a target, whose engine is a stand-in no layer can be attached to, reads what
+    /// A target for previews of `engine` that hands each layer or buffer it must attach to `attaching`: a test of
+    /// a call that previews through a target, whose engine is a stand-in nothing can be attached to, reads what
     /// the call sends the engine without one.
-    package nonisolated init(engine: Engine, attaching: @escaping @MainActor (CAMetalLayer) async throws -> Void) {
+    package nonisolated init(engine: Engine, attaching: @escaping @MainActor (Attachment) async throws -> Void) {
         self.engine = engine
-        attachLayer = attaching
+        attachToEngine = attaching
     }
 
     /// Attaches `layer` unless the engine is already previewing into it, which an app calls before
@@ -56,7 +74,7 @@ public final class PreviewTarget {
         try await inTurn {
             if try await self.engine.hasPreviewSurface(), self.layer === layer { return }
             self.layer = layer
-            try await self.attachLayer(layer)
+            try await self.attachToEngine(.layer(layer))
         }
     }
 
@@ -65,11 +83,15 @@ public final class PreviewTarget {
     /// forgets its layer before it asks, so whatever the attach answers, its next
     /// ``attach(_:)-(CAMetalLayer)`` attaches that layer again rather than draw into the buffer.
     ///
+    /// The buffer is attached every time it is named, the one the engine holds already included: the target
+    /// remembers no buffer, since a pool never hands out the buffer the engine holds, so an app that takes a
+    /// free buffer for each frame never names it twice.
+    ///
     /// - Throws: what ``Engine/attachPixelBuffer(_:)`` throws.
     public func attach(_ buffer: CVPixelBuffer) async throws {
         try await inTurn {
             self.layer = nil
-            try await self.engine.attachPixelBuffer(buffer)
+            try await self.attachToEngine(.buffer(buffer))
         }
     }
 
