@@ -1164,6 +1164,17 @@ pub(crate) fn pin(root: &Path, rev: &str) -> Result<(String, Written), String> {
     pin_from(root, &cache, rev, &full)
 }
 
+/// The manifest steps 1 and 2 write their tables into, as a path from the root.
+pub(crate) const MANIFEST: &str = "rust/Cargo.toml";
+
+/// The lock steps 1 and 2 start again from upstream's and have Cargo resolve, as a path from the root.
+pub(crate) const LOCK: &str = "rust/Cargo.lock";
+
+/// Every file steps 1 and 2 may write, the files their [`Written`] record names: among what the update holds
+/// to `HEAD` before step 1 and puts back from there (`crate::update`), so a file they wrote that this list
+/// left out would not be put back.
+pub(crate) const PIN_FILES: [&str; 2] = [MANIFEST, LOCK];
+
 /// What steps 1 and 2 wrote into the tree, as the rewrite recorded it. The pin's own line and the update's
 /// closing line are both read from it, so neither can say that nothing changed after a rewrite, which
 /// would hide the hand edit the rewrite just undid.
@@ -1183,18 +1194,18 @@ impl Written {
             return None;
         }
         let parts: Vec<String> = self.parts.iter().map(|part| part.name()).collect();
-        let lock = if self.seeded { " and rust/Cargo.lock, started from upstream's and resolved" } else { "" };
-        Some(format!("rust/Cargo.toml ({}){lock}", parts.join(", ")))
+        let lock = if self.seeded { format!(" and {LOCK}, started from upstream's and resolved") } else { String::new() };
+        Some(format!("{MANIFEST} ({}){lock}", parts.join(", ")))
     }
 }
 
 /// The line steps 1 and 2 print for `written`, the pin spelt `spelling` and in full `full`.
 fn pinned_line(spelling: &str, full: &str, filmcraft_rev: &str, written: &Written) -> String {
     match written.rewrote() {
-        None => format!("rust/Cargo.toml already holds effectcraft {spelling} ({full}), filmcraft {filmcraft_rev} and their tables: nothing written"),
+        None => format!("{MANIFEST} already holds effectcraft {spelling} ({full}), filmcraft {filmcraft_rev} and their tables: nothing written"),
         Some(what) if written.seeded => format!("pinned effectcraft {spelling} ({full}), filmcraft {filmcraft_rev}: rewrote {what}"),
         Some(what) => {
-            format!("rewrote {what} for effectcraft {spelling} ({full}); the pins and the [patch] tables name what they named, so rust/Cargo.lock is unchanged")
+            format!("rewrote {what} for effectcraft {spelling} ({full}); the pins and the [patch] tables name what they named, so {LOCK} is unchanged")
         }
     }
 }
@@ -1205,8 +1216,8 @@ fn pin_from(root: &Path, cache: &Cache, rev: &str, full: &str) -> Result<(String
     let upstream_manifest = cache.file(full, "Cargo.toml")?;
     let upstream_lock = cache.file(full, "Cargo.lock")?;
     let filmcraft_rev = upstream_filmcraft_rev(&upstream_manifest)?;
-    let manifest_path = root.join("rust/Cargo.toml");
-    let ours = std::fs::read_to_string(&manifest_path).map_err(|error| format!("cannot read rust/Cargo.toml: {error}"))?;
+    let manifest_path = root.join(MANIFEST);
+    let ours = std::fs::read_to_string(&manifest_path).map_err(|error| format!("cannot read {MANIFEST}: {error}"))?;
     let spelling = rev_text(&ours, full, rev, cache);
     let regenerated = regenerate(&ours, &upstream_manifest, &spelling, &filmcraft_rev)?;
     let done = |written: Written| (pinned_line(&spelling, full, &filmcraft_rev, &written), written);
@@ -1215,13 +1226,13 @@ fn pin_from(root: &Path, cache: &Cache, rev: &str, full: &str) -> Result<(String
     if regenerated.text == ours {
         return Ok(done(Written::default()));
     }
-    std::fs::write(&manifest_path, &regenerated.text).map_err(|error| format!("cannot write rust/Cargo.toml: {error}"))?;
+    std::fs::write(&manifest_path, &regenerated.text).map_err(|error| format!("cannot write {MANIFEST}: {error}"))?;
     let seeded = !keeps_lock(&ours, &regenerated.text, &spelling, &filmcraft_rev);
     let written = Written { parts: regenerated.parts, seeded };
     if !seeded {
         return Ok(done(written));
     }
-    std::fs::write(root.join("rust/Cargo.lock"), &upstream_lock).map_err(|error| format!("cannot write rust/Cargo.lock: {error}"))?;
+    std::fs::write(root.join(LOCK), &upstream_lock).map_err(|error| format!("cannot write {LOCK}: {error}"))?;
     // Resolve CraftBridge's own crates on top of the copied lock (D-21): versions upstream locked
     // stay locked; only what CraftBridge adds beyond them resolves fresh.
     let output = crate::pin::cargo_in(&root.join("rust"))?
@@ -1711,6 +1722,19 @@ mod tests {
         assert_eq!(std::fs::read_to_string(fixture.tree.0.join("rust/Cargo.toml")).unwrap(), fixture.script, "the table is back as the script writes it");
         let lock = std::fs::read_to_string(fixture.tree.0.join("rust/Cargo.lock")).unwrap();
         assert!(lock.contains("# upstream's lock") && lock.contains("name = \"patched\""), "started from upstream's and resolved by Cargo: {lock}");
+    }
+
+    /// Every file steps 1 and 2 write, Cargo's resolve included, is one of [`PIN_FILES`]: after a run that
+    /// rewrote the manifest and started the lock again, git finds those two changed and nothing else.
+    #[test]
+    fn every_file_the_pin_writes_is_one_of_the_pin_files() {
+        let fixture = hand_edited_patch("upstream-written");
+        crate::git::committed(&fixture.tree.0);
+        let cache = Cache::at(fixture.cache.0.clone()).unwrap();
+        let (_, written) = pin_from(&fixture.tree.0, &cache, fixture.full.get(..8).unwrap(), &fixture.full).unwrap();
+        assert_eq!(written, Written { parts: vec![Part::Patch], seeded: true }, "the run wrote the manifest and resolved a new lock");
+        let changed = crate::git::listed(&fixture.tree.0, &["status", "--porcelain", "-z", "--untracked-files=all", "--ignored"]).unwrap();
+        assert_eq!(changed, [format!(" M {LOCK}"), format!(" M {MANIFEST}")]);
     }
 
     /// The lock stays only while nothing Cargo's resolution reads moves: a profile alone, or the way a
