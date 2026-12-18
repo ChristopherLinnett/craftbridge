@@ -44,7 +44,8 @@ pub(crate) const SURFACE_LOST: &str = "the preview surface was lost; attach a ne
 /// What a present answers with no surface attached.
 pub(crate) const NO_SURFACE: &str = "no surface";
 
-/// What an attach answers with no device to make its surface on.
+/// What an attach answers with no device to make its surface on; a platform's maker that reads the device
+/// itself answers in these words too.
 pub const NO_DEVICE: &str = "there is no device to preview on";
 
 /// How the refusal of a surface that offers none of the platform's formats begins; the formats wanted

@@ -22,6 +22,8 @@ import io.github.christopherlinnett.craftbridge.ffi.core.PreviewTurn
 import io.github.christopherlinnett.craftbridge.ffi.core.ProgressListener
 import io.github.christopherlinnett.craftbridge.ffi.core.attachMetalLayer
 import io.github.christopherlinnett.craftbridge.ffi.core.attachMetalLayerWithTurn
+import io.github.christopherlinnett.craftbridge.ffi.core.attachPixelBuffer
+import io.github.christopherlinnett.craftbridge.ffi.core.attachPixelBufferWithTurn
 import io.github.christopherlinnett.craftbridge.ffi.core.craftErrorGpuRefusal
 import io.github.christopherlinnett.craftbridge.ffi.core.craftErrorMessage
 import io.github.christopherlinnett.craftbridge.ffi.core.setDeviceCodecs
@@ -201,6 +203,10 @@ internal val boundarySmokeChecks: List<Case> =
                 require(
                     noLayer is CraftException.Unsupported && noLayer.detail == "this platform has no CAMetalLayer to preview on",
                 ) { "the Metal attach on Android answered $noLayer, not the core's Unsupported" }
+                val noBuffer = runCatching { called.made("attach_pixel_buffer") { attachPixelBuffer(boundary, 0uL) } }.exceptionOrNull()
+                require(
+                    noBuffer is CraftException.Unsupported && noBuffer.detail == "this platform has no CVPixelBuffer to preview on",
+                ) { "the pixel buffer attach on Android answered $noBuffer, not the core's Unsupported" }
                 // Each preview call that does not wait, with no job running, answers as the call that waits.
                 val unlessBusy = PreviewTurn.UNLESS_BUSY
                 val turns: List<Pair<Throwable?, suspend () -> Any>> =
@@ -216,6 +222,10 @@ internal val boundarySmokeChecks: List<Case> =
                             },
                         noLayer to
                             suspend { called.made("attach_metal_layer_with_turn") { attachMetalLayerWithTurn(boundary, 0uL, unlessBusy) } },
+                        noBuffer to
+                            suspend {
+                                called.made("attach_pixel_buffer_with_turn") { attachPixelBufferWithTurn(boundary, 0uL, unlessBusy) }
+                            },
                         null to suspend { called.made("Engine.detach_preview_with_turn") { boundary.detachPreviewWithTurn(unlessBusy) } },
                         null to
                             suspend {

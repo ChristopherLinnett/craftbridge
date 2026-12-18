@@ -14,6 +14,18 @@
     },
     {
       "kind": "function",
+      "name": "attach_pixel_buffer",
+      "namespace": "craftbridge_core_ffi",
+      "owner": null
+    },
+    {
+      "kind": "function",
+      "name": "attach_pixel_buffer_with_turn",
+      "namespace": "craftbridge_core_ffi",
+      "owner": null
+    },
+    {
+      "kind": "function",
       "name": "craft_error_gpu_refusal",
       "namespace": "craftbridge_core_ffi",
       "owner": null
