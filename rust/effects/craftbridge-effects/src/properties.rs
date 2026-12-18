@@ -15,12 +15,36 @@ use serde_json::map::Map;
 use crate::methods::{bool_param, object, object_params, reject_unknown, string_param, tool_json};
 use crate::reference::reference;
 use crate::session::with_project_identity;
+use crate::shape::{Kind, Param, names};
+
+/// What `props` takes.
+pub(crate) const PROPS: [Param; 5] = [
+    Param::new("comp", Kind::Ref),
+    Param::new("layer", Kind::Ref),
+    Param::new("flat", Kind::Bool),
+    Param::new("time", Kind::Number),
+    Param::new("depth", Kind::Number),
+];
+
+/// What `get` takes.
+pub(crate) const GET: [Param; 4] =
+    [Param::new("comp", Kind::Ref), Param::new("layer", Kind::Ref), Param::new("path", Kind::Str), Param::new("time", Kind::Number)];
+
+/// What `set` takes.
+pub(crate) const SET: [Param; 6] = [
+    Param::new("comp", Kind::Ref),
+    Param::new("layer", Kind::Ref),
+    Param::new("path", Kind::Str),
+    Param::new("value", Kind::Json),
+    Param::new("time", Kind::Number),
+    Param::new("expression", Kind::Str),
+];
 
 /// `props`: the layer's property tree, as a flat list of leaf properties when `flat` is set,
 /// answered with the project's identity (`projectEpoch`).
 pub(crate) fn props(backend: &mut Backend, params: &Value) -> Result<Value> {
     let obj = object_params(params, "props")?;
-    reject_unknown(&obj, "props", &["comp", "layer", "flat", "time", "depth"])?;
+    reject_unknown(&obj, "props", &names(&PROPS))?;
     let arguments = object([
         ("comp", reference(&obj, "comp", "props")?),
         ("layer", reference(&obj, "layer", "props")?),
@@ -35,7 +59,7 @@ pub(crate) fn props(backend: &mut Backend, params: &Value) -> Result<Value> {
 /// (`projectEpoch`).
 pub(crate) fn get(backend: &mut Backend, params: &Value) -> Result<Value> {
     let obj = object_params(params, "get")?;
-    reject_unknown(&obj, "get", &["comp", "layer", "path", "time"])?;
+    reject_unknown(&obj, "get", &names(&GET))?;
     let arguments = object([
         ("comp", reference(&obj, "comp", "get")?),
         ("layer", reference(&obj, "layer", "get")?),
@@ -49,7 +73,7 @@ pub(crate) fn get(backend: &mut Backend, params: &Value) -> Result<Value> {
 /// the JSON the command line would have parsed from its text, so it goes to the tool as it came.
 pub(crate) fn set(backend: &mut Backend, params: &Value) -> Result<Value> {
     let obj = object_params(params, "set")?;
-    reject_unknown(&obj, "set", &["comp", "layer", "path", "value", "time", "expression"])?;
+    reject_unknown(&obj, "set", &names(&SET))?;
     let arguments = object([
         ("comp", reference(&obj, "comp", "set")?),
         ("layer", reference(&obj, "layer", "set")?),

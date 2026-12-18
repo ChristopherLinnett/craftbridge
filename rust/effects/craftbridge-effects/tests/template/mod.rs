@@ -367,7 +367,10 @@ fn a_call_the_command_line_would_not_make_is_refused() {
         refused("template.open", json!({"template": path, "values": [1]})),
         "`template.open`: `values` must be a JSON object mapping control names to values"
     );
-    assert_eq!(refused("template.open", json!({"template": path, "frame": {}})), "`template.open`: unknown parameter(s) `frame`");
+    assert_eq!(
+        refused("template.open", json!({"template": path, "frame": {}})),
+        "`template.open`: unknown parameter(s) `frame`; it takes `template`, `values`"
+    );
     drop(refused);
     let out = |name: &str| scratch.path().join(name).display().to_string();
     let words = |params: Value| render(&scratch, params).expect_err("refused").to_string();
@@ -377,7 +380,7 @@ fn a_call_the_command_line_would_not_make_is_refused() {
         words(request(json!({"output": out("x.mp4"), "comp": 1, "queue": true}))),
         "`template.render`: `output` cannot name `comp`, `queue`: a template renders a new instance"
     );
-    assert_eq!(words(json!({"template": path, "frame": {}})), "`template.render`: unknown parameter(s) `frame`");
+    assert_eq!(words(json!({"template": path, "frame": {}})), "`template.render`: unknown parameter(s) `frame`; it takes `template`, `values`, `output`");
     assert_eq!(words(request(json!({}))), "`export`: `output` is required (or `queue`)");
     // The render would overwrite the template it was made from, as the command line refuses.
     let cli_words =
@@ -386,7 +389,7 @@ fn a_call_the_command_line_would_not_make_is_refused() {
     assert_eq!(words(request(json!({"output": path}))), format!("`template.render`: `output` {path} would overwrite `template` {path}"));
     let frame = |params: Value| scratch.app().expect("the app starts").frame(params, PixelFormat::Png).expect_err("refused").to_string();
     assert_eq!(frame(json!({"template": path, "frame": {"comp": 1}})), "`template.render`: `frame` cannot name `comp`: a template renders a new instance");
-    assert_eq!(frame(json!({"template": path, "output": {}})), "`template.render`: unknown parameter(s) `output`");
+    assert_eq!(frame(json!({"template": path, "output": {}})), "`template.render`: unknown parameter(s) `output`; it takes `template`, `values`, `frame`");
 }
 
 #[test]
@@ -820,7 +823,7 @@ fn a_call_is_refused_in_the_order_the_command_line_refuses_it() {
     // First of all, the command line's parser refuses an option it does not know, which a field the
     // request does not take is, and a request that is no object at all.
     assert!(theirs(&["--widht", "1", "--out", &out, "--comp", "1"]).contains("unknown option `--widht`"));
-    assert_eq!(ours(json!({"output": out, "widht": 1, "comp": 1})), "`export`: unknown parameter(s) `widht`");
+    assert!(ours(json!({"output": out, "widht": 1, "comp": 1})).starts_with("`export`: unknown parameter(s) `widht`; it takes `comp`, `output`, "));
     assert_eq!(ours(json!(5)), "`export`: its parameters must be a JSON object");
     assert!(theirs(&["--out", &out, "--comp", "1"]).contains("--template renders a new instance"));
     assert_eq!(ours(json!({"output": out, "comp": 1})), "`template.render`: `output` cannot name `comp`: a template renders a new instance");
@@ -837,7 +840,10 @@ fn a_call_is_refused_in_the_order_the_command_line_refuses_it() {
         cli(scratch.root(), &args).expect("the command line ran").stderr
     };
     assert!(theirs_frame(&["--nope", "1", "--comp", "1"]).contains("unknown option `--nope`"));
-    assert_eq!(frame(json!({"template": path, "values": [1], "frame": {"nope": 1, "comp": 1}})), "`frame`: unknown parameter(s) `nope`");
+    assert!(
+        frame(json!({"template": path, "values": [1], "frame": {"nope": 1, "comp": 1}}))
+            .starts_with("`frame`: unknown parameter(s) `nope`; it takes `comp`, `time`, ")
+    );
     assert_eq!(
         frame(json!({"template": path, "values": [1], "frame": {"comp": 1}})),
         "`template.render`: `frame` cannot name `comp`: a template renders a new instance"

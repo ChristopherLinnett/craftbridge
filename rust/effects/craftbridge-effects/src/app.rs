@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use crate::hardware::HardwareChoice;
 use crate::requests::{self, RenderRequest};
 use crate::runner::{self, ListOutputs, Progress};
+use crate::shape::{Described, Shape, Takes};
 use crate::{files, fill, info, mcp, methods, orphans, plugins, properties, replay, session, templates, timings};
 
 /// A hosted EffectCraft session: the MCP server built at construction, which owns the headless
@@ -120,23 +121,23 @@ enum Method {
 /// The methods of the plan's §14 table `request` answers, by name. It is the one list of them: the
 /// dispatch reads it, and the refusal of every other name recites it, so the refusal names what
 /// `request` answers truly whatever a build adds to it.
-const METHODS: [(&str, Method); 16] = [
-    ("info", Method::Own(info::info)),
-    ("commands", Method::Own(methods::commands)),
-    ("exec", Method::Commands(methods::exec)),
-    ("run", Method::Commands(methods::run)),
-    ("props", Method::Own(properties::props)),
-    ("get", Method::Own(properties::get)),
-    ("set", Method::Own(properties::set)),
-    ("open", Method::Own(files::open)),
-    ("save", Method::Own(files::save)),
-    ("saveAs", Method::Own(files::save_as)),
-    ("new", Method::Own(files::new)),
-    ("replay", Method::Commands(replay::replay)),
-    ("timings", Method::Own(timings::timings)),
-    ("template.open", Method::Own(templates::open)),
-    ("template.setMedia", Method::Own(templates::set_media)),
-    ("previewRequest", Method::Own(requests::preview_request)),
+const METHODS: [(&str, Method, Shape); 16] = [
+    ("info", Method::Own(info::info), Shape::reads(Takes::Own(&methods::NONE))),
+    ("commands", Method::Own(methods::commands), Shape::reads(Takes::Own(&methods::COMMANDS))),
+    ("exec", Method::Commands(methods::exec), Shape::changes(Takes::Own(&methods::STEP))),
+    ("run", Method::Commands(methods::run), Shape::changes(Takes::Own(&methods::RUN))),
+    ("props", Method::Own(properties::props), Shape::reads(Takes::Own(&properties::PROPS))),
+    ("get", Method::Own(properties::get), Shape::reads(Takes::Own(&properties::GET))),
+    ("set", Method::Own(properties::set), Shape::changes(Takes::Own(&properties::SET))),
+    ("open", Method::Own(files::open), Shape::changes(Takes::Own(&files::PATH))),
+    ("save", Method::Own(files::save), Shape::changes(Takes::Own(&files::PATH))),
+    ("saveAs", Method::Own(files::save_as), Shape::changes(Takes::Own(&files::PATH))),
+    ("new", Method::Own(files::new), Shape::changes(Takes::Own(&methods::NONE))),
+    ("replay", Method::Commands(replay::replay), Shape::changes(Takes::Own(&replay::REPLAY))),
+    ("timings", Method::Own(timings::timings), Shape::reads(Takes::Own(&timings::TIMINGS))),
+    ("template.open", Method::Own(templates::open), Shape::changes(Takes::Own(&templates::OPEN_PARAMS))),
+    ("template.setMedia", Method::Own(templates::set_media), Shape::changes(Takes::Own(&templates::SET_MEDIA_PARAMS))),
+    ("previewRequest", Method::Own(requests::preview_request), Shape::reads(Takes::Own(&requests::PREVIEW_REQUEST_FIELDS))),
 ];
 
 /// One method that runs long enough to report progress: the backend, the parameters, the listener
@@ -150,11 +151,18 @@ type RequestOf = fn(&Value) -> Option<&Value>;
 /// The methods `request_with_progress` answers, by name, the one list of them as [`METHODS`] is of
 /// `request`'s: the dispatch reads it and so does its refusal. Each names where its render request sits,
 /// so a method added here cannot render without its hardware choice being read.
-const PROGRESS_METHODS: [(&str, ProgressMethod, RequestOf); 3] = [
-    ("export", runner::export, runner::export_request),
-    ("template.render", templates::render, templates::render_request),
-    (methods::FILL, fill::generate, fill::render_request),
+const PROGRESS_METHODS: [(&str, ProgressMethod, RequestOf, Shape); 3] = [
+    ("export", runner::export, runner::export_request, Shape::changes(Takes::Own(&requests::FIELDS))),
+    ("template.render", templates::render, templates::render_request, Shape::changes(Takes::Own(&templates::RENDER_PARAMS))),
+    (methods::FILL, fill::generate, fill::render_request, Shape::changes(Takes::Command(methods::FILL))),
 ];
+
+/// Every row of the two tables as the API surface describes it, `request`'s first.
+pub(crate) fn described() -> Vec<Described> {
+    let own = METHODS.iter().map(|(name, _, shape)| (name, false, shape));
+    let reporting = PROGRESS_METHODS.iter().map(|(name, .., shape)| (name, true, shape));
+    own.chain(reporting).map(|(name, progress, shape)| Described { name, progress, changes_document: shape.changes_document, takes: shape.takes }).collect()
+}
 
 impl CraftApp for EffectCraftApp {
     /// Answer one method of the plan's §14 table through the function [`METHODS`] names for it.
@@ -165,15 +173,15 @@ impl CraftApp for EffectCraftApp {
     /// through calls of its own for the binary `frame`, the line `mcp` and a call with progress
     /// (plan §16), so a name refused here can be one the app answers through another call.
     fn request(&mut self, method: &str, params: Value) -> Result<Value> {
-        match METHODS.iter().find(|(name, _)| *name == method) {
-            Some((_, answer)) => {
+        match METHODS.iter().find(|(name, ..)| *name == method) {
+            Some((_, answer, _)) => {
                 let params = self.staged(method, params)?;
                 match answer {
                     Method::Own(answer) => answer(self.server.backend(), &params),
                     Method::Commands(answer) => answer(self.server.backend(), &self.staged, &params),
                 }
             }
-            None => Err(CraftError::unsupported(not_answered(method, "request", METHODS.iter().map(|(name, _)| *name)))),
+            None => Err(CraftError::unsupported(not_answered(method, "request", METHODS.iter().map(|(name, ..)| *name)))),
         }
     }
 
@@ -189,7 +197,7 @@ impl CraftApp for EffectCraftApp {
         list_outputs: &mut dyn FnMut(&[PathBuf]) -> Result<()>,
     ) -> Result<Value> {
         match PROGRESS_METHODS.iter().find(|(name, ..)| *name == method) {
-            Some((_, answer, request_of)) => {
+            Some((_, answer, request_of, _)) => {
                 let params = self.staged(method, params)?;
                 let _chosen = self.hardware.scope(request_of(&params).is_some_and(RenderRequest::chooses_hardware));
                 answer(self.server.backend(), &params, on_progress, list_outputs)
@@ -316,12 +324,12 @@ mod tests {
         let request = json!({"output": "/c/x.mp4", "hardware": true});
         let calls = [("export", request.clone()), ("template.render", json!({"template": "/c/t.ectemplate", "output": request.clone(), "hardware": false}))];
         for (method, params) in calls {
-            let (_, _, request_of) = PROGRESS_METHODS.iter().find(|(name, ..)| *name == method).expect("a progress method");
+            let (_, _, request_of, _) = PROGRESS_METHODS.iter().find(|(name, ..)| *name == method).expect("a progress method");
             assert_eq!(request_of(&params), Some(&request), "{method}");
         }
-        let (_, _, request_of) = PROGRESS_METHODS.iter().find(|(name, ..)| *name == "template.render").expect("a progress method");
+        let (_, _, request_of, _) = PROGRESS_METHODS.iter().find(|(name, ..)| *name == "template.render").expect("a progress method");
         assert_eq!(request_of(&json!({"template": "/c/t.ectemplate"})), None, "a render without its request chooses nothing");
-        let (_, _, request_of) = PROGRESS_METHODS.iter().find(|(name, ..)| *name == methods::FILL).expect("a progress method");
+        let (_, _, request_of, _) = PROGRESS_METHODS.iter().find(|(name, ..)| *name == methods::FILL).expect("a progress method");
         assert_eq!(request_of(&json!({"layer": 1, "outputDir": "/c/fill"})), None, "a fill renders no movie, so it holds no render request");
     }
 

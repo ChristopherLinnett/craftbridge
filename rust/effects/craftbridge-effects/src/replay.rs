@@ -21,6 +21,10 @@ use serde_json::Value;
 
 use crate::imports;
 use crate::methods::{bool_param, check_unrun, empty_params, object_params, refuse_process, reject_unknown, string_param};
+use crate::shape::{Kind, Param, names};
+
+/// What `replay` takes.
+pub(crate) const REPLAY: [Param; 2] = [Param::new("script", Kind::Str).required(), Param::new("keepGoing", Kind::Bool)];
 
 /// A command a replay of a script could run: its line, counted from one as the report counts them,
 /// the command, its parameters, and where they sit in the line's object, `None` for the `start`
@@ -34,7 +38,7 @@ type Found = (usize, String, Value, Option<&'static str>);
 /// copy in `folder`, the app's staged folder.
 pub(crate) fn replay(backend: &mut Backend, folder: &Path, params: &Value) -> Result<Value> {
     let obj = object_params(params, "replay")?;
-    reject_unknown(&obj, "replay", &["script", "keepGoing"])?;
+    reject_unknown(&obj, "replay", &names(&REPLAY))?;
     let script = string_param(&obj, "script", "replay")?.ok_or_else(|| CraftError::invalid_params("`replay`: needs a `script`"))?;
     let options = replay::Options { keep_going: bool_param(&obj, "keepGoing", "replay")?.unwrap_or(false), base_dir: None };
     let mut found = commands_of(script);
