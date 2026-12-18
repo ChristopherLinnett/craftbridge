@@ -13,13 +13,28 @@ import QuartzCore
 /// ``Engine/resumeGpu()`` until it is attached again. The target remembers the last layer the app
 /// named and ``attach(_:)-(CAMetalLayer)`` attaches it only when the engine is not previewing into it already —
 /// because it holds no surface, or because the one it held was not this layer — and
-/// ``reattach()`` is how the controller asks for that after the GPU came back. An app that previews
-/// through a target never attaches a layer twice itself.
+/// ``reattach()`` asks for that after the GPU came back, as the ``BackgroundController``'s resume of the GPU
+/// does in the same step. An app that previews through a target never attaches a layer twice itself.
+///
+/// Whatever takes the engine's surface away or gives it back is a step of the target's turn: its attaches,
+/// ``reattach()``, its ending, and the ``BackgroundController``'s suspension and resume of the GPU, which it
+/// asks of the target rather than of the engine. So nothing lands between an attach and what the target
+/// remembers of it.
 ///
 /// A pixel buffer attached through ``attach(_:)-(CVPixelBuffer)`` takes the slot from the layer, and the target
 /// forgets the layer, so its next layer attach attaches that layer again rather than draw into the buffer, and
 /// ``reattach()`` attaches nothing until the app names a layer again: nothing attaches a buffer again after the
 /// GPU came back, so the app attaches one itself.
+///
+/// What the target remembers follows what the engine holds. An attach that succeeds remembers the layer it
+/// attached, or no layer for a buffer. An attach the engine refuses is followed by the engine's own word on
+/// whether it still holds a surface: where it does, the refusal came before the engine let go of what it held,
+/// as a buffer in another format is refused, and the layer remembered before stands; where it holds none, the
+/// target remembers what was named, a layer to try again once there is a device to preview on, or no layer for a
+/// buffer. Where the engine cannot answer, the target keeps what it remembered. What the target remembers is the
+/// layer ``reattach()`` and the resume of the GPU attach again. A layer preview does not depend on it, since it
+/// names its layer on every call and attaches it whenever the engine holds none: it matters to an app that has a
+/// buffer refused and then leaves its layer for the controller to bring back after the background.
 ///
 /// The target holds the layer weakly: the engine holds a retain of its own while attached, and an
 /// app's view is what decides how long its layer lives. Its attaches and its ending take turns, each
@@ -27,29 +42,51 @@ import QuartzCore
 /// on the layer the target remembers, whichever reached it last.
 @MainActor
 public final class PreviewTarget {
+    /// What the target hands the engine to preview into.
+    package enum Attachment {
+        /// A layer, which ``attach(_:)-(CAMetalLayer)`` attaches.
+        case layer(CAMetalLayer)
+        /// A pixel buffer, which ``attach(_:)-(CVPixelBuffer)`` attaches.
+        case buffer(CVPixelBuffer)
+
+        /// The layer a target remembers once this holds the slot: the layer itself, and none for a buffer.
+        var remembered: CAMetalLayer? {
+            if case .layer(let layer) = self { layer } else { nil }
+        }
+
+        /// Attaches this layer or buffer to `engine` as the engine's own attach of it does: what a target does
+        /// with what it hands over, unless a test stands in for the engine.
+        @MainActor
+        package func attach(to engine: Engine) async throws {
+            switch self {
+            case .layer(let layer): try await engine.attachMetalLayer(layer)
+            case .buffer(let buffer): try await engine.attachPixelBuffer(buffer)
+            }
+        }
+    }
+
     private let engine: Engine
-    private let attachLayer: @MainActor (CAMetalLayer) async throws -> Void
+    private let attachToEngine: @MainActor (Attachment) async throws -> Void
     private weak var layer: CAMetalLayer?
     private let turns = Turns()
 
     /// A target for previews of `engine`.
     public convenience nonisolated init(engine: Engine) {
-        self.init(engine: engine) { try await engine.attachMetalLayer($0) }
+        self.init(engine: engine) { try await $0.attach(to: engine) }
     }
 
-    /// A target for previews of `engine` that hands a layer it must attach to `attaching`: a test of a call
-    /// that previews through a target, whose engine is a stand-in no layer can be attached to, reads what
+    /// A target for previews of `engine` that hands each layer or buffer it must attach to `attaching`: a test of
+    /// a call that previews through a target, whose engine is a stand-in nothing can be attached to, reads what
     /// the call sends the engine without one.
-    package nonisolated init(engine: Engine, attaching: @escaping @MainActor (CAMetalLayer) async throws -> Void) {
+    package nonisolated init(engine: Engine, attaching: @escaping @MainActor (Attachment) async throws -> Void) {
         self.engine = engine
-        attachLayer = attaching
+        attachToEngine = attaching
     }
 
     /// Attaches `layer` unless the engine is already previewing into it, which an app calls before
     /// every preview, so a layer the engine lost is attached again and one it holds costs no attach.
     ///
-    /// A layer whose attach failed is remembered all the same, so ``reattach()`` can try it again
-    /// once there is a device to preview on.
+    /// A refused attach leaves the target remembering what the engine holds, as ``PreviewTarget`` says.
     ///
     /// - Throws: what ``Engine/attachMetalLayer(_:)`` throws.
     public func attach(_ layer: CAMetalLayer) async throws {
@@ -57,16 +94,18 @@ public final class PreviewTarget {
     }
 
     /// Attaches `buffer` in the layer's place, in the turn of the target's attaches and its ending: every later
-    /// `present` of the engine draws into the buffer, as ``Engine/attachPixelBuffer(_:)`` says. The target
-    /// forgets its layer before it asks, so whatever the attach answers, its next
-    /// ``attach(_:)-(CAMetalLayer)`` attaches that layer again rather than draw into the buffer.
+    /// `present` of the engine draws into the buffer, as ``Engine/attachPixelBuffer(_:)`` says. Once the buffer
+    /// holds the slot the target forgets its layer, so its next ``attach(_:)-(CAMetalLayer)`` attaches that layer
+    /// again rather than draw into the buffer. A refused buffer leaves the target remembering what the engine
+    /// holds, as ``PreviewTarget`` says.
+    ///
+    /// The buffer is attached every time it is named, the one the engine holds already included: the target
+    /// remembers no buffer, since a pool never hands out the buffer the engine holds, so an app that takes a
+    /// free buffer for each frame never names it twice.
     ///
     /// - Throws: what ``Engine/attachPixelBuffer(_:)`` throws.
     public func attach(_ buffer: CVPixelBuffer) async throws {
-        try await inTurn {
-            self.layer = nil
-            try await self.engine.attachPixelBuffer(buffer)
-        }
+        try await inTurn { try await self.attached(.buffer(buffer)) }
     }
 
     /// Attaches the last layer the app named again, unless the engine is previewing into it already.
@@ -77,9 +116,27 @@ public final class PreviewTarget {
     ///
     /// - Throws: what ``Engine/attachMetalLayer(_:)`` throws.
     public func reattach() async throws {
+        try await inTurn { try await self.attachRemembered() }
+    }
+
+    /// Gives the engine's GPU up for the background (``Engine/suspendGpu()``) as a step of the target's turn,
+    /// once the attaches asked for before it have ended. The engine drops its surface with its device.
+    ///
+    /// - Throws: what ``Engine/suspendGpu()`` throws.
+    package func suspendGpu() async throws {
+        try await inTurn { try await self.engine.suspendGpu() }
+    }
+
+    /// Asks the engine for its GPU again (``Engine/resumeGpu()``) and, once it holds a device, attaches the layer
+    /// the target remembers, as ``reattach()`` does, in one step of the target's turn. Answers the engine's note
+    /// when it renders on the CPU, which is no failure and leaves nothing to attach a layer to.
+    ///
+    /// - Throws: what ``Engine/resumeGpu()`` throws, and what ``Engine/attachMetalLayer(_:)`` throws.
+    package func resumeGpu() async throws -> String? {
         try await inTurn {
-            guard let layer = self.layer else { return }
-            try await self.attachUnlessHeld(layer)
+            let note = try await self.engine.resumeGpu()
+            if note == nil { try await self.attachRemembered() }
+            return note
         }
     }
 
@@ -94,17 +151,38 @@ public final class PreviewTarget {
         }
     }
 
-    /// Attaches `layer` and remembers it, unless the engine holds a surface and that surface is this layer:
-    /// the step of an attach of a layer, run in the target's turn.
-    private func attachUnlessHeld(_ layer: CAMetalLayer) async throws {
-        if try await engine.hasPreviewSurface(), self.layer === layer { return }
-        self.layer = layer
-        try await attachLayer(layer)
+    /// Attaches the layer the target remembers, unless the engine previews into it already: nothing when it
+    /// remembers none. Run in the target's turn, for the reason ``reattach()`` gives.
+    private func attachRemembered() async throws {
+        guard let layer else { return }
+        try await attachUnlessHeld(layer)
     }
 
-    /// Runs `step` once the target's attaches and ending asked for before it have ended, and throws what
-    /// it threw.
-    private func inTurn(_ step: @escaping @MainActor () async throws -> Void) async throws {
+    /// Attaches `layer`, unless the engine holds a surface and that surface is this layer: the step of an attach
+    /// of a layer, run in the target's turn.
+    private func attachUnlessHeld(_ layer: CAMetalLayer) async throws {
+        if try await engine.hasPreviewSurface(), self.layer === layer { return }
+        try await attached(.layer(layer))
+    }
+
+    /// Attaches `attachment` and remembers what the engine then holds, as ``PreviewTarget`` says: the one step
+    /// every attach of the target ends in, run in its turn. A refusal is rethrown as it came; the question asked
+    /// after it decides only what the target remembers, so a failure of the question keeps what it remembered.
+    private func attached(_ attachment: Attachment) async throws {
+        do {
+            try await attachToEngine(attachment)
+        } catch {
+            if (try? await engine.hasPreviewSurface()) == false { layer = attachment.remembered }
+            throw error
+        }
+        layer = attachment.remembered
+    }
+
+    /// Runs `step` once the target's steps asked for before it have ended, and answers what it answered or
+    /// throws what it threw.
+    private func inTurn<Answer: Sendable>(
+        _ step: @escaping @MainActor () async throws -> Answer
+    ) async throws -> Answer {
         try await turns.attempt(step)
     }
 }

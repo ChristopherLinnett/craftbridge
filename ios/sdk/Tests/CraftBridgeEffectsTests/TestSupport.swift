@@ -59,9 +59,11 @@ final class FakeEngine: Engine, @unchecked Sendable {
     var frameReply = FrameBytes(width: 2, height: 2, format: .png, data: Data())
     /// The line an MCP call answers.
     var mcpReply: String?
-    /// What the engine reports of holding a preview surface.
-    var holdsPreview = false
-    /// What a present that asks what became of its frame answers, read when the present reaches the engine.
+    /// What the engine reports of holding a preview surface: nil when it cannot answer, as a closed engine cannot.
+    var holdsPreview: Bool? = false
+    /// What a present that asks what became of its frame answers, read when the present reaches the engine. A
+    /// plain present reads it too and drops the answer, so a test that watches the moment a present arrives
+    /// watches both.
     var presentedAnswer: @Sendable () async -> Presented = { .shown }
     /// What a GPU suspend and resume throw, when a test sets it.
     var gpuRefusal: CraftError?
@@ -104,6 +106,7 @@ final class FakeEngine: Engine, @unchecked Sendable {
 
     override func present(params: String) async throws {
         await asked.record("present", try JSONValue(jsonText: params))
+        _ = await presentedAnswer()
     }
 
     override func presentShown(params: String) async throws -> Presented {
@@ -112,7 +115,8 @@ final class FakeEngine: Engine, @unchecked Sendable {
     }
 
     override func hasPreviewSurface() async throws -> Bool {
-        holdsPreview
+        guard let holdsPreview else { throw CraftError.Internal(detail: "the engine is closed") }
+        return holdsPreview
     }
 
     override func mcp(line: String) async throws -> String? {
@@ -123,6 +127,8 @@ final class FakeEngine: Engine, @unchecked Sendable {
     override func suspendGpu() async throws {
         await asked.record("suspendGpu", .null)
         if let refusal = gpuRefusal { throw refusal }
+        // The engine's surface goes with its device.
+        holdsPreview = false
     }
 
     override func resumeGpu() async throws -> String? {
