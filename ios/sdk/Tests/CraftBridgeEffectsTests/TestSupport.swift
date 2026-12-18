@@ -111,13 +111,13 @@ final class FakeEngine: Engine, @unchecked Sendable {
 
     override func presentWithTurn(params: String, turn: PreviewTurn) async throws {
         try takes(turn)
-        await asked.record("present", try JSONValue(jsonText: params))
+        await asked.record("present", await asked.read(params))
         _ = await presentedAnswer()
     }
 
     override func presentShownWithTurn(params: String, turn: PreviewTurn) async throws -> Presented {
         try takes(turn)
-        await asked.record("present_shown", try JSONValue(jsonText: params))
+        await asked.record("present_shown", await asked.read(params))
         return await presentedAnswer()
     }
 

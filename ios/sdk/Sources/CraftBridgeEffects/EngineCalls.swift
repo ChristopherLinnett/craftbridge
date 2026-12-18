@@ -145,7 +145,7 @@ extension EffectsEngine {
         _ comp: ItemReference? = nil, into layer: CAMetalLayer, at time: Duration? = nil, turn: PreviewTurn = .inOrder
     ) async throws {
         try await attachedAndPresented(
-            comp, at: time, on: turn, attaching: { try await $0.attach(layer, turn: turn) },
+            presentText(comp, at: time), on: turn, attaching: { try await $0.attach(layer, turn: turn) },
             present: { try await $0.presentWithTurn(params: $1, turn: turn) })
     }
 
@@ -163,7 +163,7 @@ extension EffectsEngine {
         _ comp: ItemReference? = nil, into layer: CAMetalLayer, at time: Duration? = nil, turn: PreviewTurn = .inOrder
     ) async throws -> Presented {
         try await attachedAndPresented(
-            comp, at: time, on: turn, attaching: { try await $0.attach(layer, turn: turn) },
+            presentText(comp, at: time), on: turn, attaching: { try await $0.attach(layer, turn: turn) },
             present: { try await $0.presentShownWithTurn(params: $1, turn: turn) })
     }
 
@@ -184,9 +184,7 @@ extension EffectsEngine {
         _ comp: ItemReference? = nil, into buffer: CVPixelBuffer, at time: Duration? = nil,
         turn: PreviewTurn = .inOrder
     ) async throws {
-        try await attachedAndPresented(
-            comp, at: time, on: turn, attaching: { try await $0.attach(buffer, turn: turn) },
-            present: { try await $0.presentWithTurn(params: $1, turn: turn) })
+        try await previewJSON(params: presentText(comp, at: time), into: buffer, turn: turn)
     }
 
     /// Draws the frame ``preview(_:into:at:turn:)-(_,CVPixelBuffer,_,_)`` draws into `buffer`, and answers
@@ -199,25 +197,58 @@ extension EffectsEngine {
         _ comp: ItemReference? = nil, into buffer: CVPixelBuffer, at time: Duration? = nil,
         turn: PreviewTurn = .inOrder
     ) async throws -> Presented {
+        try await previewShownJSON(params: presentText(comp, at: time), into: buffer, turn: turn)
+    }
+
+    /// Draws the frame of the engine's `present` request `params`, that request's own keys as JSON text, which
+    /// reach the engine exactly as given, into `buffer`: the one door to a buffer preview, which
+    /// ``preview(_:into:at:turn:)-(_,CVPixelBuffer,_,_)`` is built on, as ``frame(params:format:)`` is on
+    /// ``frameJSON(params:format:)``. An app prefers the typed call. A binding to another language, which
+    /// carries the request as JSON text (see ``requestJSON(_:params:)``), hands it the `requestText` that
+    /// ``previewRequest(_:at:width:height:)`` answers, whose time reaches the engine as written, where the
+    /// typed call rounds its `Duration` to a whole nanosecond. The buffer is attached and the frame drawn as
+    /// the typed call does, in the same turn, and every call it makes of the engine takes `turn`, as
+    /// ``PreviewTurn`` says.
+    ///
+    /// - Throws: what ``preview(_:into:at:turn:)-(_,CVPixelBuffer,_,_)`` throws, and
+    ///   ``CraftError/InvalidParams(detail:)`` for `params` that is not JSON, which the engine reads and
+    ///   refuses as it refuses it of ``frameJSON(params:format:)``.
+    @MainActor
+    public func previewJSON(params: String, into buffer: CVPixelBuffer, turn: PreviewTurn = .inOrder) async throws {
         try await attachedAndPresented(
-            comp, at: time, on: turn, attaching: { try await $0.attach(buffer, turn: turn) },
+            params, on: turn, attaching: { try await $0.attach(buffer, turn: turn) },
+            present: { try await $0.presentWithTurn(params: $1, turn: turn) })
+    }
+
+    /// Draws the frame ``previewJSON(params:into:turn:)`` draws into `buffer`, and answers ``Presented/shown`` once
+    /// the frame is in the buffer, or ``Presented/skipped`` when the engine drew no frame at all: the one door to
+    /// ``previewShown(_:into:at:turn:)-(_,CVPixelBuffer,_,_)``, which is built on it. It takes `turn` as that call
+    /// does.
+    ///
+    /// - Throws: what ``previewJSON(params:into:turn:)`` throws, for the same buffer and engine.
+    @MainActor
+    public func previewShownJSON(
+        params: String, into buffer: CVPixelBuffer, turn: PreviewTurn = .inOrder
+    ) async throws -> Presented {
+        try await attachedAndPresented(
+            params, on: turn, attaching: { try await $0.attach(buffer, turn: turn) },
             present: { try await $0.presentShownWithTurn(params: $1, turn: turn) })
     }
 
     /// Attaches a preview's layer or buffer to the engine's preview target through `attach`, and hands the engine
-    /// the request a preview of `comp` at `time` makes of its present, as one step that no other preview of this
-    /// engine enters until it ends: another preview's layer or buffer attached between the two would have this
-    /// frame drawn into it, and the answer of a present that asks what became of its frame would be that one's.
-    /// The step waits for the previews ahead of it on `turn`, as `Turns.attempt(on:of:_:)` says.
+    /// `params`, the request of its present, as one step that no other preview of this engine enters until it
+    /// ends: another preview's layer or buffer attached between the two would have this frame drawn into it, and
+    /// the answer of a present that asks what became of its frame would be that one's. The step waits for the
+    /// previews ahead of it on `turn`, as `Turns.attempt(on:of:_:)` says.
     @MainActor
     private func attachedAndPresented<Answer: Sendable>(
-        _ comp: ItemReference?, at time: Duration?, on turn: PreviewTurn,
+        _ params: String, on turn: PreviewTurn,
         attaching attach: @escaping @MainActor (PreviewTarget) async throws -> Void,
         present: @escaping @MainActor (Engine, String) async throws -> Answer
     ) async throws -> Answer {
         try await previewTurns.attempt(on: turn, of: handle) {
             try await attach(self.previewTarget)
-            return try await present(self.handle, self.presentRequest(comp: comp, at: time).jsonText())
+            return try await present(self.handle, params)
         }
     }
 
@@ -263,6 +294,12 @@ extension EffectsEngine {
             "comp": comp?.jsonValue,
             "time": time.map { .number(engineSeconds($0)) },
         ])
+    }
+
+    /// ``presentRequest(comp:at:)`` as the JSON text a typed preview hands the engine's `present`, written before
+    /// the preview takes its turn.
+    private func presentText(_ comp: ItemReference?, at time: Duration?) throws -> String {
+        try presentRequest(comp: comp, at: time).jsonText()
     }
 
     /// Starts an export through the engine's `export`, answering the ``ExportJob`` that carries it:

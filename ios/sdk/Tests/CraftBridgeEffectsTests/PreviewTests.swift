@@ -74,7 +74,7 @@ private func recordingAttaches() -> (held: Held, fake: FakeEngine, target: Previ
 
 /// What a preview of these tests draws into.
 enum TargetKind: Sendable, CaseIterable {
-    case layer, buffer
+    case layer, buffer, bufferByText
 }
 
 /// A way into the engine's preview slot: a target's own attach, or a preview of the effects engine, which attaches
@@ -114,7 +114,7 @@ private final class Answered {
 private func newTarget(_ kind: TargetKind) throws -> PreviewTarget.Attachment {
     switch kind {
     case .layer: .layer(layer())
-    case .buffer: .buffer(try pixelBuffer(width: 16, height: 13))
+    case .buffer, .bufferByText: .buffer(try pixelBuffer(width: 16, height: 13))
     }
 }
 
@@ -127,20 +127,24 @@ extension PreviewTarget.Attachment {
         }
     }
 
-    /// `engine`'s preview into this layer or buffer that answers what became of its frame.
+    /// `engine`'s preview into this layer or buffer that answers what became of its frame, through the buffer's
+    /// JSON text form when `byText` says so.
     @MainActor
-    fileprivate func previewShown(by engine: EffectsEngine) async throws -> Presented {
+    fileprivate func previewShown(by engine: EffectsEngine, byText: Bool = false) async throws -> Presented {
         switch self {
         case .layer(let layer): try await engine.previewShown(into: layer)
+        case .buffer(let buffer) where byText: try await engine.previewShownJSON(params: "{}", into: buffer)
         case .buffer(let buffer): try await engine.previewShown(into: buffer)
         }
     }
 
-    /// `engine`'s preview into this layer or buffer that answers nothing.
+    /// `engine`'s preview into this layer or buffer that answers nothing, through the buffer's JSON text form
+    /// when `byText` says so.
     @MainActor
-    fileprivate func preview(by engine: EffectsEngine) async throws {
+    fileprivate func preview(by engine: EffectsEngine, byText: Bool = false) async throws {
         switch self {
         case .layer(let layer): try await engine.preview(into: layer)
+        case .buffer(let buffer) where byText: try await engine.previewJSON(params: "{}", into: buffer)
         case .buffer(let buffer): try await engine.preview(into: buffer)
         }
     }
@@ -488,14 +492,32 @@ private func words(_ call: () async throws -> Void) async -> String {
         #expect(await requests.all.last?.method == "present", "a preview that asks nothing is a present")
     }
 
+    /// The JSON text forms hand the engine's `present` the text exactly as written, unparsed and in the spelling
+    /// the caller wrote it, a time that is no whole nanosecond included, under the call that asks what became of
+    /// the frame or not, and attach the buffer first.
+    @Test func aBufferPreviewByTextHandsTheEngineItsTextAsWritten() async throws {
+        let (held, fake, _, engine) = recordingAttaches()
+        let text = #"{ "comp" : "Veil", "time":0.041666666666666664 }"#
+        try await engine.previewJSON(params: text, into: try pixelBuffer(width: 16, height: 13))
+        #expect(await fake.asked.all.last?.method == "present")
+        #expect(await fake.asked.texts.last == text, "the plain form changed the text")
+        #expect(try await engine.previewShownJSON(params: text, into: try pixelBuffer(width: 16, height: 13)) == .shown)
+        #expect(await fake.asked.all.last?.method == "present_shown")
+        #expect(await fake.asked.texts == [text, text], "the asking form changed the text")
+        #expect(await held.attached.count == 2, "each call attaches its own buffer")
+    }
+
     /// Two previews of one engine into two targets at once — two layers, or a layer and a buffer in either order,
-    /// the second asking what became of its frame or not — each draw into their own target, and each answer is its
+    /// the buffer drawn through the typed call or through its JSON text, the second asking what became of its
+    /// frame or not — each draw into their own target, and each answer is its
     /// own target's: the frame of the one that attached first is presented while the other waits for its turn,
     /// however long the present takes. The stand-in's present, a plain one's too, gives the other call every chance
     /// to attach first, and answers by the target the engine holds when the present arrives.
     @Test(arguments: [
         (TargetKind.layer, TargetKind.layer, true), (.layer, .buffer, true), (.buffer, .layer, true),
         (.layer, .layer, false), (.layer, .buffer, false), (.buffer, .layer, false),
+        (.layer, .bufferByText, true), (.bufferByText, .layer, true), (.bufferByText, .buffer, true),
+        (.layer, .bufferByText, false), (.bufferByText, .layer, false), (.buffer, .bufferByText, false),
     ])
     func twoPreviewsIntoTwoTargetsAtOnceEachDrawIntoTheirOwnTarget(
         _ firstKind: TargetKind, _ secondKind: TargetKind, _ secondAsks: Bool
@@ -509,13 +531,13 @@ private func words(_ call: () async throws -> Void) async -> String {
             await held.presented(into: target)
             return target == firstTarget ? .shown : .skipped
         }
-        let early = Task { try await first.previewShown(by: engine) }
+        let early = Task { try await first.previewShown(by: engine, byText: firstKind == .bufferByText) }
         let late = Task { () async throws -> Presented? in
             guard secondAsks else {
-                try await second.preview(by: engine)
+                try await second.preview(by: engine, byText: secondKind == .bufferByText)
                 return nil
             }
-            return try await second.previewShown(by: engine)
+            return try await second.previewShown(by: engine, byText: secondKind == .bufferByText)
         }
         let (answeredFirst, answeredSecond) = try await (early.value, late.value)
         #expect(answeredFirst == .shown, "the call for the first target was answered for another target")
@@ -694,7 +716,7 @@ private func words(_ call: () async throws -> Void) async -> String {
 
     /// Every call a preview makes of the engine takes the turn the preview was given: the query and the attach
     /// of its target, then its present, and a preview that names none waits. A buffer preview asks no query, since
-    /// its buffer is attached on every call.
+    /// its buffer is attached on every call, whether its request is typed or JSON text.
     @Test func aPreviewHandsTheEngineTheTurnItWasGiven() async throws {
         let fake = FakeEngine(recording: Requests())
         var attached: [PreviewTurn] = []
@@ -704,12 +726,15 @@ private func words(_ call: () async throws -> Void) async -> String {
         _ = try await engine.previewShown(into: layer(), turn: .unlessBusy)
         try await engine.preview(into: try pixelBuffer(width: 16, height: 13), turn: .unlessBusy)
         _ = try await engine.previewShown(into: try pixelBuffer(width: 16, height: 13), turn: .unlessBusy)
+        try await engine.previewJSON(params: "{}", into: try pixelBuffer(width: 16, height: 13), turn: .unlessBusy)
+        _ = try await engine.previewShownJSON(
+            params: "{}", into: try pixelBuffer(width: 16, height: 13), turn: .unlessBusy)
         try await engine.preview(into: layer())
         let busy = PreviewTurn.unlessBusy
         #expect(
-            fake.turns == [busy, busy, busy, busy, busy, busy, .inOrder, .inOrder],
+            fake.turns == [busy, busy, busy, busy, busy, busy, busy, busy, .inOrder, .inOrder],
             "the query and the present of each preview")
-        #expect(attached == [busy, busy, busy, busy, .inOrder], "the attach of each preview")
+        #expect(attached == [busy, busy, busy, busy, busy, busy, .inOrder], "the attach of each preview")
     }
 
     /// A preview call that does not wait, made while a call ahead of it through the same target or engine waits
