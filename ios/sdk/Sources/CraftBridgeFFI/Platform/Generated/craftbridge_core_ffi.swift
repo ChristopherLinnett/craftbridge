@@ -2928,8 +2928,9 @@ public func craftErrorMessage(error: CraftError) -> String {
 /// show (see [`Engine::present`]). Attaching replaces whatever surface was previewed;
 /// [`Engine::detach_preview`] gives this one up.
 ///
-/// A pointer with no layer behind it is refused with `InvalidParams`, and on a platform with no
-/// Core Animation every call answers `Unsupported`.
+/// A null pointer is refused with `InvalidParams`. Any other address must name a live `CAMetalLayer`,
+/// which the caller keeps alive until the call answers: the address alone keeps nothing, and a stale one
+/// cannot be told from a live one. On a platform with no Core Animation every call answers `Unsupported`.
 ///
 /// [`Engine::present`]: crate::Engine::present
 public func attachMetalLayer(engine: Engine, layer: UInt64) async throws {
@@ -2954,6 +2955,61 @@ public func attachMetalLayerWithTurn(engine: Engine, layer: UInt64, turn: Previe
             rustFutureFunc: {
                 uniffi_craftbridge_core_ffi_fn_func_attach_metal_layer_with_turn(
                     FfiConverterTypeEngine_lower(engine), FfiConverterUInt64.lower(layer),
+                    FfiConverterTypePreviewTurn_lower(turn)
+                )
+            },
+            pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_void,
+            completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_void,
+            freeFunc: ffi_craftbridge_core_ffi_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeCraftError_lift
+        )
+}
+/// Attach the app's `CVPixelBuffer` as the engine's preview target: Swift passes
+/// `Unmanaged.passUnretained(buffer).toOpaque()` as an integer, this takes one retain of its own, and
+/// every later present draws the frame into the buffer's memory through a Metal texture over its
+/// IOSurface, made on the engine's own device, as the core's `PreviewTexture` draws into a texture the
+/// app owns (see [`Engine::present`]). The retain goes back when the target lets the buffer's memory
+/// go, as `PreviewTexture` says, once [`Engine::detach_preview`], another attach, `suspend_gpu` or a lost
+/// device has dropped it.
+///
+/// A null pointer, a buffer that is not `kCVPixelFormatType_32BGRA` and one with no IOSurface are refused
+/// with `InvalidParams` before the engine is asked, and so, once the engine's device is read, is one whose
+/// IOSurface Metal cannot draw into — a side longer than the device draws, or rows Metal cannot address —
+/// each naming what it lacks. Any other address must name a live `CVPixelBuffer`, which the caller keeps
+/// alive until the call answers: the address alone keeps nothing, and a stale one cannot be told from a
+/// live one. An engine with no device answers `Gpu`, as every attach does, and on a platform with no Core
+/// Video every call answers `Unsupported`.
+///
+/// The engine's one preview slot has one owner. Where an app previews through the SDK's preview target,
+/// that target owns the slot and remembers what it attached, so this export is not called beside it on
+/// the same engine: the buffer would take the slot the target believes it holds, and the target's next
+/// preview of the layer it remembers would draw into this buffer instead.
+///
+/// [`Engine::present`]: crate::Engine::present
+/// [`Engine::detach_preview`]: crate::Engine::detach_preview
+public func attachPixelBuffer(engine: Engine, buffer: UInt64) async throws {
+    return
+        try await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_craftbridge_core_ffi_fn_func_attach_pixel_buffer(
+                    FfiConverterTypeEngine_lower(engine), FfiConverterUInt64.lower(buffer)
+                )
+            },
+            pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_void,
+            completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_void,
+            freeFunc: ffi_craftbridge_core_ffi_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeCraftError_lift
+        )
+}
+/// [`attach_pixel_buffer`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+public func attachPixelBufferWithTurn(engine: Engine, buffer: UInt64, turn: PreviewTurn) async throws {
+    return
+        try await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_craftbridge_core_ffi_fn_func_attach_pixel_buffer_with_turn(
+                    FfiConverterTypeEngine_lower(engine), FfiConverterUInt64.lower(buffer),
                     FfiConverterTypePreviewTurn_lower(turn)
                 )
             },
@@ -3001,10 +3057,16 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_func_craft_error_message() != 64800 {
         return InitializationResult.apiChecksumMismatch
     }
-    if uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer() != 10328 {
+    if uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer() != 10935 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer_with_turn() != 11034 {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if uniffi_craftbridge_core_ffi_checksum_func_attach_pixel_buffer() != 19321 {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if uniffi_craftbridge_core_ffi_checksum_func_attach_pixel_buffer_with_turn() != 43528 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_func_window_address() != 45084 {

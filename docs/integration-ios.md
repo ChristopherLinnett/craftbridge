@@ -114,16 +114,50 @@ By default the engine also lets its layer go when the app enters the background,
 
 An app that draws the frames into a texture or buffer of its own asks the engine how big to make it: `previewRequest(_:at:width:height:)` takes the box in pixels, the composition (the active one when left out) and the moment, and answers a `PreviewRequest`. Its `request` is the `frame` request that draws the composition with its own alpha, as large as fits the box and never above the composition's own pixels, which `frame(params:format:)` renders; `contentWidth` and `contentHeight` are the composition's pixel size, the size of the texture or buffer to draw it into; and `requestText` is `request` as the JSON text the engine wrote it in, which `frameJSON(params:format:)` takes, and so the same text Android answers for the same composition, moment and box. A box with a side below 1 throws `CraftError.InvalidParams` naming the side, and a composition that is not there throws as `frame` throws it.
 
+### Into a pixel buffer
+
+An app whose own compositor shows the frame, rather than Core Animation — as a binding to another language's interface does, whose texture is a pixel buffer — previews into a `CVPixelBuffer` it owns instead of a layer. This section describes the core engine's attach, the one such a preview is built on, and not an app's path: the app-facing call, an `EffectsEngine` preview of a composition into a buffer as into a layer, is planned (issue #584) and is not in this release. On the core `Engine`, a `PreviewTarget`, the owner of the engine's one preview slot, attaches the buffer with `attach(_:)`, and every `present(params:)` of the engine then draws the frame into the buffer's memory on the GPU, fitted and centred as on a layer, premultiplied, between transparent bars, and answers once the GPU has written it, which is when the app hands the buffer to its compositor. Because the target attached the buffer, it knows the buffer holds the slot, and its next attach of a layer attaches that layer again rather than draw into the buffer.
+
+The buffer is `kCVPixelFormatType_32BGRA` over an IOSurface. Another format, a buffer with no IOSurface, and one the GPU cannot draw into are refused with `CraftError.InvalidParams` naming what each lacks, and an engine with no device refuses the attach with `CraftError.Gpu`, as it refuses a layer. The next present writes into the buffer, so attach one the compositor is not reading. A pool the app owns gives one, since it hands out only buffers nobody holds any more:
+
+```swift
+func previewBuffers(width: Int, height: Int) -> CVPixelBufferPool? {
+    let attributes: [CFString: Any] = [
+        kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
+        kCVPixelBufferWidthKey: width,
+        kCVPixelBufferHeightKey: height,
+        kCVPixelBufferIOSurfacePropertiesKey: [String: Any](),
+        kCVPixelBufferMetalCompatibilityKey: true,
+    ]
+    var pool: CVPixelBufferPool?
+    CVPixelBufferPoolCreate(kCFAllocatorDefault, nil, attributes as CFDictionary, &pool)
+    return pool
+}
+```
+
+```swift
+@MainActor
+func attachFreeBuffer(from pool: CVPixelBufferPool, to target: PreviewTarget) async throws -> CVPixelBuffer? {
+    var buffer: CVPixelBuffer?
+    CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &buffer)
+    guard let buffer else { return nil }
+    try await target.attach(buffer)
+    return buffer
+}
+```
+
+The engine holds the buffer it draws into until another is attached, and lets it go once the GPU has finished with it, so it goes back to the pool once the compositor lets go of it too. The engine lets the buffer go as well when it gives the GPU up for the background, as it lets a layer go, and the target attaches only a layer again when the app returns: attach a free buffer again then, before the next present.
+
 ### When a preview call waits
 
-The engine runs one call at a time, in the order the calls were made, so a preview call — `preview(_:into:at:turn:)`, `previewShown(_:into:at:turn:)` and `endPreview(turn:)`, a `PreviewTarget`'s `attach(_:turn:)` and `detach(turn:)` under them, and the engine handle's `attachMetalLayer(_:turn:)`, `present`, `presentShown`, `detachPreview` and `hasPreviewSurface` — waits:
+The engine runs one call at a time, in the order the calls were made, so a preview call — `preview(_:into:at:turn:)`, `previewShown(_:into:at:turn:)` and `endPreview(turn:)`, a `PreviewTarget`'s `attach(_:turn:)`, of a layer or of a pixel buffer, and `detach(turn:)` under them, and the engine handle's `attachMetalLayer(_:turn:)`, `attachPixelBuffer(_:turn:)`, `present`, `presentShown`, `detachPreview` and `hasPreviewSurface` — waits:
 
 - behind the call the engine is running when it is made, until that call ends;
 - behind every call made before it that the engine has not run yet;
 - for a long job — `export`, `template.render` or `contentFill.generate`, each a method that reports progress — for the job's whole length, whether the job was running when the call was made or was made before it;
 - behind what was asked before it through the same `EffectsEngine` or `PreviewTarget`: `preview` and `previewShown` each attach and present as one step, which another of them enters only once it has ended, and a `PreviewTarget`'s attaches and endings take turns with one another, so that the layer the target remembers is the one the engine was handed last.
 
-Each takes a `turn` (the handle's own calls in their `WithTurn` forms). `.inOrder`, what a call that names none takes, waits in every one of those cases. `.unlessBusy` waits in the same ones but the job's: once a long job runs ahead of it, the call is answered at the job's next progress report — at most a tenth of a second and the report's own work after the call — with `CraftError.Busy`, whose detail names the job. That answer ran nothing and leaves nothing queued: a layer the engine held stays attached, and the app keeps showing its last frame and asks again, in either turn. With no job running, a call that does not wait answers exactly as one that waits.
+Each takes a `turn` (the handle's own calls in their `WithTurn` forms). `.inOrder`, what a call that names none takes, waits in every one of those cases. `.unlessBusy` waits in the same ones but the job's: once a long job runs ahead of it, the call is answered at the job's next progress report — at most a tenth of a second and the report's own work after the call — with `CraftError.Busy`, whose detail names the job. That answer ran nothing and leaves nothing queued: a layer or buffer the engine held stays attached, and the app keeps showing its last frame and asks again, in either turn. With no job running, a call that does not wait answers exactly as one that waits.
 
 ## Export
 

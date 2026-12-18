@@ -1,5 +1,6 @@
-// The layer an engine previews into, and whether the engine still draws on it.
+// The engine's one preview slot as an app previews into it, and whether the engine still draws there.
 
+import CoreVideo
 import CraftBridgeFFI
 import QuartzCore
 
@@ -9,16 +10,22 @@ import QuartzCore
 /// attached stays attached. The iOS guide's "When a preview call waits" gives every case.
 public typealias PreviewTurn = CraftBridgeFFI.PreviewTurn
 
-/// The layer an app previews an engine into, kept attached.
+/// The layer an app previews an engine into, kept attached, or a pixel buffer the app attached in its place:
+/// the owner of the engine's one preview slot.
 ///
 /// The engine reports whether it holds a preview surface (``Engine/hasPreviewSurface()``), and it
 /// drops that surface whenever it gives the GPU up (``Engine/suspendGpu()``) or loses the device,
 /// so a layer the app attached before the app went to the background draws nothing after
 /// ``Engine/resumeGpu()`` until it is attached again. The target remembers the last layer the app
-/// named and ``attach(_:turn:)`` attaches it only when the engine is not previewing into it already —
-/// because it holds no surface, or because the one it held was not this layer — and
+/// named and ``attach(_:turn:)-(CAMetalLayer,PreviewTurn)`` attaches it only when the engine is not
+/// previewing into it already — because it holds no surface, or because the one it held was not this layer — and
 /// ``reattach()`` is how the controller asks for that after the GPU came back. An app that previews
 /// through a target never attaches a layer twice itself.
+///
+/// A pixel buffer attached through ``attach(_:turn:)-(CVPixelBuffer,PreviewTurn)`` takes the slot from the layer,
+/// and the target forgets the layer, so its next layer attach attaches that layer again rather than draw into the
+/// buffer, and ``reattach()`` attaches nothing until the app names a layer again: nothing attaches a buffer again
+/// after the GPU came back, so the app attaches one itself.
 ///
 /// The target holds the layer weakly: the engine holds a retain of its own while attached, and an
 /// app's view is what decides how long its layer lives. Its attaches and its ending take turns, each
@@ -55,36 +62,65 @@ public final class PreviewTarget {
     ///
     /// - Throws: what ``Engine/attachMetalLayer(_:turn:)`` throws.
     public func attach(_ layer: CAMetalLayer, turn: PreviewTurn = .inOrder) async throws {
+        try await inTurn { try await self.attachUnlessHeld(layer, turn: turn) }
+    }
+
+    /// Attaches `buffer` in the layer's place, in the turn of the target's attaches and its ending: every later
+    /// `present` of the engine draws into the buffer, as ``Engine/attachPixelBuffer(_:turn:)`` says. The target
+    /// forgets its layer before it asks, so whatever the attach answers but busy, its next
+    /// ``attach(_:turn:)-(CAMetalLayer,PreviewTurn)`` attaches that layer again rather than draw into the buffer; one
+    /// refused as busy ran nothing, so the layer remembered before stands. The attach takes `turn`, as
+    /// ``PreviewTurn`` says.
+    ///
+    /// - Throws: what ``Engine/attachPixelBuffer(_:turn:)`` throws.
+    public func attach(_ buffer: CVPixelBuffer, turn: PreviewTurn = .inOrder) async throws {
         try await inTurn {
-            if try await self.engine.hasPreviewSurfaceWithTurn(turn: turn), self.layer === layer { return }
-            let remembered = self.layer
-            self.layer = layer
-            do {
-                try await self.attachLayer(layer, turn)
-            } catch {
-                if case .Busy? = error as? CraftError { self.layer = remembered }
-                throw error
-            }
+            try await self.remembering(nil) { try await self.engine.attachPixelBuffer(buffer, turn: turn) }
         }
     }
 
     /// Attaches the last layer the app named again, unless the engine is previewing into it already.
-    /// Nothing to attach when no layer was shown or the app has let it go.
+    /// Nothing to attach when no layer was shown, the app has let it go, or a buffer was attached since.
+    /// It reads which layer that is in its own turn, so a buffer attach asked for before it and still waiting
+    /// for its turn takes the slot and keeps it: a layer read before the turn could be one the target has
+    /// forgotten by the time the turn comes.
     ///
     /// - Throws: what ``Engine/attachMetalLayer(_:turn:)`` throws.
     public func reattach() async throws {
-        guard let layer else { return }
-        try await attach(layer)
+        try await inTurn {
+            guard let layer = self.layer else { return }
+            try await self.attachUnlessHeld(layer, turn: .inOrder)
+        }
     }
 
-    /// Ends the preview: the engine gives its surface up, and the next ``attach(_:turn:)`` attaches afresh.
-    /// The ending takes `turn`, as ``PreviewTurn`` says.
+    /// Ends the preview: the engine gives its surface up, and the next ``attach(_:turn:)-(CAMetalLayer,PreviewTurn)``
+    /// attaches afresh. The ending takes `turn`, as ``PreviewTurn`` says.
     ///
     /// - Throws: what ``Engine/detachPreviewWithTurn(turn:)`` throws.
     public func detach(turn: PreviewTurn = .inOrder) async throws {
         try await inTurn {
             try await self.engine.detachPreviewWithTurn(turn: turn)
             self.layer = nil
+        }
+    }
+
+    /// Attaches `layer` and remembers it, unless the engine holds a surface and that surface is this layer:
+    /// the step of an attach of a layer, run in the target's turn, both of whose calls take `turn`.
+    private func attachUnlessHeld(_ layer: CAMetalLayer, turn: PreviewTurn) async throws {
+        if try await engine.hasPreviewSurfaceWithTurn(turn: turn), self.layer === layer { return }
+        try await remembering(layer) { try await self.attachLayer(layer, turn) }
+    }
+
+    /// Remembers `layer`, or no layer for a buffer, and runs `attach`: an attach refused as busy ran nothing, so
+    /// the engine still holds what it held and the layer remembered before is put back.
+    private func remembering(_ layer: CAMetalLayer?, while attach: () async throws -> Void) async throws {
+        let remembered = self.layer
+        self.layer = layer
+        do {
+            try await attach()
+        } catch {
+            if case .Busy? = error as? CraftError { self.layer = remembered }
+            throw error
         }
     }
 
