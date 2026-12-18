@@ -45,9 +45,9 @@ import io.github.christopherlinnett.craftbridge.ffi.core.Folders as BoundaryFold
  * The preview and the frames are here too: [attachPreview] and [present] draw into a [Surface] the app
  * holds, [frameBitmap] and [frameHardwareBuffer] answer a rendered frame as the pictures Android draws
  * with, and [frame] answers its raw bytes, which a Craft app plugin hands on as its own `frame` call.
- * [mcp] is the line of the app's MCP transport that such a plugin answers. What is not here is the
- * policy that suspends the GPU when the app goes to the background, which comes with the issue that gives
- * it somewhere to be used.
+ * [mcp] is the line of the app's MCP transport that such a plugin answers, and [listenForTasks] hands a
+ * handler each background task that lands. What is not here is the policy that suspends the GPU when the app
+ * goes to the background, which comes with the issue that gives it somewhere to be used.
  */
 public class Engine internal constructor(
     internal val boundary: BoundaryEngine,
@@ -368,6 +368,17 @@ public class Engine internal constructor(
      * @throws CraftException if the engine refuses the line.
      */
     public suspend fun mcp(line: String): String? = mapped { boundary.mcp(line) }
+
+    /**
+     * Hand [onLanded] the record of each background task that lands from now on, in place of the handler handed
+     * so far; `null` hands them to nobody. What lands, and when and how the handler hears it, is the Android
+     * guide's "Background tasks".
+     *
+     * @throws CraftException once the engine has been shut down.
+     */
+    public suspend fun listenForTasks(onLanded: TaskHandler?) {
+        mapped { boundary.listenForTasks(onLanded?.let(::TaskListenerOf)) }
+    }
 
     /**
      * What the start made of the files an export left behind when the system killed the app: the listed

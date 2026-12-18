@@ -5,8 +5,8 @@
 //! Every call of an [`Engine`] — `request`, `request_to_native`, `request_with_progress`, `frame`, `mcp`,
 //! `suspend_gpu`, `resume_gpu`, `present`, `present_shown`, `detach_preview`, `has_preview_surface`, the
 //! `_with_turn` form of each of those four, `attach_window`, `attach_window_with_alpha`,
-//! `attach_window_with_turn` and `shut_down` — and `attach_metal_layer` and `attach_metal_layer_with_turn`,
-//! which take the engine, is an
+//! `attach_window_with_turn`, `listen_for_tasks` and `shut_down` — and `attach_metal_layer` and
+//! `attach_metal_layer_with_turn`, which take the engine, is an
 //! `async` function that fails by throwing [`CraftError`], never by answering with one: a closed engine
 //! and a panic the engine caught throw as `request` does, so a reply the app never wrote is never read
 //! as one, and an `mcp` line that needs no reply answers `None`.
@@ -44,6 +44,7 @@ mod progress;
 mod recovery;
 #[cfg(test)]
 mod surface_tests;
+mod tasks;
 
 pub use cancel::CancelToken;
 pub use codecs::{CodecInfo, set_device_codecs};
@@ -57,5 +58,6 @@ pub use native_reply::NativeReply;
 pub use platform::PreviewAlpha;
 pub use progress::ProgressListener;
 pub use recovery::{Recovery, RecoveryNote};
+pub use tasks::TaskListener;
 
 uniffi::setup_scaffolding!();

@@ -45,6 +45,9 @@ pub struct EffectCraftApp {
     hardware: HardwareChoice,
     /// The app's place in the iOS plug-in gate's folder list, held while the app lives (§19).
     _admission: plugins::Admission,
+    /// The id of the newest record of the session's job log [`CraftApp::tick`] has told of, so each is told
+    /// once: a task's id is the session's own count, never given twice.
+    told: Option<String>,
 }
 
 impl EffectCraftApp {
@@ -94,7 +97,15 @@ impl EffectCraftApp {
         let mut backend = Backend::headless(session);
         let confinement = EngineConfinement::new(roots.read_roots(), &[roots.write_root().to_path_buf()]).map_err(|error| CraftError::io(error.to_string()))?;
         session::confine(&mut backend, confinement);
-        Ok(Self { server: McpServer::new(backend), gpu_failure: None, display: None, staged: folders.staged.clone(), hardware, _admission: admission })
+        Ok(Self {
+            server: McpServer::new(backend),
+            gpu_failure: None,
+            display: None,
+            staged: folders.staged.clone(),
+            hardware,
+            _admission: admission,
+            told: None,
+        })
     }
 
     /// The parameters of a call this app answers, with a template the session may not write beside
@@ -288,6 +299,26 @@ impl CraftApp for EffectCraftApp {
             None => "the GPU was detached; renders run on the CPU".to_string(),
         });
     }
+
+    /// Do on the engine thread what EffectCraft asks of its frontend while a background task runs, which no
+    /// event loop of a phone's does (AD27): apply the tasks that have finished, as `jobs.list` does before it
+    /// answers; tell `landed` of each record the job log gained since the last tick, as `jobs.list` lists it
+    /// under `finished`, whatever applied it (this poll, a call such as `jobs.list` or `jobs.wait`, a command
+    /// that waited for its task, the fill's own watch); and answer whether a task still runs.
+    fn tick(&mut self, landed: &mut dyn FnMut(Value)) -> bool {
+        let Some(session) = self.server.backend().session() else { return false };
+        session.poll_jobs();
+        // The log keeps only its newest records, so the last one told is found by its id; once it has left the
+        // log, every record there is newer.
+        let log = &session.job_log;
+        let new = self.told.as_ref().and_then(|told| log.iter().rposition(|record| &record.id == told)).map_or(0, |at| at + 1);
+        // A record holds text, numbers and the apply's own JSON, all of which serde writes, so none is skipped.
+        log.iter().skip(new).filter_map(|record| serde_json::to_value(record).ok()).for_each(&mut *landed);
+        if let Some(last) = log.last() {
+            self.told = Some(last.id.clone());
+        }
+        !session.tasks.is_empty()
+    }
 }
 
 /// The refusal of a name one entry point does not answer: true of any name in any build, since it says
@@ -306,8 +337,14 @@ fn not_answered<'a>(method: &str, entry: &str, answered: impl Iterator<Item = &'
 mod tests {
     use super::*;
     use crate::session::tests::Scratch;
-    use craftbridge_core::GpuChoice;
+    use craftbridge_core::{Engine, GpuChoice};
     use serde_json::json;
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    /// How long a test waits for what must come before it fails rather than hangs: a bound on a failure,
+    /// never a timing a passing test depends on.
+    const DEADLINE: Duration = Duration::from_secs(30);
 
     /// Every progress method's render request is found where the method reads it, so the hardware choice
     /// is read from the request the method renders and from nothing else in its parameters.
@@ -434,5 +471,66 @@ mod tests {
         let refused = app.request_with_progress("export", json!({"output": out, "format": "png"}), &mut |_, _, _| true, &mut |_| Ok(())).unwrap_err();
         assert_eq!(seen.load(Ordering::SeqCst), 1, "the export reached the wrapper once");
         assert!(refused.to_string().contains("the wrapper answers"), "{refused}");
+    }
+
+    /// An engine over `app`, and the channel its listener hands each record it is told to, with the moment it
+    /// was told.
+    fn telling(app: EffectCraftApp) -> (Engine, mpsc::Receiver<(Instant, Value)>) {
+        let engine = Engine::start(app, GpuChoice::CpuOnly).expect("the engine starts");
+        let (told, heard) = mpsc::channel();
+        engine.listen_for_tasks(Some(Box::new(move |record| drop(told.send((Instant::now(), record)))))).expect("the listener is set");
+        (engine, heard)
+    }
+
+    /// A background import followed by no call lands by itself: within 200 ms of its task finishing the
+    /// listener has heard its one `done` record, `get_project` lists the file, and `jobs.list` lists the
+    /// record told under `finished`.
+    #[test]
+    fn a_background_import_lands_with_no_call_and_is_told_once() {
+        let scratch = Scratch::new(false, None);
+        let app = scratch.app(Platform::Host);
+        let photo = scratch.folders.container.join("photo.png");
+        std::fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../conformance/effects/fixtures/photo.png"), &photo).expect("the fixture is copied");
+        let (engine, heard) = telling(app);
+        // The import's task starts inside the call, so it finishes after this moment, and the time since this
+        // moment is no less than the time since it finished.
+        let made = Instant::now();
+        let started = engine.request("exec", json!({"command": "file.import", "params": {"paths": [photo], "background": true}})).expect("the import starts");
+        let (told, record) = heard.recv_timeout(DEADLINE).expect("the import was never told");
+        assert!(told - made <= Duration::from_millis(200), "the import landed {:?} after it was made", told - made);
+        assert_eq!((record.get("id"), record.get("status")), (started.get("job"), Some(&json!("done"))), "{record}");
+        let get_project = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "get_project", "arguments": {}}});
+        let project = engine.mcp(&get_project.to_string()).expect("get_project answers").unwrap_or_default();
+        assert!(project.contains("photo.png"), "get_project does not list the file: {project}");
+        let jobs = engine.request("exec", json!({"command": "jobs.list"})).expect("jobs.list answers");
+        assert_eq!(jobs.get("finished"), Some(&json!([record])), "jobs.list lists the record told");
+        assert!(heard.try_recv().is_err(), "the import was told twice");
+    }
+
+    /// A failed task is told with its message, and a cancelled one as cancelled, each once.
+    #[test]
+    fn a_failed_and_a_cancelled_task_are_each_told_once() {
+        let scratch = Scratch::new(false, None);
+        let mut app = scratch.app(Platform::Host);
+        let session = app.server.backend().session().expect("a headless session");
+        let fails = session.spawn_task("probe", "Fails", false, |_| Err("no such file".to_string())).expect("a task starts");
+        let waits = |task: &effectcraft_engine::jobs::TaskCtl| {
+            while !task.cancelled() {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            Err("stopped".to_string())
+        };
+        let cancelled = session.spawn_task("probe", "Waits", false, waits).expect("a task starts");
+        let (engine, heard) = telling(app);
+        engine.request("exec", json!({"command": "jobs.cancel", "params": {"job": cancelled["job"]}})).expect("jobs.cancel answers");
+        let ends: Vec<_> = (0..2)
+            .map(|_| {
+                let (_, record) = heard.recv_timeout(DEADLINE).expect("a task was never told");
+                (record["id"].clone(), record["status"].clone(), record["message"].clone())
+            })
+            .collect();
+        assert_eq!(ends, [(fails["job"].clone(), json!("failed"), json!("no such file")), (cancelled["job"].clone(), json!("cancelled"), json!(""))]);
+        engine.request("exec", json!({"command": "jobs.list"})).expect("jobs.list answers");
+        assert!(heard.try_recv().is_err(), "a task was told twice");
     }
 }

@@ -5,7 +5,7 @@ use crate::Result;
 use crate::app::CraftApp;
 use crate::cancel::CancelToken;
 use crate::error::CraftError;
-use crate::export::{self, ExportCall};
+use crate::export::{self, ExportCall, PROGRESS_INTERVAL};
 use crate::folders::Folders;
 use crate::frames::{FrameBytes, PixelFormat};
 use crate::gpu::GpuChoice;
@@ -14,10 +14,11 @@ use crate::journal::{Journal, Recovery};
 use crate::platform::cpu;
 use crate::preview::SurfaceMaker;
 use crate::surface::Presented;
+use crate::tasks::{TaskListener, Tasks};
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::panic::{self, AssertUnwindSafe};
-use std::sync::mpsc::{self, Receiver, Sender};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle, ThreadId};
 
@@ -52,6 +53,7 @@ pub(crate) enum Message {
     PreviewDetach { turn: PreviewTurn, answer: Answering<()> },
     PreviewHolds { turn: PreviewTurn, answer: Answering<bool> },
     Export { call: ExportCall },
+    ListenForTasks { listener: Option<TaskListener>, answer: Answering<()> },
     Close,
 }
 
@@ -562,6 +564,27 @@ impl Engine {
         self.send(Message::preview_holds(turn))
     }
 
+    /// Tell `listener` of each background task the app lands from now on, in place of the listener told so
+    /// far, and wait for the engine to have taken it; `None` tells nobody (plan §16). Each record is the app's
+    /// own, told once, on the engine thread between two calls, as [`CraftApp::tick`] says. The tasks land
+    /// whether a listener is set or not, and one that landed before this call is not told to `listener`. The
+    /// call waits its turn as any call does, so once it has answered, the listener it replaced hears nothing
+    /// more, and none hears anything once the engine is closed. A listener that panics misses that record
+    /// alone.
+    pub fn listen_for_tasks(&self, listener: Option<TaskListener>) -> Result<()> {
+        self.send_listen_for_tasks(listener)?.wait()
+    }
+
+    /// Hand [`Engine::listen_for_tasks`]'s call to the engine and answer with its [`Answer`], without waiting
+    /// for it, as [`Engine::send_request`] does for a plain call.
+    ///
+    /// # Errors
+    ///
+    /// What [`Engine::send_request`] refuses.
+    pub fn send_listen_for_tasks(&self, listener: Option<TaskListener>) -> Result<Answer<()>> {
+        self.send(|answer| Message::ListenForTasks { listener, answer })
+    }
+
     /// Hand one call to the engine thread and answer with what its caller waits on.
     fn send<T>(&self, message: impl FnOnce(Answering<T>) -> Message) -> Result<Answer<T>> {
         Ok(Answer { waiting: self.submit(message)? })
@@ -683,18 +706,31 @@ fn answer_of<T>(waiting: oneshot::Receiver<Result<T>>) -> Result<T> {
     waiting.recv().map_err(|_| closed())?
 }
 
-/// The engine thread's loop: take one call, run it on the app, answer it, and take the next; then
-/// end the session. Answers with how the session's drop went.
+/// The engine thread's loop: take one call, run it on the app, answer it, tick the app, and take the
+/// next; then end the session. Answers with how the session's drop went.
 ///
 /// One call at a time, in inbox order, because the session is reached only here (plan §16, L1). The
 /// loop ends at `Close` or when every handle has dropped the inbox. While an export runs, calls
 /// that arrive are taken into `pending` at the export's beats, in order, and run from there before
 /// anything made after them (plan §13, L3); `pending` is why the loop takes its next message from
-/// it before it waits on the inbox.
+/// it before it waits on the inbox. The app is ticked after each call and, while its last tick said
+/// work runs, at each beat that passes with no call ([`CraftApp::tick`]): only here, so no tick runs
+/// while a call is being answered.
 fn run(mut app: Box<dyn CraftApp>, incoming: Receiver<Message>, closing: CancelToken, journal: Option<Journal>, choice: GpuChoice) -> Result<()> {
     let mut pending: VecDeque<Message> = VecDeque::new();
     let mut gpu = GpuLifecycle::start(&mut *app, choice);
-    while let Some(message) = next_message(&mut pending, &incoming) {
+    let mut tasks = Tasks::default();
+    loop {
+        let message = match next_message(&mut pending, &incoming, tasks.running) {
+            Next::Call(message) => message,
+            // A tick runs the app as a call does, so it too starts on no lost device.
+            Next::Beat => {
+                gpu.settle(&mut *app);
+                tasks.tick(&mut *app);
+                continue;
+            }
+            Next::End => break,
+        };
         // A device that failed since the last call is dropped before this one runs, whatever the call is
         // (plan §17, L7), so no call of the app, an export's included, starts on a lost device.
         if !matches!(message, Message::Close) {
@@ -702,6 +738,10 @@ fn run(mut app: Box<dyn CraftApp>, incoming: Receiver<Message>, closing: CancelT
         }
         match message {
             Message::Close => break,
+            Message::ListenForTasks { listener, answer } => answer_call(answer, || {
+                tasks.listen(listener);
+                Ok(())
+            }),
             Message::SuspendGpu { answer } => answer_call(answer, || {
                 gpu.suspend(&mut *app);
                 Ok(())
@@ -724,6 +764,7 @@ fn run(mut app: Box<dyn CraftApp>, incoming: Receiver<Message>, closing: CancelT
                 export::EngineSide { inbox: &incoming, pending: &mut pending, closing: &closing, journal: journal.as_ref() },
             ),
         }
+        tasks.tick(&mut *app);
     }
     // Calls queued behind the close are refused now, not after the session's drop has run: those
     // still in the inbox, and those an export's beats took out of it, which wait in `pending`.
@@ -735,8 +776,10 @@ fn run(mut app: Box<dyn CraftApp>, incoming: Receiver<Message>, closing: CancelT
     // and wgpu's, and a panic there is the close's answer rather than a thread that died outside its
     // guard. The session's drop is app code too, guarded the same way, and runs whatever the surface's did.
     let gpu = guarded(move || drop(gpu));
+    // The listener is the caller's code, let go of behind the same guard, before the session it heard of.
+    let listener = guarded(move || drop(tasks));
     let session = guarded(move || drop(app));
-    gpu.and(session)
+    gpu.and(listener).and(session)
 }
 
 /// Run one call behind the never-crash guard and send what it answered, or the panic it ended in, back
@@ -748,12 +791,30 @@ pub(crate) fn answer_call<T>(answer: Answering<T>, call: impl FnOnce() -> Result
     let _ = answer.send(guarded(call).flatten());
 }
 
-/// The message to run next: one kept waiting during an export first, in the order it arrived, and
-/// otherwise the next the inbox holds.
-fn next_message(pending: &mut VecDeque<Message>, incoming: &Receiver<Message>) -> Option<Message> {
-    match pending.pop_front() {
-        Some(message) => Some(message),
-        None => incoming.recv().ok(),
+/// What the engine thread does next.
+enum Next {
+    /// Run this call.
+    Call(Message),
+    /// Tick the app: a beat passed with no call while its work runs.
+    Beat,
+    /// End: every handle has dropped the inbox.
+    End,
+}
+
+/// What to do next: run a call kept waiting during an export first, in the order it arrived, and otherwise
+/// the next the inbox holds, waited for at most one beat ([`PROGRESS_INTERVAL`]) while the app's work is
+/// `running`, and for as long as it takes while none is.
+fn next_message(pending: &mut VecDeque<Message>, incoming: &Receiver<Message>, running: bool) -> Next {
+    if let Some(message) = pending.pop_front() {
+        return Next::Call(message);
+    }
+    if !running {
+        return incoming.recv().map_or(Next::End, Next::Call);
+    }
+    match incoming.recv_timeout(PROGRESS_INTERVAL) {
+        Ok(message) => Next::Call(message),
+        Err(RecvTimeoutError::Timeout) => Next::Beat,
+        Err(RecvTimeoutError::Disconnected) => Next::End,
     }
 }
 

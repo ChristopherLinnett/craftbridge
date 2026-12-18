@@ -8,6 +8,7 @@ use crate::frames::{FrameBytes, PixelFormat};
 use crate::native_reply::NativeReply;
 use crate::progress::ProgressListener;
 use crate::recovery::Recovery;
+use crate::tasks::TaskListener;
 use craftbridge_core::SurfaceMaker;
 use serde_json::Value;
 use std::sync::Arc;
@@ -189,6 +190,14 @@ impl Engine {
     /// [`Engine::has_preview_surface`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
     pub async fn has_preview_surface_with_turn(&self, turn: PreviewTurn) -> Result<bool, CraftError> {
         self.core.send_has_preview_surface(turn)?.answered().await
+    }
+
+    /// Tell `listener` of each background task that lands from now on, in place of the listener told so far,
+    /// as the JSON text of the app's own record of it; `None` tells nobody. It waits its turn as every call
+    /// does, so once it answers, the listener it replaced hears nothing more.
+    pub async fn listen_for_tasks(&self, listener: Option<Arc<dyn TaskListener>>) -> Result<(), CraftError> {
+        let told = listener.map(|listener| -> craftbridge_core::TaskListener { Box::new(move |record: Value| listener.landed(record.to_string())) });
+        self.core.send_listen_for_tasks(told)?.answered().await
     }
 
     /// Stop the engine after the calls it has accepted. Stopping twice is not an error.

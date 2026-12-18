@@ -816,6 +816,13 @@ public protocol EngineProtocol: AnyObject, Sendable {
     func hasPreviewSurfaceWithTurn(turn: PreviewTurn) async throws -> Bool
 
     /**
+     * Tell `listener` of each background task that lands from now on, in place of the listener told so far,
+     * as the JSON text of the app's own record of it; `None` tells nobody. It waits its turn as every call
+     * does, so once it answers, the listener it replaced hears nothing more.
+     */
+    func listenForTasks(listener: TaskListener?) async throws
+
+    /**
      * Answer one line of the app's MCP transport with the one line it replies with, or `None` for a
      * line that needs no reply. A closed engine and a caught panic throw, as `request` does.
      */
@@ -1102,6 +1109,27 @@ open class Engine: EngineProtocol, @unchecked Sendable {
                 completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_i8,
                 freeFunc: ffi_craftbridge_core_ffi_rust_future_free_i8,
                 liftFunc: FfiConverterBool.lift,
+                errorHandler: FfiConverterTypeCraftError_lift
+            )
+    }
+
+    /**
+     * Tell `listener` of each background task that lands from now on, in place of the listener told so far,
+     * as the JSON text of the app's own record of it; `None` tells nobody. It waits its turn as every call
+     * does, so once it answers, the listener it replaced hears nothing more.
+     */
+    open func listenForTasks(listener: TaskListener?) async throws {
+        return
+            try await uniffiRustCallAsync(
+                rustFutureFunc: {
+                    uniffi_craftbridge_core_ffi_fn_method_engine_listen_for_tasks(
+                        self.uniffiCloneHandle(), FfiConverterOptionTypeTaskListener.lower(listener)
+                    )
+                },
+                pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_void,
+                completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_void,
+                freeFunc: ffi_craftbridge_core_ffi_rust_future_free_void,
+                liftFunc: { $0 },
                 errorHandler: FfiConverterTypeCraftError_lift
             )
     }
@@ -1840,6 +1868,202 @@ public func FfiConverterTypeProgressListener_lift(_ handle: UInt64) throws -> Pr
 #endif
 public func FfiConverterTypeProgressListener_lower(_ value: ProgressListener) -> UInt64 {
     return FfiConverterTypeProgressListener.lower(value)
+}
+
+/// Told of each background task that lands, on the engine's thread, between two calls. The engine ignores a
+/// listener that fails, so a listener that throws misses that record alone.
+public protocol TaskListener: AnyObject, Sendable {
+
+    /**
+     * One task that landed, as the JSON text of the app's own record of it.
+     */
+    func landed(record: String)
+
+}
+/// Told of each background task that lands, on the engine's thread, between two calls. The engine ignores a
+/// listener that fails, so a listener that throws misses that record alone.
+open class TaskListenerImpl: TaskListener, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+    #if swift(>=5.8)
+        @_documentation(visibility: private)
+    #endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+    #if swift(>=5.8)
+        @_documentation(visibility: private)
+    #endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+    #if swift(>=5.8)
+        @_documentation(visibility: private)
+    #endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+    #if swift(>=5.8)
+        @_documentation(visibility: private)
+    #endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_craftbridge_core_ffi_fn_clone_tasklistener(self.handle, $0) }
+    }
+    // No primary constructor declared for this class.
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_craftbridge_core_ffi_fn_free_tasklistener(handle, $0) }
+    }
+
+    /**
+     * One task that landed, as the JSON text of the app's own record of it.
+     */
+    open func landed(record: String) {
+        try! rustCall {
+            uniffiCallStatus in
+            uniffi_craftbridge_core_ffi_fn_method_tasklistener_landed(
+                self.uniffiCloneHandle(),
+                FfiConverterString.lower(record), uniffiCallStatus
+            )
+        }
+    }
+
+}
+
+// Put the implementation in a struct so we don't pollute the top-level namespace
+private struct UniffiCallbackInterfaceTaskListener {
+
+    // Create the VTable using a series of closures.
+    // Swift automatically converts these into C callback functions.
+    //
+    // Store the vtable directly.
+    static let vtable: UniffiVTableCallbackInterfaceTaskListener = UniffiVTableCallbackInterfaceTaskListener(
+        uniffiFree: { (uniffiHandle: UInt64) -> Void in
+            do {
+                try FfiConverterTypeTaskListener.handleMap.remove(handle: uniffiHandle)
+            } catch {
+                print("Uniffi callback interface TaskListener: handle missing in uniffiFree")
+            }
+        },
+        uniffiClone: { (uniffiHandle: UInt64) -> UInt64 in
+            do {
+                return try FfiConverterTypeTaskListener.handleMap.clone(handle: uniffiHandle)
+            } catch {
+                fatalError("Uniffi callback interface TaskListener: handle missing in uniffiClone")
+            }
+        },
+        landed: {
+            (
+                uniffiHandle: UInt64,
+                record: RustBuffer,
+                uniffiOutReturn: UnsafeMutableRawPointer,
+                uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
+            ) in
+            let makeCall = {
+                () throws -> Void in
+                guard let uniffiObj = try? FfiConverterTypeTaskListener.handleMap.get(handle: uniffiHandle) else {
+                    throw UniffiInternalError.unexpectedStaleHandle
+                }
+                return uniffiObj.landed(
+                    record: try FfiConverterString.lift(record)
+                )
+            }
+
+            let writeReturn = { () }
+            uniffiTraitInterfaceCall(
+                callStatus: uniffiCallStatus,
+                makeCall: makeCall,
+                writeReturn: writeReturn
+            )
+        }
+    )
+
+    // Rust stores this pointer for future callback invocations, so it must live
+    // for the process lifetime (not just for the init function call).
+    //
+    // `nonisolated(unsafe)` is needed under Swift 6 strict concurrency.
+    // This is safe because the pointee is initialized once during static init
+    // and never mutated by either side of the FFI.  Its fields are C function pointers.
+    nonisolated(unsafe) static let vtablePtr: UnsafePointer<UniffiVTableCallbackInterfaceTaskListener> = {
+        let ptr = UnsafeMutablePointer<UniffiVTableCallbackInterfaceTaskListener>.allocate(capacity: 1)
+        ptr.initialize(to: vtable)
+        return UnsafePointer(ptr)
+    }()
+}
+
+private func uniffiCallbackInitTaskListener() {
+    uniffi_craftbridge_core_ffi_fn_init_callback_vtable_tasklistener(UniffiCallbackInterfaceTaskListener.vtablePtr)
+}
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTaskListener: FfiConverter {
+    fileprivate static let handleMap = UniffiHandleMap<TaskListener>()
+
+    typealias FfiType = UInt64
+    typealias SwiftType = TaskListener
+
+    public static func lift(_ handle: UInt64) throws -> TaskListener {
+        if (handle & 1) == 0 {
+            // Rust-generated handle, construct a new class that uses the handle to implement the
+            // interface
+            return TaskListenerImpl(unsafeFromHandle: handle)
+        } else {
+            // Swift-generated handle, get the object from the handle map
+            return try handleMap.remove(handle: handle)
+        }
+    }
+
+    public static func lower(_ value: TaskListener) -> UInt64 {
+        if let rustImpl = value as? TaskListenerImpl {
+            // Rust-implemented object.  Clone the handle and return it
+            return rustImpl.uniffiCloneHandle()
+        } else {
+            // Swift object, generate a new vtable handle and return that.
+            return handleMap.insert(obj: value)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TaskListener {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: TaskListener, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTaskListener_lift(_ handle: UInt64) throws -> TaskListener {
+    return try FfiConverterTypeTaskListener.lift(handle)
+}
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTaskListener_lower(_ value: TaskListener) -> UInt64 {
+    return FfiConverterTypeTaskListener.lower(value)
 }
 
 public struct CodecInfo: Equatable, Hashable {
@@ -2774,6 +2998,30 @@ private struct FfiConverterOptionString: FfiConverterRustBuffer {
 #if swift(>=5.8)
     @_documentation(visibility: private)
 #endif
+private struct FfiConverterOptionTypeTaskListener: FfiConverterRustBuffer {
+    typealias SwiftType = TaskListener?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeTaskListener.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeTaskListener.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
 private struct FfiConverterSequenceString: FfiConverterRustBuffer {
     typealias SwiftType = [String]
 
@@ -3031,6 +3279,9 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_method_engine_has_preview_surface_with_turn() != 45653 {
         return InitializationResult.apiChecksumMismatch
     }
+    if uniffi_craftbridge_core_ffi_checksum_method_engine_listen_for_tasks() != 37222 {
+        return InitializationResult.apiChecksumMismatch
+    }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_mcp() != 14783 {
         return InitializationResult.apiChecksumMismatch
     }
@@ -3085,6 +3336,9 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_method_progresslistener_progress() != 54350 {
         return InitializationResult.apiChecksumMismatch
     }
+    if uniffi_craftbridge_core_ffi_checksum_method_tasklistener_landed() != 35027 {
+        return InitializationResult.apiChecksumMismatch
+    }
     if uniffi_craftbridge_core_ffi_checksum_constructor_canceltoken_new() != 38661 {
         return InitializationResult.apiChecksumMismatch
     }
@@ -3093,6 +3347,7 @@ private let initializationResult: InitializationResult = {
     }
 
     uniffiCallbackInitProgressListener()
+    uniffiCallbackInitTaskListener()
     return InitializationResult.ok
 }()
 
