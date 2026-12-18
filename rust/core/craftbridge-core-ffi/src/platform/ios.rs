@@ -15,7 +15,7 @@ use crate::engine::{Engine, PreviewTurn};
 use crate::error::CraftError;
 use crate::platform::{Held, OnSurface};
 use craftbridge_core::gpu::validated;
-use craftbridge_core::preview::NO_DEVICE;
+use craftbridge_core::gpu_refusal::{LAYER_UNMADE, need_device};
 use craftbridge_core::{CraftError as CoreError, GpuDevice, PreviewTexture, Surface, SurfaceMaker};
 use objc2::rc::Retained;
 use objc2_core_foundation::CFRetained;
@@ -58,14 +58,14 @@ impl Held for AppLayer {
 /// The preview surface on the app's layer: the wgpu surface made from the layer on the engine's device,
 /// on top of the layer itself, which the surface holds for as long as it lives.
 fn preview(gpu: &GpuDevice, layer: AppLayer) -> craftbridge_core::Result<OnSurface<AppLayer>> {
-    let instance = gpu.instance().ok_or_else(|| CoreError::gpu(NO_DEVICE))?;
+    let instance = need_device(gpu.instance())?;
     let pointer = std::ptr::from_ref(&*layer.0).cast::<c_void>();
     // SAFETY: wgpu asks for a valid object to make the surface on, and the pointer is the `CAMetalLayer`
     // `layer` holds a retain of, live for the whole call. Past the call wgpu's Metal surface takes a
     // retain of its own (`wgpu-hal`'s `metal::Surface::from_layer`), and the `OnSurface` made here drops
     // the surface before the layer's holder, so the layer outlives every read the surface makes of it.
     let surface = unsafe { instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::CoreAnimationLayer(pointer.cast_mut())) }
-        .map_err(|failure| CoreError::gpu(format!("the layer cannot become a preview surface: {failure}")))?;
+        .map_err(|failure| CoreError::gpu(format!("{LAYER_UNMADE}{failure}")))?;
     Ok(OnSurface { surface, holder: layer })
 }
 
@@ -132,7 +132,7 @@ impl AppPixelBuffer {
 /// The preview target on the app's pixel buffer: a texture over its IOSurface, on the `gpu`'s device,
 /// with the buffer as the holder the target keeps until it lets the texture's memory go.
 fn on_buffer(gpu: &GpuDevice, buffer: AppPixelBuffer) -> craftbridge_core::Result<Surface> {
-    let (_, device, _) = gpu.parts().ok_or_else(|| CoreError::gpu(NO_DEVICE))?;
+    let (_, device, _) = need_device(gpu.parts())?;
     let texture = texture_over(device, &buffer.surface)?;
     Surface::new_on_texture(texture, Box::new(buffer), gpu)
 }

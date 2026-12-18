@@ -480,10 +480,12 @@ impl Engine {
 
     /// Draw one preview frame and wait for the engine's answer (plan §14, §16, §17). The call runs
     /// on the app's [`CraftApp::present`] with the attached surface, so it waits behind an export
-    /// in the order it was made, as every other call (plan §13, L3). With no surface attached —
-    /// never attached, after an attach that failed, after [`Engine::detach_preview`], or after the
-    /// GPU was dropped — it answers [`CraftError::Gpu`] `{ "no surface" }` and the session is
-    /// untouched, and so does a surface that is lost or fails: §17's answers, none of them a panic,
+    /// in the order it was made, as every other call (plan §13, L3). With no device — the engine on
+    /// the CPU, or the GPU dropped, and its surface with it — it is refused as an attach is, and with a
+    /// device and no surface attached — never attached, after an attach that failed or after
+    /// [`Engine::detach_preview`] — it answers [`CraftError::Gpu`] `{ "no surface" }`, in the one order
+    /// [`crate::gpu_refusal`] writes; the session is untouched either way, and so it is by a
+    /// surface that is lost or fails: §17's answers, none of them a panic,
     /// none of them the session's end. A panic inside the app is answered as [`CraftError::Internal`]
     /// and the session stays, and a call made from inside one of this engine's own calls is refused
     /// with `Internal` at once.
@@ -1269,13 +1271,13 @@ mod tests {
         engine.attach_preview(Scripted::new(size, acquisitions).maker()).expect("a scripted surface attaches to the host's device");
     }
 
-    /// §17's empty answer: `present` with nothing attached, and `detach_preview` on an engine that
-    /// never attached or already detached, without touching the session; after close the present is
-    /// refused as every call is.
+    /// §17's empty answer: `present` with nothing attached on the device the engine holds, and
+    /// `detach_preview` on an engine that never attached or already detached, without touching the
+    /// session; after close the present is refused as every call is.
     #[test]
     fn a_present_without_a_surface_answers_gpu_and_keeps_the_session() {
         let (app, _shared) = FakeApp::new();
-        let engine = Engine::start(app, GpuChoice::CpuOnly).unwrap();
+        let engine = Engine::start(app, GpuChoice::Preferred).unwrap();
         // §17's own words for the empty answer, written out rather than read from a constant.
         assert_eq!(engine.present(Value::Null), Err(CraftError::gpu("no surface")));
         assert_eq!(call(&engine, "echo"), Ok(Value::Null), "the refused present left the session untouched");

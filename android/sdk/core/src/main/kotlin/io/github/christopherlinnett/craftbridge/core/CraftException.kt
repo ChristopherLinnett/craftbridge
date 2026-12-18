@@ -3,6 +3,8 @@
 
 package io.github.christopherlinnett.craftbridge.core
 
+import io.github.christopherlinnett.craftbridge.ffi.core.GpuRefusal
+import io.github.christopherlinnett.craftbridge.ffi.core.craftErrorGpuRefusal
 import io.github.christopherlinnett.craftbridge.ffi.core.craftErrorMessage
 import io.github.christopherlinnett.craftbridge.ffi.core.CraftException as BoundaryException
 
@@ -76,12 +78,21 @@ public class IoException(
     message: String,
 ) : CraftException(message)
 
-/** A graphics device or surface that would not be made. */
+/** A graphics device or surface that would not be made, or a preview the GPU refused to attach or draw. */
 public class GpuException(
     /** The device or surface that failed, in the driver's or the core's words. */
     public val detail: String,
     message: String,
-) : CraftException(message)
+    /**
+     * Why the GPU refused, which for a refusal of [Engine.attachPreview] or [Engine.present] says what the
+     * app does next, as the Android guide's table does. The core reads it for every `GpuException` an
+     * engine's call throws; only one an app makes without a reason carries none.
+     */
+    public val reason: GpuRefusal?,
+) : CraftException(message) {
+    /** The failure an app makes in its own tests with the words it wants and no reason. */
+    public constructor(detail: String, message: String) : this(detail, message, null)
+}
 
 /** A failure no row of the table fits: a caught panic, after which the engine keeps the document, or a call it can no longer answer. */
 public class InternalErrorException(
@@ -120,10 +131,14 @@ public class ProjectReplacedException(
 
 /**
  * The core's exception for what the boundary answered with. Each variant is one row of the table, and
- * [words] is the sentence the core gives that failure: the boundary carries the parts of a failure and
- * the core alone knows how they read, so the words are asked of it ([mapped]) and not rebuilt here.
+ * [words] is the sentence the core gives that failure, and [gpuRefusal] the reason it reads in a `Gpu`'s:
+ * the boundary carries the parts of a failure and the core alone knows how they read, so both are asked of
+ * it ([mapped]) and not rebuilt here.
  */
-internal fun BoundaryException.asCoreException(words: String): CraftException =
+internal fun BoundaryException.asCoreException(
+    words: String,
+    gpuRefusal: GpuRefusal? = null,
+): CraftException =
     when (this) {
         is BoundaryException.InvalidParams -> InvalidParamsException(detail, words)
         is BoundaryException.CommandFailed -> CommandFailedException(command, detail, step, words)
@@ -131,7 +146,7 @@ internal fun BoundaryException.asCoreException(words: String): CraftException =
         is BoundaryException.Unsupported -> UnsupportedException(detail, words)
         is BoundaryException.Cancelled -> CancelledException(words)
         is BoundaryException.Io -> IoException(detail, words)
-        is BoundaryException.Gpu -> GpuException(detail, words)
+        is BoundaryException.Gpu -> GpuException(detail, words, gpuRefusal)
         is BoundaryException.Internal -> InternalErrorException(detail, words)
         is BoundaryException.Busy -> BusyException(detail, words)
     }
@@ -145,7 +160,7 @@ internal inline fun <R> mapped(call: () -> R): R =
     try {
         call()
     } catch (refused: BoundaryException) {
-        throw refused.asCoreException(craftErrorMessage(refused))
+        throw refused.asCoreException(craftErrorMessage(refused), craftErrorGpuRefusal(refused))
     }
 
 /**

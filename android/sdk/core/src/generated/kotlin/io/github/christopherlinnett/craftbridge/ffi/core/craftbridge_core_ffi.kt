@@ -730,6 +730,8 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_craftbridge_core_ffi_checksum_func_set_device_codecs(
     ): Int
+    external fun uniffi_craftbridge_core_ffi_checksum_func_craft_error_gpu_refusal(
+    ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_func_craft_error_message(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer(
@@ -906,6 +908,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_craftbridge_core_ffi_fn_func_set_device_codecs(`codecs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    external fun uniffi_craftbridge_core_ffi_fn_func_craft_error_gpu_refusal(`error`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_craftbridge_core_ffi_fn_func_craft_error_message(`error`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_craftbridge_core_ffi_fn_func_attach_metal_layer(`engine`: Long,`layer`: Long,
@@ -1040,6 +1044,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_func_set_device_codecs() and 0xFFFF) != 51457) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_func_craft_error_gpu_refusal() and 0xFFFF) != 16015) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_func_craft_error_message() and 0xFFFF) != 64800) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -1085,7 +1092,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_mcp() and 0xFFFF) != 14783) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_present() and 0xFFFF) != 5225) {
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_present() and 0xFFFF) != 44545) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_present_shown() and 0xFFFF) != 58229) {
@@ -1995,8 +2002,9 @@ public interface EngineInterface {
     
     /**
      * Draw one frame on the preview surface the app attached, and show it: the parameters are the app's
-     * `present` call's, and the frame waits its turn behind a running export as every call does. With
-     * nothing attached it throws `Gpu` with `no surface`; a surface lost or changed mid-preview throws
+     * `present` call's, and the frame waits its turn behind a running export as every call does. With no
+     * device it throws the `Gpu` an attach throws, and with a device and nothing attached `Gpu` with `no
+     * surface`; a surface lost or changed mid-preview throws
      * `Gpu` too — the session is kept either way, and the next `present` draws once the surface answers
      * again or a new one is attached.
      */
@@ -2419,8 +2427,9 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
     
     /**
      * Draw one frame on the preview surface the app attached, and show it: the parameters are the app's
-     * `present` call's, and the frame waits its turn behind a running export as every call does. With
-     * nothing attached it throws `Gpu` with `no surface`; a surface lost or changed mid-preview throws
+     * `present` call's, and the frame waits its turn behind a running export as every call does. With no
+     * device it throws the `Gpu` an attach throws, and with a device and nothing attached `Gpu` with `no
+     * surface`; a surface lost or changed mid-preview throws
      * `Gpu` too — the session is kept either way, and the next `present` draws once the surface answers
      * again or a new one is attached.
      */
@@ -4417,6 +4426,44 @@ public object FfiConverterTypeGpuChoice: FfiConverterRustBuffer<GpuChoice> {
 
 
 
+enum class GpuRefusal {
+    
+    SURFACE_CHANGED,
+    SURFACE_LOST,
+    NO_SURFACE,
+    NO_DEVICE,
+    SURFACE_REFUSED,
+    DEVICE_ERROR;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeGpuRefusal: FfiConverterRustBuffer<GpuRefusal> {
+    override fun read(buf: ByteBuffer) = try {
+        GpuRefusal.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: GpuRefusal) = 4UL
+
+    override fun write(value: GpuRefusal, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
 enum class PixelFormat {
     
     PNG,
@@ -4685,6 +4732,38 @@ public object FfiConverterOptionalTypeTaskListener: FfiConverterRustBuffer<TaskL
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeGpuRefusal: FfiConverterRustBuffer<GpuRefusal?> {
+    override fun read(buf: ByteBuffer): GpuRefusal? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeGpuRefusal.read(buf)
+    }
+
+    override fun allocationSize(value: GpuRefusal?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeGpuRefusal.allocationSize(value)
+        }
+    }
+
+    override fun write(value: GpuRefusal?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeGpuRefusal.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
     override fun read(buf: ByteBuffer): List<kotlin.String> {
         val len = buf.getInt()
@@ -4786,6 +4865,23 @@ public object FfiConverterSequenceTypeRecoveryNote: FfiConverterRustBuffer<List<
         FfiConverterSequenceTypeCodecInfo.lower(`codecs`),_status)
 }
     
+    
+
+        /**
+         * Why a GPU preview refused the attach or present that threw `error`: the reason a `Gpu` carries in its
+         * words, as the core reads it, and none for any other variant. The bindings' `Gpu` carries its words
+         * alone, so every language asks the core here, as it asks [`craft_error_message`] for the words, and no
+         * language reads the words itself.
+         */ fun `craftErrorGpuRefusal`(`error`: CraftException): GpuRefusal? {
+            return FfiConverterOptionalTypeGpuRefusal.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_craftbridge_core_ffi_fn_func_craft_error_gpu_refusal(
+    
+        
+        FfiConverterTypeCraftError.lower(`error`),_status)
+}
+    )
+    }
     
 
         /**

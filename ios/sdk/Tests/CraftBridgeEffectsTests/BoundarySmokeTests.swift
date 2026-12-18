@@ -74,6 +74,9 @@ private final class Calls {
 /// the count the export checks on both sides use.
 private let smokeFrames = 300
 
+/// What the smoke engine, which renders on the CPU, answers a preview: it has no device to preview on.
+private let noDevice = CraftError.Gpu(detail: "there is no device to preview on")
+
 @Suite(Removing(name: smokeFoldersName), .timeLimit(.minutes(10)))
 struct BoundarySmokeTests {
     @Test func smokeChecksCallEveryCallableOfTheBoundaryAsTheLibrarysOwnMetadataListsThem() async throws {
@@ -166,23 +169,29 @@ struct BoundarySmokeTests {
         )
         #expect(frame.data.count == 64 * 36 * 4, "the frame's bytes are not one RGBA pixel each: \(frame.data.count)")
 
-        // The preview, from an engine holding nothing: the engine's own answer is no surface, and
-        // detaching nothing is fine. iOS has no Android window, so every window call answers so.
+        // The preview, from an engine on the CPU holding nothing: the engine's own answer is that it has no
+        // device to preview on, and detaching nothing is fine. iOS has no Android window, so every window
+        // call answers so.
         let holding = try await calls.made("Engine.has_preview_surface") { try await engine.hasPreviewSurface() }
         #expect(!holding, "a fresh engine answered that it previews")
         try await calls.made("Engine.detach_preview") { try await engine.detachPreview() }
         await #expect(
-            throws: CraftError.Gpu(detail: "no surface"),
-            "a present with nothing attached was not answered the core's Gpu \"no surface\""
+            throws: noDevice,
+            "a present with no device was not answered the core's Gpu that says so"
         ) {
             try await calls.made("Engine.present") { try await engine.present(params: "{}") }
         }
         await #expect(
-            throws: CraftError.Gpu(detail: "no surface"),
-            "the present that asked what became of its frame was not answered the core's Gpu \"no surface\""
+            throws: noDevice,
+            "the present that asked what became of its frame was not answered the core's Gpu that says so"
         ) {
             try await calls.made("Engine.present_shown") { try await engine.presentShown(params: "{}") }
         }
+        // The reason the core reads in that refusal, which `CraftError.gpuRefusal` answers.
+        let reason = await calls.made("craft_error_gpu_refusal") {
+            craftErrorGpuRefusal(error: noDevice)
+        }
+        #expect(reason == .noDevice, "the core read a present with no device as \(String(describing: reason))")
         let noWindow = "this platform has no Android window to preview on"
         await #expect(throws: CraftError.Unsupported(detail: noWindow)) {
             try await calls.made("Engine.attach_window") { try await engine.attachWindow(id: 999_999) }
@@ -213,12 +222,12 @@ struct BoundarySmokeTests {
         try await calls.made("Engine.detach_preview_with_turn") {
             try await engine.detachPreviewWithTurn(turn: .unlessBusy)
         }
-        await #expect(throws: CraftError.Gpu(detail: "no surface")) {
+        await #expect(throws: noDevice) {
             try await calls.made("Engine.present_with_turn") {
                 try await engine.presentWithTurn(params: "{}", turn: .unlessBusy)
             }
         }
-        await #expect(throws: CraftError.Gpu(detail: "no surface")) {
+        await #expect(throws: noDevice) {
             _ = try await calls.made("Engine.present_shown_with_turn") {
                 try await engine.presentShownWithTurn(params: "{}", turn: .unlessBusy)
             }

@@ -19,6 +19,7 @@ use crate::Result;
 use crate::blit::{Blit, Output};
 use crate::error::CraftError;
 use crate::gpu::{Platform, validated};
+use crate::gpu_refusal::{NO_ALPHA_MODE, NO_FIFO, NO_FORMAT, SURFACE_CHANGED, SURFACE_LOST};
 use std::mem::ManuallyDrop;
 use std::time::Duration;
 
@@ -147,19 +148,17 @@ impl Choice {
     /// offered: for the alpha mode, the modes of the ask's own rows, so an attach that asked to carry
     /// the composition's alpha reads which modes would have carried it and can attach without the ask.
     pub(crate) fn from_capabilities_with_alpha(platform: Platform, capabilities: &wgpu::SurfaceCapabilities, alpha: PreviewAlpha) -> Result<Self> {
-        let format = preferred_formats(platform).iter().copied().find(|format| capabilities.formats.contains(format)).ok_or_else(|| {
-            CraftError::gpu(format!("the preview surface offers none of the formats {:?}, only {:?}", preferred_formats(platform), capabilities.formats))
-        })?;
+        let format = preferred_formats(platform)
+            .iter()
+            .copied()
+            .find(|format| capabilities.formats.contains(format))
+            .ok_or_else(|| CraftError::gpu(format!("{NO_FORMAT}{:?}, only {:?}", preferred_formats(platform), capabilities.formats)))?;
         if !capabilities.present_modes.contains(&wgpu::PresentMode::Fifo) {
-            return Err(CraftError::gpu(format!("the preview surface does not offer Fifo, only {:?}", capabilities.present_modes)));
+            return Err(CraftError::gpu(format!("{NO_FIFO}{:?}", capabilities.present_modes)));
         }
         let rows = alpha_modes(platform, alpha);
         let (alpha_mode, output) = rows.iter().copied().find(|(mode, _)| capabilities.alpha_modes.contains(mode)).ok_or_else(|| {
-            CraftError::gpu(format!(
-                "the preview surface offers none of the alpha modes {:?}, only {:?}",
-                rows.iter().map(|(mode, _)| mode).collect::<Vec<_>>(),
-                capabilities.alpha_modes
-            ))
+            CraftError::gpu(format!("{NO_ALPHA_MODE}{:?}, only {:?}", rows.iter().map(|(mode, _)| mode).collect::<Vec<_>>(), capabilities.alpha_modes))
         })?;
         Ok(Self { format, alpha_mode, output })
     }
@@ -236,11 +235,12 @@ enum Fault {
 }
 
 impl Fault {
-    /// The error the call answers, in words the app can show: `Gpu`, the row §14 gives a surface failure.
+    /// The error the call answers, in words the app can show: `Gpu`, the row §14 gives a surface failure,
+    /// in the words of its reason ([`crate::GpuRefusal`]): a validation error is the device's.
     fn error(self) -> CraftError {
         CraftError::gpu(match self {
-            Self::Outdated => "the preview surface changed size or format; it is configured again, so the next frame draws",
-            Self::Lost => "the preview surface was lost; attach a new surface to preview again",
+            Self::Outdated => SURFACE_CHANGED,
+            Self::Lost => SURFACE_LOST,
             Self::Validation => "the preview surface reported a validation error",
         })
     }
@@ -589,7 +589,8 @@ pub(crate) mod tests {
     use super::*;
     use crate::blit::tests::{assert_matches, frame as texels, ramp_frame, reference, target};
     use crate::gpu::GpuDevice;
-    use crate::testing::{BOTH, EVERYTHING, MODES, Rig, Scripted, caps, gpu_and_rig, read_back, refuse, rig, texture};
+    use crate::gpu_refusal::GpuRefusal;
+    use crate::testing::{BOTH, EVERYTHING, MODES, Rig, Scripted, caps, gpu_and_rig, read_back, refusal, refuse, rig, texture};
     use std::cell::Cell;
     use std::sync::{Arc, Mutex};
 
@@ -976,6 +977,64 @@ pub(crate) mod tests {
         // The surface is not lost by it: the next present asks again.
         assert_eq!(surface.present(&rig.device, &rig.queue, &frame(&rig)), Err(CraftError::Gpu { message }));
         assert_eq!(scripted.acquired(), 2);
+    }
+
+    /// A resize refuses as `SurfaceChanged` whichever way it is found, from the handle's size before an
+    /// acquire or as wgpu's own outdated answer to one, and the present after it asks for a frame again.
+    #[test]
+    fn a_resize_found_either_way_refuses_as_surface_changed() {
+        let rig = rig();
+        let scripted = Scripted::new((16, 16), [wgpu::CurrentSurfaceTexture::Outdated, wgpu::CurrentSurfaceTexture::Timeout]);
+        let mut surface = PreviewSurface::attach(scripted.clone(), &rig.adapter, &rig.device).expect("attached");
+        let mut present = || surface.present(&rig.device, &rig.queue, &frame(&rig));
+        scripted.set_size((32, 16));
+        assert_eq!(refusal(present()), Some(GpuRefusal::SurfaceChanged), "from the handle's size");
+        assert_eq!(scripted.acquired(), 0, "the handle's size refused before any acquire");
+        assert_eq!(refusal(present()), Some(GpuRefusal::SurfaceChanged), "from wgpu's answer");
+        assert_eq!(present(), Ok(Presented::Skipped), "the next present asks again");
+        assert_eq!(scripted.acquired(), 2);
+    }
+
+    /// A lost surface refuses as `SurfaceLost`, on the present that finds it lost and on every one after.
+    #[test]
+    fn a_lost_surface_refuses_as_surface_lost_on_every_present() {
+        let rig = rig();
+        let scripted = Scripted::new((16, 16), [wgpu::CurrentSurfaceTexture::Lost, wgpu::CurrentSurfaceTexture::Timeout]);
+        let mut surface = PreviewSurface::attach(scripted.clone(), &rig.adapter, &rig.device).expect("attached");
+        for which in ["the present that finds it lost", "the present after it"] {
+            assert_eq!(refusal(surface.present(&rig.device, &rig.queue, &frame(&rig))), Some(GpuRefusal::SurfaceLost), "{which}");
+        }
+        assert_eq!(scripted.acquired(), 1, "the present after it asked the lost surface for nothing");
+    }
+
+    /// A surface that offers no format, no `Fifo` or no alpha mode the attach can take refuses the attach
+    /// as `SurfaceRefused`.
+    #[test]
+    fn a_surface_the_attach_cannot_use_refuses_as_surface_refused() {
+        let rig = rig();
+        let lacking = [
+            ("no format", caps(&[wgpu::TextureFormat::Rgba16Float], &MODES, &EVERYTHING)),
+            ("no Fifo", caps(&BOTH, &[wgpu::PresentMode::Mailbox], &EVERYTHING)),
+            ("no alpha mode", caps(&BOTH, &MODES, &[wgpu::CompositeAlphaMode::PreMultiplied])),
+        ];
+        for (what, offered) in lacking {
+            let scripted = Scripted::new((16, 16), []);
+            scripted.set_caps(offered);
+            assert_eq!(refusal(PreviewSurface::attach(scripted, &rig.adapter, &rig.device)), Some(GpuRefusal::SurfaceRefused), "{what}");
+        }
+    }
+
+    /// A validation error acquiring, and an error the device reports while it acquires, refuse as
+    /// `DeviceError`.
+    #[test]
+    fn a_device_error_refuses_as_device_error() {
+        let rig = rig();
+        let scripted = Scripted::new((16, 16), [wgpu::CurrentSurfaceTexture::Validation]);
+        let mut surface = PreviewSurface::attach(scripted.clone(), &rig.adapter, &rig.device).expect("attached");
+        let mut present = || surface.present(&rig.device, &rig.queue, &frame(&rig));
+        assert_eq!(refusal(present()), Some(GpuRefusal::DeviceError), "a validation error");
+        scripted.refuse(rig.device.clone());
+        assert_eq!(refusal(present()), Some(GpuRefusal::DeviceError), "the device's own error");
     }
 
     /// A texture the surface hands over is drawn into aspect-fit at its own size, matching the

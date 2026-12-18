@@ -830,8 +830,9 @@ public protocol EngineProtocol: AnyObject, Sendable {
 
     /**
      * Draw one frame on the preview surface the app attached, and show it: the parameters are the app's
-     * `present` call's, and the frame waits its turn behind a running export as every call does. With
-     * nothing attached it throws `Gpu` with `no surface`; a surface lost or changed mid-preview throws
+     * `present` call's, and the frame waits its turn behind a running export as every call does. With no
+     * device it throws the `Gpu` an attach throws, and with a device and nothing attached `Gpu` with `no
+     * surface`; a surface lost or changed mid-preview throws
      * `Gpu` too — the session is kept either way, and the next `present` draws once the surface answers
      * again or a new one is attached.
      */
@@ -1156,8 +1157,9 @@ open class Engine: EngineProtocol, @unchecked Sendable {
 
     /**
      * Draw one frame on the preview surface the app attached, and show it: the parameters are the app's
-     * `present` call's, and the frame waits its turn behind a running export as every call does. With
-     * nothing attached it throws `Gpu` with `no surface`; a surface lost or changed mid-preview throws
+     * `present` call's, and the frame waits its turn behind a running export as every call does. With no
+     * device it throws the `Gpu` an attach throws, and with a device and nothing attached `Gpu` with `no
+     * surface`; a surface lost or changed mid-preview throws
      * `Gpu` too — the session is kept either way, and the next `present` draws once the surface answers
      * again or a new one is attached.
      */
@@ -2693,6 +2695,86 @@ public func FfiConverterTypeGpuChoice_lower(_ value: GpuChoice) -> RustBuffer {
     return FfiConverterTypeGpuChoice.lower(value)
 }
 
+public enum GpuRefusal: Equatable, Hashable {
+
+    case surfaceChanged
+    case surfaceLost
+    case noSurface
+    case noDevice
+    case surfaceRefused
+    case deviceError
+
+}
+
+#if compiler(>=6)
+    extension GpuRefusal: Sendable {}
+#endif
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeGpuRefusal: FfiConverterRustBuffer {
+    typealias SwiftType = GpuRefusal
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> GpuRefusal {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        case 1: return .surfaceChanged
+
+        case 2: return .surfaceLost
+
+        case 3: return .noSurface
+
+        case 4: return .noDevice
+
+        case 5: return .surfaceRefused
+
+        case 6: return .deviceError
+
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: GpuRefusal, into buf: inout [UInt8]) {
+        switch value {
+
+        case .surfaceChanged:
+            writeInt(&buf, Int32(1))
+
+        case .surfaceLost:
+            writeInt(&buf, Int32(2))
+
+        case .noSurface:
+            writeInt(&buf, Int32(3))
+
+        case .noDevice:
+            writeInt(&buf, Int32(4))
+
+        case .surfaceRefused:
+            writeInt(&buf, Int32(5))
+
+        case .deviceError:
+            writeInt(&buf, Int32(6))
+
+        }
+    }
+}
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGpuRefusal_lift(_ buf: RustBuffer) throws -> GpuRefusal {
+    return try FfiConverterTypeGpuRefusal.lift(buf)
+}
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+public func FfiConverterTypeGpuRefusal_lower(_ value: GpuRefusal) -> RustBuffer {
+    return FfiConverterTypeGpuRefusal.lower(value)
+}
+
 public enum PixelFormat: Equatable, Hashable {
 
     case png
@@ -3022,6 +3104,30 @@ private struct FfiConverterOptionTypeTaskListener: FfiConverterRustBuffer {
 #if swift(>=5.8)
     @_documentation(visibility: private)
 #endif
+private struct FfiConverterOptionTypeGpuRefusal: FfiConverterRustBuffer {
+    typealias SwiftType = GpuRefusal?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeGpuRefusal.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeGpuRefusal.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
 private struct FfiConverterSequenceString: FfiConverterRustBuffer {
     typealias SwiftType = [String]
 
@@ -3155,6 +3261,19 @@ public func setDeviceCodecs(codecs: [CodecInfo]) {
             FfiConverterSequenceTypeCodecInfo.lower(codecs), uniffiCallStatus
         )
     }
+}
+/// Why a GPU preview refused the attach or present that threw `error`: the reason a `Gpu` carries in its
+/// words, as the core reads it, and none for any other variant. The bindings' `Gpu` carries its words
+/// alone, so every language asks the core here, as it asks [`craft_error_message`] for the words, and no
+/// language reads the words itself.
+public func craftErrorGpuRefusal(error: CraftError) -> GpuRefusal? {
+    return try! FfiConverterOptionTypeGpuRefusal.lift(
+        try! rustCall {
+            uniffiCallStatus in
+            uniffi_craftbridge_core_ffi_fn_func_craft_error_gpu_refusal(
+                FfiConverterTypeCraftError_lower(error), uniffiCallStatus
+            )
+        })
 }
 /// The sentence `error` shows the app's user: the core's own `Display` of it, a `CommandFailed`'s
 /// command before its text and its step after. The bindings' messages read it from here — Swift's
@@ -3302,6 +3421,9 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_func_set_device_codecs() != 51457 {
         return InitializationResult.apiChecksumMismatch
     }
+    if uniffi_craftbridge_core_ffi_checksum_func_craft_error_gpu_refusal() != 16015 {
+        return InitializationResult.apiChecksumMismatch
+    }
     if uniffi_craftbridge_core_ffi_checksum_func_craft_error_message() != 64800 {
         return InitializationResult.apiChecksumMismatch
     }
@@ -3347,7 +3469,7 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_method_engine_mcp() != 14783 {
         return InitializationResult.apiChecksumMismatch
     }
-    if uniffi_craftbridge_core_ffi_checksum_method_engine_present() != 5225 {
+    if uniffi_craftbridge_core_ffi_checksum_method_engine_present() != 44545 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_present_shown() != 58229 {
