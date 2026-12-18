@@ -17,6 +17,7 @@
 
 use crate::model::Command;
 use crate::types::KeyType;
+use serde::{Deserialize, Serialize};
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -371,6 +372,138 @@ pub(crate) fn sdk_type(key_type: &KeyType) -> Option<&'static str> {
     }
 }
 
+/// A kind of item a command's reference key can name, the words the facade model writes it with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum ItemKind {
+    Composition,
+    Layer,
+    Tracker,
+    Effect,
+    Mask,
+}
+
+impl ItemKind {
+    pub(crate) const EVERY: [ItemKind; 5] = [ItemKind::Composition, ItemKind::Layer, ItemKind::Tracker, ItemKind::Effect, ItemKind::Mask];
+}
+
+/// What the engine first takes a reference of one form to be, for one kind of item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Reads {
+    /// The item's id; a tracker's, effect's or mask's is its uid.
+    Id,
+    /// The item's place, counted from 1.
+    Place,
+    /// The item's name.
+    Name,
+    /// An effect's name, or the match name of the effect it is an instance of.
+    NameOrMatchName,
+}
+
+/// What the engine takes a reference to be when no item answers to its first reading.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Otherwise {
+    /// A number is the place it spells.
+    Place,
+    /// A name of all digits, and only that, is the number it spells, read by the number form's reading.
+    Number,
+}
+
+/// How the engine reads one form of reference for one kind of item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Reading {
+    pub item: ItemKind,
+    pub reads: Reads,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub otherwise: Option<Otherwise>,
+}
+
+/// The JSON type a reference is written in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Shape {
+    Number,
+    String,
+}
+
+/// One way to write a form: the JSON type it takes and how its text or number is made.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub(crate) struct Writing {
+    pub shape: Shape,
+    pub text: &'static str,
+}
+
+/// One form of an item reference (the type [`sdk_type`] names `ItemReference`), as the engine reads it:
+/// how it is written, and its reading for each kind of item. The id-only form (`@` and an id), which the
+/// engine reads for a layer, an effect and a mask, is not a form here, so a name of that spelling names
+/// nothing for them and is said so in [`ReferenceForm::doc`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ReferenceForm {
+    pub word: &'static str,
+    pub doc: &'static str,
+    pub writings: &'static [Writing],
+    pub readings: [Reading; 5],
+}
+
+const fn reading(item: ItemKind, reads: Reads, otherwise: Option<Otherwise>) -> Reading {
+    Reading { item, reads, otherwise }
+}
+
+/// The forms of an item reference and what the pinned engine reads each as, from its resolvers: a
+/// composition by `comp_id` (`cmd/params.rs`), a layer by `resolve_layer` (the same file), a tracker by
+/// `current` (`cmd/track.rs`), an effect by `find_fx` (`cmd/effect.rs`) and a mask by `mask_index`
+/// (`cmd/mask.rs`), all in the `effectcraft-engine` crate. A number is an id first for every kind and
+/// falls to a place for all but a composition; a `#n` text is a place for a layer and a tracker only, and
+/// for the others is a name, which nothing answers to. A name falls to the number it spells, when all of
+/// its characters are digits, for a composition and a layer only.
+pub(crate) const REFERENCE_FORMS: [ReferenceForm; 3] = [
+    ReferenceForm {
+        word: "number",
+        doc: "An item's id as a JSON number: a composition's or a layer's id, or the uid of a tracker, an effect or a mask.",
+        writings: &[Writing { shape: Shape::Number, text: "the id" }],
+        readings: [
+            reading(ItemKind::Composition, Reads::Id, None),
+            reading(ItemKind::Layer, Reads::Id, Some(Otherwise::Place)),
+            reading(ItemKind::Tracker, Reads::Id, Some(Otherwise::Place)),
+            reading(ItemKind::Effect, Reads::Id, Some(Otherwise::Place)),
+            reading(ItemKind::Mask, Reads::Id, Some(Otherwise::Place)),
+        ],
+    },
+    ReferenceForm {
+        word: "place",
+        doc: "An item's place, counted from 1: a layer's from the top of its composition, a tracker's, an effect's or a mask's in the order its layer holds them.",
+        writings: &[
+            Writing { shape: Shape::String, text: "\"#\" followed by the place" },
+            Writing {
+                shape: Shape::Number,
+                text: "the place alone, which the number form reads as an id first, so it is the place only where no item has that id",
+            },
+        ],
+        readings: [
+            reading(ItemKind::Composition, Reads::Name, None),
+            reading(ItemKind::Layer, Reads::Place, None),
+            reading(ItemKind::Tracker, Reads::Place, None),
+            reading(ItemKind::Effect, Reads::NameOrMatchName, None),
+            reading(ItemKind::Mask, Reads::Name, None),
+        ],
+    },
+    ReferenceForm {
+        word: "name",
+        doc: "An item's name. A layer's or a tracker's name that is \"#\" and digits is read as a place, and a layer's, an effect's or a mask's that is \"@\" and digits as an id, so none of them names that item.",
+        writings: &[Writing { shape: Shape::String, text: "the name's text" }],
+        readings: [
+            reading(ItemKind::Composition, Reads::Name, Some(Otherwise::Number)),
+            reading(ItemKind::Layer, Reads::Name, Some(Otherwise::Number)),
+            reading(ItemKind::Tracker, Reads::Name, None),
+            reading(ItemKind::Effect, Reads::NameOrMatchName, None),
+            reading(ItemKind::Mask, Reads::Name, None),
+        ],
+    },
+];
+
 /// The type a key is passed as, in whichever language asks: the SDK's own type where it defines one
 /// ([`sdk_type`]), an enum key's own type, whose name is the same in both, and otherwise the language's
 /// boolean, number or string. Swift and Kotlin spell the number `Double` and the string `String` alike,
@@ -498,6 +631,17 @@ mod tests {
         assert_eq!(sentences.len(), 7, "every kind of sentence is read: {sentences:?}");
         for sentence in sentences {
             assert!(!sentence.contains(['\n', '\r']), "{sentence:?}");
+        }
+    }
+
+    /// Every form reads every kind of item, once and in the one order, and writes in at least one way: a
+    /// reader of the model finds a reading for any pair, never a gap it would have to fill in.
+    #[test]
+    fn every_form_of_reference_has_a_way_to_write_it_and_one_reading_for_each_kind_of_item() {
+        assert_eq!(REFERENCE_FORMS.iter().map(|form| form.word).collect::<Vec<_>>(), ["number", "place", "name"]);
+        for form in REFERENCE_FORMS {
+            assert_eq!(form.readings.map(|reading| reading.item), ItemKind::EVERY, "{}", form.word);
+            assert!(!form.writings.is_empty() && !form.doc.is_empty(), "{}", form.word);
         }
     }
 

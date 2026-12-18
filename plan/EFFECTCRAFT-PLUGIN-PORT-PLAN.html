@@ -1214,14 +1214,14 @@ pub fn set_device_codecs(codecs: Vec&lt;CodecInfo&gt;);   // the device&#39;s co
   }
 }
 </code></pre>
-<p><strong>The facade model</strong> (<code>facade-model.json</code>, written by the generator beside the surface, at <code>rust/<wbr>effects/<wbr>craftbridge-effects-codegen/<wbr>generated/<wbr>facade-model.json</code>, the path a generator in another language reads it at, §21): what a facade of a language the codegen holds no emitter of is planned from — the namespaces, names, parameters and enums <code>facade::plan</code> decides, each command&#39;s <code>journal</code> mark as the surface words it, the type the SDK defines for each key type it defines one for (<code>sdkTypes</code>: a <code>bool</code>, <code>number</code> or <code>string</code> key is passed as the language&#39;s own type, and an <code>enum</code> key as its <code>enumName</code>), and the member a namespace&#39;s type keeps its engine by (<code>engine</code>). A method takes its <code>params</code> in their order, each optional unless <code>required</code>, then the optional <code>extra</code>, a map of key names to values of the <code>json</code> type, and answers the <code>json</code> type; a namespace is the property <code>name</code> of its <code>parent</code>&#39;s type, or of the engine&#39;s when it has no <code>parent</code>. <code>schemaVersion</code> names the shape and a change of shape raises it, so a reader built in another repository for another shape refuses the file by that number rather than read it wrong; the surface file names none, since the codegen reads every surface it is given, an earlier pin&#39;s too, through the defaults of the keys a file lacks.</p>
+<p><strong>The facade model</strong> (<code>facade-model.json</code>, written by the generator beside the surface, at <code>rust/<wbr>effects/<wbr>craftbridge-effects-codegen/<wbr>generated/<wbr>facade-model.json</code>, the path a generator in another language reads it at, §21): what a facade of a language the codegen holds no emitter of is planned from — the namespaces, names, parameters and enums <code>facade::plan</code> decides, each command&#39;s <code>journal</code> mark as the surface words it, the type the SDK defines for each key type it defines one for (<code>sdkTypes</code>: a <code>bool</code>, <code>number</code> or <code>string</code> key is passed as the language&#39;s own type, and an <code>enum</code> key as its <code>enumName</code>), the member a namespace&#39;s type keeps its engine by (<code>engine</code>), and how an <code>ItemReference</code> is written and read (<code>referenceForms</code>: for each of three forms, <code>number</code>, <code>place</code> and <code>name</code>, the JSON <code>shape</code> and <code>text</code> of each way to write it, and for each kind of item, a composition, layer, tracker, effect or mask, what the pinned engine&#39;s resolver reads it as first (<code>reads</code>: an <code>id</code>, a <code>place</code> counted from 1, a <code>name</code>, or for an effect a <code>nameOrMatchName</code>) and what it falls to when no item answers (<code>otherwise</code>: a <code>place</code> for a number, or the <code>number</code> an all-digit name spells). A <code>#n</code> text is a place for a layer and a tracker only; it is a name for the others, and the form&#39;s <code>doc</code> says which names the engine reads as another form first. The id-only form, <code>@</code> and an id, is no form of the model: the pinned engine reads it for a layer, an effect and a mask, so a name of that spelling names nothing for them, as the name form&#39;s <code>doc</code> says). A method takes its <code>params</code> in their order, each optional unless <code>required</code>, then the optional <code>extra</code>, a map of key names to values of the <code>json</code> type, and answers the <code>json</code> type; a namespace is the property <code>name</code> of its <code>parent</code>&#39;s type, or of the engine&#39;s when it has no <code>parent</code>. <code>schemaVersion</code> names the shape and a change of shape raises it, so a reader built in another repository for another shape refuses the file by that number rather than read it wrong; the surface file names none, since the codegen reads every surface it is given, an earlier pin&#39;s too, through the defaults of the keys a file lacks.</p>
 <pre><code class="language-json">{
   &quot;$schema&quot;: &quot;https://json-schema.org/draft/2020-12/schema&quot;,
   &quot;title&quot;: &quot;CraftBridge facade model&quot;,
   &quot;type&quot;: &quot;object&quot;,
-  &quot;required&quot;: [&quot;schemaVersion&quot;, &quot;app&quot;, &quot;engineVersion&quot;, &quot;pin&quot;, &quot;engine&quot;, &quot;extra&quot;, &quot;extraDoc&quot;, &quot;returnsDoc&quot;, &quot;throwsDoc&quot;, &quot;wordDoc&quot;, &quot;fromWordDoc&quot;, &quot;sdkTypes&quot;, &quot;namespaces&quot;],
+  &quot;required&quot;: [&quot;schemaVersion&quot;, &quot;app&quot;, &quot;engineVersion&quot;, &quot;pin&quot;, &quot;engine&quot;, &quot;extra&quot;, &quot;extraDoc&quot;, &quot;returnsDoc&quot;, &quot;throwsDoc&quot;, &quot;wordDoc&quot;, &quot;fromWordDoc&quot;, &quot;sdkTypes&quot;, &quot;referenceForms&quot;, &quot;namespaces&quot;],
   &quot;properties&quot;: {
-    &quot;schemaVersion&quot;: { &quot;const&quot;: 1 },
+    &quot;schemaVersion&quot;: { &quot;const&quot;: 2 },
     &quot;app&quot;: { &quot;const&quot;: &quot;effectcraft&quot; },
     &quot;engineVersion&quot;: { &quot;type&quot;: &quot;string&quot; },
     &quot;pin&quot;: { &quot;type&quot;: &quot;string&quot;, &quot;pattern&quot;: &quot;^[0-9a-f]{8,40}$&quot; },
@@ -1233,6 +1233,40 @@ pub fn set_device_codecs(codecs: Vec&lt;CodecInfo&gt;);   // the device&#39;s co
     &quot;wordDoc&quot;: { &quot;type&quot;: &quot;string&quot; },
     &quot;fromWordDoc&quot;: { &quot;type&quot;: &quot;string&quot; },
     &quot;sdkTypes&quot;: { &quot;type&quot;: &quot;object&quot;, &quot;additionalProperties&quot;: { &quot;type&quot;: &quot;string&quot; } },
+    &quot;referenceForms&quot;: {
+      &quot;type&quot;: &quot;array&quot;,
+      &quot;items&quot;: {
+        &quot;type&quot;: &quot;object&quot;,
+        &quot;required&quot;: [&quot;form&quot;, &quot;doc&quot;, &quot;writings&quot;, &quot;readings&quot;],
+        &quot;properties&quot;: {
+          &quot;form&quot;: { &quot;enum&quot;: [&quot;number&quot;, &quot;place&quot;, &quot;name&quot;] },
+          &quot;doc&quot;: { &quot;type&quot;: &quot;string&quot; },
+          &quot;writings&quot;: {
+            &quot;type&quot;: &quot;array&quot;,
+            &quot;items&quot;: {
+              &quot;type&quot;: &quot;object&quot;,
+              &quot;required&quot;: [&quot;shape&quot;, &quot;text&quot;],
+              &quot;properties&quot;: {
+                &quot;shape&quot;: { &quot;enum&quot;: [&quot;number&quot;, &quot;string&quot;] },
+                &quot;text&quot;: { &quot;type&quot;: &quot;string&quot; }
+              }
+            }
+          },
+          &quot;readings&quot;: {
+            &quot;type&quot;: &quot;array&quot;,
+            &quot;items&quot;: {
+              &quot;type&quot;: &quot;object&quot;,
+              &quot;required&quot;: [&quot;item&quot;, &quot;reads&quot;],
+              &quot;properties&quot;: {
+                &quot;item&quot;: { &quot;enum&quot;: [&quot;composition&quot;, &quot;layer&quot;, &quot;tracker&quot;, &quot;effect&quot;, &quot;mask&quot;] },
+                &quot;reads&quot;: { &quot;enum&quot;: [&quot;id&quot;, &quot;place&quot;, &quot;name&quot;, &quot;nameOrMatchName&quot;] },
+                &quot;otherwise&quot;: { &quot;enum&quot;: [&quot;place&quot;, &quot;number&quot;] }
+              }
+            }
+          }
+        }
+      }
+    },
     &quot;namespaces&quot;: {
       &quot;type&quot;: &quot;array&quot;,
       &quot;items&quot;: {

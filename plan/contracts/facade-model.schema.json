@@ -2,9 +2,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "CraftBridge facade model",
   "type": "object",
-  "required": ["schemaVersion", "app", "engineVersion", "pin", "engine", "extra", "extraDoc", "returnsDoc", "throwsDoc", "wordDoc", "fromWordDoc", "sdkTypes", "namespaces"],
+  "required": ["schemaVersion", "app", "engineVersion", "pin", "engine", "extra", "extraDoc", "returnsDoc", "throwsDoc", "wordDoc", "fromWordDoc", "sdkTypes", "referenceForms", "namespaces"],
   "properties": {
-    "schemaVersion": { "const": 1 },
+    "schemaVersion": { "const": 2 },
     "app": { "const": "effectcraft" },
     "engineVersion": { "type": "string" },
     "pin": { "type": "string", "pattern": "^[0-9a-f]{8,40}$" },
@@ -16,6 +16,40 @@
     "wordDoc": { "type": "string" },
     "fromWordDoc": { "type": "string" },
     "sdkTypes": { "type": "object", "additionalProperties": { "type": "string" } },
+    "referenceForms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["form", "doc", "writings", "readings"],
+        "properties": {
+          "form": { "enum": ["number", "place", "name"] },
+          "doc": { "type": "string" },
+          "writings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["shape", "text"],
+              "properties": {
+                "shape": { "enum": ["number", "string"] },
+                "text": { "type": "string" }
+              }
+            }
+          },
+          "readings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["item", "reads"],
+              "properties": {
+                "item": { "enum": ["composition", "layer", "tracker", "effect", "mask"] },
+                "reads": { "enum": ["id", "place", "name", "nameOrMatchName"] },
+                "otherwise": { "enum": ["place", "number"] }
+              }
+            }
+          }
+        }
+      }
+    },
     "namespaces": {
       "type": "array",
       "items": {
