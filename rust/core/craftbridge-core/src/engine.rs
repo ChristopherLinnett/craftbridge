@@ -522,8 +522,10 @@ impl Engine {
 
     /// Empty the preview surface and wait for the engine's answer: the surface, the platform
     /// handle it holds and its frame upload are dropped on the engine thread, behind the same
-    /// guard as a call (§16). Every present then answers `{ "no surface" }` until a new surface
-    /// is attached (§17). Detaching with nothing attached answers `Ok`: it is what a detach does.
+    /// guard as a call (§16), bar a swapchain the platform is still configuring past the engine's
+    /// bound, which goes as [`crate::preview`] says. Every present then answers `{ "no surface" }`
+    /// until a new surface is attached (§17). Detaching with nothing attached answers `Ok`: it is
+    /// what a detach does.
     pub fn detach_preview(&self) -> Result<()> {
         self.send_detach_preview(PreviewTurn::default())?.wait()
     }

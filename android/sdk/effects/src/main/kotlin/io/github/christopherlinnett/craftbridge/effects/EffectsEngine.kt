@@ -261,7 +261,8 @@ public class EffectsEngine internal constructor(
      * one surface names the same surface every time, and it is attached once: naming the surface the engine
      * already previews into costs no attach and no second configuration. Naming a surface after resizing it is
      * how the resize reaches the frame: the draw answers [GpuException] as the surface is configured again, and
-     * the draw after it draws. [comp] is the active comp when it is left out, [time] its current time.
+     * the draw after it draws; while the platform holds that configure past the engine's second, the draws
+     * skip their frames until it is taken. [comp] is the active comp when it is left out, [time] its current time.
      *
      * @throws GpuException when there is no device to draw on or the surface is lost or changed, and
      * [CraftException] for whatever else the core's `attachPreview` or `present` refuse with.
