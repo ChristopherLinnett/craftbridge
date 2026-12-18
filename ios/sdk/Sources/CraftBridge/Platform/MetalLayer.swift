@@ -20,10 +20,8 @@ extension Engine {
     ///   ``CraftError/Unsupported(detail:)`` off Apple platforms.
     @MainActor
     public func attachMetalLayer(_ layer: CAMetalLayer) async throws {
-        // `passUnretained` hands over no retain: the engine takes its own (plan §20), and the app's layer is
-        // kept alive across the call by the lifetime extension, since the address alone keeps nothing.
-        let address = UInt64(UInt(bitPattern: Unmanaged.passUnretained(layer).toOpaque()))
-        try await CraftBridgeFFI.attachMetalLayer(engine: self, layer: address)
-        withExtendedLifetime(layer) {}
+        try await withUnretainedAddress(of: layer) {
+            try await CraftBridgeFFI.attachMetalLayer(engine: self, layer: $0)
+        }
     }
 }
