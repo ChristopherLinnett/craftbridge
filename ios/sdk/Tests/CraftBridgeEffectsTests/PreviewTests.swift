@@ -175,6 +175,38 @@ private func words(_ call: () async throws -> Void) async -> String {
         try await raw.shutDown()
     }
 
+    /// The layer a restoration after the GPU came back attaches is read in the restoration's own turn, so a buffer
+    /// attached in a turn before it keeps the slot: by its turn the target has forgotten the layer, so it attaches
+    /// nothing, and the next present draws into the buffer. The layer's attach holds the turn open, through the
+    /// target's stand-in for the engine's attach, while the buffer's attach and then the restoration are asked for
+    /// behind it, in that order, since tasks the main actor starts run on it in the order they are made.
+    @Test func aRestorationAskedForBehindABufferAttachLeavesTheBufferAttached() async throws {
+        let raw = try await started()
+        let (attaching, attachingNow) = AsyncStream<Void>.makeStream()
+        let (held, release) = AsyncStream<Void>.makeStream()
+        let target = PreviewTarget(engine: raw) { layer in
+            attachingNow.yield()
+            for await _ in held {}
+            try await raw.attachMetalLayer(layer)
+        }
+        let shown = layer()
+        let first = Task { try await target.attach(shown) }
+        for await _ in attaching { break }
+        let buffer = try pixelBuffer(width: 64, height: 36)
+        let untouched = bytes(of: buffer)
+        let attachingBuffer = Task { try await target.attach(buffer) }
+        let restoring = Task { try await target.reattach() }
+        release.finish()
+        try await first.value
+        try await attachingBuffer.value
+        try await restoring.value
+        try await raw.present(params: "{}")
+        #expect(bytes(of: buffer) != untouched, "the restoration took the slot from the buffer attached before it")
+        // The app keeps its layer, so the target forgets it for the buffer's sake, not because it was freed.
+        withExtendedLifetime(shown) {}
+        try await raw.shutDown()
+    }
+
     /// The engine trusts the class of the object the address names, so the wrapper takes a `CAMetalLayer`
     /// and nothing wider: the type of the method is pinned, since no call site could show a wider one.
     @Test func theWrapperTakesACAMetalLayerAndNothingWider() {

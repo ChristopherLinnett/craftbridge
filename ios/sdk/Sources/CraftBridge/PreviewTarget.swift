@@ -53,11 +53,7 @@ public final class PreviewTarget {
     ///
     /// - Throws: what ``Engine/attachMetalLayer(_:)`` throws.
     public func attach(_ layer: CAMetalLayer) async throws {
-        try await inTurn {
-            if try await self.engine.hasPreviewSurface(), self.layer === layer { return }
-            self.layer = layer
-            try await self.attachLayer(layer)
-        }
+        try await inTurn { try await self.attachUnlessHeld(layer) }
     }
 
     /// Attaches `buffer` in the layer's place, in the turn of the target's attaches and its ending: every later
@@ -75,11 +71,16 @@ public final class PreviewTarget {
 
     /// Attaches the last layer the app named again, unless the engine is previewing into it already.
     /// Nothing to attach when no layer was shown, the app has let it go, or a buffer was attached since.
+    /// It reads which layer that is in its own turn, so a buffer attach asked for before it and still waiting
+    /// for its turn takes the slot and keeps it: a layer read before the turn could be one the target has
+    /// forgotten by the time the turn comes.
     ///
     /// - Throws: what ``Engine/attachMetalLayer(_:)`` throws.
     public func reattach() async throws {
-        guard let layer else { return }
-        try await attach(layer)
+        try await inTurn {
+            guard let layer = self.layer else { return }
+            try await self.attachUnlessHeld(layer)
+        }
     }
 
     /// Ends the preview: the engine gives its surface up, and the next ``attach(_:)-(CAMetalLayer)`` attaches
@@ -91,6 +92,14 @@ public final class PreviewTarget {
             try await self.engine.detachPreview()
             self.layer = nil
         }
+    }
+
+    /// Attaches `layer` and remembers it, unless the engine holds a surface and that surface is this layer:
+    /// the step of an attach of a layer, run in the target's turn.
+    private func attachUnlessHeld(_ layer: CAMetalLayer) async throws {
+        if try await engine.hasPreviewSurface(), self.layer === layer { return }
+        self.layer = layer
+        try await attachLayer(layer)
     }
 
     /// Runs `step` once the target's attaches and ending asked for before it have ended, and throws what
