@@ -24,9 +24,10 @@ private func notBGRA(_ format: OSType) -> CraftError {
 
 /// How a test has the engine draw its frame into a buffer: the core engine's buffer attached through its target
 /// and presented, or the effects engine's preview into the buffer, the plain one or the one that asks what became
-/// of its frame.
+/// of its frame, through the typed call or through the JSON text of the `requestText` the engine's own
+/// `previewRequest` answers for the buffer's size, as a binding to another language calls it.
 enum BufferPreview: Sendable, CaseIterable {
-    case attachedAndPresented, preview, previewShown
+    case attachedAndPresented, preview, previewShown, previewJSON, previewShownJSON
 
     /// Draws `engine`'s frame into `buffer` this way, through `target`, the owner of the engine's preview slot, and
     /// answers once the call that draws it has.
@@ -36,12 +37,26 @@ enum BufferPreview: Sendable, CaseIterable {
         case .attachedAndPresented:
             try await target.attach(buffer)
             try await engine.present(params: "{}")
-        case .preview, .previewShown:
+        case .preview, .previewShown, .previewJSON, .previewShownJSON:
             let effects = EffectsEngine(engine: engine, host: FakeHost(), previewTarget: target)
-            if self == .preview {
+            let request = {
+                try await effects.previewRequest(
+                    width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer)
+                ).requestText
+            }
+            let answer: Presented?
+            switch self {
+            case .previewShown: answer = try await effects.previewShown(into: buffer)
+            case .previewShownJSON:
+                answer = try await effects.previewShownJSON(params: try await request(), into: buffer)
+            case .previewJSON:
+                try await effects.previewJSON(params: try await request(), into: buffer)
+                answer = nil
+            default:
                 try await effects.preview(into: buffer)
-            } else {
-                let answer = try await effects.previewShown(into: buffer)
+                answer = nil
+            }
+            if let answer {
                 #expect(answer == .shown, "the frame the buffer holds was answered as not shown")
             }
         }
@@ -73,6 +88,33 @@ enum BufferPreview: Sendable, CaseIterable {
         let row = 16 * 4
         let clear = { (rows: Int) in [UInt8](repeating: 0, count: rows * row) }
         #expect(bytes(of: buffer) == clear(2) + pixels + clear(3), "the buffer holds another picture")
+        try await engine.shutDown()
+    }
+
+    /// A time that is no whole nanosecond, a frame of 24 to the second, reaches the engine as written: the JSON
+    /// form's frame is the one `frameJSON` renders for the same text, which the typed call's time, rounded to the
+    /// nanosecond, is not promised to be.
+    @Test func aRequestOfOneTwentyFourthOfASecondDrawsTheFrameFrameJSONDrawsOfTheSameText() async throws {
+        let engine = try startEffectsEngine(folders: .isolated(bufferFolders), gpu: .preferred)
+        try await engine.veil("Holes", width: 16, height: 8, color: "#c84d21", opacity: 50, solid: (8, 4))
+        let text = #"{"time":0.041666666666666664,"transparent":true}"#
+        let frame = try await engine.frame(params: text, format: .bgra8Premultiplied)
+        let buffer = try pixelBuffer(width: 16, height: 8)
+        let effects = EffectsEngine(engine: engine, host: FakeHost(), previewTarget: PreviewTarget(engine: engine))
+        #expect(try await effects.previewShownJSON(params: text, into: buffer) == .shown)
+        #expect(bytes(of: buffer) == [UInt8](frame.data), "the buffer holds another frame than the frame of the text")
+        try await engine.shutDown()
+    }
+
+    /// Text that is not JSON is the engine's own `InvalidParams` from both JSON forms, as `frameJSON` refuses it.
+    @Test func textThatIsNotJSONIsRefusedAsInvalidParamsByBothJSONForms() async throws {
+        let engine = try startEffectsEngine(folders: .isolated(bufferFolders), gpu: .preferred)
+        let effects = EffectsEngine(engine: engine, host: FakeHost(), previewTarget: PreviewTarget(engine: engine))
+        let buffer = try pixelBuffer(width: 16, height: 13)
+        let refusal = CraftError.InvalidParams(detail: "expected ident at line 1 column 2")
+        await #expect(throws: refusal) { _ = try await effects.frameJSON(params: "not json", format: .png) }
+        await #expect(throws: refusal) { try await effects.previewJSON(params: "not json", into: buffer) }
+        await #expect(throws: refusal) { _ = try await effects.previewShownJSON(params: "not json", into: buffer) }
         try await engine.shutDown()
     }
 

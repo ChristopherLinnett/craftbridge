@@ -205,10 +205,11 @@ pub(crate) const MODES: [wgpu::PresentMode; 2] = [wgpu::PresentMode::Immediate, 
 pub(crate) const BOTH: [wgpu::TextureFormat; 4] =
     [wgpu::TextureFormat::Rgba8UnormSrgb, wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureFormat::Bgra8UnormSrgb, wgpu::TextureFormat::Bgra8Unorm];
 
-/// A surface that is a script: it reports what it is told, records every configuration, and
-/// answers acquisitions from a queue, raising a device error while it acquires when told to.
-/// Shared and movable, so a test can hand it in a preview maker across the engine thread just
-/// as a platform hands its real surface there.
+/// A surface that is a script: it reports what it is told, records every configuration it has taken
+/// and whether the device still had work in flight as each began, and answers acquisitions from a
+/// queue. When told to, it raises a device error while it acquires or configures, or holds every
+/// configure as a platform that does not answer. Shared and movable, so a test can hand it in a
+/// preview maker across the engine thread just as a platform hands its real surface there.
 #[derive(Clone)]
 pub(crate) struct Scripted(Arc<Mutex<ScriptState>>);
 
@@ -216,9 +217,12 @@ struct ScriptState {
     size: (u32, u32),
     capabilities: wgpu::SurfaceCapabilities,
     configured: Vec<(u32, u32)>,
+    busy_at_configure: Vec<bool>,
     acquisitions: VecDeque<wgpu::CurrentSurfaceTexture>,
     acquired: u32,
     refuse: Option<wgpu::Device>,
+    refuse_configures: Option<wgpu::Device>,
+    hold: Option<Arc<Gate>>,
     panic_when_dropped: bool,
 }
 
@@ -236,11 +240,21 @@ impl Scripted {
             size,
             capabilities: caps(&BOTH, &MODES, &EVERYTHING),
             configured: Vec::new(),
+            busy_at_configure: Vec::new(),
             acquisitions: acquisitions.into_iter().collect(),
             acquired: 0,
             refuse: None,
+            refuse_configures: None,
+            hold: None,
             panic_when_dropped: false,
         })))
+    }
+
+    /// Hold every configure from now on at `platform` until the test opens it, as a platform that does
+    /// not answer: the configuration is taken, and recorded, only once the gate opens, and a gate never
+    /// opened lets the configure end at its own deadline.
+    pub(crate) fn hold_configures(&self, platform: Arc<Gate>) {
+        self.0.lock().unwrap().hold = Some(platform);
     }
 
     /// The size the surface reports from now on.
@@ -263,9 +277,20 @@ impl Scripted {
         self.0.lock().unwrap().refuse = Some(device);
     }
 
+    /// Raise a device error on `device` on every configure the platform takes from now on, as wgpu does on a
+    /// refused one, or, with none, take every configure as before.
+    pub(crate) fn refuse_configures(&self, device: Option<wgpu::Device>) {
+        self.0.lock().unwrap().refuse_configures = device;
+    }
+
     /// The sizes every configuration so far named.
     pub(crate) fn configured(&self) -> Vec<(u32, u32)> {
         self.0.lock().unwrap().configured.clone()
+    }
+
+    /// Whether the device still had work in flight as each configure so far began, in order.
+    pub(crate) fn busy_at_configure(&self) -> Vec<bool> {
+        self.0.lock().unwrap().busy_at_configure.clone()
     }
 
     /// How many acquisitions the surface has been asked for.
@@ -293,8 +318,22 @@ impl crate::surface::Swapchain for Scripted {
         caps(&state.capabilities.formats, &state.capabilities.present_modes, &state.capabilities.alpha_modes)
     }
 
-    fn configure(&self, _: &wgpu::Device, configuration: &wgpu::SurfaceConfiguration) {
-        self.0.lock().unwrap().configured.push((configuration.width, configuration.height));
+    fn configure(&self, device: &wgpu::Device, configuration: &wgpu::SurfaceConfiguration) {
+        let busy = !device.poll(wgpu::PollType::Poll).is_ok_and(|status| status.is_queue_empty());
+        // Waited at with the script let go, so the test reads it while the configure is held.
+        let hold = {
+            let mut state = self.0.lock().unwrap();
+            state.busy_at_configure.push(busy);
+            state.hold.clone()
+        };
+        if let Some(platform) = hold {
+            platform.wait();
+        }
+        let mut state = self.0.lock().unwrap();
+        if let Some(device) = &state.refuse_configures {
+            refuse(device);
+        }
+        state.configured.push((configuration.width, configuration.height));
     }
 
     fn current_size(&self) -> (u32, u32) {
