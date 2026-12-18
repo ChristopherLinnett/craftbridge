@@ -2,6 +2,7 @@
 
 package io.github.christopherlinnett.craftbridge.core
 
+import io.github.christopherlinnett.craftbridge.ffi.core.GpuRefusal
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -78,6 +79,19 @@ class CraftExceptionTest {
         assertIs<GpuException>(refused)
         assertEquals("no Vulkan device", refused.detail)
         assertEquals(words, refused.message)
+    }
+
+    @Test
+    fun aGpuFailureKeepsTheReasonTheCoreReadsInIt() {
+        val reasons = listOf("SURFACE_CHANGED", "SURFACE_LOST", "NO_SURFACE", "NO_DEVICE", "SURFACE_REFUSED", "DEVICE_ERROR")
+        assertEquals(reasons, GpuRefusal.entries.map { it.name }, "the six reasons Swift's `GpuRefusal` holds too")
+        for (reason in GpuRefusal.entries) {
+            val refused = BoundaryException.Gpu("no surface").asCoreException(words, reason)
+            assertIs<GpuException>(refused)
+            assertEquals(reason, refused.reason)
+            assertEquals("no surface", refused.detail)
+        }
+        assertEquals(null, GpuException("device", words).reason, "one an app makes without a reason carries none")
     }
 
     @Test

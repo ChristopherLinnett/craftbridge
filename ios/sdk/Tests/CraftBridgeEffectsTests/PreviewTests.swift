@@ -14,6 +14,8 @@ import UIKit
 private let outdated = CraftError.Gpu(
     detail: "the preview surface changed size or format; it is configured again, so the next frame draws")
 private let noSurface = CraftError.Gpu(detail: "no surface")
+/// What a present answers once the GPU is given up: the device goes first, and the surface with it.
+private let noDevice = CraftError.Gpu(detail: "there is no device to preview on")
 
 /// The layer a stand-in engine holds, and the layers its presents drew into, in order.
 private actor Held {
@@ -74,13 +76,44 @@ private func words(_ call: () async throws -> Void) async -> String {
         try await engine.shutDown()
     }
 
+    /// Each refusal of the preview carries its reason on the simulator's real engine: a present after the layer
+    /// changed size answers `surfaceChanged` and the next one draws, a present after the GPU was given up answers
+    /// `noDevice` and one after it came back `noSurface`, and an attach on an engine started on the CPU answers
+    /// `noDevice`. Metal never reports a layer
+    /// lost, and the engine keeps a retain of its own, so a layer the app has let go of is still drawn on: iOS
+    /// answers no `surfaceLost`.
+    @Test func eachRefusalOfThePreviewCarriesItsReason() async throws {
+        let engine = try await started()
+        do {
+            let target = layer()
+            try await engine.attachMetalLayer(target)
+            try await engine.present(params: "{}")
+            target.bounds = CGRect(x: 0, y: 0, width: 24, height: 24)
+            let changed = await #expect(throws: CraftError.self) { try await engine.present(params: "{}") }
+            #expect(changed?.gpuRefusal == .surfaceChanged)
+            try await engine.present(params: "{}")
+        }
+        try await engine.present(params: "{}")
+        try await engine.suspendGpu()
+        let given = await #expect(throws: CraftError.self) { try await engine.present(params: "{}") }
+        #expect(given?.gpuRefusal == .noDevice)
+        #expect(try await engine.resumeGpu() == nil, "the simulator's device is back")
+        let back = await #expect(throws: CraftError.self) { try await engine.present(params: "{}") }
+        #expect(back?.gpuRefusal == .noSurface)
+        try await engine.shutDown()
+        let cpu = try startEffectsEngine(folders: .isolated(previewFolders), gpu: .cpuOnly)
+        let none = await #expect(throws: CraftError.self) { try await cpu.attachMetalLayer(layer()) }
+        #expect(none?.gpuRefusal == .noDevice)
+        try await cpu.shutDown()
+    }
+
     @Test func theLayerIsAttachedAgainAfterTheGpuIsGivenUpAndAskedForAgain() async throws {
         let engine = try await started()
         let target = layer()
         try await engine.attachMetalLayer(target)
         try await engine.present(params: "{}")
         try await engine.suspendGpu()
-        await #expect(throws: noSurface) { try await engine.present(params: "{}") }
+        await #expect(throws: noDevice) { try await engine.present(params: "{}") }
         #expect(try await engine.resumeGpu() == nil, "the simulator's device is back")
         await #expect(throws: noSurface) { try await engine.present(params: "{}") }
         try await engine.attachMetalLayer(target)
@@ -101,7 +134,7 @@ private func words(_ call: () async throws -> Void) async -> String {
         host.post(UIApplication.didEnterBackgroundNotification)
         #expect(
             await eventually { (try? await raw.present(params: "{}")) == nil }, "the GPU and the surface were given up")
-        await #expect(throws: noSurface) { try await raw.present(params: "{}") }
+        await #expect(throws: noDevice) { try await raw.present(params: "{}") }
 
         host.post(UIApplication.willEnterForegroundNotification)
         #expect(
@@ -149,6 +182,61 @@ private func words(_ call: () async throws -> Void) async -> String {
         try await early.value
         try await engine.preview(into: first)
         try await drawsOn(first) { try await raw.present(params: "{}") }
+        try await raw.shutDown()
+    }
+
+    /// A buffer attached through the target takes the slot from the target's layer, so the next preview of that
+    /// layer attaches it again and draws into it, never into the buffer. The buffer, which a present drew into
+    /// while it held the slot and which then holds 9 in every byte again, still does after the layer's preview,
+    /// and the layer's own surface is the one that draws, which shows as the present after a resize finding it
+    /// outdated.
+    @Test func aLayerPreviewAfterABufferAttachAttachesTheLayerAgainAndDrawsIntoIt() async throws {
+        let raw = try await started()
+        let target = PreviewTarget(engine: raw)
+        let engine = EffectsEngine(engine: raw, host: FakeHost(), previewTarget: target)
+        let shown = layer()
+        try await engine.preview(into: shown)
+        let buffer = try pixelBuffer(width: 64, height: 36)
+        let untouched = bytes(of: buffer)
+        try await target.attach(buffer)
+        try await raw.present(params: "{}")
+        try #require(bytes(of: buffer) != untouched, "the buffer held the slot, and a present drew into it")
+        fill(buffer, with: 9)
+        try await engine.preview(into: shown)
+        #expect(bytes(of: buffer) == untouched, "the layer's preview drew into the buffer")
+        try await drawsOn(shown) { try await engine.preview(into: shown) }
+        try await raw.shutDown()
+    }
+
+    /// The layer a restoration after the GPU came back attaches is read in the restoration's own turn, so a buffer
+    /// attached in a turn before it keeps the slot: by its turn the target has forgotten the layer, so it attaches
+    /// nothing, and the next present draws into the buffer. The layer's attach holds the turn open, through the
+    /// target's stand-in for the engine's attach, while the buffer's attach and then the restoration are asked for
+    /// behind it, in that order, since tasks the main actor starts run on it in the order they are made.
+    @Test func aRestorationAskedForBehindABufferAttachLeavesTheBufferAttached() async throws {
+        let raw = try await started()
+        let (attaching, attachingNow) = AsyncStream<Void>.makeStream()
+        let (held, release) = AsyncStream<Void>.makeStream()
+        let target = PreviewTarget(engine: raw) { layer in
+            attachingNow.yield()
+            for await _ in held {}
+            try await raw.attachMetalLayer(layer)
+        }
+        let shown = layer()
+        let first = Task { try await target.attach(shown) }
+        for await _ in attaching { break }
+        let buffer = try pixelBuffer(width: 64, height: 36)
+        let untouched = bytes(of: buffer)
+        let attachingBuffer = Task { try await target.attach(buffer) }
+        let restoring = Task { try await target.reattach() }
+        release.finish()
+        try await first.value
+        try await attachingBuffer.value
+        try await restoring.value
+        try await raw.present(params: "{}")
+        #expect(bytes(of: buffer) != untouched, "the restoration took the slot from the buffer attached before it")
+        // The app keeps its layer, so the target forgets it for the buffer's sake, not because it was freed.
+        withExtendedLifetime(shown) {}
         try await raw.shutDown()
     }
 

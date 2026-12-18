@@ -24,6 +24,13 @@ wgpu.workspace = true
 [target.'cfg(any(target_os = "ios", target_os = "macos"))'.dependencies]
 objc2.workspace = true
 objc2-quartz-core = { workspace = true, features = ["std", "objc2-core-foundation", "objc2-core-graphics", "objc2-metal", "CALayer", "CAMetalLayer"] }
+# The pixel buffer a preview draws into, the other Apple target: the buffer, held by a Core Foundation
+# retain, its format and the IOSurface behind it, and the Metal texture made over that surface on the
+# engine's own Metal device (src/platform/ios.rs).
+objc2-core-foundation = { workspace = true, features = ["std"] }
+objc2-core-video = { workspace = true, features = ["std", "CVBuffer", "CVImageBuffer", "CVPixelBuffer", "CVPixelBufferIOSurface", "objc2-io-surface"] }
+objc2-io-surface = { workspace = true, features = ["std", "objc2-core-foundation", "IOSurfaceRef"] }
+objc2-metal = { workspace = true, features = ["std", "objc2-io-surface", "MTLAllocation", "MTLDevice", "MTLPixelFormat", "MTLResource", "MTLTexture"] }
 
 # Android's window NDK, which only an Android build has: the app's Surface arrives as an ANativeWindow, which
 # is taken in, sized and released (src/platform/android.rs).
@@ -31,8 +38,11 @@ objc2-quartz-core = { workspace = true, features = ["std", "objc2-core-foundatio
 ndk.workspace = true
 
 [target.'cfg(any(target_os = "ios", target_os = "macos"))'.dev-dependencies]
-# The test makes a layer of its own and gives it a size, which is the geometry types' home.
-objc2-core-foundation = { workspace = true, features = ["std", "CFCGTypes"] }
+# The test makes a layer of its own and gives it a size, which is the geometry types' home, and pixel buffers
+# of its own as an app makes them, from a dictionary of Core Video's or IOSurface's keys, whose memory it fills
+# and reads.
+objc2-core-foundation = { workspace = true, features = ["std", "CFCGTypes", "CFDictionary", "CFNumber", "CFString"] }
+objc2-core-video = { workspace = true, features = ["std", "CVBase", "CVReturn"] }
 
 # The test's stand-in for an app's Surface: an AImageReader's window, whose filled buffers the test reads
 # back to see what was drawn (src/platform/android.rs).
