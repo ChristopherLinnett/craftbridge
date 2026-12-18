@@ -15,7 +15,7 @@ use crate::engine::{Engine, PreviewTurn};
 use crate::error::CraftError;
 use crate::platform::{Held, OnSurface};
 use craftbridge_core::gpu::validated;
-use craftbridge_core::gpu_refusal::{LAYER_UNMADE, need_device};
+use craftbridge_core::gpu_refusal::{BUFFER_UNMADE, LAYER_UNMADE, need_device};
 use craftbridge_core::{CraftError as CoreError, GpuDevice, PreviewTexture, Surface, SurfaceMaker};
 use objc2::rc::Retained;
 use objc2_core_foundation::CFRetained;
@@ -138,18 +138,19 @@ fn on_buffer(gpu: &GpuDevice, buffer: AppPixelBuffer) -> craftbridge_core::Resul
 }
 
 /// A `PreviewTexture::FORMAT` texture over the whole of `surface`, made by `device`'s own Metal device
-/// and taken into wgpu as a render target. A surface Metal cannot draw into is refused as
-/// `InvalidParams` naming why, before Metal is asked: Metal's own answer to a side longer than it draws,
-/// or to rows it cannot address, is to stop the process.
+/// and taken into wgpu as a render target. A surface Metal cannot draw into is refused as `Gpu`, with
+/// the `SurfaceRefused` reason, naming why, before Metal is asked: Metal's own answer to a side longer
+/// than it draws, or to rows it cannot address, is to stop the process. The refusal is the engine's, made
+/// as it runs the attach, so it comes once the engine has let go of the surface it held, as every refusal
+/// of an attach the engine runs does: `Gpu` says so, where `InvalidParams` is kept for what the boundary
+/// refuses before it asks the engine.
 fn texture_over(device: &wgpu::Device, surface: &IOSurfaceRef) -> craftbridge_core::Result<wgpu::Texture> {
     let (width, height, row) = (surface.width(), surface.height(), surface.bytes_per_row());
     let longest = device.limits().max_texture_dimension_2d;
     let size = match (u32::try_from(width), u32::try_from(height)) {
         (Ok(across), Ok(down)) if across <= longest && down <= longest => wgpu::Extent3d { width: across, height: down, depth_or_array_layers: 1 },
         _ => {
-            return Err(CoreError::invalid_params(format!(
-                "the pixel buffer is {width} by {height} pixels, and the device draws into no side longer than {longest}"
-            )));
+            return Err(CoreError::gpu(format!("{BUFFER_UNMADE}it is {width} by {height} pixels, and the device draws into no side longer than {longest}")));
         }
     };
     // SAFETY: `as_hal` asks that nothing be destroyed through the device it hands out; the device is
@@ -161,8 +162,8 @@ fn texture_over(device: &wgpu::Device, surface: &IOSurfaceRef) -> craftbridge_co
     let format = MTLPixelFormat::BGRA8Unorm;
     let alignment = metal.minimumLinearTextureAlignmentForPixelFormat(format);
     if row.checked_rem(alignment) != Some(0) {
-        return Err(CoreError::invalid_params(format!(
-            "the pixel buffer's rows are {row} bytes apart, and Metal draws only into rows a multiple of {alignment} bytes apart"
+        return Err(CoreError::gpu(format!(
+            "{BUFFER_UNMADE}its rows are {row} bytes apart, and Metal draws only into rows a multiple of {alignment} bytes apart"
         )));
     }
     let described = MTLTextureDescriptor::new();
@@ -180,7 +181,7 @@ fn texture_over(device: &wgpu::Device, surface: &IOSurfaceRef) -> craftbridge_co
     }
     let raw = metal
         .newTextureWithDescriptor_iosurface_plane(&described, surface, 0)
-        .ok_or_else(|| CoreError::invalid_params("Metal made no bgra8Unorm render target over the pixel buffer's IOSurface"))?;
+        .ok_or_else(|| CoreError::gpu(format!("{BUFFER_UNMADE}Metal made no bgra8Unorm render target over its IOSurface")))?;
     let extent = wgpu::hal::CopyExtent { width: size.width, height: size.height, depth: 1 };
     // SAFETY: wgpu asks that the raw texture be what the arguments say, and it is: the two-dimensional
     // `PreviewTexture::FORMAT` texture of one mip level and one layer just made, of the surface's size.
@@ -216,6 +217,7 @@ pub(super) async fn attach_buffer(engine: &Engine, buffer: u64, turn: PreviewTur
 mod tests {
     use super::*;
     use crate::CancelToken;
+    use crate::error::{GpuRefusal, craft_error_gpu_refusal};
     use crate::platform::{attach_metal_layer, attach_pixel_buffer, attach_pixel_buffer_with_turn};
     use crate::surface_tests::{
         Heard, SOFT_FRAME, SOFT_FRAME_SIZE, a_preview_follows_the_gpu, empty_preview_keeps_the_session, engine, engine_on_a_device,
@@ -524,9 +526,9 @@ mod tests {
         assert_eq!(pollster::block_on(engine.request("echo".into(), "6".into())), Ok("6".to_string()));
     }
 
-    /// A surface Metal cannot draw into is refused as `InvalidParams` naming why, where Metal itself would
-    /// stop the process: a side longer than the device draws, across or down, and rows a length Metal
-    /// cannot address. The limits are the engine's device's own, read from the same request the engine
+    /// A surface Metal cannot draw into is refused as `Gpu` with the `SurfaceRefused` reason, naming why,
+    /// where Metal itself would stop the process: a side longer than the device draws, across or down, and
+    /// rows a length Metal cannot address. The limits are the engine's device's own, read from the same request the engine
     /// makes. Each refused buffer's retain goes back. After them, buffers whose rows are longer than the
     /// row needs attach whenever the length is a multiple of the alignment, as Metal's own textures over
     /// such a surface take them: the guard refuses only the rows Metal would stop on.
@@ -543,20 +545,22 @@ mod tests {
         let refused = [
             (
                 pixel_buffer(past, 1, kCVPixelFormatType_32BGRA, true),
-                format!("the pixel buffer is {past} by 1 pixels, and the device draws into no side longer than {longest}"),
+                format!("{BUFFER_UNMADE}it is {past} by 1 pixels, and the device draws into no side longer than {longest}"),
             ),
             (
                 pixel_buffer(1, past, kCVPixelFormatType_32BGRA, true),
-                format!("the pixel buffer is 1 by {past} pixels, and the device draws into no side longer than {longest}"),
+                format!("{BUFFER_UNMADE}it is 1 by {past} pixels, and the device draws into no side longer than {longest}"),
             ),
             (
                 pixel_buffer_over_rows(row / 4, row),
-                format!("the pixel buffer's rows are {row} bytes apart, and Metal draws only into rows a multiple of {alignment} bytes apart"),
+                format!("{BUFFER_UNMADE}its rows are {row} bytes apart, and Metal draws only into rows a multiple of {alignment} bytes apart"),
             ),
         ];
         for (buffer, refusal) in refused {
             let before = buffer.retain_count();
-            assert_eq!(attached(&engine, &buffer), Err(CraftError::invalid_params(&refusal)));
+            let refused = attached(&engine, &buffer);
+            assert_eq!(refused, Err(CraftError::gpu(&refusal)));
+            assert_eq!(refused.map_err(craft_error_gpu_refusal), Err(Some(GpuRefusal::SurfaceRefused)), "{refusal}");
             assert_eq!(buffer.retain_count(), before, "{refusal}: the refused attach gave its retain back");
         }
         for padded in [alignment * 4, alignment * 16] {

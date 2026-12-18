@@ -155,10 +155,11 @@ enum BufferPreview: Sendable, CaseIterable {
     }
 
     /// The engine trusts the object behind the address to be a Core Video buffer, so the call takes a
-    /// `CVPixelBuffer` and nothing wider: the type of the method is pinned, since no call site could show a wider
-    /// one.
+    /// `CVPixelBuffer` and nothing wider, beside its turn: the type of the method is pinned, since no call site
+    /// could show a wider one.
     @Test func theCallTakesACVPixelBufferAndNothingWider() {
-        let expected = (@Sendable (Engine) -> @MainActor @Sendable (CVPixelBuffer) async throws -> Void).self
+        let expected = (@Sendable (Engine) -> @MainActor @Sendable (CVPixelBuffer, PreviewTurn) async throws -> Void)
+            .self
         #expect(type(of: Engine.attachPixelBuffer) == expected)
     }
 }

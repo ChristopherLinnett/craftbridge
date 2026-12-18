@@ -29,8 +29,9 @@ pub enum GpuRefusal {
     /// or gave its device up or lost it. An attach and a present answer it alike, whether or not a surface
     /// was attached before the device went, since no surface can be had before a device is.
     NoDevice,
-    /// The surface cannot be previewed on: the platform cannot make a surface of it, or it offers no
-    /// format, present mode or alpha mode the attach needs.
+    /// The surface cannot be previewed on: the platform cannot make a surface of it, it offers no
+    /// format, present mode or alpha mode the attach needs, or the device cannot draw into the app's
+    /// pixel buffer.
     SurfaceRefused,
     /// The device reported an error while the surface was set up or a frame was acquired, drawn or shown:
     /// the reason of every `Gpu` refusal the words of no other reason name.
@@ -85,8 +86,11 @@ pub const LAYER_UNMADE: &str = "the layer cannot become a preview surface: ";
 /// How the refusal of an app's window the platform cannot make a surface of begins; wgpu's words follow.
 pub const WINDOW_UNMADE: &str = "the window cannot become a preview surface: ";
 
+/// How the refusal of an app's pixel buffer the engine's device cannot draw into begins; what it lacks follows.
+pub const BUFFER_UNMADE: &str = "the pixel buffer cannot become a preview target: ";
+
 /// How every [`GpuRefusal::SurfaceRefused`] begins.
-const SURFACE_REFUSED: [&str; 5] = [NO_FORMAT, NO_FIFO, NO_ALPHA_MODE, LAYER_UNMADE, WINDOW_UNMADE];
+const SURFACE_REFUSED: [&str; 6] = [NO_FORMAT, NO_FIFO, NO_ALPHA_MODE, LAYER_UNMADE, WINDOW_UNMADE, BUFFER_UNMADE];
 
 impl GpuRefusal {
     /// The reason a `Gpu` refusal in `words` carries: the reason whose words they are, and
@@ -121,12 +125,12 @@ impl CraftError {
 mod tests {
     use super::*;
 
-    /// The words of a platform's layer or window that cannot become a surface read `SurfaceRefused`, as the
-    /// attach on the device writes them; words of no reason read `DeviceError`, a device's own words among
-    /// them; and an error of any other kind carries no reason, whatever its words.
+    /// The words of a platform's layer, window or pixel buffer that cannot become a surface read
+    /// `SurfaceRefused`, as the attach on the device writes them; words of no reason read `DeviceError`, a
+    /// device's own words among them; and an error of any other kind carries no reason, whatever its words.
     #[test]
     fn the_words_carry_the_reason_and_other_kinds_carry_none() {
-        for unmade in [LAYER_UNMADE, WINDOW_UNMADE] {
+        for unmade in [LAYER_UNMADE, WINDOW_UNMADE, BUFFER_UNMADE] {
             let refused = CraftError::gpu(format!("{unmade}AndroidSurface failed: ERROR_NATIVE_WINDOW_IN_USE_KHR"));
             assert_eq!(refused.gpu_refusal(), Some(GpuRefusal::SurfaceRefused), "{refused}");
         }

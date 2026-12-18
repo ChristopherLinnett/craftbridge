@@ -27,12 +27,12 @@ internal const val EXPORT_FRAMES = 300
 /**
  * The frames of the comp a cancel is caught inside: small frames render at a good pace on a phone, so
  * these are needed to keep the export running long enough for a beat to arrive while it is still going
- * and for the engine to see the stop at the beat after that.
+ * and for the engine to see the stop at the beat after that, or for calls to be made beside it.
  */
-private const val CANCEL_FRAMES = 3_000
+internal const val CANCEL_FRAMES = 3_000
 
 /** How long a check waits for an export to report itself rendering before giving up on it. */
-private const val WAIT_FOR_RENDER = 120_000L
+internal const val WAIT_FOR_RENDER = 120_000L
 
 /**
  * The engine every engine check starts, through the SDK's own start, which hands the device's codec list over

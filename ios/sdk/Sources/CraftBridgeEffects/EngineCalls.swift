@@ -134,117 +134,131 @@ extension EffectsEngine {
     /// attached the first time, and again whenever the engine let it go, as after the app returned from the
     /// background; naming the same layer on every call costs no attach.
     ///
-    /// Show a transparent frame over the app's own views by making the layer non-opaque. The frame waits
-    /// its turn behind a running export, as every call does, so the app shows its last frame meanwhile.
+    /// Show a transparent frame over the app's own views by making the layer non-opaque. Every call it makes
+    /// of the engine takes `turn`, as ``PreviewTurn`` says, and the app shows its last frame meanwhile.
     ///
     /// - Throws: ``CraftError/Gpu(detail:)`` when the engine renders on the CPU, has no surface or lost
     ///   its device or surface (the next call draws again, once a resized layer is configured), its
     ///   ``CraftError/gpuRefusal`` saying which, and the errors a `frame` of the same request throws.
     @MainActor
-    public func preview(_ comp: ItemReference? = nil, into layer: CAMetalLayer, at time: Duration? = nil) async throws {
+    public func preview(
+        _ comp: ItemReference? = nil, into layer: CAMetalLayer, at time: Duration? = nil, turn: PreviewTurn = .inOrder
+    ) async throws {
         try await attachedAndPresented(
-            presentText(comp, at: time), attaching: { try await $0.attach(layer) },
-            present: { try await $0.present(params: $1) })
+            presentText(comp, at: time), on: turn, attaching: { try await $0.attach(layer, turn: turn) },
+            present: { try await $0.presentWithTurn(params: $1, turn: turn) })
     }
 
-    /// Draws the frame ``preview(_:into:at:)-(_,CAMetalLayer,_)`` draws, and answers what the layer did with it:
+    /// Draws the frame ``preview(_:into:at:turn:)-(_,CAMetalLayer,_,_)`` draws, and answers what the layer did with it:
     /// ``Presented/shown`` when the layer took the frame and queued it for display, ``Presented/skipped`` when it
     /// took none — a layer with no size, one covered, a wait that gave up after the engine's own second — or
     /// when the engine drew no frame at all. The answer is what the layer did with the frame: no word from the
     /// display itself stands behind ``Presented/shown``, and none is waited for. A caller that asks nothing of its
-    /// frame calls ``preview(_:into:at:)-(_,CAMetalLayer,_)`` and hears what it has always heard.
+    /// frame calls ``preview(_:into:at:turn:)-(_,CAMetalLayer,_,_)`` and hears what it has always heard. It takes
+    /// `turn` as that call does.
     ///
-    /// - Throws: what ``preview(_:into:at:)-(_,CAMetalLayer,_)`` throws, for the same layer and engine.
+    /// - Throws: what ``preview(_:into:at:turn:)-(_,CAMetalLayer,_,_)`` throws, for the same layer and engine.
     @MainActor
     public func previewShown(
-        _ comp: ItemReference? = nil, into layer: CAMetalLayer, at time: Duration? = nil
+        _ comp: ItemReference? = nil, into layer: CAMetalLayer, at time: Duration? = nil, turn: PreviewTurn = .inOrder
     ) async throws -> Presented {
         try await attachedAndPresented(
-            presentText(comp, at: time), attaching: { try await $0.attach(layer) },
-            present: { try await $0.presentShown(params: $1) })
+            presentText(comp, at: time), on: turn, attaching: { try await $0.attach(layer, turn: turn) },
+            present: { try await $0.presentShownWithTurn(params: $1, turn: turn) })
     }
 
     /// Draws the frame of `comp` — the active composition when left out — at `time` — the current time when
     /// left out — into `buffer`, a `CVPixelBuffer` the app owns, on the GPU, and answers once the GPU has written
-    /// it, which is when the app hands the buffer to its compositor: the preview ``Engine/attachPixelBuffer(_:)``
-    /// describes, with the buffer it takes and when the engine lets it go. The buffer is attached on every call,
-    /// through the engine's preview target as ``PreviewTarget/attach(_:)-(CVPixelBuffer)`` says, and takes the
-    /// engine's one preview slot from a layer, so the next preview into that layer attaches it again. The frame
-    /// waits its turn behind a running export, as every call does.
+    /// it, which is when the app hands the buffer to its compositor: the preview
+    /// ``Engine/attachPixelBuffer(_:turn:)`` describes, with the buffer it takes and when the engine lets it go. The
+    /// buffer is attached on every call, through the engine's preview target as
+    /// ``PreviewTarget/attach(_:turn:)-(CVPixelBuffer,_)`` says, and takes the engine's one preview slot from a
+    /// layer, so the next preview into that layer attaches it again. Every call it makes of the engine takes `turn`,
+    /// as ``PreviewTurn`` says.
     ///
-    /// - Throws: what ``Engine/attachPixelBuffer(_:)`` throws for the buffer, and for the frame what
-    ///   ``preview(_:into:at:)-(_,CAMetalLayer,_)`` throws, bar a change of size, since a buffer keeps its own.
+    /// - Throws: what ``Engine/attachPixelBuffer(_:turn:)`` throws for the buffer, and for the frame what
+    ///   ``preview(_:into:at:turn:)-(_,CAMetalLayer,_,_)`` throws, bar a change of size, since a buffer keeps its
+    ///   own.
     @MainActor
     public func preview(
-        _ comp: ItemReference? = nil, into buffer: CVPixelBuffer, at time: Duration? = nil
+        _ comp: ItemReference? = nil, into buffer: CVPixelBuffer, at time: Duration? = nil,
+        turn: PreviewTurn = .inOrder
     ) async throws {
-        try await previewJSON(params: presentText(comp, at: time), into: buffer)
+        try await previewJSON(params: presentText(comp, at: time), into: buffer, turn: turn)
     }
 
-    /// Draws the frame ``preview(_:into:at:)-(_,CVPixelBuffer,_)`` draws into `buffer`, and answers
+    /// Draws the frame ``preview(_:into:at:turn:)-(_,CVPixelBuffer,_,_)`` draws into `buffer`, and answers
     /// ``Presented/shown`` once the frame is in the buffer, or ``Presented/skipped`` when the engine drew no frame
-    /// at all.
+    /// at all. It takes `turn` as that call does.
     ///
-    /// - Throws: what ``preview(_:into:at:)-(_,CVPixelBuffer,_)`` throws, for the same buffer and engine.
+    /// - Throws: what ``preview(_:into:at:turn:)-(_,CVPixelBuffer,_,_)`` throws, for the same buffer and engine.
     @MainActor
     public func previewShown(
-        _ comp: ItemReference? = nil, into buffer: CVPixelBuffer, at time: Duration? = nil
+        _ comp: ItemReference? = nil, into buffer: CVPixelBuffer, at time: Duration? = nil,
+        turn: PreviewTurn = .inOrder
     ) async throws -> Presented {
-        try await previewShownJSON(params: presentText(comp, at: time), into: buffer)
+        try await previewShownJSON(params: presentText(comp, at: time), into: buffer, turn: turn)
     }
 
     /// Draws the frame of the engine's `present` request `params`, that request's own keys as JSON text, which
     /// reach the engine exactly as given, into `buffer`: the one door to a buffer preview, which
-    /// ``preview(_:into:at:)-(_,CVPixelBuffer,_)`` is built on, as ``frame(params:format:)`` is on
+    /// ``preview(_:into:at:turn:)-(_,CVPixelBuffer,_,_)`` is built on, as ``frame(params:format:)`` is on
     /// ``frameJSON(params:format:)``. An app prefers the typed call. A binding to another language, which
     /// carries the request as JSON text (see ``requestJSON(_:params:)``), hands it the `requestText` that
     /// ``previewRequest(_:at:width:height:)`` answers, whose time reaches the engine as written, where the
     /// typed call rounds its `Duration` to a whole nanosecond. The buffer is attached and the frame drawn as
-    /// the typed call does, in the same turn.
+    /// the typed call does, in the same turn, and every call it makes of the engine takes `turn`, as
+    /// ``PreviewTurn`` says.
     ///
-    /// - Throws: what ``preview(_:into:at:)-(_,CVPixelBuffer,_)`` throws, and
+    /// - Throws: what ``preview(_:into:at:turn:)-(_,CVPixelBuffer,_,_)`` throws, and
     ///   ``CraftError/InvalidParams(detail:)`` for `params` that is not JSON, which the engine reads and
     ///   refuses as it refuses it of ``frameJSON(params:format:)``.
     @MainActor
-    public func previewJSON(params: String, into buffer: CVPixelBuffer) async throws {
+    public func previewJSON(params: String, into buffer: CVPixelBuffer, turn: PreviewTurn = .inOrder) async throws {
         try await attachedAndPresented(
-            params, attaching: { try await $0.attach(buffer) }, present: { try await $0.present(params: $1) })
+            params, on: turn, attaching: { try await $0.attach(buffer, turn: turn) },
+            present: { try await $0.presentWithTurn(params: $1, turn: turn) })
     }
 
-    /// Draws the frame ``previewJSON(params:into:)`` draws into `buffer`, and answers ``Presented/shown`` once the
-    /// frame is in the buffer, or ``Presented/skipped`` when the engine drew no frame at all: the one door to
-    /// ``previewShown(_:into:at:)-(_,CVPixelBuffer,_)``, which is built on it.
+    /// Draws the frame ``previewJSON(params:into:turn:)`` draws into `buffer`, and answers ``Presented/shown`` once
+    /// the frame is in the buffer, or ``Presented/skipped`` when the engine drew no frame at all: the one door to
+    /// ``previewShown(_:into:at:turn:)-(_,CVPixelBuffer,_,_)``, which is built on it. It takes `turn` as that call
+    /// does.
     ///
-    /// - Throws: what ``previewJSON(params:into:)`` throws, for the same buffer and engine.
+    /// - Throws: what ``previewJSON(params:into:turn:)`` throws, for the same buffer and engine.
     @MainActor
-    public func previewShownJSON(params: String, into buffer: CVPixelBuffer) async throws -> Presented {
+    public func previewShownJSON(
+        params: String, into buffer: CVPixelBuffer, turn: PreviewTurn = .inOrder
+    ) async throws -> Presented {
         try await attachedAndPresented(
-            params, attaching: { try await $0.attach(buffer) }, present: { try await $0.presentShown(params: $1) })
+            params, on: turn, attaching: { try await $0.attach(buffer, turn: turn) },
+            present: { try await $0.presentShownWithTurn(params: $1, turn: turn) })
     }
 
     /// Attaches a preview's layer or buffer to the engine's preview target through `attach`, and hands the engine
     /// `params`, the request of its present, as one step that no other preview of this engine enters until it
     /// ends: another preview's layer or buffer attached between the two would have this frame drawn into it, and
-    /// the answer of a present that asks what became of its frame would be that one's.
+    /// the answer of a present that asks what became of its frame would be that one's. The step waits for the
+    /// previews ahead of it on `turn`, as `Turns.attempt(on:of:_:)` says.
     @MainActor
     private func attachedAndPresented<Answer: Sendable>(
-        _ params: String,
+        _ params: String, on turn: PreviewTurn,
         attaching attach: @escaping @MainActor (PreviewTarget) async throws -> Void,
         present: @escaping @MainActor (Engine, String) async throws -> Answer
     ) async throws -> Answer {
-        try await previewTurns.attempt {
+        try await previewTurns.attempt(on: turn, of: handle) {
             try await attach(self.previewTarget)
             return try await present(self.handle, params)
         }
     }
 
     /// Ends the preview: the engine gives its surface up, and the next preview attaches its layer or buffer
-    /// afresh. Ending a preview nobody started is not an error.
+    /// afresh. Ending a preview nobody started is not an error. The ending takes `turn`, as ``PreviewTurn`` says.
     ///
     /// - Throws: ``CraftError/Internal(detail:)`` when the engine has been shut down.
     @MainActor
-    public func endPreview() async throws {
-        try await previewTarget.detach()
+    public func endPreview(turn: PreviewTurn = .inOrder) async throws {
+        try await previewTarget.detach(turn: turn)
     }
 
     /// Fits a preview of `comp` — the active composition when left out — at `time` — the current time when
@@ -493,7 +507,7 @@ extension EffectsEngine {
     /// which answers as it did before. An export still running is stopped as ``ExportJob/cancel()`` stops
     /// one, at its next progress report, so its ``ExportJob/result`` throws ``CraftError/Cancelled``; the
     /// preview's surface goes with the engine's GPU device, so a preview, into a layer or a buffer, or an
-    /// ``endPreview()`` after it throws as the other calls do. The call answers once the engine's thread has
+    /// ``endPreview(turn:)`` after it throws as the other calls do. The call answers once the engine's thread has
     /// stopped, so an engine started after it over the same folders finds nothing of this one still running.
     /// Shutting down twice is not an error. An app calls it when it is done with the engine.
     ///
