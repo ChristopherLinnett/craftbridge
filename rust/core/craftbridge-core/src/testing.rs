@@ -105,10 +105,19 @@ pub(crate) struct Rig {
 /// emulator's, asked as the engine asks for it. The machines the gate runs on have one (Metal), so a
 /// machine without one fails the tests that draw instead of passing what they never proved.
 pub(crate) fn rig() -> Rig {
-    match GpuDevice::request(GpuChoice::Preferred) {
-        GpuDevice::Device { adapter, device, queue, .. } => Rig { adapter, device, queue },
-        GpuDevice::CpuOnly { reason } => panic!("this machine must answer a GPU for this test to mean anything: {reason}"),
-    }
+    gpu_and_rig().1
+}
+
+/// The GPU of the machine the tests run on as the engine holds it — what a platform's maker is handed,
+/// its instance with it — beside the same device as a [`Rig`], which the tests draw and read back on: a
+/// surface's frames must be made on the device the surface was.
+pub(crate) fn gpu_and_rig() -> (GpuDevice, Rig) {
+    let gpu = GpuDevice::request(GpuChoice::Preferred);
+    let Some((adapter, device, queue)) = gpu.parts() else {
+        panic!("this machine must answer a GPU for this test to mean anything: {}", gpu.summary());
+    };
+    let rig = Rig { adapter: adapter.clone(), device: device.clone(), queue: queue.clone() };
+    (gpu, rig)
 }
 
 /// A 2D texture of `levels` mip levels, its first `size` pixels across.

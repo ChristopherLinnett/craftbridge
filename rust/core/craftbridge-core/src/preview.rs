@@ -12,7 +12,7 @@ use crate::Result;
 use crate::error::CraftError;
 use crate::frames::{FrameBytes, PixelFormat, check_raw_length, premultiply_rgba};
 use crate::gpu::{GpuDevice, validated};
-use crate::surface::{Choice, Presented, PreviewAlpha, PreviewSurface, PreviewTexture, Swapchain};
+use crate::surface::{Backing, Choice, Presented, PreviewAlpha, PreviewSurface, PreviewTexture, Swapchain};
 
 /// The answer to a preview with no device to make its surface on: the engine is on the CPU, because
 /// the app chose so, no adapter answered, or the GPU was given up for the background.
@@ -138,7 +138,10 @@ impl Surface {
     /// device going. A CPU-only engine answers why ([`NO_DEVICE`]), as [`Surface::new`] does, and a
     /// texture the pass cannot draw into is refused as [`PreviewTexture::attach`] says.
     pub fn new_on_texture(texture: wgpu::Texture, holder: Box<dyn Send>, gpu: &GpuDevice) -> Result<Self> {
-        Self::on_device(gpu, |_, device| PreviewTexture::attach(texture, holder, device).map(Target::Texture))
+        // Held as one before anything can refuse them, so the texture goes before its holder on every
+        // way out, an engine with no device among them.
+        let backing = Backing::new(texture, holder);
+        Self::on_device(gpu, |_, device| PreviewTexture::on(backing, device).map(Target::Texture))
     }
 
     /// Make the surface whose target `make` builds on the `gpu`'s device, or answer [`NO_DEVICE`] with
@@ -213,9 +216,8 @@ mod tests {
     use super::*;
     use crate::blit::Output;
     use crate::blit::tests::{frame, render, target};
-    use crate::gpu::GpuChoice;
     use crate::surface::tests::bar_and_picture;
-    use crate::testing::{Rig, Scripted, read_back, rig};
+    use crate::testing::{Scripted, gpu_and_rig, read_back, rig};
 
     /// A CPU frame the width and height say, every pixel the colour `rgba`.
     fn cpu_frame(width: u32, height: u32, rgba: [u8; 4]) -> FrameBytes {
@@ -341,7 +343,7 @@ mod tests {
     /// and a maker that dropped its ask would draw the other's.
     #[test]
     fn a_surface_is_made_with_what_its_maker_asked() {
-        let (gpu, rig) = the_makers_device();
+        let (gpu, rig) = gpu_and_rig();
         let source = frame(&rig, 8, 4, |_, _| [64, 32, 0, 128]);
         let swapchain = || -> Box<dyn Swapchain + Send> { Box::new(Scripted::new((8, 8), [])) };
         let attached = |alpha: PreviewAlpha| {
@@ -355,15 +357,6 @@ mod tests {
         }
         let quiet = Surface::new(swapchain(), &gpu).expect("the scripted surface is made");
         assert_eq!(bar_and_picture(&rig, swapchain_of(quiet), &source), attached(PreviewAlpha::default()), "a maker that asks nothing makes the default");
-    }
-
-    /// The device a platform's maker is handed, and the same device as the tests draw and read back on:
-    /// a surface's frames must be made on the device the surface was.
-    fn the_makers_device() -> (GpuDevice, Rig) {
-        let gpu = GpuDevice::request(GpuChoice::Preferred);
-        let (adapter, device, queue) = gpu.parts().expect("the machine the tests run on answers a device");
-        let rig = Rig { adapter: adapter.clone(), device: device.clone(), queue: queue.clone() };
-        (gpu, rig)
     }
 
     /// The swapchain a surface made from one draws through.
@@ -382,7 +375,7 @@ mod tests {
     /// choice.
     #[test]
     fn a_surface_on_an_apps_texture_draws_the_frame_premultiplied_between_clear_bars() {
-        let (gpu, rig) = the_makers_device();
+        let (gpu, rig) = gpu_and_rig();
         let pixels: [[u8; 4]; 8] =
             [[0, 0, 0, 0], [64, 32, 0, 128], [255, 0, 0, 255], [10, 20, 30, 40], [0, 128, 0, 128], [0, 0, 0, 0], [0, 0, 255, 255], [128, 96, 64, 255]];
         let source = frame(&rig, 4, 2, |x, y| pixels[(y * 4 + x) as usize]);

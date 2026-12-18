@@ -19,6 +19,7 @@ use crate::Result;
 use crate::blit::{Blit, Output};
 use crate::error::CraftError;
 use crate::gpu::{Platform, validated};
+use std::mem::ManuallyDrop;
 use std::time::Duration;
 
 /// The formats a platform's surface is configured with, best first: the layer's native one, never
@@ -444,11 +445,63 @@ impl<S: Swapchain> PreviewSurface<S> {
     }
 }
 
-/// How long a present waits for the GPU to finish writing an app's texture. The draw runs behind
-/// everything the queue held before it, the composition's own render among them, so the bound is far
-/// above any one frame's work: it is there only so that a device that has stopped answering hands the
-/// engine's thread back, with an error the app can act on, rather than holding it for ever.
+/// How long a wait for the GPU to finish writing an app's texture lasts at most: a present's, and the
+/// one a target makes before it lets the texture's memory go. The draw runs behind everything the
+/// queue held before it, the composition's own render among them, so the bound is far above any one
+/// frame's work: it is there only so that a device that has stopped answering hands the engine's
+/// thread back rather than holding it for ever.
 const WRITE_BOUND: Duration = Duration::from_secs(5);
+
+/// An app's texture and what keeps its memory alive, held as one from the moment the target takes
+/// them, so that the memory is let go only after the texture and only once every write into it has
+/// retired: on a refused attach, a detach, another attach, a suspend, a lost device and the engine's
+/// end alike.
+pub(crate) struct Backing {
+    /// Declared before `holder`, so the texture is let go first.
+    texture: wgpu::Texture,
+    /// What the platform hands in to keep the texture's memory alive, the app's own object behind it.
+    holder: Box<dyn Send>,
+    /// The last write into the texture not yet seen to retire, with the device to wait on it with: set
+    /// by a present until its wait is met, and kept by one whose wait ran out or was refused. The queue
+    /// runs in order, so the last write retires after every write before it.
+    unretired: Option<(wgpu::Device, wgpu::SubmissionIndex)>,
+}
+
+impl Backing {
+    /// Hold `texture` and `holder` as one, with no write into the texture yet.
+    pub(crate) fn new(texture: wgpu::Texture, holder: Box<dyn Send>) -> Self {
+        Self { texture, holder, unretired: None }
+    }
+
+    /// Wait, for at most [`WRITE_BOUND`], for the last write into the texture to retire, and forget it
+    /// once it has. A write wgpu says is not done is kept, so the next wait asks for it again.
+    fn retire(&mut self) -> Result<()> {
+        let Some((device, write)) = &self.unretired else { return Ok(()) };
+        let waited = written(device.poll(wgpu::PollType::Wait { submission_index: Some(write.clone()), timeout: Some(WRITE_BOUND) }));
+        if waited.is_ok() {
+            self.unretired = None;
+        }
+        waited
+    }
+}
+
+impl Drop for Backing {
+    /// Let the texture go, then the holder, once the last write has retired. While the wait runs the
+    /// holder is set aside where nothing drops it, and handed back only once the wait was met: a wait
+    /// that runs out its bound, that wgpu refuses or that panics, or one that cannot be made because the
+    /// thread is already unwinding (a second panic would abort the process), leaves the app's memory
+    /// held for the life of the process rather than let go under a write the GPU may still make. The
+    /// bound ends a wait on a device that no longer answers, so a detach is held up by it at most.
+    fn drop(&mut self) {
+        if self.unretired.is_none() {
+            return;
+        }
+        let holder = ManuallyDrop::new(std::mem::replace(&mut self.holder, Box::new(())));
+        if !std::thread::panicking() && self.retire().is_ok() {
+            self.holder = ManuallyDrop::into_inner(holder);
+        }
+    }
+}
 
 /// A texture the app owns, made over memory its own compositor reads, which every present draws into
 /// on the GPU (§17). Only a surface makes a [`wgpu::SurfaceTexture`], so no [`Swapchain`] can stand for
@@ -456,16 +509,13 @@ const WRITE_BOUND: Duration = Duration::from_secs(5);
 /// [`Blit`]. The frame is drawn as an Android attach that asked to carry the composition's alpha draws
 /// it: aspect-fit, in its own premultiplied colour and alpha, between transparent bars. A present
 /// answers only once the GPU has finished writing the texture, so the app may hand the memory to its
-/// compositor as soon as it hears the answer.
+/// compositor as soon as it hears the answer, and the memory is let go only after the texture, once
+/// every write into it has retired.
 ///
 /// The texture never changes size: an app that wants another size attaches another texture.
 pub struct PreviewTexture {
-    /// Declared before `_holder`, so the texture is let go before what keeps its memory alive.
-    texture: wgpu::Texture,
+    backing: Backing,
     blit: Blit,
-    /// What the platform hands in to keep the texture's memory alive — the app's own object behind it
-    /// — held, never read, for as long as the target lives and dropped with it.
-    _holder: Box<dyn Send>,
 }
 
 impl PreviewTexture {
@@ -481,8 +531,15 @@ impl PreviewTexture {
     /// `holder` until the target is dropped. A texture in another format than [`Self::FORMAT`], or made
     /// without `RENDER_ATTACHMENT`, is refused as [`CraftError::InvalidParams`] naming what it lacks,
     /// before anything is made on the device: the app made it, and only the app can make one the pass
-    /// draws into.
+    /// draws into. A refused texture is let go before its holder, as a dropped target's is.
     pub fn attach(texture: wgpu::Texture, holder: Box<dyn Send>, device: &wgpu::Device) -> Result<Self> {
+        Self::on(Backing::new(texture, holder), device)
+    }
+
+    /// The attach of a texture already held with its holder, so that no way out of it lets them go in
+    /// any other order.
+    pub(crate) fn on(backing: Backing, device: &wgpu::Device) -> Result<Self> {
+        let texture = &backing.texture;
         if texture.format() != Self::FORMAT {
             return Err(CraftError::invalid_params(format!("the preview texture is {:?}; only {:?} is drawn into", texture.format(), Self::FORMAT)));
         }
@@ -490,39 +547,51 @@ impl PreviewTexture {
             return Err(CraftError::invalid_params("the preview texture was made without RENDER_ATTACHMENT, so it cannot be drawn into"));
         }
         let blit = Blit::new_with_alpha(device, Self::FORMAT, Self::CHOICE.output, PreviewAlpha::Premultiplied)?;
-        Ok(Self { texture, blit, _holder: holder })
+        Ok(Self { backing, blit })
     }
 
     /// The texture's size in pixels.
     #[must_use]
     pub fn size(&self) -> (u32, u32) {
-        (self.texture.width(), self.texture.height())
+        (self.backing.texture.width(), self.backing.texture.height())
     }
 
     /// Draw `frame` into the texture, aspect-fit, and answer [`Presented::Shown`] once the GPU has
-    /// finished the draw's own submission, and so everything the queue held before it. A frame the pass
-    /// cannot draw answers [`CraftError::Gpu`] as [`Blit::draw`] says, and so does a wait that runs out
-    /// its bound or that wgpu refuses, in wgpu's words. Neither leaves the target unusable: the next
-    /// present draws again.
-    pub fn present(&self, device: &wgpu::Device, queue: &wgpu::Queue, frame: &wgpu::Texture) -> Result<Presented> {
-        let view = self.texture.create_view(&wgpu::TextureViewDescriptor::default());
-        let submission = self.blit.draw(device, queue, frame, &view, self.size())?;
-        written(device.poll(wgpu::PollType::Wait { submission_index: Some(submission), timeout: Some(WRITE_BOUND) }))
+    /// finished the draw's own submission, and so everything the queue held before it. A texture or
+    /// frame the pass cannot draw with answers [`CraftError::Gpu`] in the device's words, a texture
+    /// destroyed through another handle among them, and so does a wait that runs out its bound or that
+    /// wgpu refuses. Neither leaves the target unusable: the next present draws again, and a write not
+    /// seen to retire is waited for again before the texture's memory is let go.
+    ///
+    /// A device error during the wait is not answered: wgpu 30's `Device::poll` treats one as fatal and
+    /// panics (`wgpu: src/backend/wgpu_core.rs:1916-1926`), which the engine's guard answers as
+    /// `Internal`. On Metal, the backend this target serves, reading the fence cannot fail and a wait
+    /// fails only for a value no submission covers (`wgpu-hal: src/metal/device.rs:2014-2039`), which a
+    /// submission's own index always is.
+    pub fn present(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, frame: &wgpu::Texture) -> Result<Presented> {
+        let (blit, texture, size) = (&self.blit, &self.backing.texture, self.size());
+        let write = validated(device, "presenting into the preview texture", || {
+            blit.draw(device, queue, frame, &texture.create_view(&wgpu::TextureViewDescriptor::default()), size)
+        })??;
+        self.backing.unretired = Some((device.clone(), write));
+        self.backing.retire().map(|()| Presented::Shown)
     }
 }
 
-/// What a present into an app's texture answers once its wait for the GPU has ended: shown when the
-/// wait was met, and otherwise [`CraftError::Gpu`] in wgpu's own words.
-fn written(waited: std::result::Result<wgpu::PollStatus, wgpu::PollError>) -> Result<Presented> {
-    waited.map(|_| Presented::Shown).map_err(|failure| CraftError::gpu(format!("waiting for the GPU to write the preview texture: {failure}")))
+/// What a wait for the GPU to finish writing an app's texture comes to: nothing when it was met, and
+/// otherwise [`CraftError::Gpu`] in wgpu's own words.
+fn written(waited: std::result::Result<wgpu::PollStatus, wgpu::PollError>) -> Result<()> {
+    waited.map(drop).map_err(|failure| CraftError::gpu(format!("waiting for the GPU to write the preview texture: {failure}")))
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
     use crate::blit::tests::{assert_matches, frame as texels, ramp_frame, reference, target};
-    use crate::testing::{BOTH, EVERYTHING, MODES, Rig, Scripted, caps, read_back, refuse, rig, texture};
+    use crate::gpu::GpuDevice;
+    use crate::testing::{BOTH, EVERYTHING, MODES, Rig, Scripted, caps, gpu_and_rig, read_back, refuse, rig, texture};
     use std::cell::Cell;
+    use std::sync::{Arc, Mutex};
 
     /// §17's formats: `Bgra8Unorm` on iOS, `Rgba8Unorm` on Android, never sRGB, each only when the
     /// surface lists it, whatever order it lists them in.
@@ -1003,28 +1072,150 @@ pub(crate) mod tests {
         assert_eq!(refusal(PreviewTexture::FORMAT, drawable), None, "the target's own format, drawable, attaches");
     }
 
-    /// A present into an app's texture answers once the GPU has finished its draw: the device, polled
-    /// without waiting right after the answer, holds no submission in flight. The answer is the target's
-    /// wait and nothing else, since the test submits nothing after it and waits for nothing before the
-    /// poll; the target is large enough that a draw the present had not waited for would still be on
-    /// the GPU when the poll looks.
+    /// What keeps an app's texture alive, in a test: as it is let go it notes how many textures the
+    /// instance still holds for the user and whether the device still has work in flight, so a test
+    /// reads whether the texture went first and whether every write had retired.
+    struct Noting {
+        instance: wgpu::Instance,
+        device: wgpu::Device,
+        noted: Arc<Mutex<Option<(usize, bool)>>>,
+    }
+
+    /// A [`Noting`] holder on `gpu`'s instance and device, noting into `noted`.
+    fn noting(gpu: &GpuDevice, noted: &Arc<Mutex<Option<(usize, bool)>>>) -> Box<dyn Send> {
+        let (instance, (_, device, _)) = (gpu.instance().expect("a device's instance"), gpu.parts().expect("a device"));
+        Box::new(Noting { instance: instance.clone(), device: device.clone(), noted: noted.clone() })
+    }
+
+    impl Drop for Noting {
+        fn drop(&mut self) {
+            let idle = self.device.poll(wgpu::PollType::Poll).is_ok_and(|status| status.is_queue_empty());
+            *self.noted.lock().unwrap() = Some((textures_held(&self.instance), idle));
+        }
+    }
+
+    /// How many textures `instance` holds for the user: one fewer once a texture's last handle goes.
+    fn textures_held(instance: &wgpu::Instance) -> usize {
+        instance.generate_report().expect("a native instance reports").hub_report().textures.num_kept_from_user
+    }
+
+    /// A texture the target refuses is let go before its holder, as it is when a target is dropped: the
+    /// memory the holder keeps alive outlives every handle to the texture over it, on each refusal of
+    /// the target's own and on a surface's refusal for want of a device.
+    #[test]
+    fn a_refused_texture_is_let_go_before_its_holder() {
+        let (gpu, rig) = gpu_and_rig();
+        let instance = gpu.instance().expect("a device's instance");
+        let drawable = wgpu::TextureUsages::RENDER_ATTACHMENT;
+        let cpu = GpuDevice::CpuOnly { reason: "the app chose the CPU".to_string() };
+        let refusals: [(&str, wgpu::TextureFormat, wgpu::TextureUsages, &GpuDevice); 3] = [
+            ("another format", wgpu::TextureFormat::Rgba8Unorm, drawable, &gpu),
+            ("no RENDER_ATTACHMENT", PreviewTexture::FORMAT, wgpu::TextureUsages::TEXTURE_BINDING, &gpu),
+            ("no device", PreviewTexture::FORMAT, drawable, &cpu),
+        ];
+        for (refusal, format, usage, on) in refusals {
+            let refused = texture(&rig.device, (4, 4), 1, format, usage);
+            let held = textures_held(instance);
+            let noted = Arc::default();
+            assert!(crate::preview::Surface::new_on_texture(refused, noting(&gpu, &noted), on).is_err(), "{refusal}: refused");
+            let textures_at_release = noted.lock().unwrap().map(|(textures, _)| textures);
+            assert_eq!(textures_at_release, Some(held - 1), "{refusal}: the texture went before its holder");
+        }
+    }
+
+    /// A texture destroyed through another handle while it is the target answers its present as `Gpu`
+    /// in the device's words. Outside the validation scopes the error would reach the device's handler
+    /// for errors nobody caught, whose default panics and whose engine gives up the GPU on it.
+    #[test]
+    fn a_present_into_a_destroyed_texture_answers_gpu() {
+        let rig = rig();
+        let texture = target(&rig, PreviewTexture::FORMAT, (8, 8));
+        let mut preview = PreviewTexture::attach(texture.clone(), Box::new(()), &rig.device).expect("a drawable texture attaches");
+        texture.destroy();
+        let Err(CraftError::Gpu { message }) = preview.present(&rig.device, &rig.queue, &ramp_frame(&rig, 4, 4)) else {
+            panic!("a present into a destroyed texture must answer Gpu");
+        };
+        assert!(message.starts_with("presenting into the preview texture: "), "{message}");
+    }
+
+    /// A target holding a 2048 by 2048 texture, kept alive by a [`Noting`] holder, and the GPU it is on.
+    fn large_target(noted: &Arc<Mutex<Option<(usize, bool)>>>) -> (PreviewTexture, GpuDevice, Rig) {
+        let (gpu, rig) = gpu_and_rig();
+        let large = target(&rig, PreviewTexture::FORMAT, (2048, 2048));
+        let preview = PreviewTexture::attach(large, noting(&gpu, noted), &rig.device).expect("a drawable texture attaches");
+        (preview, gpu, rig)
+    }
+
+    /// A present into an app's texture answers once the GPU has finished its draw. Right after the
+    /// answer, the target holds no write it has not seen retire, and the device, polled without
+    /// waiting, has no submission in flight. The target's record is what a present that skips its wait
+    /// leaves standing, whatever the GPU's speed. The device's report is exact after a wait, since wgpu
+    /// retires every submission up to the fence before it answers, and without one it shows a 2048 by
+    /// 2048 draw still running in the microseconds between its submission and the poll.
     #[test]
     fn a_present_into_a_texture_answers_once_the_gpu_has_written_it() {
-        let rig = rig();
-        let source = ramp_frame(&rig, 512, 256);
-        let preview =
-            PreviewTexture::attach(target(&rig, PreviewTexture::FORMAT, (1024, 1024)), Box::new(()), &rig.device).expect("a drawable texture attaches");
+        let (mut preview, _gpu, rig) = large_target(&Arc::default());
+        let source = ramp_frame(&rig, 1024, 512);
         assert_eq!(preview.present(&rig.device, &rig.queue, &source), Ok(Presented::Shown));
+        assert!(preview.backing.unretired.is_none(), "the present answered with its write not seen to retire");
         let status = rig.device.poll(wgpu::PollType::Poll).expect("a poll that waits for nothing answers");
         assert!(status.is_queue_empty(), "the present answered with its draw still on the GPU: {status:?}");
     }
 
-    /// A wait for an app's texture that is met answers that the frame was shown, and one that ran out
-    /// its bound, or named a submission wgpu does not know, answers `Gpu` in wgpu's own words.
+    /// Draw a large frame into `preview` and record the write as unretired, without waiting for it:
+    /// what a present whose wait ran out leaves behind.
+    fn draw_unwaited(preview: &mut PreviewTexture, rig: &Rig) {
+        let view = preview.backing.texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let write = preview.blit.draw(&rig.device, &rig.queue, &ramp_frame(rig, 1024, 512), &view, preview.size()).expect("the draw is submitted");
+        preview.backing.unretired = Some((rig.device.clone(), write));
+    }
+
+    /// A target dropped with a write it has not seen retire, as a detach after a present whose wait ran
+    /// out drops it, waits for that write before it lets the holder go, and lets the texture go first:
+    /// when the holder goes, the texture is gone and the device has nothing in flight.
+    #[test]
+    fn a_target_lets_its_holder_go_only_once_its_last_write_has_retired() {
+        let noted = Arc::default();
+        let (mut preview, gpu, rig) = large_target(&noted);
+        draw_unwaited(&mut preview, &rig);
+        let held = textures_held(gpu.instance().expect("a device's instance"));
+        drop(preview);
+        assert_eq!(*noted.lock().unwrap(), Some((held - 1, true)), "the texture went first, and the write had retired");
+    }
+
+    /// A target that cannot see its last write retire never lets the holder go, and so never hands the
+    /// app's memory back under a write the GPU may still make: not when wgpu refuses the wait (here for
+    /// an index a second device handed out, past any this device has), and not when the target is
+    /// dropped while the thread unwinds, where a wait that panicked would abort the process.
+    #[test]
+    fn a_target_that_cannot_see_its_last_write_retire_keeps_its_holder() {
+        let noted = Arc::default();
+        let (mut preview, _gpu, rig) = large_target(&noted);
+        let ahead = crate::testing::rig();
+        for _ in 0..63 {
+            ahead.queue.submit([]);
+        }
+        let past_any_of_this_device = ahead.queue.submit([]);
+        preview.backing.unretired = Some((rig.device.clone(), past_any_of_this_device));
+        drop(preview);
+        assert_eq!(*noted.lock().unwrap(), None, "a refused wait kept the holder");
+        let noted = Arc::default();
+        let (mut preview, _gpu, rig) = large_target(&noted);
+        let unwound = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            draw_unwaited(&mut preview, &rig);
+            let _unwinding_with = preview;
+            panic!("the thread unwinds with the target on its stack");
+        }));
+        assert!(unwound.is_err(), "the thread unwound");
+        assert_eq!(*noted.lock().unwrap(), None, "a target dropped while unwinding kept the holder");
+    }
+
+    /// A wait for an app's texture that is met answers nothing, and one that ran out its bound, or named
+    /// a submission wgpu does not know, answers `Gpu` in wgpu's own words.
     #[test]
     fn a_wait_for_the_texture_that_fails_answers_gpu_in_wgpus_words() {
-        assert_eq!(written(Ok(wgpu::PollStatus::WaitSucceeded)), Ok(Presented::Shown));
-        assert_eq!(written(Ok(wgpu::PollStatus::QueueEmpty)), Ok(Presented::Shown));
+        assert_eq!(written(Ok(wgpu::PollStatus::WaitSucceeded)), Ok(()));
+        assert_eq!(written(Ok(wgpu::PollStatus::QueueEmpty)), Ok(()));
         for failure in [wgpu::PollError::Timeout, wgpu::PollError::WrongSubmissionIndex(3, 2)] {
             let wanted = CraftError::gpu(format!("waiting for the GPU to write the preview texture: {failure}"));
             assert_eq!(written(Err(failure)), Err(wanted));
