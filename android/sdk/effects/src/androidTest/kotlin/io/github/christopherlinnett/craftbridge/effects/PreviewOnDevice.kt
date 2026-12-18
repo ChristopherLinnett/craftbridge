@@ -1,5 +1,6 @@
-// The preview into a real Surface: the engine draws on it, loses it when the app abandons it, and is
-// given another after the GPU was given up and asked for again.
+// The preview into a real Surface: the engine draws on it, loses it when the app abandons it, is given
+// another after the GPU was given up and asked for again, and answers every present after a resize
+// within its bound, whether the surface's consumer takes its frames or not.
 
 package io.github.christopherlinnett.craftbridge.effects
 
@@ -8,6 +9,13 @@ import android.graphics.PixelFormat
 import android.graphics.SurfaceTexture
 import android.media.Image
 import android.media.ImageReader
+import android.opengl.EGL14
+import android.opengl.EGLConfig
+import android.opengl.EGLContext
+import android.opengl.EGLSurface
+import android.opengl.GLES20
+import android.os.Handler
+import android.os.HandlerThread
 import android.os.SystemClock
 import android.view.Surface
 import io.github.christopherlinnett.craftbridge.core.Engine
@@ -19,6 +27,9 @@ import io.github.christopherlinnett.craftbridge.ffi.core.GpuRefusal
 import io.github.christopherlinnett.craftbridge.ffi.core.Presented
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewAlpha
 import io.github.christopherlinnett.craftbridge.ffi.core.windowAddress
+import kotlinx.coroutines.withTimeoutOrNull
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
 
 /** The side of the square surfaces the checks preview into, in pixels. */
 internal const val SURFACE_SIDE = 64
@@ -37,6 +48,18 @@ private const val WINDOW_IDS_ASKED = 4096L
 
 /** What a present answers the first time it finds its surface a new size, in the core's words. */
 internal const val RESIZED = "the preview surface changed size or format; it is configured again, so the next frame draws"
+
+/** How many times a resize check resizes its surface and presents into it. */
+private const val RESIZES = 200
+
+/**
+ * How long a present of a resize check may take to answer, in milliseconds: the engine's own second, the most a present
+ * waits on the platform at a step, and a second more for the call's own work on an emulator that shares its machine.
+ */
+private const val PRESENT_LIMIT_MILLIS = 2_000L
+
+/** The presents of a resize check's round, in order: the one that finds the new size, then the one that draws at it. */
+private val ROUND_PRESENTS = listOf("finds the new size", "draws at it")
 
 /** A comp that is one flat red, so the pixel in the middle of any drawing of it is known. */
 private const val RED_COMP =
@@ -80,14 +103,80 @@ internal fun reader(side: Int = SURFACE_SIDE): ImageReader = ImageReader.newInst
 /**
  * A surface whose consumer is a [SurfaceTexture] the check holds: the platform's stand-in for a
  * `TextureView`'s, whose size the consumer sets and changes, and which the check abandons by releasing it.
+ * A consumer that [takes] its frames takes each as it arrives, as a view's on screen does; one that takes
+ * none fills its queue, as a view's off screen does.
  */
-internal class TextureSurface {
+internal class TextureSurface(
+    takes: Boolean = false,
+) {
     val texture = SurfaceTexture(false).apply { setDefaultBufferSize(SURFACE_SIDE, SURFACE_SIDE) }
     val surface = Surface(texture)
+    private val taker = if (takes) FrameTaker(texture) else null
 
     fun close() {
         surface.release()
+        taker?.close()
         texture.release()
+    }
+}
+
+/**
+ * Takes every frame that reaches [texture], as a view's compositor on screen does: on a thread and a GL context
+ * of its own, which the texture is attached to, it latches each frame as it arrives, and so gives the frame
+ * before it back to the queue.
+ */
+private class FrameTaker(
+    private val texture: SurfaceTexture,
+) {
+    private val thread = HandlerThread("frame taker").apply { start() }
+    private val handler = Handler(thread.looper)
+    private val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
+
+    /**
+     * Whether the texture is attached, read and written on the taker's thread only: a frame whose word arrives
+     * after the detach is left alone.
+     */
+    private var attached = false
+    private val gl: Pair<EGLContext, EGLSurface> = onThread { attach() }
+
+    private fun attach(): Pair<EGLContext, EGLSurface> {
+        val version = IntArray(2)
+        require(EGL14.eglInitialize(display, version, 0, version, 1)) { "EGL would not start for the frame taker" }
+        val wanted =
+            intArrayOf(EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT, EGL14.EGL_NONE)
+        val configs = arrayOfNulls<EGLConfig>(1)
+        val found = IntArray(1)
+        require(EGL14.eglChooseConfig(display, wanted, 0, configs, 0, 1, found, 0) && found[0] == 1) { "no EGL config for the frame taker" }
+        val config = requireNotNull(configs[0]) { "EGL chose no config for the frame taker" }
+        val clientVersion = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE)
+        val context = EGL14.eglCreateContext(display, config, EGL14.EGL_NO_CONTEXT, clientVersion, 0)
+        val pbuffer = EGL14.eglCreatePbufferSurface(display, config, intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0)
+        require(EGL14.eglMakeCurrent(display, pbuffer, pbuffer, context)) { "the frame taker's GL context would not be made current" }
+        val name = IntArray(1)
+        GLES20.glGenTextures(1, name, 0)
+        texture.attachToGLContext(name[0])
+        attached = true
+        texture.setOnFrameAvailableListener({ if (attached) it.updateTexImage() }, handler)
+        return context to pbuffer
+    }
+
+    fun close() {
+        onThread {
+            attached = false
+            texture.setOnFrameAvailableListener(null)
+            texture.detachFromGLContext()
+            EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+            EGL14.eglDestroySurface(display, gl.second)
+            EGL14.eglDestroyContext(display, gl.first)
+        }
+        thread.quitSafely()
+    }
+
+    /** Runs [work] on the taker's thread, where its GL context is current, and answers what it answered or threw. */
+    private fun <T> onThread(work: () -> T): T {
+        val done = CompletableFuture<T>()
+        handler.post { runCatching(work).fold(done::complete, done::completeExceptionally) }
+        return done.get(WAIT_FOR_FRAME_MILLIS, TimeUnit.MILLISECONDS)
     }
 }
 
@@ -295,6 +384,29 @@ internal val previewChecks: List<Case> =
                 resized.close()
             }
         },
+        Case(
+            "into a consumer that takes no frame, every present after a resize answers within the engine's bound, $RESIZES times over",
+        ) { context ->
+            val rounds = resizeRoundsInto(context, takes = false)
+            val answers = listOf(Presented.SHOWN.name, Presented.SKIPPED.name, GpuRefusal.SURFACE_CHANGED.name)
+            val strays = rounds.flatten().filter { it !in answers }
+            require(strays.isEmpty()) { "${strays.size} presents answered neither shown, skipped nor resized, the first ${strays.first()}" }
+            // A configure the platform held past the bound is a present that found the new size and skipped its frame:
+            // without one, the consumer never held the platform back, and the rounds proved nothing of the bound.
+            require(rounds.any { it.first() == Presented.SKIPPED.name }) {
+                "no present that found a new size waited out the engine's bound, so the consumer never held a configure back"
+            }
+        },
+        Case(
+            "into a consumer that takes every frame, the presents after a resize answer as they always have, $RESIZES times over",
+        ) { context ->
+            val rounds = resizeRoundsInto(context, takes = true)
+            val drawn = listOf(GpuRefusal.SURFACE_CHANGED.name, Presented.SHOWN.name)
+            val other = rounds.withIndex().filter { (_, answers) -> answers != drawn }
+            require(other.isEmpty()) {
+                "${other.size} rounds answered other than $drawn, round ${other.first().index} with ${other.first().value}"
+            }
+        },
         Case("an attach on an engine started on the CPU answers NO_DEVICE") { context ->
             onEngine(context, GpuChoice.CPU_ONLY) { engine ->
                 val surface = reader()
@@ -456,6 +568,59 @@ internal val previewChecks: List<Case> =
             }
         },
     )
+
+/**
+ * What the presents of [RESIZES] rounds answered, as [resizeRounds] gives them, on a fresh engine previewing into a
+ * [TextureSurface] whose consumer [takes] its frames or takes none.
+ */
+private suspend fun resizeRoundsInto(
+    context: Context,
+    takes: Boolean,
+): List<List<String>> {
+    lateinit var rounds: List<List<String>>
+    previewing(context) { engine ->
+        val consumer = TextureSurface(takes)
+        try {
+            engine.attachPreview(consumer.surface)
+            rounds = engine.resizeRounds(consumer.texture)
+            engine.detachPreview()
+        } finally {
+            // Released before the engine ends, so a configure the platform still holds is let go, and the
+            // engine's end waits on nothing the check left.
+            consumer.close()
+        }
+    }
+    return rounds
+}
+
+/**
+ * What each present answered in [RESIZES] rounds of resizing [consumer] and presenting once for each of [ROUND_PRESENTS]:
+ * the [Presented] it answered by name, or the name of the [GpuRefusal] of the [GpuException] it threw. A present that
+ * does not answer within [PRESENT_LIMIT_MILLIS] fails the check, and the slowest answer is said.
+ */
+private suspend fun Engine.resizeRounds(consumer: SurfaceTexture): List<List<String>> {
+    var slowest = 0L
+    val rounds =
+        List(RESIZES) { round ->
+            consumer.setDefaultBufferSize(if (round % 2 == 0) SURFACE_SIDE / 2 else SURFACE_SIDE, SURFACE_SIDE)
+            ROUND_PRESENTS.map { present ->
+                val asked = SystemClock.elapsedRealtime()
+                val answer =
+                    withTimeoutOrNull(PRESENT_LIMIT_MILLIS) {
+                        try {
+                            presentShown().name
+                        } catch (refused: GpuException) {
+                            refused.reason?.name ?: refused.detail
+                        }
+                    }
+                requireNotNull(answer) { "the present that $present after resize $round did not answer in $PRESENT_LIMIT_MILLIS ms" }
+                slowest = maxOf(slowest, SystemClock.elapsedRealtime() - asked)
+                answer
+            }
+        }
+    say("${rounds.flatten().groupingBy { it }.eachCount()}; the slowest present answered in $slowest ms")
+    return rounds
+}
 
 /** Confirms the engine previews into [surface] under [held] and under no other alpha, or under none when [held] is null. */
 private suspend fun Engine.heldOnly(

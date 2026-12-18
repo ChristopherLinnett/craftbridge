@@ -6,7 +6,9 @@
 //! lifecycle keeps the surface with that device: every `present` call runs the app's
 //! [`crate::app::CraftApp::present`] with it, and it is dropped, with the swapchain or texture and the
 //! platform handle it holds, on the engine thread behind the same guard as a call, by `detach_preview`
-//! and wherever the device goes.
+//! and wherever the device goes. A swapchain the platform is still configuring past the engine's bound
+//! is the configure's thread's until the platform answers: it goes there, behind the same guard, once
+//! the platform has.
 
 use crate::Result;
 use crate::error::CraftError;
