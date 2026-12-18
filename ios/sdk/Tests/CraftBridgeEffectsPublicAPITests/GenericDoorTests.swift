@@ -55,16 +55,17 @@ struct Made: Sendable {
     let typed: Bool
     let answer: Answer
 
-    /// The answer with what the corpus says it measures taken out of a reply.
-    func comparable(by measured: Measured) -> Answer {
-        guard case .reply(let reply) = answer else { return answer }
-        return .reply(measured.comparable(reply, of: measuredAs))
-    }
-
-    /// Records an issue unless `other`, the same call made as `how` names, answered what this one did.
-    func expectSame(as other: Made, how: String, scenario: Scenario, step: Int, measured: Measured) {
+    /// Records an issue unless `other`, the same call made as `how` names, answered what this one did, the two
+    /// replies held to each other by `comparison`, which the two makings' earlier answers went through in turn.
+    /// A refusal or a picture is compared as it is.
+    func expectSame(as other: Made, how: String, scenario: Scenario, step: Int, comparison: inout Comparison) {
+        var (ours, theirs) = (answer, other.answer)
+        if case .reply(let reply) = answer, case .reply(let otherReply) = other.answer {
+            let (comparable, otherComparable) = comparison.comparable(reply, otherReply, of: measuredAs)
+            (ours, theirs) = (.reply(comparable), .reply(otherComparable))
+        }
         #expect(
-            comparable(by: measured) == other.comparable(by: measured),
+            ours == theirs,
             """
             \(scenario.id), step \(step): \(door.rawValue) answered `\(method)` with \(answer), \
             and \(how) with \(other.answer)
@@ -289,7 +290,7 @@ private func whyTheDoorAlone(makes call: Call) -> String? {
 
     @Test(arguments: DoorCorpus.scenarios)
     func everyDoorAnswersWhatTheTypedCallAnswers(_ scenario: Scenario) async throws {
-        let measured = try DoorCorpus.read.get().measured
+        var comparison = Comparison(by: try DoorCorpus.read.get().measured)
         let container = scratchFolder("door")
         defer { try? FileManager.default.removeItem(at: container) }
         let door = try await Replay(container: container, route: .door).answers(of: scenario).compactMap { $0 }
@@ -308,7 +309,7 @@ private func whyTheDoorAlone(makes call: Call) -> String? {
             for (through, other) in zip(asked, spelt) where other.typed {
                 held += 1
                 through.expectSame(
-                    as: other, how: "the typed call", scenario: scenario, step: step, measured: measured)
+                    as: other, how: "the typed call", scenario: scenario, step: step, comparison: &comparison)
             }
         }
         // A reply is JSON a binding hands on: written as text and read back, it is the reply.
@@ -322,7 +323,7 @@ private func whyTheDoorAlone(makes call: Call) -> String? {
     /// being an answer too: the text a binding is handed is read back as a value to be held to it.
     @Test(arguments: DoorCorpus.scenarios)
     func everyTextDoorAnswersWhatItsJSONValueDoorAnswers(_ scenario: Scenario) async throws {
-        let measured = try DoorCorpus.read.get().measured
+        var comparison = Comparison(by: try DoorCorpus.read.get().measured)
         let container = scratchFolder("text-door")
         defer { try? FileManager.default.removeItem(at: container) }
         let value = try await Replay(container: container, route: .door, leavesOutStepsMadeOnce: true)
@@ -338,7 +339,7 @@ private func whyTheDoorAlone(makes call: Call) -> String? {
             for (through, other) in zip(asked, texted) {
                 held += 1
                 through.expectSame(
-                    as: other, how: "the text form", scenario: scenario, step: step, measured: measured)
+                    as: other, how: "the text form", scenario: scenario, step: step, comparison: &comparison)
             }
         }
         print("\(scenario.id): \(held) calls held to their text forms")
