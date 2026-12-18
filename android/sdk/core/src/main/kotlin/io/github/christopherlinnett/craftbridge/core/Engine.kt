@@ -240,10 +240,18 @@ public class Engine internal constructor(
     }
 
     /** Takes [previewing] for a step on [PreviewTurn.UNLESS_BUSY], as [previewStep] says, keeping its place in
-     * the line for the lock while the engine is asked. */
+     * the line for the lock while the engine is asked. The acquisition starts undispatched, so the step joins the
+     * line before it first suspends, in the order the calls were made, as a step that waits joins it. */
     private suspend fun lockUnlessBusy(): Unit =
         coroutineScope {
-            val taken = async { previewing.lock() }
+            // Written by the acquisition once it holds the lock, and read only once it has ended. A job cancelled
+            // after its body ran still ends cancelled, so its own state cannot say whether the lock was taken.
+            var acquired = false
+            val taken =
+                async(start = CoroutineStart.UNDISPATCHED) {
+                    previewing.lock()
+                    acquired = true
+                }
             var held = false
             try {
                 while (withTimeoutOrNull(BUSY_BOUND) { taken.await() } == null) hasPreviewSurface(PreviewTurn.UNLESS_BUSY)
@@ -252,7 +260,7 @@ public class Engine internal constructor(
                 // The lock may have come free as the engine refused: it goes back, since the step will not run.
                 if (!held) {
                     withContext(NonCancellable) { taken.cancelAndJoin() }
-                    if (!taken.isCancelled) previewing.unlock()
+                    if (acquired) previewing.unlock()
                 }
             }
         }

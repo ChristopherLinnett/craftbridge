@@ -13,6 +13,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** How long a preview call that does not wait may take to be refused while an export runs: far longer than the SDK
@@ -79,6 +80,22 @@ internal val previewTurnChecks: List<Case> =
                 other.close()
             }
             removeExports(output, "kotlin-busy")
+        },
+        Case("an attach that does not wait, then a detach that waits, made in that order, leave no surface held") { context ->
+            onEngine(context, GpuChoice.PREFERRED) { engine ->
+                engine.request("run", compRequest(EXPORT_FRAMES))
+                val surface = reader()
+                // Each starts undispatched, as a call made from the caller's own coroutine does, so each has taken
+                // its place in the SDK's turn before it first suspends, in the engine's call.
+                coroutineScope {
+                    launch(start = CoroutineStart.UNDISPATCHED) {
+                        engine.attachPreview(surface.surface, PreviewAlpha.OPAQUE, PreviewTurn.UNLESS_BUSY)
+                    }
+                    launch(start = CoroutineStart.UNDISPATCHED) { engine.detachPreview() }
+                }
+                require(!engine.hasPreviewSurface()) { "the attach made first ran after the detach made after it" }
+                surface.close()
+            }
         },
         Case("with no job running, a preview call that does not wait answers as the call that waits") { context ->
             onEngine(context, GpuChoice.PREFERRED) { engine ->

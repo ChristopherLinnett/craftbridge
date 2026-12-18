@@ -12,6 +12,7 @@ import io.github.christopherlinnett.craftbridge.ffi.core.PreviewTurn
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
@@ -192,6 +193,19 @@ class TypedFrameCallsTest {
             val busy = refused?.exceptionOrNull()
             assertTrue(busy is BusyException && busy.detail == STAND_IN_BUSY, "the ending that does not wait was answered $refused")
         }
+    }
+
+    @Test
+    fun endingsTakeTheTurnInTheOrderTheyWereMadeWhetherOrNotTheyWait() {
+        val boundary = RecordingBoundary()
+        val engine = boundaryEngine(boundary)
+        runBlocking {
+            // Each starts undispatched, as a call made from the caller's own coroutine does, so each has taken its
+            // place in the turn before it first suspends.
+            launch(start = CoroutineStart.UNDISPATCHED) { engine.endPreview(PreviewTurn.UNLESS_BUSY) }
+            launch(start = CoroutineStart.UNDISPATCHED) { engine.endPreview() }
+        }
+        assertEquals(listOf(PreviewTurn.UNLESS_BUSY, PreviewTurn.IN_ORDER), boundary.turns, "the ending made second ran first")
     }
 
     @Test
