@@ -22,7 +22,7 @@
         "type": "object",
         "required": ["form", "doc", "writings", "readings"],
         "properties": {
-          "form": { "enum": ["number", "place", "name"] },
+          "form": { "enum": ["number", "place", "name", "id"] },
           "doc": { "type": "string" },
           "writings": {
             "type": "array",

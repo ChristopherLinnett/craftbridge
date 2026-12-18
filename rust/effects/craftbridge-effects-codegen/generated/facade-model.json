@@ -28138,7 +28138,7 @@
       ]
     },
     {
-      "doc": "An item's name. A layer's or a tracker's name that is \"#\" and digits is read as a place, and a layer's, an effect's or a mask's that is \"@\" and digits as an id, so none of them names that item.",
+      "doc": "An item's name. A layer's or a tracker's name that is \"#\" and digits is read as a place, and a layer's, an effect's or a mask's that is \"@\" and digits as an id, so none of them names that item (the id form).",
       "form": "name",
       "readings": [
         {
@@ -28168,6 +28168,38 @@
         {
           "shape": "string",
           "text": "the name's text"
+        }
+      ]
+    },
+    {
+      "doc": "An item's id alone, never a place or a name: a stale id is refused instead of landing on the item now at its place. Only a layer, an effect and a mask read it; a composition and a tracker read the text as a name.",
+      "form": "id",
+      "readings": [
+        {
+          "item": "composition",
+          "reads": "name"
+        },
+        {
+          "item": "layer",
+          "reads": "id"
+        },
+        {
+          "item": "tracker",
+          "reads": "name"
+        },
+        {
+          "item": "effect",
+          "reads": "id"
+        },
+        {
+          "item": "mask",
+          "reads": "id"
+        }
+      ],
+      "writings": [
+        {
+          "shape": "string",
+          "text": "\"@\" followed by the id"
         }
       ]
     }

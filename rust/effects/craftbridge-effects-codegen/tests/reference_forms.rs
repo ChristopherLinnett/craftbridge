@@ -127,6 +127,8 @@ fn written(form: &str, writing: usize, item: &Item, reads: &(String, Option<Stri
             cases.push((json!(item.place.to_string()), named(digits_fall_to_number && place_is_read)));
             cases
         }
+        // An id alone is never a place: the text of a place, and of an id no item has, names nothing.
+        ("id", 0) => vec![(json!(format!("@{}", item.id)), named(reads.0 == "id")), (json!(format!("@{}", item.place)), None)],
         other => panic!("the model lists a writing this test cannot write: {other:?}"),
     }
 }
@@ -135,7 +137,7 @@ fn written(form: &str, writing: usize, item: &Item, reads: &(String, Option<Stri
 fn the_engine_reads_every_form_of_reference_for_every_kind_of_item_as_the_model_says() {
     let model = model();
     let forms = model["referenceForms"].as_array().unwrap();
-    assert_eq!(forms.iter().map(|form| form["form"].as_str().unwrap()).collect::<Vec<_>>(), ["number", "place", "name"]);
+    assert_eq!(forms.iter().map(|form| form["form"].as_str().unwrap()).collect::<Vec<_>>(), ["number", "place", "name", "id"]);
     let kinds: Vec<&str> = forms[0]["readings"].as_array().unwrap().iter().map(|each| each["item"].as_str().unwrap()).collect();
     assert_eq!(kinds, ["composition", "layer", "tracker", "effect", "mask"]);
     for kind in ["composition", "layer", "tracker", "effect", "mask"] {

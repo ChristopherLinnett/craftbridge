@@ -526,7 +526,7 @@ mod tests {
     fn the_file_says_how_each_kind_of_item_reads_each_form_of_reference() {
         let value: Value = serde_json::from_str(&render(&fixture(), &crate::facade::plan(&fixture().commands).unwrap()).unwrap()).unwrap();
         let forms = value["referenceForms"].as_array().unwrap();
-        assert_eq!(forms.iter().map(|form| form["form"].as_str().unwrap()).collect::<Vec<_>>(), ["number", "place", "name"]);
+        assert_eq!(forms.iter().map(|form| form["form"].as_str().unwrap()).collect::<Vec<_>>(), ["number", "place", "name", "id"]);
         let writings = |form: usize| -> Vec<(&str, &str)> {
             forms[form]["writings"].as_array().unwrap().iter().map(|writing| (writing["shape"].as_str().unwrap(), writing["text"].as_str().unwrap())).collect()
         };
@@ -534,16 +534,17 @@ mod tests {
         assert_eq!(writings(1).iter().map(|(shape, _)| *shape).collect::<Vec<_>>(), ["string", "number"]);
         assert_eq!(writings(1).first().map(|(_, text)| *text), Some("\"#\" followed by the place"));
         assert_eq!(writings(2), [("string", "the name's text")]);
+        assert_eq!(writings(3), [("string", "\"@\" followed by the id")]);
         let read = |form: usize, item: &str| -> (Option<&str>, Option<&str>) {
             let reading = forms[form]["readings"].as_array().unwrap().iter().find(|reading| reading["item"] == item).expect("a reading for every kind");
             (reading["reads"].as_str(), reading["otherwise"].as_str())
         };
         let table = [
-            ("composition", [("id", None), ("name", None), ("name", Some("number"))]),
-            ("layer", [("id", Some("place")), ("place", None), ("name", Some("number"))]),
-            ("tracker", [("id", Some("place")), ("place", None), ("name", None)]),
-            ("effect", [("id", Some("place")), ("nameOrMatchName", None), ("nameOrMatchName", None)]),
-            ("mask", [("id", Some("place")), ("name", None), ("name", None)]),
+            ("composition", [("id", None), ("name", None), ("name", Some("number")), ("name", None)]),
+            ("layer", [("id", Some("place")), ("place", None), ("name", Some("number")), ("id", None)]),
+            ("tracker", [("id", Some("place")), ("place", None), ("name", None), ("name", None)]),
+            ("effect", [("id", Some("place")), ("nameOrMatchName", None), ("nameOrMatchName", None), ("id", None)]),
+            ("mask", [("id", Some("place")), ("name", None), ("name", None), ("id", None)]),
         ];
         for (item, forms_read) in table {
             for (form, (reads, otherwise)) in forms_read.into_iter().enumerate() {

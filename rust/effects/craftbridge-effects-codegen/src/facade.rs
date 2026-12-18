@@ -437,9 +437,7 @@ pub(crate) struct Writing {
 }
 
 /// One form of an item reference (the type [`sdk_type`] names `ItemReference`), as the engine reads it:
-/// how it is written, and its reading for each kind of item. The id-only form (`@` and an id), which the
-/// engine reads for a layer, an effect and a mask, is not a form here, so a name of that spelling names
-/// nothing for them and is said so in [`ReferenceForm::doc`].
+/// how it is written, and its reading for each kind of item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct ReferenceForm {
     pub word: &'static str,
@@ -458,8 +456,11 @@ const fn reading(item: ItemKind, reads: Reads, otherwise: Option<Otherwise>) -> 
 /// (`cmd/mask.rs`), all in the `effectcraft-engine` crate. A number is an id first for every kind and
 /// falls to a place for all but a composition; a `#n` text is a place for a layer and a tracker only, and
 /// for the others is a name, which nothing answers to. A name falls to the number it spells, when all of
-/// its characters are digits, for a composition and a layer only.
-pub(crate) const REFERENCE_FORMS: [ReferenceForm; 3] = [
+/// its characters are digits, for a composition and a layer only. The id form, `@` and digits, is read by
+/// `id_ref` (`cmd/params.rs`) for a layer, an effect (`find_fx`) and a mask (`mask_index`) as that id and
+/// no other, never as a place or a name, so a stale id is refused; a composition (`comp_id`) and a tracker
+/// (`current`) have no such form, and read the text as a name, which nothing answers to.
+pub(crate) const REFERENCE_FORMS: [ReferenceForm; 4] = [
     ReferenceForm {
         word: "number",
         doc: "An item's id as a JSON number: a composition's or a layer's id, or the uid of a tracker, an effect or a mask.",
@@ -492,7 +493,7 @@ pub(crate) const REFERENCE_FORMS: [ReferenceForm; 3] = [
     },
     ReferenceForm {
         word: "name",
-        doc: "An item's name. A layer's or a tracker's name that is \"#\" and digits is read as a place, and a layer's, an effect's or a mask's that is \"@\" and digits as an id, so none of them names that item.",
+        doc: "An item's name. A layer's or a tracker's name that is \"#\" and digits is read as a place, and a layer's, an effect's or a mask's that is \"@\" and digits as an id, so none of them names that item (the id form).",
         writings: &[Writing { shape: Shape::String, text: "the name's text" }],
         readings: [
             reading(ItemKind::Composition, Reads::Name, Some(Otherwise::Number)),
@@ -500,6 +501,18 @@ pub(crate) const REFERENCE_FORMS: [ReferenceForm; 3] = [
             reading(ItemKind::Tracker, Reads::Name, None),
             reading(ItemKind::Effect, Reads::NameOrMatchName, None),
             reading(ItemKind::Mask, Reads::Name, None),
+        ],
+    },
+    ReferenceForm {
+        word: "id",
+        doc: "An item's id alone, never a place or a name: a stale id is refused instead of landing on the item now at its place. Only a layer, an effect and a mask read it; a composition and a tracker read the text as a name.",
+        writings: &[Writing { shape: Shape::String, text: "\"@\" followed by the id" }],
+        readings: [
+            reading(ItemKind::Composition, Reads::Name, None),
+            reading(ItemKind::Layer, Reads::Id, None),
+            reading(ItemKind::Tracker, Reads::Name, None),
+            reading(ItemKind::Effect, Reads::Id, None),
+            reading(ItemKind::Mask, Reads::Id, None),
         ],
     },
 ];
@@ -638,7 +651,7 @@ mod tests {
     /// reader of the model finds a reading for any pair, never a gap it would have to fill in.
     #[test]
     fn every_form_of_reference_has_a_way_to_write_it_and_one_reading_for_each_kind_of_item() {
-        assert_eq!(REFERENCE_FORMS.iter().map(|form| form.word).collect::<Vec<_>>(), ["number", "place", "name"]);
+        assert_eq!(REFERENCE_FORMS.iter().map(|form| form.word).collect::<Vec<_>>(), ["number", "place", "name", "id"]);
         for form in REFERENCE_FORMS {
             assert_eq!(form.readings.map(|reading| reading.item), ItemKind::EVERY, "{}", form.word);
             assert!(!form.writings.is_empty() && !form.doc.is_empty(), "{}", form.word);
