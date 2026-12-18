@@ -24,7 +24,7 @@
 # revision's command line with the corpus; hosted CI runs the rest on the update's pull request, each
 # left out for a reason rust/xtask/src/update.rs gives; 6, the record appended to
 # docs/upstream-updates.md, whose gate line names each stage as failed, with no verdict or passed, and how
-# tools/ci.sh ended where it did not exit 0, or that the gate gave no verdict, and whose recheck lines the
+# tools/ci.sh ended where it did not exit 0, or that no verdict was recorded, and whose recheck lines the
 # person completes; 7, every version of
 # android/sdk/gradle/libs.versions.toml and of the Gradle wrapper
 # that has a newer release, for a change of its own. A run on the revision the tree already holds stops

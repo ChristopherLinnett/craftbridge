@@ -168,7 +168,7 @@ fn gate_command() -> String {
 /// itself ended. It passes only when both say so ([`Gate::passed`]).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Gate {
-    /// Each stage whose verdict the run recorded, by name, with whether it passed, in the order they ended.
+    /// Each stage whose verdict the run recorded, by name, with whether it passed, in the order written.
     ended: Vec<(String, bool)>,
     /// How the run ended, where it did not exit 0: `tools/ci.sh exited 1`, or why it could not start.
     exit: Option<String>,
@@ -184,10 +184,10 @@ impl Gate {
     }
 
     /// What the gate said, `failed: a; no verdict: b; tools/ci.sh exited 1`: each kind of verdict some stage has,
-    /// the passed ones too when `with_passed`, or that no stage ended; then why the verdicts are not whole and
+    /// the passed ones too when `with_passed`, or that no verdict was recorded; then why the verdicts are not whole and
     /// how the run ended, where either went wrong.
     fn said(&self, with_passed: bool) -> String {
-        let stages = if self.ended.is_empty() { "no stage ended".to_string() } else { Judged::of(self).named(with_passed) };
+        let stages = if self.ended.is_empty() { "no verdict recorded".to_string() } else { Judged::of(self).named(with_passed) };
         let unrecorded = self.unrecorded.as_ref().map(|why| format!("its verdicts are not all recorded: {why}"));
         [Some(stages).filter(|stages| !stages.is_empty()), unrecorded, self.exit.clone()].into_iter().flatten().collect::<Vec<_>>().join("; ")
     }
@@ -229,14 +229,14 @@ impl Judged {
 fn gate_failure(gate: &Gate) -> Option<String> {
     match (gate.passed(), gate.ended.is_empty()) {
         (true, _) => None,
-        (false, true) => Some(format!("GATE GAVE NO VERDICT, so the tree holds the new pin unchecked: {}, as its output above says", gate.said(false))),
+        (false, true) => Some(format!("GATE GAVE NO VERDICT ({}), as its output above says; the tree holds the new pin", gate.said(false))),
         (false, false) => Some(format!("GATE FAILED ({}), as its output above says; the tree holds the new pin", gate.said(false))),
     }
 }
 
 /// The section of `docs/upstream-updates.md` for one update. How each adaptation was resolved is the
 /// recheck's to write, and the section says where. Its gate line says the gate passed whole, or names each
-/// stage as failed, with no verdict or passed, or that no stage ended, with how `tools/ci.sh` ended;
+/// stage as failed, with no verdict or passed, or says that no verdict was recorded, with how `tools/ci.sh` ended;
 /// and it gives the command of the stages the gate ran, so it says what "passed" covers.
 fn section(old: &Revs, new: &Revs, comparison: &Comparison, surface: &SurfaceDiff, gate: &Gate) -> String {
     let mut text = format!("## {} to {}\n\n", short(&old.effectcraft), short(&new.effectcraft));
@@ -785,7 +785,7 @@ impl Live {
 
 /// The verdicts `tools/ci.sh` wrote into `results`, a line `<stage> passed` or `<stage> failed` as each stage
 /// ended, read a line at a time: each whole line that is a verdict, and, where a line is cut short or is no
-/// verdict, or the file cannot be read, why the record is not whole. No file is a run in which no stage ended.
+/// verdict, or the file cannot be read, why the record is not whole. No file holds no verdict, and says no more.
 fn verdicts(results: &Path) -> (Vec<(String, bool)>, Option<String>) {
     let text = match std::fs::read(results) {
         Ok(text) => text,
@@ -1109,7 +1109,7 @@ mod tests {
         gate_exit: Option<&'static str>,
         versions: Result<Vec<Newer>, String>,
         /// The step that fails when one does: a gate's stage there is where its run stops, and `gate` is a run
-        /// in which no stage ends.
+        /// that records no verdict.
         fails: Option<&'static str>,
         /// The start of a line the run cannot say, when there is one.
         unsaid: Option<&'static str>,
@@ -1551,28 +1551,34 @@ mod tests {
         assert!(fake.holds_the_new_pin());
     }
 
-    /// A gate in which no stage ended, as one whose start fails before any stage, is recorded as such with how
-    /// the run ended and names no stage as failed: the run ends with exit 1, holding the new pin, and looks up
-    /// no version.
+    /// A gate whose file holds no verdict is recorded as such, with how the run ended, and names no stage as
+    /// failed or as anything else, since a missing line says nothing of what ran: the run ends with exit 1,
+    /// holding the new pin, and looks up no version. So for a run that ends before any stage, and for the tree's
+    /// own gate whose every stage passes while every verdict write fails.
     #[test]
-    fn a_gate_that_gives_no_verdict_is_recorded_as_such_and_fails_no_stage() {
+    fn a_gate_that_records_no_verdict_is_recorded_as_such_and_names_no_stage() {
         let mut fake = Fake::new();
         fake.fails = Some("gate");
         let outcome = update(&fake, "2").unwrap();
         assert_eq!((outcome.state, outcome.code()), (State::GateFailed, 1));
         let recorded = fake.recorded.borrow().join("");
-        let line = format!("\n- Gate: no verdict (`{}`): no stage ended; tools/ci.sh exited 1\n", gate_command());
+        let line = format!("\n- Gate: no verdict (`{}`): no verdict recorded; tools/ci.sh exited 1\n", gate_command());
         assert!(recorded.contains(&line), "{recorded}");
         assert!(!recorded.contains("failed:") && !recorded.contains("passed:"), "no stage is named: {recorded}");
         assert!(
             outcome.report.ends_with(
-                "upstream: GATE GAVE NO VERDICT, so the tree holds the new pin unchecked: no stage ended; tools/ci.sh exited 1, as its output above says\n"
+                "upstream: GATE GAVE NO VERDICT (no verdict recorded; tools/ci.sh exited 1), as its output above says; the tree holds the new pin\n"
             ),
             "{}",
             outcome.report
         );
         assert_eq!(fake.calls.borrow().last(), Some(&"record"));
         assert!(fake.holds_the_new_pin());
+        let unwritable = planted_gate(": >\"$results\"; chmod 444 \"$results\"", "", &[]);
+        let read = Live::new(&unwritable.0).gate(&GATE_STAGES);
+        assert_eq!(read, Gate { exit: Some("tools/ci.sh exited 1".to_string()), ..Gate::default() });
+        let surface = SurfaceDiff { breaking: false, report: String::new() };
+        assert!(section(&revs("1"), &revs("2"), &Comparison::default(), &surface, &read).contains(&line), "every stage passed, and no verdict was written");
     }
 
     /// The tree's own gate, with what runs before its first stage planted, every stage of [`GATE_STAGES`] planted
@@ -1592,7 +1598,7 @@ mod tests {
     /// The update runs the tree's own `tools/ci.sh` once over every stage and reads each verdict it writes, with
     /// how the run ended: with `rules` failing and the run stopping in `rust_fmt`, it hears the doctor's pass
     /// and `rules`' failure and no more, from one start, and the exit; with the start refused before any stage,
-    /// no stage and the exit; and with no gate to start, no stage and the system's error.
+    /// no verdict and the exit; and with no gate to start, no verdict and the system's error.
     #[test]
     fn the_update_runs_the_gate_once_and_reads_each_verdict_it_writes() {
         let gate = planted_gate("true", "stage_rules() { false; }\nstage_rust_fmt() { exit 7; }\n", &[]);
@@ -1624,8 +1630,7 @@ mod tests {
     /// The verdicts are read a line at a time: a last line cut short, as a file that took part of it leaves,
     /// keeps every whole verdict before it, and the record says that its verdicts are not all recorded, every
     /// stage with none as having no verdict, since any may have ended; a line that is no verdict, among others,
-    /// is named the same way, and the stages around it keep theirs. No file at all is a run in which no stage
-    /// ended.
+    /// is named the same way, and the stages around it keep theirs. No file at all holds no verdict.
     #[test]
     fn a_line_cut_short_keeps_the_verdicts_before_it() {
         let folder = crate::scratch::Scratch::new("update-verdicts");

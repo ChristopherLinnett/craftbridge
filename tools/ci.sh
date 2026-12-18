@@ -780,10 +780,10 @@ if [ ${#split[@]} -gt 0 ]; then
   exit 2
 fi
 # The verdicts go to a file the caller names, so a tool that runs the gate (the upstream update,
-# rust/xtask/src/update.rs) reads each stage's verdict there, apart from what the stages print: no line for a
-# stage the run never ended, and none at all from a run that stopped before its first stage did. A flag and not
-# a variable of the environment, which every process the stages start would inherit, a gate a test runs among
-# them.
+# rust/xtask/src/update.rs) reads each stage's verdict there, apart from what the stages print: a line as each
+# stage ends, where the file takes it, so a stage with no line may have run or not, and the caller reads none
+# into it. A flag and not a variable of the environment, which every process the stages start would inherit, a
+# gate a test runs among them.
 results=""
 if [ "${1:-}" = --results ]; then
   if [ -z "${2:-}" ]; then
