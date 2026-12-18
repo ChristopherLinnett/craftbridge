@@ -8,6 +8,7 @@ import io.github.christopherlinnett.craftbridge.core.JSONValue
 import io.github.christopherlinnett.craftbridge.ffi.core.FrameBytes
 import io.github.christopherlinnett.craftbridge.ffi.core.NoHandle
 import io.github.christopherlinnett.craftbridge.ffi.core.PixelFormat
+import io.github.christopherlinnett.craftbridge.ffi.core.PreviewTurn
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
@@ -21,12 +22,13 @@ internal fun fakeCore(): Engine = Engine.fromBoundary(BoundaryEngine(NoHandle))
 /** A boundary engine that records the frame and preview requests the core's calls hand it, and answers a
  * frame no picture can be made of, so a test reads the request and needs no Android to convert one. Its
  * report of a held preview surface and its count of detachments are what the preview calls of the typed
- * facade answer through, so a test can read the one call each of them is. */
+ * facade answer through, so a test can read the one call each of them is, and the turn each took. */
 internal class RecordingBoundary : BoundaryEngine(NoHandle) {
     val frames: MutableList<Pair<String, PixelFormat>> = mutableListOf()
     val presents: MutableList<String> = mutableListOf()
     var detachments = 0
     var holding = false
+    val turns: MutableList<PreviewTurn> = mutableListOf()
 
     override suspend fun frame(
         params: String,
@@ -36,15 +38,20 @@ internal class RecordingBoundary : BoundaryEngine(NoHandle) {
         return FrameBytes(1u, 1u, format, ByteArray(0))
     }
 
-    override suspend fun present(params: String) {
+    override suspend fun presentWithTurn(
+        params: String,
+        turn: PreviewTurn,
+    ) {
         presents.add(params)
+        turns.add(turn)
     }
 
-    override suspend fun detachPreview() {
+    override suspend fun detachPreviewWithTurn(turn: PreviewTurn) {
         detachments++
+        turns.add(turn)
     }
 
-    override suspend fun hasPreviewSurface(): Boolean = holding
+    override suspend fun hasPreviewSurfaceWithTurn(turn: PreviewTurn): Boolean = holding.also { turns.add(turn) }
 }
 
 /** The engine over a recording boundary: what its typed picture and preview calls ask of the core. */

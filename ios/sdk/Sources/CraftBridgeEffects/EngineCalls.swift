@@ -133,54 +133,62 @@ extension EffectsEngine {
     /// attached the first time, and again whenever the engine let it go, as after the app returned from the
     /// background; naming the same layer on every call costs no attach.
     ///
-    /// Show a transparent frame over the app's own views by making the layer non-opaque. The frame waits
-    /// its turn behind a running export, as every call does, so the app shows its last frame meanwhile.
+    /// Show a transparent frame over the app's own views by making the layer non-opaque. Every call it makes
+    /// of the engine takes `turn`, as ``PreviewTurn`` says, and the app shows its last frame meanwhile.
     ///
     /// - Throws: ``CraftError/Gpu(detail:)`` when the engine renders on the CPU, has no surface or lost
     ///   its device or surface (the next call draws again, once a resized layer is configured), and the
     ///   errors a `frame` of the same request throws.
     @MainActor
-    public func preview(_ comp: ItemReference? = nil, into layer: CAMetalLayer, at time: Duration? = nil) async throws {
-        try await attachedAndPresented(comp, into: layer, at: time) { try await $0.present(params: $1) }
+    public func preview(
+        _ comp: ItemReference? = nil, into layer: CAMetalLayer, at time: Duration? = nil, turn: PreviewTurn = .inOrder
+    ) async throws {
+        try await attachedAndPresented(comp, into: layer, at: time, turn: turn) {
+            try await $0.presentWithTurn(params: $1, turn: turn)
+        }
     }
 
-    /// Draws the frame ``preview(_:into:at:)`` draws, and answers what the layer did with it: ``Presented/shown``
+    /// Draws the frame ``preview(_:into:at:turn:)`` draws, and answers what the layer did with it: ``Presented/shown``
     /// when the layer took the frame and queued it for display, ``Presented/skipped`` when it took none — a layer
     /// with no size, one covered, an acquire that gave up after the engine's own second — or when the engine drew
     /// no frame at all. The answer is what the layer did with the frame: no word from the display itself stands
     /// behind ``Presented/shown``, and none is waited for. A caller that asks nothing of its frame calls
-    /// ``preview(_:into:at:)`` and hears what it has always heard.
+    /// ``preview(_:into:at:turn:)`` and hears what it has always heard. It takes `turn` as that call does.
     ///
-    /// - Throws: what ``preview(_:into:at:)`` throws, for the same layer and engine.
+    /// - Throws: what ``preview(_:into:at:turn:)`` throws, for the same layer and engine.
     @MainActor
     public func previewShown(
-        _ comp: ItemReference? = nil, into layer: CAMetalLayer, at time: Duration? = nil
+        _ comp: ItemReference? = nil, into layer: CAMetalLayer, at time: Duration? = nil, turn: PreviewTurn = .inOrder
     ) async throws -> Presented {
-        try await attachedAndPresented(comp, into: layer, at: time) { try await $0.presentShown(params: $1) }
+        try await attachedAndPresented(comp, into: layer, at: time, turn: turn) {
+            try await $0.presentShownWithTurn(params: $1, turn: turn)
+        }
     }
 
     /// Attaches `layer` unless the engine holds it already, and hands the engine the request a preview of `comp`
     /// at `time` makes of its present, as one step that no other preview of this engine enters until it ends: a
     /// preview of another layer attaching between the two would have this frame drawn into that layer, and the
-    /// answer of a present that asks what became of its frame would be that layer's.
+    /// answer of a present that asks what became of its frame would be that layer's. The attach takes `turn`,
+    /// as `present` does.
     @MainActor
     private func attachedAndPresented<Answer: Sendable>(
-        _ comp: ItemReference?, into layer: CAMetalLayer, at time: Duration?,
+        _ comp: ItemReference?, into layer: CAMetalLayer, at time: Duration?, turn: PreviewTurn,
         present: @escaping @MainActor (Engine, String) async throws -> Answer
     ) async throws -> Answer {
         try await previewTurns.attempt {
-            try await self.previewTarget.attach(layer)
+            try await self.previewTarget.attach(layer, turn: turn)
             return try await present(self.handle, self.presentRequest(comp: comp, at: time).jsonText())
         }
     }
 
-    /// Ends the preview: the engine gives its surface up, and the next ``preview(_:into:at:)`` attaches the
-    /// layer afresh. Ending a preview nobody started is not an error.
+    /// Ends the preview: the engine gives its surface up, and the next ``preview(_:into:at:turn:)`` attaches
+    /// the layer afresh. Ending a preview nobody started is not an error. The ending takes `turn`, as
+    /// ``PreviewTurn`` says.
     ///
     /// - Throws: ``CraftError/Internal(detail:)`` when the engine has been shut down.
     @MainActor
-    public func endPreview() async throws {
-        try await previewTarget.detach()
+    public func endPreview(turn: PreviewTurn = .inOrder) async throws {
+        try await previewTarget.detach(turn: turn)
     }
 
     /// Fits a preview of `comp` — the active composition when left out — at `time` — the current time when
@@ -422,8 +430,8 @@ extension EffectsEngine {
     /// on throws ``CraftError/Internal(detail:)``, whose words say the engine is closed, bar ``recovery()``,
     /// which answers as it did before. An export still running is stopped as ``ExportJob/cancel()`` stops
     /// one, at its next progress report, so its ``ExportJob/result`` throws ``CraftError/Cancelled``; the
-    /// preview's surface goes with the engine's GPU device, so a ``preview(_:into:at:)`` or an
-    /// ``endPreview()`` after it throws as the other calls do. The call answers once the engine's thread has
+    /// preview's surface goes with the engine's GPU device, so a ``preview(_:into:at:turn:)`` or an
+    /// ``endPreview(turn:)`` after it throws as the other calls do. The call answers once the engine's thread has
     /// stopped, so an engine started after it over the same folders finds nothing of this one still running.
     /// Shutting down twice is not an error. An app calls it when it is done with the engine.
     ///

@@ -10,6 +10,7 @@ import io.github.christopherlinnett.craftbridge.ffi.core.NativeReply
 import io.github.christopherlinnett.craftbridge.ffi.core.PixelFormat
 import io.github.christopherlinnett.craftbridge.ffi.core.Presented
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewAlpha
+import io.github.christopherlinnett.craftbridge.ffi.core.PreviewTurn
 import io.github.christopherlinnett.craftbridge.ffi.core.Recovery
 import io.github.christopherlinnett.craftbridge.ffi.core.setDeviceCodecs
 import io.github.christopherlinnett.craftbridge.ffi.core.windowAddress
@@ -45,7 +46,11 @@ import io.github.christopherlinnett.craftbridge.ffi.core.Folders as BoundaryFold
  * The preview and the frames are here too: [attachPreview] and [present] draw into a [Surface] the app
  * holds, [frameBitmap] and [frameHardwareBuffer] answer a rendered frame as the pictures Android draws
  * with, and [frame] answers its raw bytes, which a Craft app plugin hands on as its own `frame` call.
- * [mcp] is the line of the app's MCP transport that such a plugin answers. What is not here is the
+ * [mcp] is the line of the app's MCP transport that such a plugin answers. Each preview call takes a `turn`
+ * last: [PreviewTurn.IN_ORDER], the default, waits behind a long job the engine runs, and
+ * [PreviewTurn.UNLESS_BUSY] is refused at the job's next progress report with [BusyException] instead,
+ * having run nothing, so a surface held stays held. The Android guide's "When a preview call waits" gives
+ * every case. What is not here is the
  * policy that suspends the GPU when the app goes to the background, which comes with the issue that gives
  * it somewhere to be used.
  */
@@ -181,14 +186,22 @@ public class Engine internal constructor(
     public suspend fun attachPreview(
         surface: Surface,
         alpha: PreviewAlpha,
+        turn: PreviewTurn = PreviewTurn.IN_ORDER,
     ) {
         previewing.withLock {
             attachingWindow(windowOf(surface), NativeSurfaces::release) { window ->
                 val address = mapped { windowAddress(window) }
                 // The engine gives the surface it held up before it makes this one, and an attach that
-                // fails leaves none, so nothing is remembered until this one is held.
+                // fails leaves none, so nothing is remembered until this one is held; a busy one ran
+                // nothing, so what was remembered stands.
+                val held = attachedWindow
                 attachedWindow = NO_WINDOW
-                mapped { boundary.attachWindowWithAlpha(window, alpha) }
+                try {
+                    mapped { boundary.attachWindowWithTurn(window, alpha, turn) }
+                } catch (busy: BusyException) {
+                    attachedWindow = held
+                    throw busy
+                }
                 attachedWindow = address
                 attachedAlpha = alpha
             }
@@ -222,7 +235,8 @@ public class Engine internal constructor(
      *
      * @throws CraftException once the engine has been ended, as every call is after that.
      */
-    public suspend fun hasPreviewSurface(): Boolean = mapped { boundary.hasPreviewSurface() }
+    public suspend fun hasPreviewSurface(turn: PreviewTurn = PreviewTurn.IN_ORDER): Boolean =
+        mapped { boundary.hasPreviewSurfaceWithTurn(turn) }
 
     /**
      * Whether the engine is previewing into [surface] the way an attach that asked nothing did: the
@@ -246,14 +260,15 @@ public class Engine internal constructor(
      * answers, whatever this says.
      *
      * @throws UnsupportedException when the native library that holds the windows is not part of the app,
-     * and what [hasPreviewSurface], which it asks first, throws.
+     * and what [hasPreviewSurface], which it asks first on [turn], throws.
      */
     public suspend fun holdsPreview(
         surface: Surface,
         alpha: PreviewAlpha,
+        turn: PreviewTurn = PreviewTurn.IN_ORDER,
     ): Boolean =
         previewing.withLock {
-            hasPreviewSurface() &&
+            hasPreviewSurface(turn) &&
                 attachedWindow != NO_WINDOW &&
                 addressOf(surface) == attachedWindow &&
                 attachedAlpha == alpha
@@ -265,9 +280,9 @@ public class Engine internal constructor(
      *
      * @throws CraftException when the engine has been shut down.
      */
-    public suspend fun detachPreview() {
+    public suspend fun detachPreview(turn: PreviewTurn = PreviewTurn.IN_ORDER) {
         previewing.withLock {
-            mapped { boundary.detachPreview() }
+            mapped { boundary.detachPreviewWithTurn(turn) }
             attachedWindow = NO_WINDOW
         }
     }
@@ -284,8 +299,11 @@ public class Engine internal constructor(
      * @throws GpuException for any failure of the surface or the device, [CraftException] for anything
      * else the engine answers the call with.
      */
-    public suspend fun present(params: String = "{}") {
-        mapped { boundary.present(params) }
+    public suspend fun present(
+        params: String = "{}",
+        turn: PreviewTurn = PreviewTurn.IN_ORDER,
+    ) {
+        mapped { boundary.presentWithTurn(params, turn) }
     }
 
     /**
@@ -297,7 +315,10 @@ public class Engine internal constructor(
      * [present] answers, so a caller that asks nothing of its frame calls [present] and hears what it has
      * always heard. Fails exactly as [present] fails, on the same surface and session.
      */
-    public suspend fun presentShown(params: String = "{}"): Presented = mapped { boundary.presentShown(params) }
+    public suspend fun presentShown(
+        params: String = "{}",
+        turn: PreviewTurn = PreviewTurn.IN_ORDER,
+    ): Presented = mapped { boundary.presentShownWithTurn(params, turn) }
 
     /**
      * Render one frame and answer it as a [Bitmap]: `ARGB_8888`, premultiplied, the pixels the core's

@@ -61,6 +61,8 @@ final class FakeEngine: Engine, @unchecked Sendable {
     var mcpReply: String?
     /// What the engine reports of holding a preview surface.
     var holdsPreview = false
+    /// The turn each preview call took, in the order the calls reached the engine.
+    var turns: [PreviewTurn] = []
     /// What a present that asks what became of its frame answers, read when the present reaches the engine.
     var presentedAnswer: @Sendable () async -> Presented = { .shown }
     /// What a GPU suspend and resume throw, when a test sets it.
@@ -102,17 +104,20 @@ final class FakeEngine: Engine, @unchecked Sendable {
         return frameReply
     }
 
-    override func present(params: String) async throws {
+    override func presentWithTurn(params: String, turn: PreviewTurn) async throws {
+        turns.append(turn)
         await asked.record("present", try JSONValue(jsonText: params))
     }
 
-    override func presentShown(params: String) async throws -> Presented {
+    override func presentShownWithTurn(params: String, turn: PreviewTurn) async throws -> Presented {
+        turns.append(turn)
         await asked.record("present_shown", try JSONValue(jsonText: params))
         return await presentedAnswer()
     }
 
-    override func hasPreviewSurface() async throws -> Bool {
-        holdsPreview
+    override func hasPreviewSurfaceWithTurn(turn: PreviewTurn) async throws -> Bool {
+        turns.append(turn)
+        return holdsPreview
     }
 
     override func mcp(line: String) async throws -> String? {

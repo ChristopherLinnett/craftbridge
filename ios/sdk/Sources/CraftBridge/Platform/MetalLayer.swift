@@ -15,14 +15,16 @@ extension Engine {
     /// the preview ends. The parameter is typed `CAMetalLayer` because the engine trusts the class of the
     /// object the address names: a layer of another class would be read as a Metal layer.
     ///
+    /// The attach takes `turn`, as ``PreviewTurn`` says.
+    ///
     /// - Throws: ``CraftError/Gpu(detail:)`` when the engine holds no device to preview on, and
     ///   ``CraftError/Unsupported(detail:)`` off Apple platforms.
     @MainActor
-    public func attachMetalLayer(_ layer: CAMetalLayer) async throws {
+    public func attachMetalLayer(_ layer: CAMetalLayer, turn: PreviewTurn = .inOrder) async throws {
         // `passUnretained` hands over no retain: the engine takes its own (plan §20), and the app's layer is
         // kept alive across the call by the lifetime extension, since the address alone keeps nothing.
         let address = UInt64(UInt(bitPattern: Unmanaged.passUnretained(layer).toOpaque()))
-        try await CraftBridgeFFI.attachMetalLayer(engine: self, layer: address)
+        try await CraftBridgeFFI.attachMetalLayerWithTurn(engine: self, layer: address, turn: turn)
         withExtendedLifetime(layer) {}
     }
 }

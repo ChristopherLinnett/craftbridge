@@ -27,9 +27,9 @@ private actor Held {
 /// The containers of this suite's engines, removed when the suite ends.
 private let previewFolders = "preview"
 
-/// An engine on the GPU, whose active comp is a translucent veil to preview.
-private func started() async throws -> Engine {
-    let engine = try startEffectsEngine(folders: .isolated(previewFolders), gpu: .preferred)
+/// An engine on the GPU in `folders`, whose active comp is a translucent veil to preview.
+private func started(in folders: Folders = .isolated(previewFolders)) async throws -> Engine {
+    let engine = try startEffectsEngine(folders: folders, gpu: .preferred)
     try await engine.veil("Veil", width: 64, height: 36, color: "#c84d21", opacity: 50)
     return engine
 }
@@ -153,9 +153,11 @@ private func words(_ call: () async throws -> Void) async -> String {
     }
 
     /// The engine trusts the class of the object the address names, so the wrapper takes a `CAMetalLayer`
-    /// and nothing wider: the type of the method is pinned, since no call site could show a wider one.
+    /// and nothing wider, beside its turn: the type of the method is pinned, since no call site could show a
+    /// wider one.
     @Test func theWrapperTakesACAMetalLayerAndNothingWider() {
-        let expected = (@Sendable (Engine) -> @MainActor @Sendable (CAMetalLayer) async throws -> Void).self
+        let expected = (@Sendable (Engine) -> @MainActor @Sendable (CAMetalLayer, PreviewTurn) async throws -> Void)
+            .self
         #expect(type(of: Engine.attachMetalLayer) == expected)
     }
 
@@ -199,7 +201,7 @@ private func words(_ call: () async throws -> Void) async -> String {
         let requests = Requests()
         let fake = FakeEngine(recording: requests)
         let engine = EffectsEngine(
-            engine: fake, host: FakeHost(), previewTarget: PreviewTarget(engine: fake) { _ in })
+            engine: fake, host: FakeHost(), previewTarget: PreviewTarget(engine: fake) { _, _ in })
         let target = layer()
         let named: [(Duration?, JSONValue)] = [
             (.milliseconds(9), ["comp": "Veil", "time": 0.009]),
@@ -256,7 +258,7 @@ private func words(_ call: () async throws -> Void) async -> String {
         let requests = Requests()
         let fake = FakeEngine(recording: requests)
         let engine = EffectsEngine(
-            engine: fake, host: FakeHost(), previewTarget: PreviewTarget(engine: fake) { _ in })
+            engine: fake, host: FakeHost(), previewTarget: PreviewTarget(engine: fake) { _, _ in })
         let target = layer()
         for answer in [Presented.skipped, .shown] {
             fake.presentedAnswer = { answer }
@@ -285,7 +287,7 @@ private func words(_ call: () async throws -> Void) async -> String {
         }
         let engine = EffectsEngine(
             engine: fake, host: FakeHost(),
-            previewTarget: PreviewTarget(engine: fake) { layer in
+            previewTarget: PreviewTarget(engine: fake) { layer, _ in
                 await Task.yield()
                 await held.attach(ObjectIdentifier(layer))
             })
@@ -312,7 +314,7 @@ private func words(_ call: () async throws -> Void) async -> String {
         }
         let engine = EffectsEngine(
             engine: fake, host: FakeHost(),
-            previewTarget: PreviewTarget(engine: fake) { layer in
+            previewTarget: PreviewTarget(engine: fake) { layer, _ in
                 await Task.yield()
                 await held.attach(ObjectIdentifier(layer))
             })
@@ -320,6 +322,102 @@ private func words(_ call: () async throws -> Void) async -> String {
         let plain = Task { try await engine.preview(into: second) }
         _ = try await (shown.value, plain.value)
         #expect(await held.presentedInto == [ObjectIdentifier(first)], "the shown frame went into another layer")
+    }
+
+    /// With no job running, a preview that does not wait answers as one that waits: through either turn the
+    /// layer is attached and drawn on, and the ending gives the surface up.
+    @Test func withNoJobRunningAPreviewThatDoesNotWaitAnswersAsOneThatWaits() async throws {
+        let raw = try await started()
+        let engine = EffectsEngine(engine: raw, host: FakeHost())
+        for turn in [PreviewTurn.inOrder, .unlessBusy] {
+            let target = layer()
+            try await engine.preview(into: target, turn: turn)
+            #expect(try await raw.hasPreviewSurfaceWithTurn(turn: turn), "\(turn): the preview attached the layer")
+            try await drawsOn(target) { try await engine.preview(into: target, turn: turn) }
+            try await engine.endPreview(turn: turn)
+            await #expect(throws: noSurface) { try await raw.presentWithTurn(params: "{}", turn: turn) }
+        }
+        try await raw.shutDown()
+    }
+
+    /// A preview call made while a long export draws: each that does not wait is refused as busy while the
+    /// export goes on, and leaves the layer the engine held attached; the one that waits is answered once the
+    /// export has ended, which the cancel after the refusals brings.
+    @Test func aPreviewThatDoesNotWaitIsRefusedBusyDuringAnExportAndOneThatWaitsIsAnsweredAfterIt() async throws {
+        let folders = Folders.isolated(previewFolders)
+        let raw = try await started(in: folders)
+        let engine = EffectsEngine(engine: raw, host: FakeHost())
+        let target = layer()
+        try await engine.preview(into: target)
+        // Ten minutes of 4K frames over a solid, so the export is still drawing when the refusals come back.
+        try await raw.exec([
+            ("comp.new", ["name": "Reel", "width": 3840, "height": 2160, "duration": 600]),
+            ("layer.newSolid", ["comp": "Reel", "name": "Ground", "color": "#c84d21"]),
+        ])
+        let (drawn, heard) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        let output = URL(filePath: folders.container).appending(path: "busy/reel.png").path(percentEncoded: false)
+        let job = try ExportJob(
+            engine: raw, method: "export", params: ["comp": "Reel", "output": .string(output)],
+            progress: { done, total, _ in if done > 0 && done < total { heard.yield() } })
+        // The wait ends at the first report of a frame drawn, or at the export's answer when none came.
+        let ended = Task {
+            _ = try? await job.result
+            heard.finish()
+        }
+        var drawing = false
+        for await _ in drawn {
+            drawing = true
+            break
+        }
+        #expect(drawing, "the export reported a frame drawn")
+        // The present that waits goes to the engine itself: through the target it would hold the target's
+        // turn, which the calls below take after it.
+        let waiting = Task { try await raw.present(params: "{}") }
+        let busy = CraftError.Busy(detail: "the engine is running `export`, and this call asked not to wait behind it")
+        await #expect(throws: busy) { try await engine.preview(into: target, turn: .unlessBusy) }
+        await #expect(throws: busy) { try await raw.attachMetalLayer(layer(), turn: .unlessBusy) }
+        await #expect(throws: busy) { try await engine.endPreview(turn: .unlessBusy) }
+        // Cancelled rather than finished: the export was still drawing when the refusals came back.
+        job.cancel()
+        await #expect(throws: CraftError.Cancelled) { try await job.result }
+        await ended.value
+        try await waiting.value
+        #expect(try await raw.hasPreviewSurface(), "a refused call let the layer go")
+        try await raw.shutDown()
+    }
+
+    /// Every call a preview makes of the engine takes the turn the preview was given: the query and the attach
+    /// of its target, then its present, and a preview that names none waits.
+    @Test func aPreviewHandsTheEngineTheTurnItWasGiven() async throws {
+        let fake = FakeEngine(recording: Requests())
+        var attached: [PreviewTurn] = []
+        let target = PreviewTarget(engine: fake) { _, turn in attached.append(turn) }
+        let engine = EffectsEngine(engine: fake, host: FakeHost(), previewTarget: target)
+        try await engine.preview(into: layer(), turn: .unlessBusy)
+        _ = try await engine.previewShown(into: layer(), turn: .unlessBusy)
+        try await engine.preview(into: layer())
+        let busy = PreviewTurn.unlessBusy
+        #expect(
+            fake.turns == [busy, busy, busy, busy, .inOrder, .inOrder], "the query and the present of each preview")
+        #expect(attached == [busy, busy, .inOrder], "the attach of each preview")
+    }
+
+    /// An attach refused as busy ran nothing, so the target still remembers the layer it attached before:
+    /// naming that layer again while the engine holds it attaches nothing.
+    @Test func aTargetWhoseAttachIsRefusedBusyStillRemembersTheLayerBefore() async throws {
+        let fake = FakeEngine()
+        let busy = CraftError.Busy(detail: "the engine is running `export`, and this call asked not to wait behind it")
+        var attached: [ObjectIdentifier] = []
+        let target = PreviewTarget(engine: fake) { layer, turn in
+            if turn == .unlessBusy { throw busy }
+            attached.append(ObjectIdentifier(layer))
+        }
+        let (first, second) = (layer(), layer())
+        try await target.attach(first)
+        fake.holdsPreview = true
+        await #expect(throws: busy) { try await target.attach(second, turn: .unlessBusy) }
+        try await target.attach(first)
+        #expect(attached == [ObjectIdentifier(first)], "the refused layer was remembered: the held one attached again")
     }
 
     /// A comp the engine does not have is refused in the `frame` call's words, which name it.

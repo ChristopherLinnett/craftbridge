@@ -12,7 +12,7 @@ public final class EffectsEngine: Sendable {
     let handle: Engine
 
     /// The layer the engine previews into, attached only when the engine does not hold it already:
-    /// ``preview(_:into:at:)`` goes through it.
+    /// ``preview(_:into:at:turn:)`` goes through it.
     let previewTarget: PreviewTarget
 
     /// The previews of this engine, each attaching its layer and presenting its frame as one step.

@@ -99,7 +99,7 @@ if let layer = previewLayer {
 }
 ```
 
-An app that counts the frames its layer showed, not the frames it asked for, calls `previewShown(_:into:at:)` instead: it draws the same frame and answers `Presented.shown` when the layer took the frame and queued it for display, and `Presented.skipped` when it took none, as with a layer that has no size. The answer is the layer's own, and no word from the display stands behind it. `preview` answers nothing and refuses what it always refused.
+An app that counts the frames its layer showed, not the frames it asked for, calls `previewShown(_:into:at:turn:)` instead: it draws the same frame and answers `Presented.shown` when the layer took the frame and queued it for display, and `Presented.skipped` when it took none, as with a layer that has no size. The answer is the layer's own, and no word from the display stands behind it. `preview` answers nothing and refuses what it always refused.
 
 When the view goes, end the preview, and attach a fresh layer when it comes back. Postcard Studio's one screen never goes, so the call is one of the snippets:
 
@@ -113,6 +113,17 @@ func stopPreview(_ engine: EffectsEngine) async throws {
 By default the engine also lets its layer go when the app enters the background, and the next `preview` attaches it again (see [background-exports.md](background-exports.md)).
 
 An app that draws the frames into a texture or buffer of its own asks the engine how big to make it: `previewRequest(_:at:width:height:)` takes the box in pixels, the composition (the active one when left out) and the moment, and answers a `PreviewRequest`. Its `request` is the `frame` request that draws the composition with its own alpha, as large as fits the box and never above the composition's own pixels, which `frame(params:format:)` renders; `contentWidth` and `contentHeight` are the composition's pixel size, the size of the texture or buffer to draw it into; and `requestText` is `request` as the JSON text the engine wrote it in, which `frameJSON(params:format:)` takes, and so the same text Android answers for the same composition, moment and box. A box with a side below 1 throws `CraftError.InvalidParams` naming the side, and a composition that is not there throws as `frame` throws it.
+
+### When a preview call waits
+
+The engine runs one call at a time, in the order the calls were made, so a preview call — `preview(_:into:at:turn:)`, `previewShown(_:into:at:turn:)` and `endPreview(turn:)`, a `PreviewTarget`'s `attach(_:turn:)` and `detach(turn:)` under them, and the engine handle's `attachMetalLayer(_:turn:)`, `present`, `presentShown`, `detachPreview` and `hasPreviewSurface` — waits:
+
+- behind the call the engine is running when it is made, until that call ends;
+- behind every call made before it that the engine has not run yet;
+- for a long job — `export`, `template.render` or `contentFill.generate`, each a method that reports progress — for the job's whole length, whether the job was running when the call was made or was made before it;
+- behind what was asked before it through the same `EffectsEngine` or `PreviewTarget`: `preview` and `previewShown` each attach and present as one step, which another of them enters only once it has ended, and a `PreviewTarget`'s attaches and endings take turns with one another, so that the layer the target remembers is the one the engine was handed last.
+
+Each takes a `turn` (the handle's own calls in their `WithTurn` forms). `.inOrder`, what a call that names none takes, waits in every one of those cases. `.unlessBusy` waits in the same ones but the job's: once a long job runs ahead of it, the call is answered at the job's next progress report — at most a tenth of a second and the report's own work after the call — with `CraftError.Busy`, whose detail names the job. That answer ran nothing and leaves nothing queued: a layer the engine held stays attached, and the app keeps showing its last frame and asks again, in either turn. With no job running, a call that does not wait answers exactly as one that waits.
 
 ## Export
 
@@ -254,7 +265,7 @@ Every listing that reaches the app is trimmed this way: `exec`'s, each `run` ste
 
 ## Errors
 
-Everything the engine can refuse you with is a `CraftError`: bad parameters (`InvalidParams`), a command that failed (`CommandFailed`, naming the step of a `run`), a missing item (`NotFound`), something this phone or build cannot do (`Unsupported`), a stopped export (`Cancelled`), disk trouble (`Io`), GPU trouble (`Gpu`), and `Internal` for anything else — never a crash. Each carries the engine's own words as its `errorDescription`. The sample tells a stopped export from a failed one:
+Everything the engine can refuse you with is a `CraftError`: bad parameters (`InvalidParams`), a command that failed (`CommandFailed`, naming the step of a `run`), a missing item (`NotFound`), something this phone or build cannot do (`Unsupported`), a stopped export (`Cancelled`), disk trouble (`Io`), GPU trouble (`Gpu`), a preview call that would not wait for a long job (`Busy`, above), and `Internal` for anything else — never a crash. Each carries the engine's own words as its `errorDescription`. The sample tells a stopped export from a failed one:
 
 ```swift
 } catch CraftError.Cancelled {

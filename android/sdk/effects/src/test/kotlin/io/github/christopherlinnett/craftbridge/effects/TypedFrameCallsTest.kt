@@ -7,6 +7,7 @@ package io.github.christopherlinnett.craftbridge.effects
 
 import io.github.christopherlinnett.craftbridge.core.JSONValue
 import io.github.christopherlinnett.craftbridge.ffi.core.PixelFormat
+import io.github.christopherlinnett.craftbridge.ffi.core.PreviewTurn
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -152,5 +153,19 @@ class TypedFrameCallsTest {
         )
         boundary.holding = true
         assertEquals(true, await { engine.core.hasPreviewSurface() }.getOrThrow(), "and it says yes when the engine holds a surface")
+    }
+
+    @Test
+    fun aPreviewItsEndingAndTheHoldReachTheEngineOnTheTurnTheyAreGiven() {
+        val boundary = RecordingBoundary()
+        val engine = boundaryEngine(boundary)
+        await { engine.preview(turn = PreviewTurn.UNLESS_BUSY) }
+        await { engine.endPreview(PreviewTurn.UNLESS_BUSY) }
+        await { engine.core.hasPreviewSurface(PreviewTurn.UNLESS_BUSY) }
+        await { engine.preview() }
+        await { engine.endPreview() }
+        await { engine.core.hasPreviewSurface() }
+        val asked = List(3) { PreviewTurn.UNLESS_BUSY } + List(3) { PreviewTurn.IN_ORDER }
+        assertEquals(asked, boundary.turns, "each call took the turn it was given, and the one that names none waits")
     }
 }
