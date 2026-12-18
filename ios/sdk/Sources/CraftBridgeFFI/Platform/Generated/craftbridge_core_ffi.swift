@@ -2755,6 +2755,37 @@ public func attachMetalLayer(engine: Engine, layer: UInt64) async throws {
             errorHandler: FfiConverterTypeCraftError_lift
         )
 }
+/// Attach the app's `CVPixelBuffer` as the engine's preview target: Swift passes
+/// `Unmanaged.passUnretained(buffer).toOpaque()` as an integer, this takes one retain of its own, and
+/// every later present draws the frame into the buffer's memory through a Metal texture over its
+/// IOSurface, made on the engine's own device, as the core's `PreviewTexture` draws into a texture the
+/// app owns (see [`Engine::present`]). The retain goes back when the target lets the buffer's memory
+/// go, as `PreviewTexture` says, once [`Engine::detach_preview`], another attach, `suspend_gpu` or a lost
+/// device has dropped it.
+///
+/// A pointer with no buffer behind it, a buffer that is not `kCVPixelFormatType_32BGRA` and one with no
+/// IOSurface are refused with `InvalidParams` before the engine is asked, and so, once the engine's device
+/// is read, is one whose IOSurface Metal cannot draw into — a side longer than the device draws, or rows
+/// Metal cannot address — each naming what it lacks. An engine with no device answers `Gpu`, as every
+/// attach does, and on a platform with no Core Video every call answers `Unsupported`.
+///
+/// [`Engine::present`]: crate::Engine::present
+/// [`Engine::detach_preview`]: crate::Engine::detach_preview
+public func attachPixelBuffer(engine: Engine, buffer: UInt64) async throws {
+    return
+        try await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_craftbridge_core_ffi_fn_func_attach_pixel_buffer(
+                    FfiConverterTypeEngine_lower(engine), FfiConverterUInt64.lower(buffer)
+                )
+            },
+            pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_void,
+            completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_void,
+            freeFunc: ffi_craftbridge_core_ffi_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeCraftError_lift
+        )
+}
 /// The address of the window the `id` names — an id the JNI call handed out for the app's `Surface` —
 /// which no other live window shares (plan §20): the Kotlin SDK keeps the address of the window it
 /// attached last and compares it with this one's, to tell whether the engine previews into the window a
@@ -2793,6 +2824,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer() != 10328 {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if uniffi_craftbridge_core_ffi_checksum_func_attach_pixel_buffer() != 45178 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_func_window_address() != 45084 {

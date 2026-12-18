@@ -8,6 +8,12 @@
     },
     {
       "kind": "function",
+      "name": "attach_pixel_buffer",
+      "namespace": "craftbridge_core_ffi",
+      "owner": null
+    },
+    {
+      "kind": "function",
       "name": "craft_error_message",
       "namespace": "craftbridge_core_ffi",
       "owner": null

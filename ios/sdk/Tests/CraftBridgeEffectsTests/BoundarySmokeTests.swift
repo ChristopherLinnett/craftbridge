@@ -201,6 +201,10 @@ struct BoundarySmokeTests {
         await #expect(throws: CraftError.InvalidParams(detail: "that pointer names no layer")) {
             try await calls.made("attach_metal_layer") { try await attachMetalLayer(engine: engine, layer: 0) }
         }
+        // So is the pixel buffer's, refused the same way before the engine is asked.
+        await #expect(throws: CraftError.InvalidParams(detail: "that pointer names no pixel buffer")) {
+            try await calls.made("attach_pixel_buffer") { try await attachPixelBuffer(engine: engine, buffer: 0) }
+        }
 
         // The GPU: an engine started for the CPU suspends and resumes, and the resume answers the
         // CPU's own reason, which is what the core says it answers when no device came.

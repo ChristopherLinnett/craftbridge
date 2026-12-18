@@ -19,6 +19,7 @@ import io.github.christopherlinnett.craftbridge.ffi.core.PixelFormat
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewAlpha
 import io.github.christopherlinnett.craftbridge.ffi.core.ProgressListener
 import io.github.christopherlinnett.craftbridge.ffi.core.attachMetalLayer
+import io.github.christopherlinnett.craftbridge.ffi.core.attachPixelBuffer
 import io.github.christopherlinnett.craftbridge.ffi.core.craftErrorMessage
 import io.github.christopherlinnett.craftbridge.ffi.core.setDeviceCodecs
 import io.github.christopherlinnett.craftbridge.ffi.core.windowAddress
@@ -194,6 +195,10 @@ internal val boundarySmokeChecks: List<Case> =
                 require(
                     noLayer is CraftException.Unsupported && noLayer.detail == "this platform has no CAMetalLayer to preview on",
                 ) { "the Metal attach on Android answered $noLayer, not the core's Unsupported" }
+                val noBuffer = runCatching { called.made("attach_pixel_buffer") { attachPixelBuffer(boundary, 0uL) } }.exceptionOrNull()
+                require(
+                    noBuffer is CraftException.Unsupported && noBuffer.detail == "this platform has no CVPixelBuffer to preview on",
+                ) { "the pixel buffer attach on Android answered $noBuffer, not the core's Unsupported" }
 
                 // The GPU: an engine started for the CPU suspends and resumes, and the resume answers
                 // the CPU's own reason, which is what the core says it answers when no device came.

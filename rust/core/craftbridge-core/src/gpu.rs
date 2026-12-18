@@ -199,10 +199,11 @@ const CAPTURED: [wgpu::ErrorFilter; 3] = [wgpu::ErrorFilter::Validation, wgpu::E
 /// Run `make`, which works on `device` (creating objects, recording, submitting, acquiring or
 /// presenting a surface's texture), and answer [`CraftError::Gpu`] when the device reports any
 /// error while it ran. Without an open scope wgpu's answer to such an error is a panic, which
-/// AGENTS.md §3 forbids, so all the core's work on a device goes through this. Scopes are
-/// per thread, which is the engine's one thread, and a scope pops only from the top of the stack,
-/// so they are popped in the reverse of the order they were pushed.
-pub(crate) fn validated<T>(device: &wgpu::Device, what: &str, make: impl FnOnce() -> T) -> Result<T> {
+/// AGENTS.md §3 forbids, so all work on the engine's device goes through this, the core's and the
+/// platform modules' that make a preview's target on it alike. Scopes are per thread, which is the
+/// engine's one thread, and a scope pops only from the top of the stack, so they are popped in the
+/// reverse of the order they were pushed.
+pub fn validated<T>(device: &wgpu::Device, what: &str, make: impl FnOnce() -> T) -> Result<T> {
     let scopes = CAPTURED.map(|filter| device.push_error_scope(filter));
     let made = make();
     let mut reported = None;

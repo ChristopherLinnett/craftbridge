@@ -89,6 +89,10 @@ impl CraftApp for Probe {
         match params.as_str() {
             // Straight red at half alpha: what reaches the surface shows whether it was premultiplied.
             Some("translucent") => shown(surface.present_frame(&FrameBytes::new(1, 1, PixelFormat::Rgba8Straight, vec![255, 0, 0, 128])?)?),
+            Some("soft") => {
+                let (width, height) = SOFT_FRAME_SIZE;
+                shown(surface.present_frame(&FrameBytes::new(width, height, PixelFormat::Rgba8Straight, SOFT_FRAME.concat())?)?)
+            }
             _ => shown(surface.present_frame(&FrameBytes::new(1, 1, PixelFormat::Rgba8Straight, vec![255, 0, 0, 255])?)?),
         }
     }
@@ -110,6 +114,16 @@ impl CraftApp for Probe {
         }
     }
 }
+
+/// The size of the probe's frame for a present of `"soft"`: wider than it is tall, so a target of another
+/// aspect shows where `fit` placed it.
+pub(crate) const SOFT_FRAME_SIZE: (u32, u32) = (4, 2);
+
+/// The straight RGBA pixels of that frame, row by row: clear ones, soft ones and opaque ones, each its own,
+/// so a pixel moved shows. One clear pixel carries colour, which premultiplying clears, so a frame drawn
+/// straight shows too.
+pub(crate) const SOFT_FRAME: [[u8; 4]; 8] =
+    [[200, 100, 50, 0], [90, 60, 30, 102], [12, 34, 56, 255], [255, 255, 255, 51], [0, 200, 100, 153], [0, 0, 0, 0], [250, 5, 5, 255], [40, 80, 160, 204]];
 
 /// The probe's answer for a frame it presented: a skipped frame — a surface that timed out, was
 /// covered or has no size — is an error here, so a platform test's `Ok` means a real texture was
