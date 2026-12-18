@@ -148,7 +148,7 @@ extension EffectsEngine {
 
     /// Draws the frame ``preview(_:into:at:)-(_,CAMetalLayer,_)`` draws, and answers what the layer did with it:
     /// ``Presented/shown`` when the layer took the frame and queued it for display, ``Presented/skipped`` when it
-    /// took none — a layer with no size, one covered, an acquire that gave up after the engine's own second — or
+    /// took none — a layer with no size, one covered, a wait that gave up after the engine's own second — or
     /// when the engine drew no frame at all. The answer is what the layer did with the frame: no word from the
     /// display itself stands behind ``Presented/shown``, and none is waited for. A caller that asks nothing of its
     /// frame calls ``preview(_:into:at:)-(_,CAMetalLayer,_)`` and hears what it has always heard.

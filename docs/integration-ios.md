@@ -99,7 +99,7 @@ if let layer = previewLayer {
 }
 ```
 
-An app that counts the frames its layer showed, not the frames it asked for, calls `previewShown(_:into:at:)` instead: it draws the same frame and answers `Presented.shown` when the layer took the frame and queued it for display, and `Presented.skipped` when it took none, as with a layer that has no size. The answer is the layer's own, and no word from the display stands behind it. `preview` answers nothing and refuses what it always refused.
+An app that counts the frames its layer showed, not the frames it asked for, calls `previewShown(_:into:at:)` instead: it draws the same frame and answers `Presented.shown` when the layer took the frame and queued it for display, and `Presented.skipped` when it took none, as with a layer that has no size, or a wait on the platform that gave up after the engine's second. A present waits on the platform for a drawable, and, once it finds the layer resized, for the platform to take the layer's new size, and no longer than that second for either: a present whose configure runs out that second answers `Presented.skipped` — `preview` returns, as for any frame the layer did not take — in place of the `.surfaceChanged` refusal, every present after it answers the same at once until the platform has taken the new size, and the present after that takes a frame as any present does. The answer is the layer's own, and no word from the display stands behind it. `preview` answers nothing and refuses what it always refused.
 
 When the view goes, end the preview, and attach a fresh layer when it comes back. Postcard Studio's one screen never goes, so the call is one of the snippets:
 
