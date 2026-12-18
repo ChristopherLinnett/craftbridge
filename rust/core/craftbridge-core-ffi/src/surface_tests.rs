@@ -2,7 +2,9 @@
 //! engine and a caught panic, and never answers with either as a reply.
 
 use crate::crossing::Limits;
-use crate::{CancelToken, CraftError, Engine, Folders, FrameBytes, GpuChoice, PixelFormat, ProgressListener, Recovery, RecoveryNote};
+use crate::{
+    CancelToken, CraftError, Engine, Folders, FrameBytes, GpuChoice, GpuRefusal, PixelFormat, ProgressListener, Recovery, RecoveryNote, craft_error_gpu_refusal,
+};
 use craftbridge_core::{CraftApp, Presented, Surface};
 use serde_json::{Value, json};
 use std::future::Future;
@@ -243,7 +245,9 @@ fn a_present_without_a_surface_throws_the_empty_answer() {
 /// The boundary's answer with the preview empty: a present says `no surface` and the engine answers
 /// every other call the same — however the surface ended (§17). Every platform test ends this way.
 pub(crate) fn empty_preview_keeps_the_session(engine: &Engine) {
-    assert_eq!(pollster::block_on(engine.present("null".into())), Err(CraftError::gpu("no surface")));
+    let refused = pollster::block_on(engine.present("null".into()));
+    assert_eq!(refused, Err(CraftError::gpu("no surface")));
+    assert_eq!(refused.err().and_then(craft_error_gpu_refusal), Some(GpuRefusal::NoSurface), "the boundary answers the refusal's reason");
     assert_eq!(pollster::block_on(engine.request("echo".into(), "1".into())), Ok("1".to_string()), "the session kept answering after the surface ended");
 }
 

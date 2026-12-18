@@ -9,6 +9,7 @@
 use crate::engine::Engine;
 use crate::error::CraftError;
 use crate::platform::{Held, OnSurface};
+use craftbridge_core::gpu_refusal::{LAYER_UNMADE, NO_DEVICE};
 use craftbridge_core::{CraftError as CoreError, GpuDevice, Surface, SurfaceMaker};
 use objc2::rc::Retained;
 use objc2_quartz_core::CAMetalLayer;
@@ -45,14 +46,14 @@ impl Held for AppLayer {
 /// The preview surface on the app's layer: the wgpu surface made from the layer on the engine's device,
 /// on top of the layer itself, which the surface holds for as long as it lives.
 fn preview(gpu: &GpuDevice, layer: AppLayer) -> craftbridge_core::Result<OnSurface<AppLayer>> {
-    let instance = gpu.instance().ok_or_else(|| CoreError::gpu("there is no device to preview on"))?;
+    let instance = gpu.instance().ok_or_else(|| CoreError::gpu(NO_DEVICE))?;
     let pointer = std::ptr::from_ref(&*layer.0).cast::<c_void>();
     // SAFETY: wgpu asks for a valid object to make the surface on, and the pointer is the `CAMetalLayer`
     // `layer` holds a retain of, live for the whole call. Past the call wgpu's Metal surface takes a
     // retain of its own (`wgpu-hal`'s `metal::Surface::from_layer`), and the `OnSurface` made here drops
     // the surface before the layer's holder, so the layer outlives every read the surface makes of it.
     let surface = unsafe { instance.create_surface_unsafe(wgpu::SurfaceTargetUnsafe::CoreAnimationLayer(pointer.cast_mut())) }
-        .map_err(|failure| CoreError::gpu(format!("the layer cannot become a preview surface: {failure}")))?;
+        .map_err(|failure| CoreError::gpu(format!("{LAYER_UNMADE}{failure}")))?;
     Ok(OnSurface { surface, holder: layer })
 }
 

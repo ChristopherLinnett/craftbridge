@@ -15,7 +15,8 @@ extension Engine {
     /// the preview ends. The parameter is typed `CAMetalLayer` because the engine trusts the class of the
     /// object the address names: a layer of another class would be read as a Metal layer.
     ///
-    /// - Throws: ``CraftError/Gpu(detail:)`` when the engine holds no device to preview on, and
+    /// - Throws: ``CraftError/Gpu(detail:)`` when the engine holds no device to preview on or the layer
+    ///   cannot become a surface, its ``CraftError/gpuRefusal`` saying which, and
     ///   ``CraftError/Unsupported(detail:)`` off Apple platforms.
     @MainActor
     public func attachMetalLayer(_ layer: CAMetalLayer) async throws {

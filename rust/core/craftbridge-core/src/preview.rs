@@ -12,11 +12,8 @@ use crate::Result;
 use crate::error::CraftError;
 use crate::frames::{FrameBytes, PixelFormat, check_raw_length, premultiply_rgba};
 use crate::gpu::{GpuDevice, validated};
+use crate::gpu_refusal::NO_DEVICE;
 use crate::surface::{Backing, Choice, Presented, PreviewAlpha, PreviewSurface, PreviewTexture, Swapchain};
-
-/// The answer to a preview with no device to make its surface on: the engine is on the CPU, because
-/// the app chose so, no adapter answered, or the GPU was given up for the background.
-pub(crate) const NO_DEVICE: &str = "there is no device to preview on";
 
 /// A platform's call to make its preview surface on the engine's device. It is built on the
 /// caller's thread from the app's handle, runs on the engine thread where the device is, and

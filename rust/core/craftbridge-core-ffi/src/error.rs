@@ -29,6 +29,29 @@ pub fn craft_error_message(error: CraftError) -> String {
     error.to_string()
 }
 
+/// Why a GPU preview refused an attach or a present. Exported as the core defines it, as the error is.
+pub use craftbridge_core::GpuRefusal;
+
+#[uniffi::remote(Enum)]
+pub enum GpuRefusal {
+    SurfaceChanged,
+    SurfaceLost,
+    NoSurface,
+    NoDevice,
+    SurfaceRefused,
+    DeviceError,
+}
+
+/// Why a GPU preview refused the attach or present that threw `error`: the reason a `Gpu` carries in its
+/// words, as the core reads it, and none for any other variant. The bindings' `Gpu` carries its words
+/// alone, so every language asks the core here, as it asks [`craft_error_message`] for the words, and no
+/// language reads the words itself.
+#[uniffi::export]
+#[must_use]
+pub fn craft_error_gpu_refusal(error: CraftError) -> Option<GpuRefusal> {
+    error.gpu_refusal()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

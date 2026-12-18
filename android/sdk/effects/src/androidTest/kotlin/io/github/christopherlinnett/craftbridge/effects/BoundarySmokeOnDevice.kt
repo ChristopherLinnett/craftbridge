@@ -14,11 +14,13 @@ import io.github.christopherlinnett.craftbridge.core.Folders
 import io.github.christopherlinnett.craftbridge.ffi.core.CancelToken
 import io.github.christopherlinnett.craftbridge.ffi.core.CraftException
 import io.github.christopherlinnett.craftbridge.ffi.core.GpuChoice
+import io.github.christopherlinnett.craftbridge.ffi.core.GpuRefusal
 import io.github.christopherlinnett.craftbridge.ffi.core.NativeReply
 import io.github.christopherlinnett.craftbridge.ffi.core.PixelFormat
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewAlpha
 import io.github.christopherlinnett.craftbridge.ffi.core.ProgressListener
 import io.github.christopherlinnett.craftbridge.ffi.core.attachMetalLayer
+import io.github.christopherlinnett.craftbridge.ffi.core.craftErrorGpuRefusal
 import io.github.christopherlinnett.craftbridge.ffi.core.craftErrorMessage
 import io.github.christopherlinnett.craftbridge.ffi.core.setDeviceCodecs
 import io.github.christopherlinnett.craftbridge.ffi.core.windowAddress
@@ -167,6 +169,9 @@ internal val boundarySmokeChecks: List<Case> =
                 require(
                     noSurface is CraftException.Gpu && noSurface.detail == "no surface",
                 ) { "a present with nothing attached answered $noSurface, not the core's Gpu \"no surface\"" }
+                // The reason the core reads in that refusal, which the SDK's exception carries.
+                val reason = called.made("craft_error_gpu_refusal") { craftErrorGpuRefusal(noSurface) }
+                require(reason == GpuRefusal.NO_SURFACE) { "the core read the reason of a present with nothing attached as $reason" }
                 val noSurfaceShown = runCatching { called.made("Engine.present_shown") { boundary.presentShown("{}") } }.exceptionOrNull()
                 require(
                     noSurfaceShown is CraftException.Gpu && noSurfaceShown.detail == "no surface",

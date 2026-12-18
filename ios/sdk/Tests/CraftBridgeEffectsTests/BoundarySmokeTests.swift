@@ -183,6 +183,11 @@ struct BoundarySmokeTests {
         ) {
             try await calls.made("Engine.present_shown") { try await engine.presentShown(params: "{}") }
         }
+        // The reason the core reads in that refusal, which `CraftError.gpuRefusal` answers.
+        let reason = await calls.made("craft_error_gpu_refusal") {
+            craftErrorGpuRefusal(error: .Gpu(detail: "no surface"))
+        }
+        #expect(reason == .noSurface, "the core read a present with nothing attached as \(String(describing: reason))")
         let noWindow = "this platform has no Android window to preview on"
         await #expect(throws: CraftError.Unsupported(detail: noWindow)) {
             try await calls.made("Engine.attach_window") { try await engine.attachWindow(id: 999_999) }

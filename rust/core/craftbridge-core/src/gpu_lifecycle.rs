@@ -11,7 +11,8 @@ use crate::app::CraftApp;
 use crate::engine::guarded;
 use crate::error::CraftError;
 use crate::gpu::{GpuChoice, GpuDevice};
-use crate::preview::{NO_DEVICE, Surface, SurfaceMaker};
+use crate::gpu_refusal::{NO_DEVICE, NO_SURFACE};
+use crate::preview::{Surface, SurfaceMaker};
 use crate::surface::Presented;
 use serde_json::Value;
 
@@ -73,7 +74,7 @@ impl GpuLifecycle {
     /// leaves none to read. Every answer of [`GpuLifecycle::present_preview`] is here too, and means
     /// the same: the app, the surface and the session are touched in no other way.
     pub(crate) fn present_shown(&mut self, app: &mut dyn CraftApp, params: Value) -> Result<Presented> {
-        let surface = self.preview.as_mut().ok_or_else(|| CraftError::gpu("no surface"))?;
+        let surface = self.preview.as_mut().ok_or_else(|| CraftError::gpu(NO_SURFACE))?;
         let _ = surface.take_answer();
         app.present(params, surface)?;
         Ok(surface.take_answer().unwrap_or(Presented::Skipped))
@@ -163,8 +164,9 @@ mod tests {
     use crate::error::CraftError;
     use crate::frames::{FrameBytes, PixelFormat};
     use crate::gpu::GpuFailure;
+    use crate::gpu_refusal::GpuRefusal;
     use crate::surface::{PreviewTexture, Swapchain};
-    use crate::testing::{Gate, Scripted, rig, texture};
+    use crate::testing::{Gate, Scripted, refusal, rig, texture};
     use serde_json::{Value, json};
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -787,6 +789,44 @@ mod tests {
             assert!(lifecycle.holds_preview() && !dropped.load(Ordering::SeqCst), "{way}: the attached target holds its holder");
             go(&mut lifecycle, &mut app, &shared);
             assert!(dropped.load(Ordering::SeqCst), "{way}: the holder went with the target");
+        }
+    }
+
+    /// The two ways an engine holding a preview loses its device, and the surface with it: the app gives the
+    /// GPU up, or the device's notice reports it lost.
+    const DEVICE_GOES: [(&str, fn(&Engine, &Shared)); 2] = [
+        ("a suspend", |engine, _| engine.suspend_gpu().expect("the GPU is given up")),
+        ("a device loss", |_, shared| assert!(shared.notice(0).report("planted device loss".to_string()))),
+    ];
+
+    /// A present with no surface refuses as `NoSurface` however the engine came to hold none: it never
+    /// attached one, the app detached it, or it went with the device, given up or lost.
+    #[test]
+    fn a_present_with_no_surface_refuses_as_no_surface_however_it_went() {
+        let (app, _) = Probe::new();
+        let never = Engine::start(app, GpuChoice::Preferred).expect("the engine starts");
+        assert_eq!(refusal(never.present(json!({}))), Some(GpuRefusal::NoSurface), "nothing was ever attached");
+        let detach: (&str, fn(&Engine, &Shared)) = ("a detach", |engine, _| engine.detach_preview().expect("the detach answers"));
+        for (way, go) in std::iter::once(detach).chain(DEVICE_GOES) {
+            let (engine, shared, _) = engine_with_preview();
+            go(&engine, &shared);
+            assert_eq!(refusal(engine.present(json!({}))), Some(GpuRefusal::NoSurface), "{way}");
+        }
+    }
+
+    /// An attach with no device refuses as `NoDevice`, on an engine started on the CPU and on one that gave
+    /// its device up or lost it, until a resume holds one again.
+    #[test]
+    fn an_attach_with_no_device_refuses_as_no_device_until_a_resume_holds_one() {
+        let (app, _) = Probe::new();
+        let cpu = Engine::start(app, GpuChoice::CpuOnly).expect("the engine starts");
+        assert_eq!(refusal(cpu.attach_preview(flagged(Arc::default()))), Some(GpuRefusal::NoDevice), "an engine started on the CPU");
+        for (way, go) in DEVICE_GOES {
+            let (engine, shared, _) = engine_with_preview();
+            go(&engine, &shared);
+            assert_eq!(refusal(engine.attach_preview(flagged(Arc::default()))), Some(GpuRefusal::NoDevice), "{way}");
+            assert_eq!(engine.resume_gpu(), Ok(None), "{way}: a resume takes a device again");
+            assert_eq!(engine.attach_preview(flagged(Arc::default())), Ok(()), "{way}: and the attach after it is made");
         }
     }
 
