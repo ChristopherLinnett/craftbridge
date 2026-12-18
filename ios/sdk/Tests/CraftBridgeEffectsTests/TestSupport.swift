@@ -59,8 +59,8 @@ final class FakeEngine: Engine, @unchecked Sendable {
     var frameReply = FrameBytes(width: 2, height: 2, format: .png, data: Data())
     /// The line an MCP call answers.
     var mcpReply: String?
-    /// What the engine reports of holding a preview surface.
-    var holdsPreview = false
+    /// What the engine reports of holding a preview surface: nil when it cannot answer, as a closed engine cannot.
+    var holdsPreview: Bool? = false
     /// What a present that asks what became of its frame answers, read when the present reaches the engine. A
     /// plain present reads it too and drops the answer, so a test that watches the moment a present arrives
     /// watches both.
@@ -115,7 +115,8 @@ final class FakeEngine: Engine, @unchecked Sendable {
     }
 
     override func hasPreviewSurface() async throws -> Bool {
-        holdsPreview
+        guard let holdsPreview else { throw CraftError.Internal(detail: "the engine is closed") }
+        return holdsPreview
     }
 
     override func mcp(line: String) async throws -> String? {
