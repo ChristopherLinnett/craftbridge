@@ -5,6 +5,7 @@
 use crate::Result;
 use crate::engine::{Engine, Message};
 use crate::gpu::{GpuChoice, GpuDevice};
+use crate::gpu_refusal::GpuRefusal;
 use crate::preview::{Surface, SurfaceMaker};
 use serde_json::Value;
 use std::collections::VecDeque;
@@ -187,6 +188,12 @@ pub(crate) fn refuse(device: &wgpu::Device) {
     let _ = texture(device, (0, 4), 1, wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureUsages::TEXTURE_BINDING);
 }
 
+/// The reason a preview call's refusal carries, as a caller reads it from the error, or none for an
+/// answer that refused nothing.
+pub(crate) fn refusal<T>(answer: Result<T>) -> Option<GpuRefusal> {
+    answer.err().and_then(|refused| refused.gpu_refusal())
+}
+
 /// What a surface reports, written out: formats, present modes, alpha modes.
 pub(crate) fn caps(formats: &[wgpu::TextureFormat], modes: &[wgpu::PresentMode], alpha: &[wgpu::CompositeAlphaMode]) -> wgpu::SurfaceCapabilities {
     wgpu::SurfaceCapabilities { formats: formats.to_vec(), present_modes: modes.to_vec(), alpha_modes: alpha.to_vec(), ..Default::default() }
@@ -198,11 +205,11 @@ pub(crate) const MODES: [wgpu::PresentMode; 2] = [wgpu::PresentMode::Immediate, 
 pub(crate) const BOTH: [wgpu::TextureFormat; 4] =
     [wgpu::TextureFormat::Rgba8UnormSrgb, wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureFormat::Bgra8UnormSrgb, wgpu::TextureFormat::Bgra8Unorm];
 
-/// A surface that is a script: it reports what it is told, records every configuration it has
-/// taken, and whether the device still had work in flight as each began, and answers acquisitions from a queue, raising a device error while it acquires, or
-/// holding every configure as a platform that does not answer, when told to. Shared and movable,
-/// so a test can hand it in a preview maker across the engine thread just as a platform hands its
-/// real surface there.
+/// A surface that is a script: it reports what it is told, records every configuration it has taken
+/// and whether the device still had work in flight as each began, and answers acquisitions from a
+/// queue. When told to, it raises a device error while it acquires or configures, or holds every
+/// configure as a platform that does not answer. Shared and movable, so a test can hand it in a
+/// preview maker across the engine thread just as a platform hands its real surface there.
 #[derive(Clone)]
 pub(crate) struct Scripted(Arc<Mutex<ScriptState>>);
 
@@ -214,6 +221,7 @@ struct ScriptState {
     acquisitions: VecDeque<wgpu::CurrentSurfaceTexture>,
     acquired: u32,
     refuse: Option<wgpu::Device>,
+    refuse_configures: Option<wgpu::Device>,
     hold: Option<Arc<Gate>>,
     panic_when_dropped: bool,
 }
@@ -236,6 +244,7 @@ impl Scripted {
             acquisitions: acquisitions.into_iter().collect(),
             acquired: 0,
             refuse: None,
+            refuse_configures: None,
             hold: None,
             panic_when_dropped: false,
         })))
@@ -266,6 +275,11 @@ impl Scripted {
     /// Raise a device error on every acquire from now on, as wgpu does on a refused one.
     pub(crate) fn refuse(&self, device: wgpu::Device) {
         self.0.lock().unwrap().refuse = Some(device);
+    }
+
+    /// Raise a device error on every configure the platform takes from now on, as wgpu does on a refused one.
+    pub(crate) fn refuse_configures(&self, device: wgpu::Device) {
+        self.0.lock().unwrap().refuse_configures = Some(device);
     }
 
     /// The sizes every configuration so far named.
@@ -314,7 +328,11 @@ impl crate::surface::Swapchain for Scripted {
         if let Some(platform) = hold {
             platform.wait();
         }
-        self.0.lock().unwrap().configured.push((configuration.width, configuration.height));
+        let mut state = self.0.lock().unwrap();
+        if let Some(device) = &state.refuse_configures {
+            refuse(device);
+        }
+        state.configured.push((configuration.width, configuration.height));
     }
 
     fn current_size(&self) -> (u32, u32) {

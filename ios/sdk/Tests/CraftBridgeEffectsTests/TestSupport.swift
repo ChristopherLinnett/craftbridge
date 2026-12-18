@@ -400,11 +400,19 @@ extension Engine {
 
     /// A comp `name` of `width` by `height` that is transparent but for one solid of `color` at `opacity` per
     /// cent: every pixel the solid covers is translucent, so a frame of it differs as a straight frame and
-    /// as a premultiplied one.
-    func veil(_ name: String, width: Int, height: Int, color: String, opacity: Int) async throws {
+    /// as a premultiplied one. The solid covers the comp, or, given its `solid` size, the comp's middle, with
+    /// the pixels around it clear.
+    func veil(
+        _ name: String, width: Int, height: Int, color: String, opacity: Int, solid: (width: Int, height: Int)? = nil
+    ) async throws {
+        var layer: [String: JSONValue] = ["comp": .string(name), "name": "Veil", "color": .string(color)]
+        if let solid {
+            layer["width"] = .number(Double(solid.width))
+            layer["height"] = .number(Double(solid.height))
+        }
         try await exec([
             ("comp.new", ["name": .string(name), "width": .number(Double(width)), "height": .number(Double(height))]),
-            ("layer.newSolid", ["comp": .string(name), "name": "Veil", "color": .string(color)]),
+            ("layer.newSolid", .object(layer)),
             (
                 "prop.set",
                 [

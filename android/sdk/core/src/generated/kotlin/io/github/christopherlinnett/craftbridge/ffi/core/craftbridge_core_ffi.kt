@@ -708,11 +708,17 @@ internal object IntegrityCheckingUniffiLib {
     internal fun ensureInitialized() = Unit
     external fun uniffi_craftbridge_core_ffi_checksum_func_set_device_codecs(
     ): Int
+    external fun uniffi_craftbridge_core_ffi_checksum_func_craft_error_gpu_refusal(
+    ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_func_craft_error_message(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer_with_turn(
+    ): Int
+    external fun uniffi_craftbridge_core_ffi_checksum_func_attach_pixel_buffer(
+    ): Int
+    external fun uniffi_craftbridge_core_ffi_checksum_func_attach_pixel_buffer_with_turn(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_func_window_address(
     ): Int
@@ -865,11 +871,17 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_craftbridge_core_ffi_fn_func_set_device_codecs(`codecs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
+    external fun uniffi_craftbridge_core_ffi_fn_func_craft_error_gpu_refusal(`error`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    ): RustBuffer.ByValue
     external fun uniffi_craftbridge_core_ffi_fn_func_craft_error_message(`error`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_craftbridge_core_ffi_fn_func_attach_metal_layer(`engine`: Long,`layer`: Long,
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_func_attach_metal_layer_with_turn(`engine`: Long,`layer`: Long,`turn`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_craftbridge_core_ffi_fn_func_attach_pixel_buffer(`engine`: Long,`buffer`: Long,
+    ): Long
+    external fun uniffi_craftbridge_core_ffi_fn_func_attach_pixel_buffer_with_turn(`engine`: Long,`buffer`: Long,`turn`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_func_window_address(`id`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
@@ -995,13 +1007,22 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_func_set_device_codecs() and 0xFFFF) != 51457) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_func_craft_error_gpu_refusal() and 0xFFFF) != 16015) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_func_craft_error_message() and 0xFFFF) != 64800) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer() and 0xFFFF) != 10328) {
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer() and 0xFFFF) != 10935) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer_with_turn() and 0xFFFF) != 11034) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_func_attach_pixel_buffer() and 0xFFFF) != 19321) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_func_attach_pixel_buffer_with_turn() and 0xFFFF) != 43528) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_func_window_address() and 0xFFFF) != 45084) {
@@ -1031,7 +1052,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_mcp() and 0xFFFF) != 14783) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_present() and 0xFFFF) != 5225) {
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_present() and 0xFFFF) != 44545) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_present_shown() and 0xFFFF) != 19799) {
@@ -1931,8 +1952,9 @@ public interface EngineInterface {
     
     /**
      * Draw one frame on the preview surface the app attached, and show it: the parameters are the app's
-     * `present` call's, and the frame waits its turn behind a running export as every call does. With
-     * nothing attached it throws `Gpu` with `no surface`; a surface lost or changed mid-preview throws
+     * `present` call's, and the frame waits its turn behind a running export as every call does. With no
+     * device it throws the `Gpu` an attach throws, and with a device and nothing attached `Gpu` with `no
+     * surface`; a surface lost or changed mid-preview throws
      * `Gpu` too — the session is kept either way, and the next `present` draws once the surface answers
      * again or a new one is attached.
      */
@@ -2327,8 +2349,9 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
     
     /**
      * Draw one frame on the preview surface the app attached, and show it: the parameters are the app's
-     * `present` call's, and the frame waits its turn behind a running export as every call does. With
-     * nothing attached it throws `Gpu` with `no surface`; a surface lost or changed mid-preview throws
+     * `present` call's, and the frame waits its turn behind a running export as every call does. With no
+     * device it throws the `Gpu` an attach throws, and with a device and nothing attached `Gpu` with `no
+     * surface`; a surface lost or changed mid-preview throws
      * `Gpu` too — the session is kept either way, and the next `present` draws once the surface answers
      * again or a new one is attached.
      */
@@ -4000,6 +4023,44 @@ public object FfiConverterTypeGpuChoice: FfiConverterRustBuffer<GpuChoice> {
 
 
 
+enum class GpuRefusal {
+    
+    SURFACE_CHANGED,
+    SURFACE_LOST,
+    NO_SURFACE,
+    NO_DEVICE,
+    SURFACE_REFUSED,
+    DEVICE_ERROR;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeGpuRefusal: FfiConverterRustBuffer<GpuRefusal> {
+    override fun read(buf: ByteBuffer) = try {
+        GpuRefusal.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: GpuRefusal) = 4UL
+
+    override fun write(value: GpuRefusal, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
 enum class PixelFormat {
     
     PNG,
@@ -4236,6 +4297,38 @@ public object FfiConverterOptionalString: FfiConverterRustBuffer<kotlin.String?>
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeGpuRefusal: FfiConverterRustBuffer<GpuRefusal?> {
+    override fun read(buf: ByteBuffer): GpuRefusal? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeGpuRefusal.read(buf)
+    }
+
+    override fun allocationSize(value: GpuRefusal?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeGpuRefusal.allocationSize(value)
+        }
+    }
+
+    override fun write(value: GpuRefusal?, buf: ByteBuffer) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeGpuRefusal.write(value, buf)
+        }
+    }
+}
+
+
+
+
+/**
+ * @suppress
+ */
 public object FfiConverterSequenceString: FfiConverterRustBuffer<List<kotlin.String>> {
     override fun read(buf: ByteBuffer): List<kotlin.String> {
         val len = buf.getInt()
@@ -4340,6 +4433,23 @@ public object FfiConverterSequenceTypeRecoveryNote: FfiConverterRustBuffer<List<
     
 
         /**
+         * Why a GPU preview refused the attach or present that threw `error`: the reason a `Gpu` carries in its
+         * words, as the core reads it, and none for any other variant. The bindings' `Gpu` carries its words
+         * alone, so every language asks the core here, as it asks [`craft_error_message`] for the words, and no
+         * language reads the words itself.
+         */ fun `craftErrorGpuRefusal`(`error`: CraftException): GpuRefusal? {
+            return FfiConverterOptionalTypeGpuRefusal.lift(
+    uniffiRustCall() { _status ->
+    UniffiLib.uniffi_craftbridge_core_ffi_fn_func_craft_error_gpu_refusal(
+    
+        
+        FfiConverterTypeCraftError.lower(`error`),_status)
+}
+    )
+    }
+    
+
+        /**
          * The sentence `error` shows the app's user: the core's own `Display` of it, a `CommandFailed`'s
          * command before its text and its step after. The bindings' messages read it from here — Swift's
          * `LocalizedError`, which `CraftBridge` gives the error — so every language says what the core says,
@@ -4364,8 +4474,9 @@ public object FfiConverterSequenceTypeRecoveryNote: FfiConverterRustBuffer<List<
          * show (see [`Engine::present`]). Attaching replaces whatever surface was previewed;
          * [`Engine::detach_preview`] gives this one up.
          *
-         * A pointer with no layer behind it is refused with `InvalidParams`, and on a platform with no
-         * Core Animation every call answers `Unsupported`.
+         * A null pointer is refused with `InvalidParams`. Any other address must name a live `CAMetalLayer`,
+         * which the caller keeps alive until the call answers: the address alone keeps nothing, and a stale one
+         * cannot be told from a live one. On a platform with no Core Animation every call answers `Unsupported`.
          *
          * [`Engine::present`]: crate::Engine::present
          */
@@ -4397,6 +4508,71 @@ public object FfiConverterSequenceTypeRecoveryNote: FfiConverterRustBuffer<List<
         UniffiLib.uniffi_craftbridge_core_ffi_fn_func_attach_metal_layer_with_turn(
         FfiConverterTypeEngine.lower(`engine`),
         FfiConverterULong.lower(`layer`),
+        FfiConverterTypePreviewTurn.lower(`turn`),),
+        { future, callback, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        CraftException.ErrorHandler,
+    )
+    }
+
+        /**
+         * Attach the app's `CVPixelBuffer` as the engine's preview target: Swift passes
+         * `Unmanaged.passUnretained(buffer).toOpaque()` as an integer, this takes one retain of its own, and
+         * every later present draws the frame into the buffer's memory through a Metal texture over its
+         * IOSurface, made on the engine's own device, as the core's `PreviewTexture` draws into a texture the
+         * app owns (see [`Engine::present`]). The retain goes back when the target lets the buffer's memory
+         * go, as `PreviewTexture` says, once [`Engine::detach_preview`], another attach, `suspend_gpu` or a lost
+         * device has dropped it.
+         *
+         * A null pointer, a buffer that is not `kCVPixelFormatType_32BGRA` and one with no IOSurface are refused
+         * with `InvalidParams` before the engine is asked, and so, once the engine's device is read, is one whose
+         * IOSurface Metal cannot draw into — a side longer than the device draws, or rows Metal cannot address —
+         * each naming what it lacks. Any other address must name a live `CVPixelBuffer`, which the caller keeps
+         * alive until the call answers: the address alone keeps nothing, and a stale one cannot be told from a
+         * live one. An engine with no device answers `Gpu`, as every attach does, and on a platform with no Core
+         * Video every call answers `Unsupported`.
+         *
+         * The engine's one preview slot has one owner. Where an app previews through the SDK's preview target,
+         * that target owns the slot and remembers what it attached, so this export is not called beside it on
+         * the same engine: the buffer would take the slot the target believes it holds, and the target's next
+         * preview of the layer it remembers would draw into this buffer instead.
+         *
+         * [`Engine::present`]: crate::Engine::present
+         * [`Engine::detach_preview`]: crate::Engine::detach_preview
+         */
+    @Throws(CraftException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+     suspend fun `attachPixelBuffer`(`engine`: Engine, `buffer`: kotlin.ULong) {
+        return uniffiRustCallAsync(
+        UniffiLib.uniffi_craftbridge_core_ffi_fn_func_attach_pixel_buffer(
+        FfiConverterTypeEngine.lower(`engine`),
+        FfiConverterULong.lower(`buffer`),),
+        { future, callback, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        CraftException.ErrorHandler,
+    )
+    }
+
+        /**
+         * [`attach_pixel_buffer`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+         */
+    @Throws(CraftException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+     suspend fun `attachPixelBufferWithTurn`(`engine`: Engine, `buffer`: kotlin.ULong, `turn`: PreviewTurn) {
+        return uniffiRustCallAsync(
+        UniffiLib.uniffi_craftbridge_core_ffi_fn_func_attach_pixel_buffer_with_turn(
+        FfiConverterTypeEngine.lower(`engine`),
+        FfiConverterULong.lower(`buffer`),
         FfiConverterTypePreviewTurn.lower(`turn`),),
         { future, callback, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_poll_void(future, callback, continuation) },
         { future, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_complete_void(future, continuation) },

@@ -23,6 +23,7 @@ import io.github.christopherlinnett.craftbridge.core.GpuException
 import io.github.christopherlinnett.craftbridge.core.InvalidParamsException
 import io.github.christopherlinnett.craftbridge.ffi.core.CraftException
 import io.github.christopherlinnett.craftbridge.ffi.core.GpuChoice
+import io.github.christopherlinnett.craftbridge.ffi.core.GpuRefusal
 import io.github.christopherlinnett.craftbridge.ffi.core.Presented
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewAlpha
 import io.github.christopherlinnett.craftbridge.ffi.core.windowAddress
@@ -308,7 +309,7 @@ internal val previewChecks: List<Case> =
                 require(refused.detail == "the surface is not a live window to preview on") { "the refusal reads ${refused.detail}" }
             }
         },
-        Case("a Surface the app abandons answers Gpu with the session kept, and the app attaches another") { context ->
+        Case("a Surface the app abandons answers SURFACE_LOST with the session kept, and the app attaches another") { context ->
             previewing(context) { engine ->
                 val abandoned = reader()
                 engine.attachPreview(abandoned.surface)
@@ -319,7 +320,9 @@ internal val previewChecks: List<Case> =
                 var lost: GpuException? = null
                 repeat(PRESENTS_TO_FIND_A_LOSS) { if (lost == null) lost = answeredGpu { engine.present() } }
                 require(lost != null) { "$PRESENTS_TO_FIND_A_LOSS presents on an abandoned surface were never refused as `Gpu`" }
-                require(answeredGpu { engine.present() } != null) { "a present after the loss was answered, with no surface to draw on" }
+                require(lost.reason == GpuRefusal.SURFACE_LOST) { "the abandoned surface's refusal reads ${lost.reason}" }
+                val after = answeredGpu { engine.present() }
+                require(after?.reason == GpuRefusal.SURFACE_LOST) { "a present after the loss was answered ${after?.reason}" }
                 require(engine.request("info").contains("activeComp")) { "the session did not answer after the surface was lost" }
                 val replacement = reader()
                 engine.attachPreview(replacement.surface)
@@ -328,18 +331,18 @@ internal val previewChecks: List<Case> =
                 replacement.close()
             }
         },
-        Case("the GPU given up drops the surface, and the app attaches again after it is asked for again") { context ->
+        Case("the GPU given up drops the surface, a present answers NO_DEVICE, then NO_SURFACE once the GPU is back") { context ->
             previewing(context) { engine ->
                 val first = reader()
                 engine.attachPreview(first.surface)
                 engine.drawsRedOn(first)
                 engine.suspendGpu()
-                require(answeredGpu { engine.present() } != null) { "a present after the GPU was given up was not refused as `Gpu`" }
+                val given = answeredGpu { engine.present() }
+                require(given?.reason == GpuRefusal.NO_DEVICE) { "a present after the GPU was given up was answered ${given?.reason}" }
                 val note = engine.resumeGpu()
                 require(note == null) { "the device was not taken again: $note" }
-                require(
-                    answeredGpu { engine.present() } != null,
-                ) { "the surface came back with the device, which holds only what is attached after it" }
+                val back = answeredGpu { engine.present() }
+                require(back?.reason == GpuRefusal.NO_SURFACE) { "a present with the GPU back and no surface was answered ${back?.reason}" }
                 first.close()
                 val second = reader()
                 engine.attachPreview(second.surface)
@@ -355,6 +358,7 @@ internal val previewChecks: List<Case> =
                 val refused = runCatching { engine.attachPreview(gone.surface) }.exceptionOrNull()
                 require(refused is GpuException) { "a Surface with no consumer was answered $refused, not refused as `Gpu`" }
                 require(refused.detail.startsWith("the window cannot become a preview surface: ")) { "the refusal reads ${refused.detail}" }
+                require(refused.reason == GpuRefusal.SURFACE_REFUSED) { "the refusal's reason is ${refused.reason}" }
                 gone.close()
                 require(engine.request("info").contains("activeComp")) { "the session did not answer after the refusal" }
                 val live = reader()
@@ -364,7 +368,7 @@ internal val previewChecks: List<Case> =
                 live.close()
             }
         },
-        Case("a Surface its consumer resizes is configured again: one present answers Gpu, and the next is drawn") { context ->
+        Case("a Surface its consumer resizes is configured again: one present answers SURFACE_CHANGED, and the next is drawn") { context ->
             previewing(context) { engine ->
                 val resized = TextureSurface()
                 engine.attachPreview(resized.surface)
@@ -374,6 +378,7 @@ internal val previewChecks: List<Case> =
                 require(outdated?.detail == RESIZED) {
                     "the first present after the resize answered ${outdated?.detail}, not that it was resized"
                 }
+                require(outdated.reason == GpuRefusal.SURFACE_CHANGED) { "the resize's refusal reads ${outdated.reason}" }
                 engine.present()
                 engine.detachPreview()
                 resized.close()
@@ -383,7 +388,8 @@ internal val previewChecks: List<Case> =
             "into a consumer that takes no frame, every present after a resize answers within the engine's bound, $RESIZES times over",
         ) { context ->
             val rounds = resizeRoundsInto(context, takes = false)
-            val strays = rounds.flatten().filter { it !in listOf(Presented.SHOWN.name, Presented.SKIPPED.name, RESIZED) }
+            val answers = listOf(Presented.SHOWN.name, Presented.SKIPPED.name, GpuRefusal.SURFACE_CHANGED.name)
+            val strays = rounds.flatten().filter { it !in answers }
             require(strays.isEmpty()) { "${strays.size} presents answered neither shown, skipped nor resized, the first ${strays.first()}" }
             // A configure the platform held past the bound is a present that found the new size and skipped its frame:
             // without one, the consumer never held the platform back, and the rounds proved nothing of the bound.
@@ -395,10 +401,18 @@ internal val previewChecks: List<Case> =
             "into a consumer that takes every frame, the presents after a resize answer as they always have, $RESIZES times over",
         ) { context ->
             val rounds = resizeRoundsInto(context, takes = true)
-            val drawn = listOf(RESIZED, Presented.SHOWN.name)
+            val drawn = listOf(GpuRefusal.SURFACE_CHANGED.name, Presented.SHOWN.name)
             val other = rounds.withIndex().filter { (_, answers) -> answers != drawn }
             require(other.isEmpty()) {
                 "${other.size} rounds answered other than $drawn, round ${other.first().index} with ${other.first().value}"
+            }
+        },
+        Case("an attach on an engine started on the CPU answers NO_DEVICE") { context ->
+            onEngine(context, GpuChoice.CPU_ONLY) { engine ->
+                val surface = reader()
+                val refused = answeredGpu { engine.attachPreview(surface.surface) }
+                require(refused?.reason == GpuRefusal.NO_DEVICE) { "an attach with no device was answered ${refused?.reason}" }
+                surface.close()
             }
         },
         Case("an id that names no window answers NotFound and never a crash, and no preview leaves a window under an id") { context ->
@@ -581,8 +595,8 @@ private suspend fun resizeRoundsInto(
 
 /**
  * What each present answered in [RESIZES] rounds of resizing [consumer] and presenting once for each of [ROUND_PRESENTS]:
- * the [Presented] it answered by name, or the detail of the [GpuException] it threw. A present that does not answer
- * within [PRESENT_LIMIT_MILLIS] fails the check, and the slowest answer is said.
+ * the [Presented] it answered by name, or the name of the [GpuRefusal] of the [GpuException] it threw. A present that
+ * does not answer within [PRESENT_LIMIT_MILLIS] fails the check, and the slowest answer is said.
  */
 private suspend fun Engine.resizeRounds(consumer: SurfaceTexture): List<List<String>> {
     var slowest = 0L
@@ -596,7 +610,7 @@ private suspend fun Engine.resizeRounds(consumer: SurfaceTexture): List<List<Str
                         try {
                             presentShown().name
                         } catch (refused: GpuException) {
-                            refused.detail
+                            refused.reason?.name ?: refused.detail
                         }
                     }
                 requireNotNull(answer) { "the present that $present after resize $round did not answer in $PRESENT_LIMIT_MILLIS ms" }
