@@ -1170,7 +1170,7 @@ pub(crate) const MANIFEST: &str = "rust/Cargo.toml";
 pub(crate) const LOCK: &str = "rust/Cargo.lock";
 
 /// Every file steps 1 and 2 may write, the files their [`Written`] record names: what the update keeps of
-/// them before step 1 (`crate::update::Kept`), so a file they wrote that this list left out would not be
+/// them before step 1 (`crate::swap::Turn::keep`), so a file they wrote that this list left out would not be
 /// put back.
 pub(crate) const PIN_FILES: [&str; 2] = [MANIFEST, LOCK];
 
@@ -1731,17 +1731,17 @@ mod tests {
         let fixture = hand_edited_patch("upstream-kept");
         let before = Scratch::new("upstream-kept-before");
         crate::scratch::copy_tree(&fixture.tree.0, &before.0);
-        let turn = crate::swap::Turn::take(&fixture.tree.0, &|_| {}).unwrap();
-        let kept = crate::update::Kept::take(&fixture.tree.0).unwrap();
+        let turn = crate::swap::Turn::take(&fixture.tree.0, &|_| Ok(())).unwrap();
+        let kept = turn.keep(&PIN_FILES).unwrap();
         let cache = Cache::at(fixture.cache.0.clone()).unwrap();
         let (_, written) = pin_from(&fixture.tree.0, &cache, fixture.full.get(..8).unwrap(), &fixture.full).unwrap();
         assert_eq!(written, Written { parts: vec![Part::Patch], seeded: true }, "the run wrote the manifest and resolved a new lock");
-        assert_eq!(kept.put_back(&turn), (vec![MANIFEST, LOCK], Vec::new()));
+        assert_eq!(turn.restore(&kept), (vec![MANIFEST.to_string(), LOCK.to_string()], Vec::new()));
         assert_eq!(
             crate::generate::tree_differences(&before.0, &fixture.tree.0, "the tree before the pin", "the tree put back").unwrap(),
             Vec::<String>::new()
         );
-        assert_eq!(kept.put_back(&turn), (Vec::new(), Vec::new()), "a tree as it was kept has nothing to put back");
+        assert_eq!(turn.restore(&turn.keep(&PIN_FILES).unwrap()), (Vec::new(), Vec::new()), "a tree as it was kept has nothing to put back");
     }
 
     /// The lock stays only while nothing Cargo's resolution reads moves: a profile alone, or the way a

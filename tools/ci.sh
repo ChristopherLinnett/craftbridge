@@ -9,6 +9,9 @@
 #   tools/ci.sh --hosted            the stages of the hosted job of the runner's system, which RUNNER_OS names
 #                                   as GitHub sets it, Linux or macOS (the split below)
 #   tools/ci.sh --list <selection>  prints the stages a selection above runs, one line, and runs none
+#   tools/ci.sh --results <file> <selection>
+#                                   runs a selection above and appends each stage's verdict to <file> as the
+#                                   stage ends, a line `<stage> passed` or `<stage> failed`
 #
 # Every stage runs even when an earlier one fails, so one run reports everything that is broken. Every
 # name is checked before the first stage runs, so a misspelt one costs nothing. `--except` lets a job run
@@ -775,6 +778,20 @@ if [ ${#split[@]} -gt 0 ]; then
   printf 'ci: %s\n' "${split[@]}" >&2
   exit 2
 fi
+# The verdicts go to a file the caller names, so a tool that runs the gate (the upstream update,
+# rust/xtask/src/update.rs) reads each stage's verdict there, apart from what the stages print: no line for a
+# stage the run never ended, and none at all from a run that stopped before its first stage did. A flag and not
+# a variable of the environment, which every process the stages start would inherit, a gate a test runs among
+# them.
+results=""
+if [ "${1:-}" = --results ]; then
+  if [ -z "${2:-}" ]; then
+    echo "ci: --results names no file to write each stage's verdict in" >&2
+    exit 2
+  fi
+  results="$2"
+  shift 2
+fi
 list=0
 if [ "${1:-}" = --list ]; then
   list=1
@@ -872,7 +889,8 @@ fi
 failed=()
 for name in "${selected[@]}"; do
   printf '\n== %s\n' "$name"
-  if "stage_$name"; then echo "ci: $name ok"; else failed+=("$name"); echo "ci: $name FAILED"; fi
+  if "stage_$name"; then verdict=passed; echo "ci: $name ok"; else verdict=failed; failed+=("$name"); echo "ci: $name FAILED"; fi
+  if [ -n "$results" ]; then echo "$name $verdict" >>"$results"; fi
 done
 
 echo

@@ -91,6 +91,25 @@ impl Drop for Withheld {
     }
 }
 
+/// The tree's own gate in a scratch root of its own, `tools/ci.sh` with each `(from, to)` of `plants` made in
+/// turn and `tools/env.sh` beside it, so a test runs the gate's own code with a part of it planted. Each `from`
+/// must be there, so no plant is lost to a moved line.
+#[cfg(test)]
+pub(crate) fn planted_gate(tag: &str, plants: &[(&str, &str)]) -> Scratch {
+    use std::os::unix::fs::PermissionsExt;
+    let root = crate::repo_root();
+    let mut gate = std::fs::read_to_string(root.join("tools/ci.sh")).unwrap();
+    for (from, to) in plants {
+        assert!(gate.contains(from), "the plant's anchor {from:?} is in tools/ci.sh");
+        gate = gate.replacen(from, to, 1);
+    }
+    let scratch = Scratch::new(tag);
+    scratch.write("tools/env.sh", std::fs::read(root.join("tools/env.sh")).unwrap());
+    scratch.write("tools/ci.sh", gate);
+    std::fs::set_permissions(scratch.0.join("tools/ci.sh"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    scratch
+}
+
 /// A copy of this repository's `rust/` tree in which a violation can be planted without touching the
 /// real one. A real tree is what proves a rule: a synthetic fixture cannot show that a file in a crate
 /// the table really marks, found by the walk that really runs, is reported. The scratch stands in for the

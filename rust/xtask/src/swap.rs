@@ -16,6 +16,11 @@
 //!    fails; where that move fails too, the old output stays whole in its entry for the next turn to put back.
 //!    A file put over a file goes in with one rename instead, which replaces it whole, so it is never
 //!    missing. [`Turn::remove`] takes an output out by the first move, then removes its entry.
+//! 4. Before an update moves the pin, [`Turn::keep`] copies every output it may write, whole, into an entry
+//!    that names them all. The entry stays until the update's regeneration has ended well ([`Turn::release`])
+//!    or every output stands as kept again ([`Turn::restore`], which puts each back by 2 and 3). So a run
+//!    stopped at any moment before then leaves the entry, and the next turn puts all of it back before
+//!    anything else: the pin and what is generated from it come back together.
 //!
 //! Everything a run keeps lies in [`FOLDER`], inside the checkout and outside Cargo's build folder
 //! `rust/target`, which `cargo clean` empties and which may sit on another filesystem. The root `.gitignore`
@@ -25,7 +30,9 @@
 //! is, the first move across fails (`EXDEV`), naming both paths, before the output has moved.
 //!
 //! An entry's name says what it is, and the `output` file in it names the output it belongs to, as a path
-//! from the root. Putting back reads only those: an output moved aside goes back to its path when nothing
+//! from the root, or a kept entry's outputs, one a line. Putting back reads only those: a kept entry is put
+//! back as [`Turn::restore`] does, and where an output cannot be, the turn fails naming the entry, which stays
+//! for the turn after; an output moved aside goes back to its path when nothing
 //! stands there, and is removed otherwise; one where it cannot be read whether something stands there, at
 //! its path or in its entry, or which output its mark names, is kept as it is and the turn fails naming it; a staged entry, and one a run
 //! was removing, is removed; any other name is left as it is and named. A `generate --check` repairs
@@ -55,17 +62,20 @@ enum Kind {
     Staged,
     /// An output moved aside for a new one.
     Previous,
+    /// The outputs an update kept whole before it moved the pin.
+    Kept,
     /// An entry being made or being removed, which no run reads.
     Discarded,
 }
 
 impl Kind {
-    const ALL: [Kind; 3] = [Kind::Staged, Kind::Previous, Kind::Discarded];
+    const ALL: [Kind; 4] = [Kind::Staged, Kind::Previous, Kind::Kept, Kind::Discarded];
 
     fn tag(self) -> &'static str {
         match self {
             Kind::Staged => "staged",
             Kind::Previous => "previous",
+            Kind::Kept => "kept",
             Kind::Discarded => "discarded",
         }
     }
@@ -107,29 +117,102 @@ impl Drop for Staged {
     }
 }
 
+/// What an update kept before it moved the pin ([`Turn::keep`]): an entry that stays until [`Turn::release`]
+/// or [`Turn::restore`] takes it out, the one record of what to put back.
+pub(crate) struct Kept(PathBuf);
+
+impl Kept {
+    /// Where the entry lies.
+    pub(crate) fn entry(&self) -> &Path {
+        &self.0
+    }
+
+    /// Where `output` is kept; nothing stands there when the tree held nothing at it.
+    pub(crate) fn copy_of(&self, output: &str) -> PathBuf {
+        kept_at(&self.0, Path::new(output))
+    }
+}
+
 impl Turn {
     /// Wait for the checkout's turn and put back what a stopped run left. `said` hears each line the turn
     /// has to say: that it waits for another run's turn, before it waits, and each entry it puts back or
-    /// leaves.
-    pub(crate) fn take(root: &Path, said: &dyn Fn(&str)) -> Result<Self, String> {
+    /// leaves; a line it cannot say fails the turn.
+    pub(crate) fn take(root: &Path, said: &dyn Fn(&str) -> Result<(), String>) -> Result<Self, String> {
         let folder = root.join(FOLDER);
         fs::create_dir_all(&folder).map_err(|error| format!("could not create {}: {error}", folder.display()))?;
         if crate::filelock::held(&folder)? {
-            said(WAITING);
+            said(WAITING)?;
         }
         let turn = Self { _held: crate::filelock::hold(&folder)?, root: root.to_path_buf(), folder };
         turn.put_back(said)?;
         Ok(turn)
     }
 
-    /// The checkout whose turn this is.
-    pub(crate) fn root(&self) -> &Path {
-        &self.root
-    }
-
     /// A fresh entry for `output`, a path from the root.
     pub(crate) fn stage(&self, output: &Path) -> Result<Staged, String> {
-        Ok(Staged { entry: self.entry(Kind::Staged, output)?, output: output.to_path_buf() })
+        Ok(Staged { entry: self.entry(Kind::Staged, &[output], &|_| Ok(()))?, output: output.to_path_buf() })
+    }
+
+    /// Keep `outputs`, paths from the root, whole as they stand, in an entry the next turn puts back should
+    /// this run stop before [`Turn::release`] or [`Turn::restore`] takes it out.
+    pub(crate) fn keep(&self, outputs: &[&str]) -> Result<Kept, String> {
+        let outputs: Vec<&Path> = outputs.iter().map(Path::new).collect();
+        let fill = |tree: &Path| {
+            outputs.iter().try_for_each(|output| {
+                let at = self.root.join(output);
+                let kept = if stands(&at)? { copied(&at, &tree.join(output)) } else { Ok(()) };
+                kept.map_err(|error| format!("could not keep {}: {error}", output.display()))
+            })
+        };
+        self.entry(Kind::Kept, &outputs, &fill).map(Kept)
+    }
+
+    /// The run that kept `kept` has ended its regeneration well, so the outputs stay as they stand and the
+    /// entry goes, by the one rename that takes it out of every turn's reading.
+    pub(crate) fn release(&self, kept: &Kept) -> Result<(), String> {
+        self.discard(&kept.0)
+    }
+
+    /// Make each output `kept` holds stand as it was kept, byte for byte, through the swap: staged whole and
+    /// published, or taken out where the tree held nothing. The outputs put back, and each that could not be,
+    /// with why, in the order they were kept. The entry goes only once every output stands as kept, so where
+    /// one does not, it stays for the next turn to put back.
+    pub(crate) fn restore(&self, kept: &Kept) -> (Vec<String>, Vec<String>) {
+        match marked(&kept.0) {
+            Ok(Some(outputs)) => self.restored(&kept.0, &outputs),
+            Ok(None) => (Vec::new(), vec![format!("{} names no output", kept.0.display())]),
+            Err(error) => (Vec::new(), vec![error]),
+        }
+    }
+
+    /// [`Turn::restore`] of `entry`, which keeps `outputs`.
+    fn restored(&self, entry: &Path, outputs: &[PathBuf]) -> (Vec<String>, Vec<String>) {
+        let (mut put, mut failed) = (Vec::new(), Vec::new());
+        for output in outputs {
+            let (copy, at) = (kept_at(entry, output), self.root.join(output));
+            // One whose state cannot be read is put back too, since nothing says it is as it was.
+            if same(&copy, &at).unwrap_or(false) {
+                continue;
+            }
+            let back = match stands(&copy) {
+                Ok(false) => self.remove(output),
+                Ok(true) => self.stage(output).and_then(|staged| {
+                    copied(&copy, &staged.tree())?;
+                    self.publish(staged)
+                }),
+                Err(error) => Err(error),
+            };
+            match back {
+                Ok(()) => put.push(output.display().to_string()),
+                Err(error) => failed.push(format!("{} ({error})", output.display())),
+            }
+        }
+        if failed.is_empty()
+            && let Err(error) = self.discard(entry)
+        {
+            failed.push(error);
+        }
+        (put, failed)
     }
 
     /// Put `staged`'s tree in place of its output, keeping the old output aside until the new one stands.
@@ -171,18 +254,29 @@ impl Turn {
         if !stands(&at)? {
             return Ok(None);
         }
-        let entry = self.entry(Kind::Previous, output)?;
+        let entry = self.entry(Kind::Previous, &[output], &|_| Ok(()))?;
         moved(&at, &tree_of(&entry, output))?;
         Ok(Some(entry))
     }
 
-    /// A new entry of `kind` for `output`, holding its mark and an empty folder for its tree. It is made
-    /// under a name no run reads and renamed to its kind's whole, so no entry is ever seen half made.
-    fn entry(&self, kind: Kind, output: &Path) -> Result<PathBuf, String> {
-        let mark = output.to_str().filter(|_| from_root(output)).ok_or_else(|| format!("{} is no path inside the repository", output.display()))?;
+    /// A new entry of `kind` for `outputs`, holding its mark and the folder for its tree, which `fill` writes.
+    /// It is made under a name no run reads and renamed to its kind's whole, so no entry is ever seen half
+    /// made.
+    fn entry(&self, kind: Kind, outputs: &[&Path], fill: &dyn Fn(&Path) -> Result<(), String>) -> Result<PathBuf, String> {
+        // A line break inside a path would read back as two outputs.
+        let marks = outputs
+            .iter()
+            .map(|output| {
+                output
+                    .to_str()
+                    .filter(|text| from_root(output) && !text.contains('\n'))
+                    .ok_or_else(|| format!("{} is no path inside the repository", output.display()))
+            })
+            .collect::<Result<Vec<&str>, _>>()?;
         let made = crate::scratch::create_in(&self.folder, Kind::Discarded.tag())?;
         fs::create_dir(made.join(TREE)).map_err(|error| format!("could not create {}: {error}", made.join(TREE).display()))?;
-        fs::write(made.join(MARK), mark).map_err(|error| format!("could not write {}: {error}", made.join(MARK).display()))?;
+        fs::write(made.join(MARK), marks.join("\n")).map_err(|error| format!("could not write {}: {error}", made.join(MARK).display()))?;
+        fill(&made.join(TREE))?;
         self.renamed(&made, kind)
     }
 
@@ -193,36 +287,51 @@ impl Turn {
         Ok(named)
     }
 
-    /// Remove `entry`, first renamed so no run reads what is left of it should the removal stop.
+    /// Remove `entry`, first renamed so no run reads what is left of it: the rename takes it out, and a removal
+    /// that stops or fails leaves a discarded entry, which the next turn removes.
     fn discard(&self, entry: &Path) -> Result<(), String> {
         let doomed = self.renamed(entry, Kind::Discarded)?;
-        fs::remove_dir_all(&doomed).map_err(|error| format!("could not remove {}: {error}", doomed.display()))
+        let _ = fs::remove_dir_all(&doomed);
+        Ok(())
     }
 
     /// Put back what a stopped run left, as the module's contract says.
-    fn put_back(&self, said: &dyn Fn(&str)) -> Result<(), String> {
+    fn put_back(&self, said: &dyn Fn(&str) -> Result<(), String>) -> Result<(), String> {
         let read = |error: std::io::Error| format!("could not read {}: {error}", self.folder.display());
         let mut entries =
             fs::read_dir(&self.folder).map_err(read)?.map(|entry| entry.map(|entry| entry.path())).collect::<Result<Vec<_>, _>>().map_err(read)?;
         entries.sort();
         let left = |entry: &Path| said(&format!("left {} as it is: no run of this swap made it", entry.display()));
         for entry in entries {
-            match entry.file_name().and_then(|name| name.to_str()).and_then(Kind::of) {
-                Some(Kind::Previous) => match marked(&entry)? {
-                    Some(output) => {
-                        let (at, tree) = (self.root.join(&output), tree_of(&entry, &output));
-                        if !stands(&at)? && stands(&tree)? {
-                            moved(&tree, &at)?;
-                            said(&format!("put back {}, which a stopped run had moved aside", output.display()));
-                        }
-                        self.discard(&entry)?;
+            let kind = entry.file_name().and_then(|name| name.to_str()).and_then(Kind::of);
+            if let Some(Kind::Staged | Kind::Discarded) = kind {
+                fs::remove_dir_all(&entry).map_err(|error| format!("could not remove {}: {error}", entry.display()))?;
+                continue;
+            }
+            let outputs = if kind.is_some() { marked(&entry)? } else { None };
+            match (kind, outputs.as_deref()) {
+                (Some(Kind::Previous), Some([output])) => {
+                    let (at, tree) = (self.root.join(output), tree_of(&entry, output));
+                    if !stands(&at)? && stands(&tree)? {
+                        moved(&tree, &at)?;
+                        said(&format!("put back {}, which a stopped run had moved aside", output.display()))?;
                     }
-                    None => left(&entry),
-                },
-                Some(Kind::Staged | Kind::Discarded) => {
-                    fs::remove_dir_all(&entry).map_err(|error| format!("could not remove {}: {error}", entry.display()))?;
+                    self.discard(&entry)?;
                 }
-                None => left(&entry),
+                (Some(Kind::Kept), Some(outputs)) => {
+                    let (put, failed) = self.restored(&entry, outputs);
+                    for output in put {
+                        said(&format!("put back {output}, which a stopped update had kept before it moved the pin"))?;
+                    }
+                    if !failed.is_empty() {
+                        return Err(format!(
+                            "could not put back {}, which a stopped update had kept: all it kept stays in {}",
+                            failed.join(", "),
+                            entry.display()
+                        ));
+                    }
+                }
+                _ => left(&entry)?,
             }
         }
         Ok(())
@@ -258,13 +367,16 @@ fn from_root(path: &Path) -> bool {
     path.file_name().is_some() && path.components().all(|part| matches!(part, Component::Normal(_)))
 }
 
-/// The output `entry`'s mark names, when it names one inside the repository. An entry with no mark, or one
-/// that is no text or no path inside the repository, is none the swap made; a mark that is there but cannot
-/// be read fails, so an old output is never left aside on a guess.
-fn marked(entry: &Path) -> Result<Option<PathBuf>, String> {
+/// The outputs `entry`'s mark names, one a line, when it names some and each lies inside the repository. An
+/// entry with no mark, or one that is no text or names no path inside the repository, is none the swap made; a
+/// mark that is there but cannot be read fails, so an old output is never left aside on a guess.
+fn marked(entry: &Path) -> Result<Option<Vec<PathBuf>>, String> {
     let mark = entry.join(MARK);
     match fs::read_to_string(&mark) {
-        Ok(text) => Ok(Some(PathBuf::from(text)).filter(|output| from_root(output))),
+        Ok(text) => {
+            Ok(Some(text.lines().map(PathBuf::from).collect::<Vec<_>>())
+                .filter(|outputs| !outputs.is_empty() && outputs.iter().all(|output| from_root(output))))
+        }
         Err(error) if matches!(error.kind(), std::io::ErrorKind::NotFound | std::io::ErrorKind::InvalidData | std::io::ErrorKind::IsADirectory) => Ok(None),
         Err(error) => Err(format!("could not read {}: {error}", mark.display())),
     }
@@ -273,6 +385,38 @@ fn marked(entry: &Path) -> Result<Option<PathBuf>, String> {
 /// Where `entry` holds the tree of `output`.
 fn tree_of(entry: &Path, output: &Path) -> PathBuf {
     entry.join(TREE).join(output.file_name().unwrap_or(output.as_os_str()))
+}
+
+/// Where a kept `entry` holds `output`: under its whole path from the root, since two outputs may share a name.
+fn kept_at(entry: &Path, output: &Path) -> PathBuf {
+    entry.join(TREE).join(output)
+}
+
+/// Whether `one` and `other` hold the same: nothing at both, files of the same bytes, or folders whose files
+/// are the same by path and bytes.
+fn same(one: &Path, other: &Path) -> Result<bool, String> {
+    let read = |path: &Path| fs::read(path).map_err(|error| format!("could not read {}: {error}", path.display()));
+    Ok(match (standing(one)?, standing(other)?) {
+        (None, None) => true,
+        (Some(first), Some(second)) if first.is_dir() && second.is_dir() => crate::generate::tree_differences(one, other, "kept", "tree")?.is_empty(),
+        (Some(first), Some(second)) if first.is_file() && second.is_file() => read(one)? == read(other)?,
+        _ => false,
+    })
+}
+
+/// Copy what stands at `from` to `to`, where nothing stands: a file, or a folder with every file under it.
+fn copied(from: &Path, to: &Path) -> Result<(), String> {
+    let file = |from: &Path, to: &Path| {
+        if let Some(parent) = to.parent() {
+            fs::create_dir_all(parent).map_err(|error| format!("could not create {}: {error}", parent.display()))?;
+        }
+        fs::copy(from, to).map(drop).map_err(|error| format!("could not copy {} to {}: {error}", from.display(), to.display()))
+    };
+    if !standing(from)?.is_some_and(|metadata| metadata.is_dir()) {
+        return file(from, to);
+    }
+    fs::create_dir_all(to).map_err(|error| format!("could not create {}: {error}", to.display()))?;
+    crate::bindings::files_under(from)?.iter().try_for_each(|inside| file(&from.join(inside), &to.join(inside)))
 }
 
 /// Rename `from` to `to`, making `to`'s folder when it is missing: one step, so `to` then holds all of
@@ -329,7 +473,11 @@ mod tests {
     /// later turn may truly find it held for that instant.
     fn turn_saying(root: &Path) -> (Turn, Vec<String>) {
         let lines = Mutex::new(Vec::new());
-        let turn = Turn::take(root, &|line| lines.lock().unwrap().push(line.to_string())).unwrap();
+        let turn = Turn::take(root, &|line| {
+            lines.lock().unwrap().push(line.to_string());
+            Ok(())
+        })
+        .unwrap();
         (turn, lines.into_inner().unwrap().into_iter().filter(|line| line != WAITING).collect())
     }
 
@@ -454,7 +602,11 @@ mod tests {
         let waiting = root.0.clone();
         let second = std::thread::spawn(move || {
             let told = Mutex::new(told);
-            Turn::take(&waiting, &|line| told.lock().unwrap().send(line.to_string()).unwrap()).map(drop)
+            Turn::take(&waiting, &|line| {
+                told.lock().unwrap().send(line.to_string()).unwrap();
+                Ok(())
+            })
+            .map(drop)
         });
         assert_eq!(hears.recv_timeout(Duration::from_secs(60)).as_deref(), Ok(WAITING), "the second run says it waits before it waits");
         first.publish(staged).unwrap();
@@ -515,7 +667,7 @@ mod tests {
         for (folder, unreadable) in [(previous.join(TREE), tree_of(&previous, Path::new(OUTPUT))), (root.0.join("gen"), root.0.join(OUTPUT))] {
             let hidden = Withheld::new(folder, 0o600);
             let unread = fs::symlink_metadata(&unreadable).unwrap_err();
-            let refused = Turn::take(&root.0, &|_| {}).err();
+            let refused = Turn::take(&root.0, &|_| Ok(())).err();
             drop(hidden);
             assert_eq!(refused, Some(format!("could not read {}: {unread}", unreadable.display())));
             assert_eq!(fs::read_to_string(previous.join(MARK)).unwrap(), OUTPUT, "the entry was kept under its own name");
@@ -557,7 +709,7 @@ mod tests {
         let mark = previous.join(MARK);
         let hidden = Withheld::new(mark.clone(), 0o000);
         let unread = fs::read_to_string(&mark).unwrap_err();
-        let refused = Turn::take(&root.0, &|_| {}).err();
+        let refused = Turn::take(&root.0, &|_| Ok(())).err();
         drop(hidden);
         assert_eq!(refused, Some(format!("could not read {}: {unread}", mark.display())));
         assert_eq!(output_files(&root.0), vec![], "the old output was not put back on a guess");

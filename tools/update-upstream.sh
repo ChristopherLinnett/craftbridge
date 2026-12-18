@@ -18,13 +18,14 @@
 # touched, listed with their diffs to be rechecked, the listed lines that only moved, with the lines
 # they moved to, and the list's retired entries apart from the live ones, each with the upstream commit
 # that replaced it; 4, the API surface and the facades regenerated and diffed against the surface the tree
-# held; 5, the gate, each stage in turn of
+# held; 5, the gate, each stage in turn in one run of
 #   tools/ci.sh doctor rules rust_fmt rust_clippy rust_test conformance rust_mobile rust_deny generated plan_views guide_samples swift_format swift_build swift_lint android android_samples shell duplicates
 # — every stage but those that need a device or a Linux runner, its conformance stage comparing the new
 # revision's command line with the corpus; hosted CI runs the rest on the update's pull request, each
 # left out for a reason rust/xtask/src/update.rs gives; 6, the record appended to
-# docs/upstream-updates.md, whose gate line names the stages that failed and whose recheck lines the
-# person completes; 7, every version of android/sdk/gradle/libs.versions.toml and of the Gradle wrapper
+# docs/upstream-updates.md, whose gate line names each stage as failed, not run or passed, or that the
+# gate gave no verdict, and whose recheck lines the person completes; 7, every version of
+# android/sdk/gradle/libs.versions.toml and of the Gradle wrapper
 # that has a newer release, for a change of its own. A run on the revision the tree already holds stops
 # after step 2: it fetches only what the cache lacks, and looks up no release. Its last line names what
 # steps 1 and 2 wrote back, a generated table edited by hand among them, and says that nothing changed

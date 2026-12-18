@@ -129,6 +129,17 @@ fn root_of_run(built: &Path, here: &Path, named: Option<&Path>) -> Result<PathBu
     ))
 }
 
+/// Write `line` to `out` as `<tool>: <line>`, answering a write that fails, where `println!` would panic: a
+/// run that holds work to put back, as an update does until its gate, then still puts it back.
+fn said(out: &mut dyn std::io::Write, tool: &str, line: &str) -> Result<(), String> {
+    writeln!(out, "{tool}: {line}").map_err(|error| format!("could not write \"{tool}: {line}\": {error}"))
+}
+
+/// [`said`] on the standard output, where a command says what it does.
+pub(crate) fn say(tool: &str, line: &str) -> Result<(), String> {
+    said(&mut std::io::stdout(), tool, line)
+}
+
 /// This crate's own tests read their repository through the same definition: a stale test binary,
 /// compiled in one tree and run from a copy of it, fails here naming both trees rather than judge
 /// the copy against the tree it was built in.
@@ -450,6 +461,26 @@ mod tests {
         assert_eq!(super::dispatch([OsString::from("upstream"), OsString::from("pin")].into_iter()), ExitCode::SUCCESS);
     }
 
+    /// A line the output cannot take is answered as an error naming it, never a panic as `println!`'s is; one
+    /// it takes is written whole.
+    #[test]
+    fn a_line_the_output_cannot_take_is_an_error_and_never_a_panic() {
+        struct Refuses;
+        impl std::io::Write for Refuses {
+            fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::ErrorKind::BrokenPipe.into())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let refused = super::said(&mut Refuses, "upstream", "pinned").unwrap_err();
+        assert!(refused.starts_with("could not write \"upstream: pinned\": "), "{refused}");
+        let mut taken = Vec::new();
+        super::said(&mut taken, "upstream", "pinned").unwrap();
+        assert_eq!(String::from_utf8(taken).unwrap(), "upstream: pinned\n");
+    }
+
     /// What the gate at `gate` does with a selection it only reads, a refusal or `--list`, for a runner whose
     /// system is `runner` (`RUNNER_OS`, which a hosted runner sets in every test's environment too).
     fn gate_output_of(gate: &std::path::Path, runner: Option<&str>, args: &[&str]) -> std::process::Output {
@@ -469,12 +500,13 @@ mod tests {
 
     /// The gate refuses a selection it cannot run before any stage starts, in its own words: a stage name
     /// it does not know, `--except` naming nothing, `--except` leaving nothing, and `--except` anywhere but
-    /// first, which is no stage; and `--hosted` on a runner whose system it has no job for, none at all, or
-    /// with a stage named beside it. So a selection that misspells a stage or whose list empties, and a
-    /// hosted job on a runner the gate has no job for, fail rather than pass on less. Every stage is read
-    /// from the gate's own refusal, so no second list of them stands here. Each selection is asked behind
-    /// `--list`, which reaches every refusal first, so a gate that stopped refusing one lists its stages
-    /// here rather than running them, this test among them.
+    /// first, which is no stage; `--hosted` on a runner whose system it has no job for, none at all, or
+    /// with a stage named beside it; and `--results` naming no file, while one that names a file goes on. So
+    /// a selection that misspells a stage or whose list empties, and a hosted job on a runner the gate has no
+    /// job for, fail rather than pass on less. Every stage is read from the gate's own refusal, so no second
+    /// list of them stands here. Each selection is asked behind `--list`, or `--results` before it, which
+    /// reaches every refusal first, so a gate that stopped refusing one lists its stages here rather than
+    /// running them, this test among them.
     #[test]
     fn the_gate_refuses_a_selection_it_cannot_run() {
         let gate = |runner: Option<&str>, args: &[&str]| {
@@ -505,6 +537,11 @@ mod tests {
             gate(Some("Linux"), &["--hosted", "rules"]),
             (Some(2), "ci: --hosted names no stage: RUNNER_OS, the runner's system, chooses the hosted job's stages".to_string())
         );
+        for (results, refused) in [("", Some("ci: --results names no file to write each stage's verdict in")), ("verdicts", None)] {
+            let output = gate_output(None, &["--results", results, "--list", "rules"]);
+            let answer = (output.status.code(), String::from_utf8_lossy(&output.stderr).trim_end().to_string());
+            assert_eq!(answer, refused.map_or((Some(0), String::new()), |refused| (Some(2), refused.to_string())), "--results {results:?}");
+        }
     }
 
     /// The hosted jobs' stages, read as each job asks for them (`tools/ci.sh --hosted`, the workflow's only
@@ -624,20 +661,8 @@ mod tests {
     /// is made in a copy of the tree's own gate, which passes untouched.
     #[test]
     fn the_gate_refuses_a_hosted_split_that_loses_a_stage_or_its_reason() {
-        let root = crate::repo_root();
-        let gate = std::fs::read_to_string(root.join("tools/ci.sh")).unwrap();
-        let env = std::fs::read_to_string(root.join("tools/env.sh")).unwrap();
-        // The gate with each `(from, to)` made in turn, each `from` asserted to be there, so no plant is lost
-        // to a moved line.
         let planted = |plants: &[(&str, &str)]| {
-            let mut text = gate.clone();
-            for (from, to) in plants {
-                assert!(text.contains(from), "the plant's anchor {from:?} is in tools/ci.sh");
-                text = text.replacen(from, to, 1);
-            }
-            let scratch = crate::scratch::Scratch::new("ci-split");
-            scratch.write("tools/env.sh", &env);
-            scratch.write("tools/ci.sh", text);
+            let scratch = crate::scratch::planted_gate("ci-split", plants);
             let output = gate_output_of(&scratch.0.join("tools/ci.sh"), None, &["--list", "rules"]);
             (output.status.code(), String::from_utf8_lossy(&output.stderr).trim_end().to_string())
         };
