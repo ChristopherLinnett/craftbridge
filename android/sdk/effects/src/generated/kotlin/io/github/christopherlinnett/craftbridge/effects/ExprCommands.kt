@@ -58,4 +58,50 @@ public class ExprCommands internal constructor(
             "expr.languageMenu",
             extra,
         )
+
+    public companion object {
+        /**
+         * Expression errors (the error bar). The same step as a call of this command makes, for `run` or `engine.batch`: the same keys
+         *  as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?, time? (s)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param time The key `time`: time? (s)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun errorsStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            time: Double? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "expr.errors",
+                extra,
+                "comp" to comp?.jsonValue,
+                "time" to time?.jsonValue,
+            )
+
+        /**
+         * Expression Language menu. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun languageMenuStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "expr.languageMenu",
+                extra,
+            )
+    }
 }

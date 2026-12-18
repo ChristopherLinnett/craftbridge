@@ -64,4 +64,56 @@ public class LibraryCommands internal constructor(
             "library.missing",
             extra,
         )
+
+    public companion object {
+        /**
+         * Plug-in Library. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {query?, tag?, installed?: bool} → {catalog, fetched, packages: [{id, name, author,
+         *  description, license, repo, tags, latest, effects, installed, updateAvailable, needsNewerApp, loaded, restartNeeded, video,
+         *  previewed, unlisted?}], tags, busy, error, folder, available}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param query The key `query`: query?
+         * @param tag The key `tag`: tag?
+         * @param installed The key `installed`: installed?: bool
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun listStep(
+            vararg namedOnly: NamedArguments,
+            query: JSONValue? = null,
+            tag: JSONValue? = null,
+            installed: Boolean? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "library.list",
+                extra,
+                "query" to query?.jsonValue,
+                "tag" to tag?.jsonValue,
+                "installed" to installed?.jsonValue,
+            )
+
+        /**
+         * Missing Effects in the Plug-in Library. The same step as a call of this command makes, for `run` or `engine.batch`: the same
+         *  keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {} → {effects: [{effect, packages: [package id]}]} — effects the project uses that
+         *  aren't installed, and the catalog packages that provide them
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun missingStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "library.missing",
+                extra,
+            )
+    }
 }

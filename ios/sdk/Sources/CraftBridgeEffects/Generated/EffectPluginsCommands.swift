@@ -35,6 +35,22 @@ extension EffectsEngine.EffectPluginsCommands {
         )
     }
 
+    /// List Effect Plug-ins. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {} → {api, wasm, helpers, plugins: [{id, name, category, version, author, source, params, error}]}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func listStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "effect.plugins.list",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Load Effect Plug-in.
     ///
     /// The engine describes its parameters as: {path (.wasm / .wat plug-in, WebAssembly ABI 1 or 2) | folder (loads every .wasm in it)}
@@ -51,6 +67,30 @@ extension EffectsEngine.EffectPluginsCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "effect.plugins.load",
+            [
+                "path": path?.jsonValue,
+                "folder": folder?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Load Effect Plug-in. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path (.wasm / .wat plug-in, WebAssembly ABI 1 or 2) | folder (loads every .wasm in it)}
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path (.wasm / .wat plug-in, WebAssembly ABI 1 or 2) | folder (loads every .wasm in it)
+    ///   - folder: The key `folder`: path (.wasm / .wat plug-in, WebAssembly ABI 1 or 2) | folder (loads every .wasm in it)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func loadStep(
+        path: JSONValue? = nil,
+        folder: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "effect.plugins.load",
             [
                 "path": path?.jsonValue,

@@ -49,6 +49,36 @@ extension EffectsEngine.LayerStyleCommands {
         )
     }
 
+    /// Add Layer Style. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {style: dropShadow|innerShadow|outerGlow|innerGlow|bevelEmboss|satin|colorOverlay|gradientOverlay|stroke (or display name), or blendingOptions (the Layer Styles group with Blending Options only), layers?, merge?}
+    ///
+    /// - Parameters:
+    ///   - style: The key `style`: style: dropShadow|innerShadow|outerGlow|innerGlow|bevelEmboss|satin|colorOverlay|gradientOverlay|stroke (or display name)
+    ///   - or: The key `or`: or blendingOptions (the Layer Styles group with Blending Options only)
+    ///   - layers: The key `layers`: layers?
+    ///   - merge: The key `merge`: merge?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func addStep(
+        style: JSONValue,
+        or: JSONValue,
+        layers: JSONValue? = nil,
+        merge: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.style.add",
+            [
+                "style": style.jsonValue,
+                "or": or.jsonValue,
+                "layers": layers?.jsonValue,
+                "merge": merge?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Bevel and Emboss.
     ///
     /// The engine describes its parameters as: {layers?}
@@ -63,6 +93,27 @@ extension EffectsEngine.LayerStyleCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.style.bevelEmboss",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Bevel and Emboss. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func bevelEmbossStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.style.bevelEmboss",
             [
                 "layers": layers?.jsonValue
@@ -93,6 +144,27 @@ extension EffectsEngine.LayerStyleCommands {
         )
     }
 
+    /// Color Overlay. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func colorOverlayStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.style.colorOverlay",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Convert to Editable Styles.
     ///
     /// The engine describes its parameters as: {layers?}
@@ -115,6 +187,27 @@ extension EffectsEngine.LayerStyleCommands {
         )
     }
 
+    /// Convert to Editable Styles. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func convertToEditableStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.style.convertToEditable",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Drop Shadow.
     ///
     /// The engine describes its parameters as: {layers?}
@@ -129,6 +222,27 @@ extension EffectsEngine.LayerStyleCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.style.dropShadow",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Drop Shadow. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func dropShadowStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.style.dropShadow",
             [
                 "layers": layers?.jsonValue
@@ -168,6 +282,36 @@ extension EffectsEngine.LayerStyleCommands {
         )
     }
 
+    /// Global Light. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, angle? (deg), altitude? (deg, 0..90), time? (s)} — no values returns the current setting
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - angle: The key `angle`: angle? (deg)
+    ///   - altitude: The key `altitude`: altitude? (deg, 0..90)
+    ///   - time: The key `time`: time? (s)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func globalLightStep(
+        comp: JSONValue? = nil,
+        angle: Double? = nil,
+        altitude: JSONValue? = nil,
+        time: Double? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.style.globalLight",
+            [
+                "comp": comp?.jsonValue,
+                "angle": angle?.jsonValue,
+                "altitude": altitude?.jsonValue,
+                "time": time?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Gradient Overlay.
     ///
     /// The engine describes its parameters as: {layers?}
@@ -182,6 +326,27 @@ extension EffectsEngine.LayerStyleCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.style.gradientOverlay",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Gradient Overlay. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func gradientOverlayStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.style.gradientOverlay",
             [
                 "layers": layers?.jsonValue
@@ -212,6 +377,27 @@ extension EffectsEngine.LayerStyleCommands {
         )
     }
 
+    /// Inner Glow. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func innerGlowStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.style.innerGlow",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Inner Shadow.
     ///
     /// The engine describes its parameters as: {layers?}
@@ -234,6 +420,27 @@ extension EffectsEngine.LayerStyleCommands {
         )
     }
 
+    /// Inner Shadow. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func innerShadowStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.style.innerShadow",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// List Layer Styles.
     ///
     /// The engine describes its parameters as: {layer?}
@@ -248,6 +455,27 @@ extension EffectsEngine.LayerStyleCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.style.list",
+            [
+                "layer": layer?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// List Layer Styles. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func listStep(
+        layer: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.style.list",
             [
                 "layer": layer?.jsonValue
@@ -281,6 +509,30 @@ extension EffectsEngine.LayerStyleCommands {
         )
     }
 
+    /// Layer Style Options. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, style?: blendingOptions|dropShadow|…}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - style: The key `style`: style?: blendingOptions|dropShadow|…
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func optionsStep(
+        layer: JSONValue? = nil,
+        style: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.style.options",
+            [
+                "layer": layer?.jsonValue,
+                "style": style?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Outer Glow.
     ///
     /// The engine describes its parameters as: {layers?}
@@ -295,6 +547,27 @@ extension EffectsEngine.LayerStyleCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.style.outerGlow",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Outer Glow. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func outerGlowStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.style.outerGlow",
             [
                 "layers": layers?.jsonValue
@@ -328,6 +601,30 @@ extension EffectsEngine.LayerStyleCommands {
         )
     }
 
+    /// Remove Layer Style. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, style: id|name|uid|layerStyles}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - style: The key `style`: style: id|name|uid|layerStyles
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func removeStep(
+        layer: JSONValue? = nil,
+        style: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.style.remove",
+            [
+                "layer": layer?.jsonValue,
+                "style": style.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Remove All.
     ///
     /// The engine describes its parameters as: {layers?}
@@ -342,6 +639,27 @@ extension EffectsEngine.LayerStyleCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.style.removeAll",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Remove All. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func removeAllStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.style.removeAll",
             [
                 "layers": layers?.jsonValue
@@ -372,6 +690,27 @@ extension EffectsEngine.LayerStyleCommands {
         )
     }
 
+    /// Satin. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func satinStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.style.satin",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Show All.
     ///
     /// The engine describes its parameters as: {layers?}
@@ -386,6 +725,27 @@ extension EffectsEngine.LayerStyleCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.style.showAll",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Show All. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func showAllStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.style.showAll",
             [
                 "layers": layers?.jsonValue
@@ -416,6 +776,27 @@ extension EffectsEngine.LayerStyleCommands {
         )
     }
 
+    /// Stroke. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func strokeStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.style.stroke",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Toggle Layer Style.
     ///
     /// The engine describes its parameters as: {layer?, style: id|name|uid|layerStyles, value?}
@@ -434,6 +815,33 @@ extension EffectsEngine.LayerStyleCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.style.toggle",
+            [
+                "layer": layer?.jsonValue,
+                "style": style.jsonValue,
+                "value": value?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Toggle Layer Style. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, style: id|name|uid|layerStyles, value?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - style: The key `style`: style: id|name|uid|layerStyles
+    ///   - value: The key `value`: value?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func toggleStep(
+        layer: JSONValue? = nil,
+        style: JSONValue,
+        value: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.style.toggle",
             [
                 "layer": layer?.jsonValue,

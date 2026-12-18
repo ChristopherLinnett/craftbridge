@@ -412,4 +412,357 @@ public class TimeCommands internal constructor(
             "time.workAreaStart",
             extra,
         )
+
+    public companion object {
+        /**
+         * Back 10 Frames. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun back10Step(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "time.back10",
+                extra,
+            )
+
+        /**
+         * Go to End. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun endStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "time.end",
+                extra,
+            )
+
+        /**
+         * Forward 10 Frames. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun forward10Step(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "time.forward10",
+                extra,
+            )
+
+        /**
+         * Go To. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {to:
+         *  start|end|workStart|workEnd|layerIn|layerOut|nextInOut|prevInOut|nextKey|prevKey, prop?: uid, visible?: [{layer, prop}]}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param to The key `to`: to: start|end|workStart|workEnd|layerIn|layerOut|nextInOut|prevInOut|nextKey|prevKey
+         * @param prop The key `prop`: prop?: uid
+         * @param visible The key `visible`: visible?: [{layer, prop}]
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun goStep(
+            vararg namedOnly: NamedArguments,
+            to: GoTo,
+            prop: JSONValue? = null,
+            visible: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "time.go",
+                extra,
+                "to" to to.jsonValue,
+                "prop" to prop?.jsonValue,
+                "visible" to visible?.jsonValue,
+            )
+
+        /**
+         * Go to Layer In Point. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun layerInStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "time.layerIn",
+                extra,
+            )
+
+        /**
+         * Go to Layer Out Point. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun layerOutStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "time.layerOut",
+                extra,
+            )
+
+        /**
+         * Next Frame. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun nextFrameStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "time.nextFrame",
+                extra,
+            )
+
+        /**
+         * Go to Next In or Out Point. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun nextInOutStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "time.nextInOut",
+                extra,
+            )
+
+        /**
+         * Go to Next Keyframe or Marker. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
+         *  the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {visible?: [{layer, prop}] (only these properties' keys, as the Timeline shows them)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param visible The key `visible`: visible?: [{layer, prop}] (only these properties' keys, as the Timeline shows them)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun nextKeyStep(
+            vararg namedOnly: NamedArguments,
+            visible: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "time.nextKey",
+                extra,
+                "visible" to visible?.jsonValue,
+            )
+
+        /**
+         * Previous Frame. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun previousFrameStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "time.previousFrame",
+                extra,
+            )
+
+        /**
+         * Go to Previous In or Out Point. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
+         *  the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun previousInOutStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "time.previousInOut",
+                extra,
+            )
+
+        /**
+         * Go to Previous Keyframe or Marker. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys
+         *  as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {visible?: [{layer, prop}]}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param visible The key `visible`: visible?: [{layer, prop}]
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun previousKeyStep(
+            vararg namedOnly: NamedArguments,
+            visible: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "time.previousKey",
+                extra,
+                "visible" to visible?.jsonValue,
+            )
+
+        /**
+         * Go to Time. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {time? (s) | frame? | timecode?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param time The key `time`: time? (s) | frame? | timecode?
+         * @param frame The key `frame`: time? (s) | frame? | timecode?
+         * @param timecode The key `timecode`: time? (s) | frame? | timecode?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setStep(
+            vararg namedOnly: NamedArguments,
+            time: JSONValue? = null,
+            frame: JSONValue? = null,
+            timecode: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "time.set",
+                extra,
+                "time" to time?.jsonValue,
+                "frame" to frame?.jsonValue,
+                "timecode" to timecode?.jsonValue,
+            )
+
+        /**
+         * Go to Start. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun startStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "time.start",
+                extra,
+            )
+
+        /**
+         * Step Frames. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {frames}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param frames The key `frames`: frames
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun stepStep(
+            vararg namedOnly: NamedArguments,
+            frames: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "time.step",
+                extra,
+                "frames" to frames.jsonValue,
+            )
+
+        /**
+         * Go to Work Area End. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun workAreaEndStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "time.workAreaEnd",
+                extra,
+            )
+
+        /**
+         * Go to Work Area Start. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun workAreaStartStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "time.workAreaStart",
+                extra,
+            )
+    }
 }

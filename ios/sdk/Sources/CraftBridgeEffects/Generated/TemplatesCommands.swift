@@ -49,6 +49,36 @@ extension EffectsEngine.TemplatesCommands {
         )
     }
 
+    /// New Project from Template. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {id (templates.list) | path (.ectemplate), projectPath? (save the new project there; embedded footage goes to `<stem> Footage/` next to it), footageDir?} → an untitled copy (embedded footage extracted: `footage` lists the files)
+    ///
+    /// - Parameters:
+    ///   - id: The key `id`: id (templates.list) | path (.ectemplate)
+    ///   - path: The key `path`: id (templates.list) | path (.ectemplate)
+    ///   - projectPath: The key `projectPath`: projectPath? (save the new project there; embedded footage goes to `<stem> Footage/` next to it)
+    ///   - footageDir: The key `footageDir`: footageDir?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func createStep(
+        id: JSONValue? = nil,
+        path: JSONValue? = nil,
+        projectPath: JSONValue? = nil,
+        footageDir: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "templates.create",
+            [
+                "id": id?.jsonValue,
+                "path": path?.jsonValue,
+                "projectPath": projectPath?.jsonValue,
+                "footageDir": footageDir?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Delete Template.
     ///
     /// The engine describes its parameters as: {id: user/<file>}
@@ -71,6 +101,27 @@ extension EffectsEngine.TemplatesCommands {
         )
     }
 
+    /// Delete Template. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {id: user/<file>}
+    ///
+    /// - Parameters:
+    ///   - id: The key `id`: id: user/<file>
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func deleteStep(
+        id: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "templates.delete",
+            [
+                "id": id.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Project Templates.
     ///
     /// The engine describes its parameters as: {thumbnails?: bool} → [{id, name, description, category, builtin, width, height, frameRate, duration, controls, thumbnail? (hex RGB 256×144)}]
@@ -85,6 +136,27 @@ extension EffectsEngine.TemplatesCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "templates.list",
+            [
+                "thumbnails": thumbnails?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Project Templates. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {thumbnails?: bool} → [{id, name, description, category, builtin, width, height, frameRate, duration, controls, thumbnail? (hex RGB 256×144)}]
+    ///
+    /// - Parameters:
+    ///   - thumbnails: The key `thumbnails`: thumbnails?: bool
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func listStep(
+        thumbnails: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "templates.list",
             [
                 "thumbnails": thumbnails?.jsonValue
@@ -130,6 +202,42 @@ extension EffectsEngine.TemplatesCommands {
         )
     }
 
+    /// Save as Template. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {name, description?, category?, overwrite?: bool (default true), embedFootage?: bool (default true: the footage files go into the template), embedLimitMB? (default 256: footage beyond it stays linked, with a warning)} → {id, path, embedded, embeddedBytes, linked: [{item, name, reason}], warning?}
+    ///
+    /// - Parameters:
+    ///   - name: The key `name`: name
+    ///   - description: The key `description`: description?
+    ///   - category: The key `category`: category?
+    ///   - overwrite: The key `overwrite`: overwrite?: bool (default true)
+    ///   - embedFootage: The key `embedFootage`: embedFootage?: bool (default true: the footage files go into the template)
+    ///   - embedLimitMB: The key `embedLimitMB`: embedLimitMB? (default 256: footage beyond it stays linked, with a warning)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func saveAsStep(
+        name: JSONValue,
+        description: JSONValue? = nil,
+        category: JSONValue? = nil,
+        overwrite: Bool? = nil,
+        embedFootage: Bool? = nil,
+        embedLimitMB: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "templates.saveAs",
+            [
+                "name": name.jsonValue,
+                "description": description?.jsonValue,
+                "category": category?.jsonValue,
+                "overwrite": overwrite?.jsonValue,
+                "embedFootage": embedFootage?.jsonValue,
+                "embedLimitMB": embedLimitMB?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Template Thumbnail.
     ///
     /// The engine describes its parameters as: {id} → {id, width, height, rgb (hex)}
@@ -144,6 +252,27 @@ extension EffectsEngine.TemplatesCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "templates.thumbnail",
+            [
+                "id": id.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Template Thumbnail. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {id} → {id, width, height, rgb (hex)}
+    ///
+    /// - Parameters:
+    ///   - id: The key `id`: id
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func thumbnailStep(
+        id: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "templates.thumbnail",
             [
                 "id": id.jsonValue

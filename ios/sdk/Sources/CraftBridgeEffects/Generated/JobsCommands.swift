@@ -40,6 +40,27 @@ extension EffectsEngine.JobsCommands {
         )
     }
 
+    /// Cancel Job. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {job?: render|track|maskTrack|warp|camera|roto|task:<n>|all}
+    ///
+    /// - Parameters:
+    ///   - job: The key `job`: job?: render|track|maskTrack|warp|camera|roto|task:<n>|all
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func cancelStep(
+        job: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "jobs.cancel",
+            [
+                "job": job?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Background Jobs.
     ///
     /// The engine describes its parameters as: {}
@@ -57,6 +78,22 @@ extension EffectsEngine.JobsCommands {
         )
     }
 
+    /// Background Jobs. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func listStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "jobs.list",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Wait for Background Jobs.
     ///
     /// The engine describes its parameters as: {}
@@ -68,6 +105,22 @@ extension EffectsEngine.JobsCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "jobs.wait",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Wait for Background Jobs. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func waitStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "jobs.wait",
             [:],
             extra: extra

@@ -248,6 +248,30 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
+    /// Activate Pane. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {position: 0..3 (a pane the view layout shows: top-left, top-right, bottom-left, bottom-right), comp?} → {position, view}
+    ///
+    /// - Parameters:
+    ///   - position: The key `position`: position: 0..3 (a pane the view layout shows: top-left, top-right, bottom-left, bottom-right)
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func activatePaneStep(
+        position: JSONValue,
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.activatePane",
+            [
+                "position": position.jsonValue,
+                "comp": comp?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Add Guide.
     ///
     /// The engine describes its parameters as: {orientation?: vertical|horizontal, position? (comp px, or percent with percent: true), percent?: bool}
@@ -266,6 +290,33 @@ extension EffectsEngine.ViewCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.addGuide",
+            [
+                "orientation": orientation?.jsonValue,
+                "position": position?.jsonValue,
+                "percent": percent?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Add Guide. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {orientation?: vertical|horizontal, position? (comp px, or percent with percent: true), percent?: bool}
+    ///
+    /// - Parameters:
+    ///   - orientation: The key `orientation`: orientation?: vertical|horizontal
+    ///   - position: The key `position`: position? (comp px, or percent with percent: true)
+    ///   - percent: The key `percent`: percent?: bool
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func addGuideStep(
+        orientation: AddGuideOrientation? = nil,
+        position: JSONValue? = nil,
+        percent: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.addGuide",
             [
                 "orientation": orientation?.jsonValue,
@@ -301,6 +352,30 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
+    /// Add Percentage Guide. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {orientation?: vertical|horizontal, position? (percent of the comp)}
+    ///
+    /// - Parameters:
+    ///   - orientation: The key `orientation`: orientation?: vertical|horizontal
+    ///   - position: The key `position`: position? (percent of the comp)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func addPercentGuideStep(
+        orientation: AddPercentGuideOrientation? = nil,
+        position: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.addPercentGuide",
+            [
+                "orientation": orientation?.jsonValue,
+                "position": position?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Assign Shortcut to 3D View.
     ///
     /// The engine describes its parameters as: {slot: F10|F11|F12, comp?}
@@ -317,6 +392,30 @@ extension EffectsEngine.ViewCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.assign3dShortcut",
+            [
+                "slot": slot.jsonValue,
+                "comp": comp?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Assign Shortcut to 3D View. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {slot: F10|F11|F12, comp?}
+    ///
+    /// - Parameters:
+    ///   - slot: The key `slot`: slot: F10|F11|F12
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func assign3dShortcutStep(
+        slot: Assign3dShortcutSlot,
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.assign3dShortcut",
             [
                 "slot": slot.jsonValue,
@@ -354,6 +453,33 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
+    /// Show Channel. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {channel: rgb|red|green|blue|alpha|rgbStraight, colorized?, toggle?}
+    ///
+    /// - Parameters:
+    ///   - channel: The key `channel`: channel: rgb|red|green|blue|alpha|rgbStraight
+    ///   - colorized: The key `colorized`: colorized?
+    ///   - toggle: The key `toggle`: toggle?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func channelStep(
+        channel: ChannelChannel,
+        colorized: JSONValue? = nil,
+        toggle: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.channel",
+            [
+                "channel": channel.jsonValue,
+                "colorized": colorized?.jsonValue,
+                "toggle": toggle?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Clear Guides.
     ///
     /// The engine describes its parameters as: {comp?}
@@ -368,6 +494,27 @@ extension EffectsEngine.ViewCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.clearGuides",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Clear Guides. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func clearGuidesStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.clearGuides",
             [
                 "comp": comp?.jsonValue
@@ -393,6 +540,22 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
+    /// Close Locked Viewer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func closeLockedViewerStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.closeLockedViewer",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Convert Guides to Percentage.
     ///
     /// The engine describes its parameters as: {comp?, to?: percent|pixels, index?}
@@ -411,6 +574,33 @@ extension EffectsEngine.ViewCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.convertGuides",
+            [
+                "comp": comp?.jsonValue,
+                "to": to?.jsonValue,
+                "index": index?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Convert Guides to Percentage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, to?: percent|pixels, index?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - to: The key `to`: to?: percent|pixels
+    ///   - index: The key `index`: index?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func convertGuidesStep(
+        comp: JSONValue? = nil,
+        to: ConvertGuidesTo? = nil,
+        index: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.convertGuides",
             [
                 "comp": comp?.jsonValue,
@@ -470,6 +660,54 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
+    /// My Custom RGB. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {name?, red?/green?/blue?/white?: [x, y] (CIE xy), gamma?, srgbCurve?: bool, icc?: path (RGB ICC profile, matrix/TRC or LUT-based A2B0: read when it changes, "" clears; a LUT profile simulates through its tables, `lutProfile` in the reply; typed-in numbers replace it), reload?, from?: a Simulate Output profile to start from, reset?, preserveRgb?, apply?: bool (default true: simulate it)} → the definition (kept in Settings)
+    ///
+    /// - Parameters:
+    ///   - name: The key `name`: name?
+    ///   - red: The key `red`: red?/green?/blue?/white?: [x, y] (CIE xy)
+    ///   - gamma: The key `gamma`: gamma?
+    ///   - srgbCurve: The key `srgbCurve`: srgbCurve?: bool
+    ///   - icc: The key `icc`: icc?: path (RGB ICC profile, matrix/TRC or LUT-based A2B0: read when it changes, "" clears; a LUT profile simulates through its tables, `lutProfile` in the reply; typed-in numbers replace it)
+    ///   - reload: The key `reload`: reload?
+    ///   - from: The key `from`: from?: a Simulate Output profile to start from
+    ///   - reset: The key `reset`: reset?
+    ///   - preserveRgb: The key `preserveRgb`: preserveRgb?
+    ///   - apply: The key `apply`: apply?: bool (default true: simulate it)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func customRgbStep(
+        name: JSONValue? = nil,
+        red: JSONValue? = nil,
+        gamma: JSONValue? = nil,
+        srgbCurve: Bool? = nil,
+        icc: JSONValue? = nil,
+        reload: JSONValue? = nil,
+        from: JSONValue? = nil,
+        reset: JSONValue? = nil,
+        preserveRgb: JSONValue? = nil,
+        apply: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.customRgb",
+            [
+                "name": name?.jsonValue,
+                "red": red?.jsonValue,
+                "gamma": gamma?.jsonValue,
+                "srgbCurve": srgbCurve?.jsonValue,
+                "icc": icc?.jsonValue,
+                "reload": reload?.jsonValue,
+                "from": from?.jsonValue,
+                "reset": reset?.jsonValue,
+                "preserveRgb": preserveRgb?.jsonValue,
+                "apply": apply?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Viewer Color State.
     ///
     /// The engine describes its parameters as: {} → display colour management, output simulation, display profile, locked viewer
@@ -481,6 +719,22 @@ extension EffectsEngine.ViewCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.displayColor",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Viewer Color State. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {} → display colour management, output simulation, display profile, locked viewer
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func displayColorStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.displayColor",
             [:],
             extra: extra
@@ -509,6 +763,27 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
+    /// Use Display Color Management. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {value?}
+    ///
+    /// - Parameters:
+    ///   - value: The key `value`: value?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func displayColorManagementStep(
+        value: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.displayColorManagement",
+            [
+                "value": value?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Export Guides.
     ///
     /// The engine describes its parameters as: {path}
@@ -523,6 +798,27 @@ extension EffectsEngine.ViewCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.exportGuides",
+            [
+                "path": path.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Export Guides. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path}
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func exportGuidesStep(
+        path: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.exportGuides",
             [
                 "path": path.jsonValue
@@ -556,6 +852,30 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
+    /// Adjust Exposure. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {stops? | delta?}
+    ///
+    /// - Parameters:
+    ///   - stops: The key `stops`: stops? | delta?
+    ///   - delta: The key `delta`: stops? | delta?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func exposureStep(
+        stops: JSONValue? = nil,
+        delta: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.exposure",
+            [
+                "stops": stops?.jsonValue,
+                "delta": delta?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Extended Viewer.
     ///
     /// The engine describes its parameters as: {value?}
@@ -570,6 +890,27 @@ extension EffectsEngine.ViewCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.extendedViewer",
+            [
+                "value": value?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Extended Viewer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {value?}
+    ///
+    /// - Parameters:
+    ///   - value: The key `value`: value?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func extendedViewerStep(
+        value: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.extendedViewer",
             [
                 "value": value?.jsonValue
@@ -600,6 +941,27 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
+    /// Fast Previews. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {mode: off|adaptive|draft|fastDraft|wireframe}
+    ///
+    /// - Parameters:
+    ///   - mode: The key `mode`: mode: off|adaptive|draft|fastDraft|wireframe
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func fastPreviewModeStep(
+        mode: FastPreviewModeMode,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.fastPreviewMode",
+            [
+                "mode": mode.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Enter Full Screen.
     ///
     /// The engine describes its parameters as: {}
@@ -611,6 +973,22 @@ extension EffectsEngine.ViewCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.fullScreen",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Enter Full Screen. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func fullScreenStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.fullScreen",
             [:],
             extra: extra
@@ -631,6 +1009,27 @@ extension EffectsEngine.ViewCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.get3D",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// 3D View State. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?} → current 3D view (the active pane's), activePosition, view of each position, view camera, active camera layer, lights
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func get3DStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.get3D",
             [
                 "comp": comp?.jsonValue
@@ -661,6 +1060,27 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
+    /// Show Grid. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {value?}
+    ///
+    /// - Parameters:
+    ///   - value: The key `value`: value?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func gridStep(
+        value: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.grid",
+            [
+                "value": value?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Show Guides.
     ///
     /// The engine describes its parameters as: {value?}
@@ -675,6 +1095,27 @@ extension EffectsEngine.ViewCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.guides",
+            [
+                "value": value?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Show Guides. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {value?}
+    ///
+    /// - Parameters:
+    ///   - value: The key `value`: value?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func guidesStep(
+        value: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.guides",
             [
                 "value": value?.jsonValue
@@ -705,6 +1146,27 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
+    /// Import Guides. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path}
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func importGuidesStep(
+        path: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.importGuides",
+            [
+                "path": path.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Show Layer Controls.
     ///
     /// The engine describes its parameters as: {value?}
@@ -719,6 +1181,27 @@ extension EffectsEngine.ViewCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.layerControls",
+            [
+                "value": value?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Show Layer Controls. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {value?}
+    ///
+    /// - Parameters:
+    ///   - value: The key `value`: value?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func layerControlsStep(
+        value: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.layerControls",
             [
                 "value": value?.jsonValue
@@ -749,6 +1232,27 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
+    /// Switch View Layout. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {views: 1|2|4} (2 views show the left and right panes: the right one becomes active when the active pane is not shown)
+    ///
+    /// - Parameters:
+    ///   - views: The key `views`: views: 1|2|4
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func layoutStep(
+        views: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.layout",
+            [
+                "views": views.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Lock Guides.
     ///
     /// The engine describes its parameters as: {value?}
@@ -763,6 +1267,27 @@ extension EffectsEngine.ViewCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.lockGuides",
+            [
+                "value": value?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Lock Guides. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {value?}
+    ///
+    /// - Parameters:
+    ///   - value: The key `value`: value?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func lockGuidesStep(
+        value: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.lockGuides",
             [
                 "value": value?.jsonValue
@@ -793,6 +1318,27 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
+    /// Look at All Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func lookAtAllStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.lookAtAll",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Look at Selected Layers.
     ///
     /// The engine describes its parameters as: {comp?, layers?}
@@ -809,6 +1355,30 @@ extension EffectsEngine.ViewCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.lookAtSelected",
+            [
+                "comp": comp?.jsonValue,
+                "layers": layers?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Look at Selected Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, layers?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func lookAtSelectedStep(
+        comp: JSONValue? = nil,
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.lookAtSelected",
             [
                 "comp": comp?.jsonValue,
@@ -849,6 +1419,36 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
+    /// Move Guide. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, index, position (comp px), merge?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - index: The key `index`: index
+    ///   - position: The key `position`: position (comp px)
+    ///   - merge: The key `merge`: merge?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func moveGuideStep(
+        comp: JSONValue? = nil,
+        index: JSONValue,
+        position: JSONValue,
+        merge: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.moveGuide",
+            [
+                "comp": comp?.jsonValue,
+                "index": index.jsonValue,
+                "position": position.jsonValue,
+                "merge": merge?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// New Viewer.
     ///
     /// The engine describes its parameters as: {} — another Composition viewer of the active comp; the one in use is locked
@@ -860,6 +1460,22 @@ extension EffectsEngine.ViewCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.newViewer",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// New Viewer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {} — another Composition viewer of the active comp; the one in use is locked
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func newViewerStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.newViewer",
             [:],
             extra: extra
@@ -883,6 +1499,22 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
+    /// View Options. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func optionsStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.options",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Panel Background Color.
     ///
     /// The engine describes its parameters as: {color?: black|darkGray|mediumGray|lightGray|white|custom|#hex, pick?: true}
@@ -899,6 +1531,30 @@ extension EffectsEngine.ViewCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.panelBackground",
+            [
+                "color": color?.jsonValue,
+                "pick": pick?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Panel Background Color. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {color?: black|darkGray|mediumGray|lightGray|white|custom|#hex, pick?: true}
+    ///
+    /// - Parameters:
+    ///   - color: The key `color`: color?: black|darkGray|mediumGray|lightGray|white|custom|#hex
+    ///   - pick: The key `pick`: pick?: true
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func panelBackgroundStep(
+        color: JSONValue? = nil,
+        pick: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.panelBackground",
             [
                 "color": color?.jsonValue,
@@ -933,6 +1589,30 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
+    /// Remove Guide. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, index}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - index: The key `index`: index
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func removeGuideStep(
+        comp: JSONValue? = nil,
+        index: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.removeGuide",
+            [
+                "comp": comp?.jsonValue,
+                "index": index.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Reset 3D View.
     ///
     /// The engine describes its parameters as: {comp?}
@@ -947,6 +1627,27 @@ extension EffectsEngine.ViewCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.reset3DView",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Reset 3D View. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func reset3DViewStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.reset3DView",
             [
                 "comp": comp?.jsonValue
@@ -972,6 +1673,22 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
+    /// Reset Exposure. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func resetExposureStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.resetExposure",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Show Rulers.
     ///
     /// The engine describes its parameters as: {value?}
@@ -986,6 +1703,27 @@ extension EffectsEngine.ViewCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.rulers",
+            [
+                "value": value?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Show Rulers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {value?}
+    ///
+    /// - Parameters:
+    ///   - value: The key `value`: value?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func rulersStep(
+        value: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.rulers",
             [
                 "value": value?.jsonValue
@@ -1019,6 +1757,30 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
+    /// Switch 3D View. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, comp?}
+    ///
+    /// - Parameters:
+    ///   - view: The key `view`: view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func set3DViewStep(
+        view: Set3DViewView,
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.set3DView",
+            [
+                "view": view.jsonValue,
+                "comp": comp?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Set 3D View Camera.
     ///
     /// The engine describes its parameters as: {view, eye? [x,y,z], poi? [x,y,z], zoom?}
@@ -1039,6 +1801,36 @@ extension EffectsEngine.ViewCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.set3DViewCamera",
+            [
+                "view": view.jsonValue,
+                "eye": eye?.jsonValue,
+                "poi": poi?.jsonValue,
+                "zoom": zoom?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Set 3D View Camera. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {view, eye? [x,y,z], poi? [x,y,z], zoom?}
+    ///
+    /// - Parameters:
+    ///   - view: The key `view`: view
+    ///   - eye: The key `eye`: eye? [x,y,z]
+    ///   - poi: The key `poi`: poi? [x,y,z]
+    ///   - zoom: The key `zoom`: zoom?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func set3DViewCameraStep(
+        view: JSONValue,
+        eye: Vec3? = nil,
+        poi: Vec3? = nil,
+        zoom: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.set3DViewCamera",
             [
                 "view": view.jsonValue,
@@ -1081,6 +1873,36 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
+    /// Set View of Pane. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1), position?: 0..3 (top-left, top-right, bottom-left, bottom-right; instead of pane), view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, comp?} → {position, view, views, positions, activePosition, pane (when given)}
+    ///
+    /// - Parameters:
+    ///   - pane: The key `pane`: pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1)
+    ///   - position: The key `position`: position?: 0..3 (top-left, top-right, bottom-left, bottom-right; instead of pane)
+    ///   - view: The key `view`: view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setPaneViewStep(
+        pane: JSONValue? = nil,
+        position: JSONValue? = nil,
+        view: SetPaneViewView,
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.setPaneView",
+            [
+                "pane": pane?.jsonValue,
+                "position": position?.jsonValue,
+                "view": view.jsonValue,
+                "comp": comp?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Region of Interest.
     ///
     /// The engine describes its parameters as: {rect?: [x, y, w, h] | null}
@@ -1095,6 +1917,27 @@ extension EffectsEngine.ViewCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.setRegionOfInterest",
+            [
+                "rect": rect?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Region of Interest. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {rect?: [x, y, w, h] | null}
+    ///
+    /// - Parameters:
+    ///   - rect: The key `rect`: rect?: [x, y, w, h] | null
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setRegionOfInterestStep(
+        rect: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.setRegionOfInterest",
             [
                 "rect": rect?.jsonValue
@@ -1125,6 +1968,27 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
+    /// Share View Options. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {value?}
+    ///
+    /// - Parameters:
+    ///   - value: The key `value`: value?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func shareViewOptionsStep(
+        value: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.shareViewOptions",
+            [
+                "value": value?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Show Snapshot.
     ///
     /// The engine describes its parameters as: {value?}
@@ -1139,6 +2003,27 @@ extension EffectsEngine.ViewCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.showSnapshot",
+            [
+                "value": value?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Show Snapshot. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {value?}
+    ///
+    /// - Parameters:
+    ///   - value: The key `value`: value?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func showSnapshotStep(
+        value: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.showSnapshot",
             [
                 "value": value?.jsonValue
@@ -1175,6 +2060,33 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
+    /// Simulate Output. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {profile: none|rec709|ntsc|pal|mac18|srgb|rec2020|p3|linear|myCustom|custom, preserveRgb?, space? (custom)}
+    ///
+    /// - Parameters:
+    ///   - profile: The key `profile`: profile: none|rec709|ntsc|pal|mac18|srgb|rec2020|p3|linear|myCustom|custom
+    ///   - preserveRgb: The key `preserveRgb`: preserveRgb?
+    ///   - space: The key `space`: space? (custom)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func simulateOutputStep(
+        profile: SimulateOutputProfile,
+        preserveRgb: JSONValue? = nil,
+        space: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.simulateOutput",
+            [
+                "profile": profile.jsonValue,
+                "preserveRgb": preserveRgb?.jsonValue,
+                "space": space?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Snap to Grid.
     ///
     /// The engine describes its parameters as: {value?}
@@ -1189,6 +2101,27 @@ extension EffectsEngine.ViewCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.snapToGrid",
+            [
+                "value": value?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Snap to Grid. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {value?}
+    ///
+    /// - Parameters:
+    ///   - value: The key `value`: value?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func snapToGridStep(
+        value: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.snapToGrid",
             [
                 "value": value?.jsonValue
@@ -1219,6 +2152,27 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
+    /// Snap to Guides. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {value?}
+    ///
+    /// - Parameters:
+    ///   - value: The key `value`: value?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func snapToGuidesStep(
+        value: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.snapToGuides",
+            [
+                "value": value?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Snapping.
     ///
     /// The engine describes its parameters as: {value?}
@@ -1233,6 +2187,27 @@ extension EffectsEngine.ViewCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.snapping",
+            [
+                "value": value?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Snapping. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {value?}
+    ///
+    /// - Parameters:
+    ///   - value: The key `value`: value?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func snappingStep(
+        value: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.snapping",
             [
                 "value": value?.jsonValue
@@ -1269,6 +2244,33 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
+    /// Snapping Options. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {edgesExtended? (Snap Edges Extended), collapsedFeatures? (Snap to Features in Collapsed Compositions and Text Layers): bool, toggle?: one of those keys} → the options
+    ///
+    /// - Parameters:
+    ///   - edgesExtended: The key `edgesExtended`: edgesExtended? (Snap Edges Extended)
+    ///   - collapsedFeatures: The key `collapsedFeatures`: collapsedFeatures? (Snap to Features in Collapsed Compositions and Text Layers): bool
+    ///   - toggle: The key `toggle`: toggle?: one of those keys
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func snappingOptionsStep(
+        edgesExtended: JSONValue? = nil,
+        collapsedFeatures: JSONValue? = nil,
+        toggle: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.snappingOptions",
+            [
+                "edgesExtended": edgesExtended?.jsonValue,
+                "collapsedFeatures": collapsedFeatures?.jsonValue,
+                "toggle": toggle?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Split with New Locked Viewer.
     ///
     /// The engine describes its parameters as: {comp?, view?: 3D view id}
@@ -1285,6 +2287,30 @@ extension EffectsEngine.ViewCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.splitLockedViewer",
+            [
+                "comp": comp?.jsonValue,
+                "view": view?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Split with New Locked Viewer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, view?: 3D view id}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - view: The key `view`: view?: 3D view id
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func splitLockedViewerStep(
+        comp: JSONValue? = nil,
+        view: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.splitLockedViewer",
             [
                 "comp": comp?.jsonValue,
@@ -1319,6 +2345,30 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
+    /// Take Snapshot. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, scale?: 0.05..1}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - scale: The key `scale`: scale?: 0.05..1
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func takeSnapshotStep(
+        comp: JSONValue? = nil,
+        scale: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.takeSnapshot",
+            [
+                "comp": comp?.jsonValue,
+                "scale": scale?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Zoom In.
     ///
     /// The engine describes its parameters as: {}
@@ -1336,6 +2386,22 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
+    /// Zoom In. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func zoomInStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.zoomIn",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Zoom Out.
     ///
     /// The engine describes its parameters as: {}
@@ -1347,6 +2413,22 @@ extension EffectsEngine.ViewCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.zoomOut",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Zoom Out. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func zoomOutStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.zoomOut",
             [:],
             extra: extra

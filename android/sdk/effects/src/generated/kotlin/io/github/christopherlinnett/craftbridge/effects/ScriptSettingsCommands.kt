@@ -66,4 +66,59 @@ public class ScriptSettingsCommands internal constructor(
             "key" to key.jsonValue,
             "value" to value.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Get Script Setting. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {section, key} → {have, value} (app.settings.haveSetting / getSetting)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param section The key `section`: section
+         * @param key The key `key`: key
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun getStep(
+            vararg namedOnly: NamedArguments,
+            section: JSONValue,
+            key: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "script.settings.get",
+                extra,
+                "section" to section.jsonValue,
+                "key" to key.jsonValue,
+            )
+
+        /**
+         * Save Script Setting. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {section, key, value (text)} → kept in the settings store (app.settings.saveSetting)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param section The key `section`: section
+         * @param key The key `key`: key
+         * @param value The key `value`: value (text)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun saveStep(
+            vararg namedOnly: NamedArguments,
+            section: JSONValue,
+            key: JSONValue,
+            value: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "script.settings.save",
+                extra,
+                "section" to section.jsonValue,
+                "key" to key.jsonValue,
+                "value" to value.jsonValue,
+            )
+    }
 }

@@ -32,10 +32,7 @@ extension EffectsEngine {
     /// Runs the steps in order through the engine's `run`, as `exec` runs one command, and returns the
     /// reply `run` answers the whole run with.
     public func run(_ steps: [(command: String, params: JSONValue)]) async throws -> JSONValue {
-        try await request(
-            "run",
-            ["steps": .array(steps.map { ["command": .string($0.command), "params": $0.params] })]
-        )
+        try await run(steps.map { RunStep($0.command, params: $0.params) })
     }
 
     /// Lists the properties of the layer `layer` of `comp`, the active composition when left out, as the

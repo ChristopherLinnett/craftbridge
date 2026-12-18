@@ -91,6 +91,57 @@ extension EffectsEngine.PuppetCommands {
         )
     }
 
+    /// Add Puppet Pin. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, kind?: position|advanced|bend|starch|overlap, position: [x,y] (effect space), time? (s) | frame?, mesh?: uid, newMesh?, density?, expansion?, triangles?, merge?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - kind: The key `kind`: kind?: position|advanced|bend|starch|overlap
+    ///   - position: The key `position`: position: [x,y] (effect space)
+    ///   - time: The key `time`: time? (s) | frame?
+    ///   - frame: The key `frame`: time? (s) | frame?
+    ///   - mesh: The key `mesh`: mesh?: uid
+    ///   - newMesh: The key `newMesh`: newMesh?
+    ///   - density: The key `density`: density?
+    ///   - expansion: The key `expansion`: expansion?
+    ///   - triangles: The key `triangles`: triangles?
+    ///   - merge: The key `merge`: merge?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func addPinStep(
+        layer: JSONValue? = nil,
+        kind: AddPinKind? = nil,
+        position: Vec2,
+        time: JSONValue? = nil,
+        frame: JSONValue? = nil,
+        mesh: JSONValue? = nil,
+        newMesh: JSONValue? = nil,
+        density: JSONValue? = nil,
+        expansion: JSONValue? = nil,
+        triangles: JSONValue? = nil,
+        merge: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "puppet.addPin",
+            [
+                "layer": layer?.jsonValue,
+                "kind": kind?.jsonValue,
+                "position": position.jsonValue,
+                "time": time?.jsonValue,
+                "frame": frame?.jsonValue,
+                "mesh": mesh?.jsonValue,
+                "newMesh": newMesh?.jsonValue,
+                "density": density?.jsonValue,
+                "expansion": expansion?.jsonValue,
+                "triangles": triangles?.jsonValue,
+                "merge": merge?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Follow-Through.
     ///
     /// The engine describes its parameters as: {layer?, leader?: uid | name (default: the first selected pin), pins?: [uid | name…] (default: the other selected pins), delay? (s, 0.1), amount? (%, 100), cascade? (true: the k-th nearest pin trails k × delay)}
@@ -115,6 +166,42 @@ extension EffectsEngine.PuppetCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "puppet.follow",
+            [
+                "layer": layer?.jsonValue,
+                "leader": leader?.jsonValue,
+                "pins": pins?.jsonValue,
+                "delay": delay?.jsonValue,
+                "amount": amount?.jsonValue,
+                "cascade": cascade?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Follow-Through. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, leader?: uid | name (default: the first selected pin), pins?: [uid | name…] (default: the other selected pins), delay? (s, 0.1), amount? (%, 100), cascade? (true: the k-th nearest pin trails k × delay)}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - leader: The key `leader`: leader?: uid | name (default: the first selected pin)
+    ///   - pins: The key `pins`: pins?: [uid | name…] (default: the other selected pins)
+    ///   - delay: The key `delay`: delay? (s, 0.1)
+    ///   - amount: The key `amount`: amount? (%, 100)
+    ///   - cascade: The key `cascade`: cascade? (true: the k-th nearest pin trails k × delay)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func followStep(
+        layer: JSONValue? = nil,
+        leader: ItemReference? = nil,
+        pins: JSONValue? = nil,
+        delay: JSONValue? = nil,
+        amount: JSONValue? = nil,
+        cascade: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "puppet.follow",
             [
                 "layer": layer?.jsonValue,
@@ -156,6 +243,33 @@ extension EffectsEngine.PuppetCommands {
         )
     }
 
+    /// Puppet Mesh Info. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, time? | frame?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - time: The key `time`: time? | frame?
+    ///   - frame: The key `frame`: time? | frame?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func infoStep(
+        layer: JSONValue? = nil,
+        time: JSONValue? = nil,
+        frame: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "puppet.info",
+            [
+                "layer": layer?.jsonValue,
+                "time": time?.jsonValue,
+                "frame": frame?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Puppet Mesh Options.
     ///
     /// The engine describes its parameters as: {layer?, mesh?: uid, density?, expansion?, triangles?, showMesh?, time?, merge?}
@@ -184,6 +298,48 @@ extension EffectsEngine.PuppetCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "puppet.mesh",
+            [
+                "layer": layer?.jsonValue,
+                "mesh": mesh?.jsonValue,
+                "density": density?.jsonValue,
+                "expansion": expansion?.jsonValue,
+                "triangles": triangles?.jsonValue,
+                "showMesh": showMesh?.jsonValue,
+                "time": time?.jsonValue,
+                "merge": merge?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Puppet Mesh Options. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, mesh?: uid, density?, expansion?, triangles?, showMesh?, time?, merge?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - mesh: The key `mesh`: mesh?: uid
+    ///   - density: The key `density`: density?
+    ///   - expansion: The key `expansion`: expansion?
+    ///   - triangles: The key `triangles`: triangles?
+    ///   - showMesh: The key `showMesh`: showMesh?
+    ///   - time: The key `time`: time?
+    ///   - merge: The key `merge`: merge?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func meshStep(
+        layer: JSONValue? = nil,
+        mesh: JSONValue? = nil,
+        density: JSONValue? = nil,
+        expansion: JSONValue? = nil,
+        triangles: JSONValue? = nil,
+        showMesh: JSONValue? = nil,
+        time: JSONValue? = nil,
+        merge: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "puppet.mesh",
             [
                 "layer": layer?.jsonValue,
@@ -242,6 +398,48 @@ extension EffectsEngine.PuppetCommands {
         )
     }
 
+    /// Move Puppet Pin. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, pin: uid | name, position: [x,y], time? | frame?, merge?, place?, madeMesh?: uid (the mesh the press that placed the pin made; removed when the placement leaves it empty)}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - pin: The key `pin`: pin: uid | name
+    ///   - position: The key `position`: position: [x,y]
+    ///   - time: The key `time`: time? | frame?
+    ///   - frame: The key `frame`: time? | frame?
+    ///   - merge: The key `merge`: merge?
+    ///   - place: The key `place`: place?
+    ///   - madeMesh: The key `madeMesh`: madeMesh?: uid (the mesh the press that placed the pin made; removed when the placement leaves it empty)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func movePinStep(
+        layer: JSONValue? = nil,
+        pin: ItemReference,
+        position: Vec2,
+        time: JSONValue? = nil,
+        frame: JSONValue? = nil,
+        merge: JSONValue? = nil,
+        place: JSONValue? = nil,
+        madeMesh: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "puppet.movePin",
+            [
+                "layer": layer?.jsonValue,
+                "pin": pin.jsonValue,
+                "position": position.jsonValue,
+                "time": time?.jsonValue,
+                "frame": frame?.jsonValue,
+                "merge": merge?.jsonValue,
+                "place": place?.jsonValue,
+                "madeMesh": madeMesh?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Record Options.
     ///
     /// The engine describes its parameters as: {speed? (%, 100), smoothing? (0-100), useDraftDeformation?, showMesh?}
@@ -262,6 +460,36 @@ extension EffectsEngine.PuppetCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "puppet.recordOptions",
+            [
+                "speed": speed?.jsonValue,
+                "smoothing": smoothing?.jsonValue,
+                "useDraftDeformation": useDraftDeformation?.jsonValue,
+                "showMesh": showMesh?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Record Options. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {speed? (%, 100), smoothing? (0-100), useDraftDeformation?, showMesh?}
+    ///
+    /// - Parameters:
+    ///   - speed: The key `speed`: speed? (%, 100)
+    ///   - smoothing: The key `smoothing`: smoothing? (0-100)
+    ///   - useDraftDeformation: The key `useDraftDeformation`: useDraftDeformation?
+    ///   - showMesh: The key `showMesh`: showMesh?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func recordOptionsStep(
+        speed: JSONValue? = nil,
+        smoothing: Double? = nil,
+        useDraftDeformation: JSONValue? = nil,
+        showMesh: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "puppet.recordOptions",
             [
                 "speed": speed?.jsonValue,
@@ -313,6 +541,45 @@ extension EffectsEngine.PuppetCommands {
         )
     }
 
+    /// Record Puppet Pin. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, pin: uid | name, samples: [[t, x, y]…] (t = seconds since the drag began, effect space), pins?: [uid | name…] (more pins that move by the same displacement), start? (s, default current time), speed? (%, Record Options), smoothing? (Record Options)}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - pin: The key `pin`: pin: uid | name
+    ///   - samples: The key `samples`: samples: [[t, x, y]…] (t = seconds since the drag began, effect space)
+    ///   - pins: The key `pins`: pins?: [uid | name…] (more pins that move by the same displacement)
+    ///   - start: The key `start`: start? (s, default current time)
+    ///   - speed: The key `speed`: speed? (%, Record Options)
+    ///   - smoothing: The key `smoothing`: smoothing? (Record Options)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func recordPinStep(
+        layer: JSONValue? = nil,
+        pin: ItemReference,
+        samples: JSONValue,
+        pins: JSONValue? = nil,
+        start: JSONValue? = nil,
+        speed: JSONValue? = nil,
+        smoothing: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "puppet.recordPin",
+            [
+                "layer": layer?.jsonValue,
+                "pin": pin.jsonValue,
+                "samples": samples.jsonValue,
+                "pins": pins?.jsonValue,
+                "start": start?.jsonValue,
+                "speed": speed?.jsonValue,
+                "smoothing": smoothing?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Delete Puppet Pin.
     ///
     /// The engine describes its parameters as: {layer?, pin?: uid | name, pins?: [uid | name…]} (default: the selected pins)
@@ -331,6 +598,33 @@ extension EffectsEngine.PuppetCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "puppet.removePin",
+            [
+                "layer": layer?.jsonValue,
+                "pin": pin?.jsonValue,
+                "pins": pins?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Delete Puppet Pin. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, pin?: uid | name, pins?: [uid | name…]} (default: the selected pins)
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - pin: The key `pin`: pin?: uid | name
+    ///   - pins: The key `pins`: pins?: [uid | name…]
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func removePinStep(
+        layer: JSONValue? = nil,
+        pin: ItemReference? = nil,
+        pins: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "puppet.removePin",
             [
                 "layer": layer?.jsonValue,
@@ -361,6 +655,36 @@ extension EffectsEngine.PuppetCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "puppet.selectPins",
+            [
+                "layer": layer?.jsonValue,
+                "pins": pins.jsonValue,
+                "add": add?.jsonValue,
+                "toggle": toggle?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Select Puppet Pins. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, pins: [uid | name…] ([] deselects), add?, toggle?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - pins: The key `pins`: pins: [uid | name…] ([] deselects)
+    ///   - add: The key `add`: add?
+    ///   - toggle: The key `toggle`: toggle?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func selectPinsStep(
+        layer: JSONValue? = nil,
+        pins: JSONValue,
+        add: JSONValue? = nil,
+        toggle: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "puppet.selectPins",
             [
                 "layer": layer?.jsonValue,
@@ -406,6 +730,57 @@ extension EffectsEngine.PuppetCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "puppet.setPin",
+            [
+                "layer": layer?.jsonValue,
+                "pin": pin.jsonValue,
+                "position": position?.jsonValue,
+                "scale": scale?.jsonValue,
+                "rotation": rotation?.jsonValue,
+                "amount": amount?.jsonValue,
+                "extent": extent?.jsonValue,
+                "inFront": inFront?.jsonValue,
+                "time": time?.jsonValue,
+                "frame": frame?.jsonValue,
+                "merge": merge?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Edit Puppet Pin. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, pin: uid | name, position?, scale? (%), rotation? (°), amount? (%), extent? (px), inFront?, time? | frame?, merge?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - pin: The key `pin`: pin: uid | name
+    ///   - position: The key `position`: position?
+    ///   - scale: The key `scale`: scale? (%)
+    ///   - rotation: The key `rotation`: rotation? (°)
+    ///   - amount: The key `amount`: amount? (%)
+    ///   - extent: The key `extent`: extent? (px)
+    ///   - inFront: The key `inFront`: inFront?
+    ///   - time: The key `time`: time? | frame?
+    ///   - frame: The key `frame`: time? | frame?
+    ///   - merge: The key `merge`: merge?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setPinStep(
+        layer: JSONValue? = nil,
+        pin: ItemReference,
+        position: JSONValue? = nil,
+        scale: Double? = nil,
+        rotation: Double? = nil,
+        amount: Double? = nil,
+        extent: Double? = nil,
+        inFront: JSONValue? = nil,
+        time: JSONValue? = nil,
+        frame: JSONValue? = nil,
+        merge: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "puppet.setPin",
             [
                 "layer": layer?.jsonValue,

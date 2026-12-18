@@ -1489,4 +1489,1167 @@ public class ViewCommands internal constructor(
             "view.zoomOut",
             extra,
         )
+
+    public companion object {
+        /**
+         * Activate Pane. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {position: 0..3 (a pane the view layout shows: top-left, top-right, bottom-left,
+         *  bottom-right), comp?} → {position, view}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param position The key `position`: position: 0..3 (a pane the view layout shows: top-left, top-right, bottom-left, bottom-right)
+         * @param comp The key `comp`: comp?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun activatePaneStep(
+            vararg namedOnly: NamedArguments,
+            position: JSONValue,
+            comp: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.activatePane",
+                extra,
+                "position" to position.jsonValue,
+                "comp" to comp?.jsonValue,
+            )
+
+        /**
+         * Add Guide. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {orientation?: vertical|horizontal, position? (comp px, or percent with percent:
+         *  true), percent?: bool}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param orientation The key `orientation`: orientation?: vertical|horizontal
+         * @param position The key `position`: position? (comp px, or percent with percent: true)
+         * @param percent The key `percent`: percent?: bool
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun addGuideStep(
+            vararg namedOnly: NamedArguments,
+            orientation: AddGuideOrientation? = null,
+            position: JSONValue? = null,
+            percent: Boolean? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.addGuide",
+                extra,
+                "orientation" to orientation?.jsonValue,
+                "position" to position?.jsonValue,
+                "percent" to percent?.jsonValue,
+            )
+
+        /**
+         * Add Percentage Guide. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {orientation?: vertical|horizontal, position? (percent of the comp)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param orientation The key `orientation`: orientation?: vertical|horizontal
+         * @param position The key `position`: position? (percent of the comp)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun addPercentGuideStep(
+            vararg namedOnly: NamedArguments,
+            orientation: AddPercentGuideOrientation? = null,
+            position: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.addPercentGuide",
+                extra,
+                "orientation" to orientation?.jsonValue,
+                "position" to position?.jsonValue,
+            )
+
+        /**
+         * Assign Shortcut to 3D View. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {slot: F10|F11|F12, comp?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param slot The key `slot`: slot: F10|F11|F12
+         * @param comp The key `comp`: comp?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun assign3dShortcutStep(
+            vararg namedOnly: NamedArguments,
+            slot: Assign3dShortcutSlot,
+            comp: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.assign3dShortcut",
+                extra,
+                "slot" to slot.jsonValue,
+                "comp" to comp?.jsonValue,
+            )
+
+        /**
+         * Show Channel. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {channel: rgb|red|green|blue|alpha|rgbStraight, colorized?, toggle?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param channel The key `channel`: channel: rgb|red|green|blue|alpha|rgbStraight
+         * @param colorized The key `colorized`: colorized?
+         * @param toggle The key `toggle`: toggle?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun channelStep(
+            vararg namedOnly: NamedArguments,
+            channel: ChannelChannel,
+            colorized: JSONValue? = null,
+            toggle: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.channel",
+                extra,
+                "channel" to channel.jsonValue,
+                "colorized" to colorized?.jsonValue,
+                "toggle" to toggle?.jsonValue,
+            )
+
+        /**
+         * Clear Guides. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun clearGuidesStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.clearGuides",
+                extra,
+                "comp" to comp?.jsonValue,
+            )
+
+        /**
+         * Close Locked Viewer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun closeLockedViewerStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.closeLockedViewer",
+                extra,
+            )
+
+        /**
+         * Convert Guides to Percentage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
+         *  the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?, to?: percent|pixels, index?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param to The key `to`: to?: percent|pixels
+         * @param index The key `index`: index?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun convertGuidesStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            to: ConvertGuidesTo? = null,
+            index: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.convertGuides",
+                extra,
+                "comp" to comp?.jsonValue,
+                "to" to to?.jsonValue,
+                "index" to index?.jsonValue,
+            )
+
+        /**
+         * My Custom RGB. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {name?, red?/green?/blue?/white?: [x, y] (CIE xy), gamma?, srgbCurve?: bool, icc?:
+         *  path (RGB ICC profile, matrix/TRC or LUT-based A2B0: read when it changes, "" clears; a LUT profile simulates through its
+         *  tables, `lutProfile` in the reply; typed-in numbers replace it), reload?, from?: a Simulate Output profile to start from,
+         *  reset?, preserveRgb?, apply?: bool (default true: simulate it)} → the definition (kept in Settings)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param name The key `name`: name?
+         * @param red The key `red`: red?/green?/blue?/white?: [x, y] (CIE xy)
+         * @param gamma The key `gamma`: gamma?
+         * @param srgbCurve The key `srgbCurve`: srgbCurve?: bool
+         * @param icc The key `icc`: icc?: path (RGB ICC profile, matrix/TRC or LUT-based A2B0: read when it changes, "" clears; a LUT
+         *  profile simulates through its tables, `lutProfile` in the reply; typed-in numbers replace it)
+         * @param reload The key `reload`: reload?
+         * @param from The key `from`: from?: a Simulate Output profile to start from
+         * @param reset The key `reset`: reset?
+         * @param preserveRgb The key `preserveRgb`: preserveRgb?
+         * @param apply The key `apply`: apply?: bool (default true: simulate it)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun customRgbStep(
+            vararg namedOnly: NamedArguments,
+            name: JSONValue? = null,
+            red: JSONValue? = null,
+            gamma: JSONValue? = null,
+            srgbCurve: Boolean? = null,
+            icc: JSONValue? = null,
+            reload: JSONValue? = null,
+            from: JSONValue? = null,
+            reset: JSONValue? = null,
+            preserveRgb: JSONValue? = null,
+            apply: Boolean? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.customRgb",
+                extra,
+                "name" to name?.jsonValue,
+                "red" to red?.jsonValue,
+                "gamma" to gamma?.jsonValue,
+                "srgbCurve" to srgbCurve?.jsonValue,
+                "icc" to icc?.jsonValue,
+                "reload" to reload?.jsonValue,
+                "from" to from?.jsonValue,
+                "reset" to reset?.jsonValue,
+                "preserveRgb" to preserveRgb?.jsonValue,
+                "apply" to apply?.jsonValue,
+            )
+
+        /**
+         * Viewer Color State. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {} → display colour management, output simulation, display profile, locked viewer
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun displayColorStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.displayColor",
+                extra,
+            )
+
+        /**
+         * Use Display Color Management. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
+         *  the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {value?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param value The key `value`: value?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun displayColorManagementStep(
+            vararg namedOnly: NamedArguments,
+            value: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.displayColorManagement",
+                extra,
+                "value" to value?.jsonValue,
+            )
+
+        /**
+         * Export Guides. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {path}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param path The key `path`: path
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun exportGuidesStep(
+            vararg namedOnly: NamedArguments,
+            path: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.exportGuides",
+                extra,
+                "path" to path.jsonValue,
+            )
+
+        /**
+         * Adjust Exposure. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {stops? | delta?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param stops The key `stops`: stops? | delta?
+         * @param delta The key `delta`: stops? | delta?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun exposureStep(
+            vararg namedOnly: NamedArguments,
+            stops: JSONValue? = null,
+            delta: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.exposure",
+                extra,
+                "stops" to stops?.jsonValue,
+                "delta" to delta?.jsonValue,
+            )
+
+        /**
+         * Extended Viewer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {value?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param value The key `value`: value?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun extendedViewerStep(
+            vararg namedOnly: NamedArguments,
+            value: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.extendedViewer",
+                extra,
+                "value" to value?.jsonValue,
+            )
+
+        /**
+         * Fast Previews. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {mode: off|adaptive|draft|fastDraft|wireframe}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param mode The key `mode`: mode: off|adaptive|draft|fastDraft|wireframe
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun fastPreviewModeStep(
+            vararg namedOnly: NamedArguments,
+            mode: FastPreviewModeMode,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.fastPreviewMode",
+                extra,
+                "mode" to mode.jsonValue,
+            )
+
+        /**
+         * Enter Full Screen. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun fullScreenStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.fullScreen",
+                extra,
+            )
+
+        /**
+         * 3D View State. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?} → current 3D view (the active pane's), activePosition, view of each position,
+         *  view camera, active camera layer, lights
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun get3DStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.get3D",
+                extra,
+                "comp" to comp?.jsonValue,
+            )
+
+        /**
+         * Show Grid. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {value?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param value The key `value`: value?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun gridStep(
+            vararg namedOnly: NamedArguments,
+            value: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.grid",
+                extra,
+                "value" to value?.jsonValue,
+            )
+
+        /**
+         * Show Guides. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {value?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param value The key `value`: value?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun guidesStep(
+            vararg namedOnly: NamedArguments,
+            value: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.guides",
+                extra,
+                "value" to value?.jsonValue,
+            )
+
+        /**
+         * Import Guides. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {path}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param path The key `path`: path
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun importGuidesStep(
+            vararg namedOnly: NamedArguments,
+            path: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.importGuides",
+                extra,
+                "path" to path.jsonValue,
+            )
+
+        /**
+         * Show Layer Controls. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {value?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param value The key `value`: value?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun layerControlsStep(
+            vararg namedOnly: NamedArguments,
+            value: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.layerControls",
+                extra,
+                "value" to value?.jsonValue,
+            )
+
+        /**
+         * Switch View Layout. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {views: 1|2|4} (2 views show the left and right panes: the right one becomes active
+         *  when the active pane is not shown)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param views The key `views`: views: 1|2|4
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun layoutStep(
+            vararg namedOnly: NamedArguments,
+            views: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.layout",
+                extra,
+                "views" to views.jsonValue,
+            )
+
+        /**
+         * Lock Guides. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {value?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param value The key `value`: value?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun lockGuidesStep(
+            vararg namedOnly: NamedArguments,
+            value: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.lockGuides",
+                extra,
+                "value" to value?.jsonValue,
+            )
+
+        /**
+         * Look at All Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun lookAtAllStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.lookAtAll",
+                extra,
+                "comp" to comp?.jsonValue,
+            )
+
+        /**
+         * Look at Selected Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?, layers?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param layers The key `layers`: layers?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun lookAtSelectedStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            layers: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.lookAtSelected",
+                extra,
+                "comp" to comp?.jsonValue,
+                "layers" to layers?.jsonValue,
+            )
+
+        /**
+         * Move Guide. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?, index, position (comp px), merge?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param index The key `index`: index
+         * @param position The key `position`: position (comp px)
+         * @param merge The key `merge`: merge?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun moveGuideStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            index: JSONValue,
+            position: JSONValue,
+            merge: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.moveGuide",
+                extra,
+                "comp" to comp?.jsonValue,
+                "index" to index.jsonValue,
+                "position" to position.jsonValue,
+                "merge" to merge?.jsonValue,
+            )
+
+        /**
+         * New Viewer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {} — another Composition viewer of the active comp; the one in use is locked
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun newViewerStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.newViewer",
+                extra,
+            )
+
+        /**
+         * View Options. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun optionsStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.options",
+                extra,
+            )
+
+        /**
+         * Panel Background Color. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {color?: black|darkGray|mediumGray|lightGray|white|custom|#hex, pick?: true}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param color The key `color`: color?: black|darkGray|mediumGray|lightGray|white|custom|#hex
+         * @param pick The key `pick`: pick?: true
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun panelBackgroundStep(
+            vararg namedOnly: NamedArguments,
+            color: JSONValue? = null,
+            pick: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.panelBackground",
+                extra,
+                "color" to color?.jsonValue,
+                "pick" to pick?.jsonValue,
+            )
+
+        /**
+         * Remove Guide. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?, index}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param index The key `index`: index
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun removeGuideStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            index: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.removeGuide",
+                extra,
+                "comp" to comp?.jsonValue,
+                "index" to index.jsonValue,
+            )
+
+        /**
+         * Reset 3D View. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun reset3DViewStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.reset3DView",
+                extra,
+                "comp" to comp?.jsonValue,
+            )
+
+        /**
+         * Reset Exposure. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun resetExposureStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.resetExposure",
+                extra,
+            )
+
+        /**
+         * Show Rulers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {value?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param value The key `value`: value?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun rulersStep(
+            vararg namedOnly: NamedArguments,
+            value: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.rulers",
+                extra,
+                "value" to value?.jsonValue,
+            )
+
+        /**
+         * Switch 3D View. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3,
+         *  comp?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param view The key `view`: view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3
+         * @param comp The key `comp`: comp?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun set3DViewStep(
+            vararg namedOnly: NamedArguments,
+            view: Set3DViewView,
+            comp: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.set3DView",
+                extra,
+                "view" to view.jsonValue,
+                "comp" to comp?.jsonValue,
+            )
+
+        /**
+         * Set 3D View Camera. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {view, eye? [x,y,z], poi? [x,y,z], zoom?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param view The key `view`: view
+         * @param eye The key `eye`: eye? [x,y,z]
+         * @param poi The key `poi`: poi? [x,y,z]
+         * @param zoom The key `zoom`: zoom?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun set3DViewCameraStep(
+            vararg namedOnly: NamedArguments,
+            view: JSONValue,
+            eye: Vec3? = null,
+            poi: Vec3? = null,
+            zoom: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.set3DViewCamera",
+                extra,
+                "view" to view.jsonValue,
+                "eye" to eye?.jsonValue,
+                "poi" to poi?.jsonValue,
+                "zoom" to zoom?.jsonValue,
+            )
+
+        /**
+         * Set View of Pane. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1), position?: 0..3
+         *  (top-left, top-right, bottom-left, bottom-right; instead of pane), view:
+         *  activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, comp?} → {position, view, views, positions,
+         *  activePosition, pane (when given)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param pane The key `pane`: pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1)
+         * @param position The key `position`: position?: 0..3 (top-left, top-right, bottom-left, bottom-right; instead of pane)
+         * @param view The key `view`: view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3
+         * @param comp The key `comp`: comp?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setPaneViewStep(
+            vararg namedOnly: NamedArguments,
+            pane: JSONValue? = null,
+            position: JSONValue? = null,
+            view: SetPaneViewView,
+            comp: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.setPaneView",
+                extra,
+                "pane" to pane?.jsonValue,
+                "position" to position?.jsonValue,
+                "view" to view.jsonValue,
+                "comp" to comp?.jsonValue,
+            )
+
+        /**
+         * Region of Interest. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {rect?: [x, y, w, h] | null}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param rect The key `rect`: rect?: [x, y, w, h] | null
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setRegionOfInterestStep(
+            vararg namedOnly: NamedArguments,
+            rect: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.setRegionOfInterest",
+                extra,
+                "rect" to rect?.jsonValue,
+            )
+
+        /**
+         * Share View Options. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {value?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param value The key `value`: value?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun shareViewOptionsStep(
+            vararg namedOnly: NamedArguments,
+            value: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.shareViewOptions",
+                extra,
+                "value" to value?.jsonValue,
+            )
+
+        /**
+         * Show Snapshot. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {value?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param value The key `value`: value?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun showSnapshotStep(
+            vararg namedOnly: NamedArguments,
+            value: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.showSnapshot",
+                extra,
+                "value" to value?.jsonValue,
+            )
+
+        /**
+         * Simulate Output. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {profile: none|rec709|ntsc|pal|mac18|srgb|rec2020|p3|linear|myCustom|custom,
+         *  preserveRgb?, space? (custom)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param profile The key `profile`: profile: none|rec709|ntsc|pal|mac18|srgb|rec2020|p3|linear|myCustom|custom
+         * @param preserveRgb The key `preserveRgb`: preserveRgb?
+         * @param space The key `space`: space? (custom)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun simulateOutputStep(
+            vararg namedOnly: NamedArguments,
+            profile: SimulateOutputProfile,
+            preserveRgb: JSONValue? = null,
+            space: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.simulateOutput",
+                extra,
+                "profile" to profile.jsonValue,
+                "preserveRgb" to preserveRgb?.jsonValue,
+                "space" to space?.jsonValue,
+            )
+
+        /**
+         * Snap to Grid. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {value?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param value The key `value`: value?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun snapToGridStep(
+            vararg namedOnly: NamedArguments,
+            value: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.snapToGrid",
+                extra,
+                "value" to value?.jsonValue,
+            )
+
+        /**
+         * Snap to Guides. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {value?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param value The key `value`: value?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun snapToGuidesStep(
+            vararg namedOnly: NamedArguments,
+            value: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.snapToGuides",
+                extra,
+                "value" to value?.jsonValue,
+            )
+
+        /**
+         * Snapping. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {value?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param value The key `value`: value?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun snappingStep(
+            vararg namedOnly: NamedArguments,
+            value: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.snapping",
+                extra,
+                "value" to value?.jsonValue,
+            )
+
+        /**
+         * Snapping Options. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {edgesExtended? (Snap Edges Extended), collapsedFeatures? (Snap to Features in
+         *  Collapsed Compositions and Text Layers): bool, toggle?: one of those keys} → the options
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param edgesExtended The key `edgesExtended`: edgesExtended? (Snap Edges Extended)
+         * @param collapsedFeatures The key `collapsedFeatures`: collapsedFeatures? (Snap to Features in Collapsed Compositions and Text
+         *  Layers): bool
+         * @param toggle The key `toggle`: toggle?: one of those keys
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun snappingOptionsStep(
+            vararg namedOnly: NamedArguments,
+            edgesExtended: JSONValue? = null,
+            collapsedFeatures: JSONValue? = null,
+            toggle: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.snappingOptions",
+                extra,
+                "edgesExtended" to edgesExtended?.jsonValue,
+                "collapsedFeatures" to collapsedFeatures?.jsonValue,
+                "toggle" to toggle?.jsonValue,
+            )
+
+        /**
+         * Split with New Locked Viewer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
+         *  the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?, view?: 3D view id}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param view The key `view`: view?: 3D view id
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun splitLockedViewerStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            view: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.splitLockedViewer",
+                extra,
+                "comp" to comp?.jsonValue,
+                "view" to view?.jsonValue,
+            )
+
+        /**
+         * Take Snapshot. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?, scale?: 0.05..1}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param scale The key `scale`: scale?: 0.05..1
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun takeSnapshotStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            scale: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.takeSnapshot",
+                extra,
+                "comp" to comp?.jsonValue,
+                "scale" to scale?.jsonValue,
+            )
+
+        /**
+         * Zoom In. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun zoomInStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.zoomIn",
+                extra,
+            )
+
+        /**
+         * Zoom Out. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun zoomOutStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.zoomOut",
+                extra,
+            )
+    }
 }

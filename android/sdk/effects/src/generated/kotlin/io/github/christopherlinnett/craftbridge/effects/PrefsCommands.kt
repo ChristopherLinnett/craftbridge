@@ -128,4 +128,121 @@ public class PrefsCommands internal constructor(
             "value" to value.jsonValue,
             "values" to values?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Get Setting. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {key?: e.g. general.undoLevels (omit for all settings)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param key The key `key`: key?: e.g. general.undoLevels (omit for all settings)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun getStep(
+            vararg namedOnly: NamedArguments,
+            key: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "prefs.get",
+                extra,
+                "key" to key?.jsonValue,
+            )
+
+        /**
+         * Open Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {page?:
+         *  general|startup|project|composition|previews|appearance|grids|labels|type|import|export|audio|disk|memory|video|3d|scripting}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param page The key `page`: page?:
+         * general|startup|project|composition|previews|appearance|grids|labels|type|import|export|audio|disk|memory|video|3d|scripting
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun openStep(
+            vararg namedOnly: NamedArguments,
+            page: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "prefs.open",
+                extra,
+                "page" to page?.jsonValue,
+            )
+
+        /**
+         * Settings Pages. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun pagesStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "prefs.pages",
+                extra,
+            )
+
+        /**
+         * Reset Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {page?: general|labels|project|…}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param page The key `page`: page?: general|labels|project|…
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun resetStep(
+            vararg namedOnly: NamedArguments,
+            page: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "prefs.reset",
+                extra,
+                "page" to page?.jsonValue,
+            )
+
+        /**
+         * Change Setting. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {key, value, values?: {key: value}}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param key The key `key`: key
+         * @param value The key `value`: value
+         * @param values The key `values`: values?: {key: value}
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setStep(
+            vararg namedOnly: NamedArguments,
+            key: JSONValue,
+            value: JSONValue,
+            values: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "prefs.set",
+                extra,
+                "key" to key.jsonValue,
+                "value" to value.jsonValue,
+                "values" to values?.jsonValue,
+            )
+    }
 }

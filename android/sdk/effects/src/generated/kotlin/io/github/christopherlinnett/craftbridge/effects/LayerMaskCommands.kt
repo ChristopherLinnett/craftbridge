@@ -537,4 +537,393 @@ public class LayerMaskCommands internal constructor(
             extra,
             "layers" to layers?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Feather Falloff. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, mask?, mode: smooth|linear}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param mask The key `mask`: mask?
+         * @param mode The key `mode`: mode: smooth|linear
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun featherFalloffStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            mask: JSONValue? = null,
+            mode: FeatherFalloffMode,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "layer.mask.featherFalloff",
+                extra,
+                "layer" to layer?.jsonValue,
+                "mask" to mask?.jsonValue,
+                "mode" to mode.jsonValue,
+            )
+
+        /**
+         * Hide Locked Masks. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {value?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param value The key `value`: value?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun hideLockedStep(
+            vararg namedOnly: NamedArguments,
+            value: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "layer.mask.hideLocked",
+                extra,
+                "value" to value?.jsonValue,
+            )
+
+        /**
+         * Inverted. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, mask?, value?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param mask The key `mask`: mask?
+         * @param value The key `value`: value?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun invertStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            mask: JSONValue? = null,
+            value: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "layer.mask.invert",
+                extra,
+                "layer" to layer?.jsonValue,
+                "mask" to mask?.jsonValue,
+                "value" to value?.jsonValue,
+            )
+
+        /**
+         * Locked. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, mask?, value?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param mask The key `mask`: mask?
+         * @param value The key `value`: value?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun lockStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            mask: JSONValue? = null,
+            value: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "layer.mask.lock",
+                extra,
+                "layer" to layer?.jsonValue,
+                "mask" to mask?.jsonValue,
+                "value" to value?.jsonValue,
+            )
+
+        /**
+         * Lock Other Masks. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, mask?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param mask The key `mask`: mask?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun lockOthersStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            mask: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "layer.mask.lockOthers",
+                extra,
+                "layer" to layer?.jsonValue,
+                "mask" to mask?.jsonValue,
+            )
+
+        /**
+         * Mask Mode. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, mask?, mode: None|Add|Subtract|Intersect|Lighten|Darken|Difference}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param mask The key `mask`: mask?
+         * @param mode The key `mode`: mode: None|Add|Subtract|Intersect|Lighten|Darken|Difference
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun modeStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            mask: JSONValue? = null,
+            mode: ModeMode,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "layer.mask.mode",
+                extra,
+                "layer" to layer?.jsonValue,
+                "mask" to mask?.jsonValue,
+                "mode" to mode.jsonValue,
+            )
+
+        /**
+         * Motion Blur. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, mask?, mode: sameAsLayer|on|off}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param mask The key `mask`: mask?
+         * @param mode The key `mode`: mode: sameAsLayer|on|off
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun motionBlurStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            mask: JSONValue? = null,
+            mode: MotionBlurMode,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "layer.mask.motionBlur",
+                extra,
+                "layer" to layer?.jsonValue,
+                "mask" to mask?.jsonValue,
+                "mode" to mode.jsonValue,
+            )
+
+        /**
+         * Remove Mask. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, mask?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param mask The key `mask`: mask?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun removeStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            mask: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "layer.mask.remove",
+                extra,
+                "layer" to layer?.jsonValue,
+                "mask" to mask?.jsonValue,
+            )
+
+        /**
+         * Remove All Masks. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layers?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layers The key `layers`: layers?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun removeAllStep(
+            vararg namedOnly: NamedArguments,
+            layers: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "layer.mask.removeAll",
+                extra,
+                "layers" to layers?.jsonValue,
+            )
+
+        /**
+         * Reset Mask. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, mask?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param mask The key `mask`: mask?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun resetStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            mask: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "layer.mask.reset",
+                extra,
+                "layer" to layer?.jsonValue,
+                "mask" to mask?.jsonValue,
+            )
+
+        /**
+         * Select Next Mask. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun selectNextStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "layer.mask.selectNext",
+                extra,
+                "layer" to layer?.jsonValue,
+            )
+
+        /**
+         * Select Previous Mask. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun selectPreviousStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "layer.mask.selectPrevious",
+                extra,
+                "layer" to layer?.jsonValue,
+            )
+
+        /**
+         * Mask Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, mask?, field: feather|opacity|expansion, value}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param mask The key `mask`: mask?
+         * @param field The key `field`: field: feather|opacity|expansion
+         * @param value The key `value`: value
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            mask: JSONValue? = null,
+            field: SetField,
+            value: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "layer.mask.set",
+                extra,
+                "layer" to layer?.jsonValue,
+                "mask" to mask?.jsonValue,
+                "field" to field.jsonValue,
+                "value" to value.jsonValue,
+            )
+
+        /**
+         * Mask Shape. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, mask?, rect: [x, y, w, h], shape?: rect|ellipse}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param mask The key `mask`: mask?
+         * @param rect The key `rect`: rect: [x, y, w, h]
+         * @param shape The key `shape`: shape?: rect|ellipse
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun shapeStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            mask: JSONValue? = null,
+            rect: JSONValue,
+            shape: ShapeShape? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "layer.mask.shape",
+                extra,
+                "layer" to layer?.jsonValue,
+                "mask" to mask?.jsonValue,
+                "rect" to rect.jsonValue,
+                "shape" to shape?.jsonValue,
+            )
+
+        /**
+         * Unlock All Masks. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layers?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layers The key `layers`: layers?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun unlockAllStep(
+            vararg namedOnly: NamedArguments,
+            layers: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "layer.mask.unlockAll",
+                extra,
+                "layers" to layers?.jsonValue,
+            )
+    }
 }

@@ -40,6 +40,27 @@ extension EffectsEngine.CommandCommands {
         )
     }
 
+    /// Describe Command. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {command} → id, label, menu, shortcut, params doc, JSON `schema`, enabled
+    ///
+    /// - Parameters:
+    ///   - command: The key `command`: command
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func describeStep(
+        command: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "command.describe",
+            [
+                "command": command.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// List Commands.
     ///
     /// The engine describes its parameters as: {filter?, enabledOnly?, schemas? (add each command's params JSON Schema)}
@@ -58,6 +79,33 @@ extension EffectsEngine.CommandCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "command.list",
+            [
+                "filter": filter?.jsonValue,
+                "enabledOnly": enabledOnly?.jsonValue,
+                "schemas": schemas?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// List Commands. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {filter?, enabledOnly?, schemas? (add each command's params JSON Schema)}
+    ///
+    /// - Parameters:
+    ///   - filter: The key `filter`: filter?
+    ///   - enabledOnly: The key `enabledOnly`: enabledOnly?
+    ///   - schemas: The key `schemas`: schemas? (add each command's params JSON Schema)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func listStep(
+        filter: JSONValue? = nil,
+        enabledOnly: JSONValue? = nil,
+        schemas: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "command.list",
             [
                 "filter": filter?.jsonValue,

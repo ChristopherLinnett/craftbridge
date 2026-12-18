@@ -52,6 +52,22 @@ extension EffectsEngine.AnimCommands {
         )
     }
 
+    /// Add Keyframe. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {} — keys the selected properties at the CTI
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func addKeyframeStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "anim.addKeyframe",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Apply Built-in Animation Preset.
     ///
     /// The engine describes its parameters as: {preset: id|name (see anim.builtinPresets), layers?}
@@ -68,6 +84,30 @@ extension EffectsEngine.AnimCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "anim.applyBuiltinPreset",
+            [
+                "preset": preset.jsonValue,
+                "layers": layers?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Apply Built-in Animation Preset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {preset: id|name (see anim.builtinPresets), layers?}
+    ///
+    /// - Parameters:
+    ///   - preset: The key `preset`: preset: id|name (see anim.builtinPresets)
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func applyBuiltinPresetStep(
+        preset: ItemReference,
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "anim.applyBuiltinPreset",
             [
                 "preset": preset.jsonValue,
@@ -95,6 +135,33 @@ extension EffectsEngine.AnimCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "anim.applyPreset",
+            [
+                "path": path?.jsonValue,
+                "preset": preset?.jsonValue,
+                "layers": layers?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Apply Animation Preset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path | preset, layers?} — saved effects and text animators are added to each layer, with their keys at the CTI
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path | preset
+    ///   - preset: The key `preset`: path | preset
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func applyPresetStep(
+        path: JSONValue? = nil,
+        preset: JSONValue? = nil,
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "anim.applyPreset",
             [
                 "path": path?.jsonValue,
@@ -133,6 +200,33 @@ extension EffectsEngine.AnimCommands {
         )
     }
 
+    /// Recent Animation Presets. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {index? | path?, layers?}
+    ///
+    /// - Parameters:
+    ///   - index: The key `index`: index? | path?
+    ///   - path: The key `path`: index? | path?
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func applyRecentPresetStep(
+        index: JSONValue? = nil,
+        path: JSONValue? = nil,
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "anim.applyRecentPreset",
+            [
+                "index": index?.jsonValue,
+                "path": path?.jsonValue,
+                "layers": layers?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Browse Presets.
     ///
     /// The engine describes its parameters as: {}
@@ -144,6 +238,22 @@ extension EffectsEngine.AnimCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "anim.browsePresets",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Browse Presets. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func browsePresetsStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "anim.browsePresets",
             [:],
             extra: extra
@@ -172,6 +282,27 @@ extension EffectsEngine.AnimCommands {
         )
     }
 
+    /// Built-in Animation Presets. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {category?}
+    ///
+    /// - Parameters:
+    ///   - category: The key `category`: category?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func builtinPresetsStep(
+        category: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "anim.builtinPresets",
+            [
+                "category": category?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Clear Recent Presets.
     ///
     /// The engine describes its parameters as: {}
@@ -183,6 +314,22 @@ extension EffectsEngine.AnimCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "anim.clearRecentPresets",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Clear Recent Presets. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func clearRecentPresetsStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "anim.clearRecentPresets",
             [:],
             extra: extra
@@ -211,6 +358,27 @@ extension EffectsEngine.AnimCommands {
         )
     }
 
+    /// Reveal Properties. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {kind: keyframes|animation|modified}
+    ///
+    /// - Parameters:
+    ///   - kind: The key `kind`: kind: keyframes|animation|modified
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func revealStep(
+        kind: RevealKind,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "anim.reveal",
+            [
+                "kind": kind.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Save Animation Preset.
     ///
     /// The engine describes its parameters as: {path (.ecpreset), name?} — saves the selected properties/effects; a text animator with a selected property is saved whole
@@ -227,6 +395,30 @@ extension EffectsEngine.AnimCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "anim.savePreset",
+            [
+                "path": path.jsonValue,
+                "name": name?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Save Animation Preset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path (.ecpreset), name?} — saves the selected properties/effects; a text animator with a selected property is saved whole
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path (.ecpreset)
+    ///   - name: The key `name`: name?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func savePresetStep(
+        path: JSONValue,
+        name: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "anim.savePreset",
             [
                 "path": path.jsonValue,

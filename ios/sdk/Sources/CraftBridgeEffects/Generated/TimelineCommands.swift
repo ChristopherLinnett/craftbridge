@@ -48,4 +48,34 @@ extension EffectsEngine.TimelineCommands {
             extra: extra
         )
     }
+
+    /// Reveal Created Mask. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp, layer, mask, projectEpoch} — engine-supplied creation identity
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp
+    ///   - layer: The key `layer`: layer
+    ///   - mask: The key `mask`: mask
+    ///   - projectEpoch: The key `projectEpoch`: projectEpoch
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func revealMaskStep(
+        comp: JSONValue,
+        layer: JSONValue,
+        mask: JSONValue,
+        projectEpoch: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "timeline.revealMask",
+            [
+                "comp": comp.jsonValue,
+                "layer": layer.jsonValue,
+                "mask": mask.jsonValue,
+                "projectEpoch": projectEpoch.jsonValue,
+            ],
+            extra: extra
+        )
+    }
 }

@@ -49,6 +49,36 @@ extension EffectsEngine.PathCommands {
         )
     }
 
+    /// Convert To Bezier Path. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, layers?, mask?, items?: [uid]}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - layers: The key `layers`: layers?
+    ///   - mask: The key `mask`: mask?
+    ///   - items: The key `items`: items?: [uid]
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func convertToBezierStep(
+        layer: JSONValue? = nil,
+        layers: JSONValue? = nil,
+        mask: JSONValue? = nil,
+        items: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "path.convertToBezier",
+            [
+                "layer": layer?.jsonValue,
+                "layers": layers?.jsonValue,
+                "mask": mask?.jsonValue,
+                "items": items?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Free Transform Points.
     ///
     /// The engine describes its parameters as: {layer?, mask?, scale?: % | [x%, y%], rotation?: deg, offset?: [dx, dy], anchor?: [x, y], merge?: string}
@@ -89,6 +119,45 @@ extension EffectsEngine.PathCommands {
         )
     }
 
+    /// Free Transform Points. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, mask?, scale?: % | [x%, y%], rotation?: deg, offset?: [dx, dy], anchor?: [x, y], merge?: string}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - mask: The key `mask`: mask?
+    ///   - scale: The key `scale`: scale?: % | [x%, y%]
+    ///   - rotation: The key `rotation`: rotation?: deg
+    ///   - offset: The key `offset`: offset?: [dx, dy]
+    ///   - anchor: The key `anchor`: anchor?: [x, y]
+    ///   - merge: The key `merge`: merge?: string
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func freeTransformStep(
+        layer: JSONValue? = nil,
+        mask: JSONValue? = nil,
+        scale: JSONValue? = nil,
+        rotation: Double? = nil,
+        offset: JSONValue? = nil,
+        anchor: Vec2? = nil,
+        merge: String? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "path.freeTransform",
+            [
+                "layer": layer?.jsonValue,
+                "mask": mask?.jsonValue,
+                "scale": scale?.jsonValue,
+                "rotation": rotation?.jsonValue,
+                "offset": offset?.jsonValue,
+                "anchor": anchor?.jsonValue,
+                "merge": merge?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Group Shapes.
     ///
     /// The engine describes its parameters as: {layer?, items?: [uid]}
@@ -105,6 +174,30 @@ extension EffectsEngine.PathCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "path.groupShapes",
+            [
+                "layer": layer?.jsonValue,
+                "items": items?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Group Shapes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, items?: [uid]}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - items: The key `items`: items?: [uid]
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func groupShapesStep(
+        layer: JSONValue? = nil,
+        items: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "path.groupShapes",
             [
                 "layer": layer?.jsonValue,
@@ -132,6 +225,33 @@ extension EffectsEngine.PathCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "path.rotoBezier",
+            [
+                "layer": layer?.jsonValue,
+                "mask": mask?.jsonValue,
+                "value": value?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// RotoBezier. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, mask?, value?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - mask: The key `mask`: mask?
+    ///   - value: The key `value`: value?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func rotoBezierStep(
+        layer: JSONValue? = nil,
+        mask: JSONValue? = nil,
+        value: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "path.rotoBezier",
             [
                 "layer": layer?.jsonValue,
@@ -170,6 +290,33 @@ extension EffectsEngine.PathCommands {
         )
     }
 
+    /// Set First Vertex. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, mask?: uid, index?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - mask: The key `mask`: mask?: uid
+    ///   - index: The key `index`: index?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setFirstVertexStep(
+        layer: JSONValue? = nil,
+        mask: JSONValue? = nil,
+        index: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "path.setFirstVertex",
+            [
+                "layer": layer?.jsonValue,
+                "mask": mask?.jsonValue,
+                "index": index?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Closed.
     ///
     /// The engine describes its parameters as: {}
@@ -181,6 +328,22 @@ extension EffectsEngine.PathCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "path.toggleClosed",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Closed. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func toggleClosedStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "path.toggleClosed",
             [:],
             extra: extra
@@ -203,6 +366,30 @@ extension EffectsEngine.PathCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "path.ungroupShapes",
+            [
+                "layer": layer?.jsonValue,
+                "items": items?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Ungroup Shapes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, items?: [group uid]}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - items: The key `items`: items?: [group uid]
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func ungroupShapesStep(
+        layer: JSONValue? = nil,
+        items: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "path.ungroupShapes",
             [
                 "layer": layer?.jsonValue,

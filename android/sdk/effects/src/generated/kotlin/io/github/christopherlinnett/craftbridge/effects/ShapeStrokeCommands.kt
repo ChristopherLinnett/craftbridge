@@ -149,4 +149,94 @@ public class ShapeStrokeCommands internal constructor(
             "cycles" to cycles?.jsonValue,
             "phase" to phase?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Stroke Taper. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, prop?: stroke uid, units?: pixels|percent, startLength?, endLength?,
+         *  startWidth? (%), endWidth? (%), startEase? (%), endEase? (%)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param prop The key `prop`: prop?: stroke uid
+         * @param units The key `units`: units?: pixels|percent
+         * @param startLength The key `startLength`: startLength?
+         * @param endLength The key `endLength`: endLength?
+         * @param startWidth The key `startWidth`: startWidth? (%)
+         * @param endWidth The key `endWidth`: endWidth? (%)
+         * @param startEase The key `startEase`: startEase? (%)
+         * @param endEase The key `endEase`: endEase? (%)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun taperStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            prop: JSONValue? = null,
+            units: TaperUnits? = null,
+            startLength: JSONValue? = null,
+            endLength: JSONValue? = null,
+            startWidth: Double? = null,
+            endWidth: Double? = null,
+            startEase: Double? = null,
+            endEase: Double? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "shape.stroke.taper",
+                extra,
+                "layer" to layer?.jsonValue,
+                "prop" to prop?.jsonValue,
+                "units" to units?.jsonValue,
+                "startLength" to startLength?.jsonValue,
+                "endLength" to endLength?.jsonValue,
+                "startWidth" to startWidth?.jsonValue,
+                "endWidth" to endWidth?.jsonValue,
+                "startEase" to startEase?.jsonValue,
+                "endEase" to endEase?.jsonValue,
+            )
+
+        /**
+         * Stroke Wave. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, prop?: stroke uid, amount? (%), units?: pixels|cycles, wavelength?, cycles?,
+         *  phase? (°)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param prop The key `prop`: prop?: stroke uid
+         * @param amount The key `amount`: amount? (%)
+         * @param units The key `units`: units?: pixels|cycles
+         * @param wavelength The key `wavelength`: wavelength?
+         * @param cycles The key `cycles`: cycles?
+         * @param phase The key `phase`: phase? (°)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun waveStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            prop: JSONValue? = null,
+            amount: Double? = null,
+            units: WaveUnits? = null,
+            wavelength: JSONValue? = null,
+            cycles: JSONValue? = null,
+            phase: Double? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "shape.stroke.wave",
+                extra,
+                "layer" to layer?.jsonValue,
+                "prop" to prop?.jsonValue,
+                "amount" to amount?.jsonValue,
+                "units" to units?.jsonValue,
+                "wavelength" to wavelength?.jsonValue,
+                "cycles" to cycles?.jsonValue,
+                "phase" to phase?.jsonValue,
+            )
+    }
 }

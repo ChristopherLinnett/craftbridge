@@ -43,6 +43,30 @@ extension EffectsEngine.ExprCommands {
         )
     }
 
+    /// Expression errors (the error bar). The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, time? (s)}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - time: The key `time`: time? (s)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func errorsStep(
+        comp: JSONValue? = nil,
+        time: Double? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "expr.errors",
+            [
+                "comp": comp?.jsonValue,
+                "time": time?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Expression Language menu.
     ///
     /// The engine describes its parameters as: {}
@@ -54,6 +78,22 @@ extension EffectsEngine.ExprCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "expr.languageMenu",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Expression Language menu. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func languageMenuStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "expr.languageMenu",
             [:],
             extra: extra

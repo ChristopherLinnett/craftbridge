@@ -127,6 +127,33 @@ extension EffectsEngine.CameraCommands {
         )
     }
 
+    /// Analyze. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect?: uid|name|index, wait?: block until done}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect?: uid|name|index
+    ///   - wait: The key `wait`: wait?: block until done
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func analyzeStep(
+        layer: JSONValue? = nil,
+        effect: ItemReference? = nil,
+        wait: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "camera.analyze",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect?.jsonValue,
+                "wait": wait?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Cancel.
     ///
     /// The engine describes its parameters as: {}
@@ -138,6 +165,22 @@ extension EffectsEngine.CameraCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "camera.cancel",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Cancel. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func cancelStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "camera.cancel",
             [:],
             extra: extra
@@ -160,6 +203,30 @@ extension EffectsEngine.CameraCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "camera.create",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Create Camera. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func createStep(
+        layer: JSONValue? = nil,
+        effect: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "camera.create",
             [
                 "layer": layer?.jsonValue,
@@ -206,6 +273,42 @@ extension EffectsEngine.CameraCommands {
         )
     }
 
+    /// Create from Camera Solve. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {kind: text|solid|null|shadowCatcher|camera, points?: [id] (default: selected), target?: {center, normal, size?} (comp world), multiple?, layer?, effect?}
+    ///
+    /// - Parameters:
+    ///   - kind: The key `kind`: kind: text|solid|null|shadowCatcher|camera
+    ///   - points: The key `points`: points?: [id] (default: selected)
+    ///   - target: The key `target`: target?: {center, normal, size?} (comp world)
+    ///   - multiple: The key `multiple`: multiple?
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func createFromSolveStep(
+        kind: JSONValue,
+        points: JSONValue? = nil,
+        target: JSONValue? = nil,
+        multiple: JSONValue? = nil,
+        layer: JSONValue? = nil,
+        effect: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "camera.createFromSolve",
+            [
+                "kind": kind.jsonValue,
+                "points": points?.jsonValue,
+                "target": target?.jsonValue,
+                "multiple": multiple?.jsonValue,
+                "layer": layer?.jsonValue,
+                "effect": effect?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Delete Selected Points.
     ///
     /// The engine describes its parameters as: {points?: [id] (default: selected), layer?, effect?, wait?}
@@ -226,6 +329,36 @@ extension EffectsEngine.CameraCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "camera.deletePoints",
+            [
+                "points": points?.jsonValue,
+                "layer": layer?.jsonValue,
+                "effect": effect?.jsonValue,
+                "wait": wait?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Delete Selected Points. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {points?: [id] (default: selected), layer?, effect?, wait?}
+    ///
+    /// - Parameters:
+    ///   - points: The key `points`: points?: [id] (default: selected)
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect?
+    ///   - wait: The key `wait`: wait?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func deletePointsStep(
+        points: JSONValue? = nil,
+        layer: JSONValue? = nil,
+        effect: JSONValue? = nil,
+        wait: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "camera.deletePoints",
             [
                 "points": points?.jsonValue,
@@ -261,6 +394,42 @@ extension EffectsEngine.CameraCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "camera.dolly",
+            [
+                "amount": amount.jsonValue,
+                "mode": mode?.jsonValue,
+                "cursor": cursor?.jsonValue,
+                "point": point?.jsonValue,
+                "layer": layer?.jsonValue,
+                "merge": merge?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Dolly Camera. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {amount (px, + = forward), mode?: towardsCursor|toCursor|toCameraPoi (alias toCameraTarget; default: along the view axis), cursor? [x,y], point? [x,y,z], layer?, merge?} — returns `pivot` (null: the point of interest or, without mode, the view axis)
+    ///
+    /// - Parameters:
+    ///   - amount: The key `amount`: amount (px, + = forward)
+    ///   - mode: The key `mode`: mode?: towardsCursor|toCursor|toCameraPoi (alias toCameraTarget; default: along the view axis)
+    ///   - cursor: The key `cursor`: cursor? [x,y]
+    ///   - point: The key `point`: point? [x,y,z]
+    ///   - layer: The key `layer`: layer?
+    ///   - merge: The key `merge`: merge?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func dollyStep(
+        amount: JSONValue,
+        mode: DollyMode? = nil,
+        cursor: Vec2? = nil,
+        point: Vec3? = nil,
+        layer: JSONValue? = nil,
+        merge: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "camera.dolly",
             [
                 "amount": amount.jsonValue,
@@ -317,6 +486,48 @@ extension EffectsEngine.CameraCommands {
         )
     }
 
+    /// Export Scene to Blender. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path: .py, comp?, layer?, effect?, sensorWidth?: mm (default 36), unitScale?: Blender units per comp pixel (default 0.01), startFrame?: positive integer (default 1), includePoints?: true}
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path: .py
+    ///   - comp: The key `comp`: comp?
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect?
+    ///   - sensorWidth: The key `sensorWidth`: sensorWidth?: mm (default 36)
+    ///   - unitScale: The key `unitScale`: unitScale?: Blender units per comp pixel (default 0.01)
+    ///   - startFrame: The key `startFrame`: startFrame?: positive integer (default 1)
+    ///   - includePoints: The key `includePoints`: includePoints?: true
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func exportBlenderStep(
+        path: JSONValue,
+        comp: JSONValue? = nil,
+        layer: JSONValue? = nil,
+        effect: JSONValue? = nil,
+        sensorWidth: Double? = nil,
+        unitScale: JSONValue? = nil,
+        startFrame: JSONValue? = nil,
+        includePoints: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "camera.exportBlender",
+            [
+                "path": path.jsonValue,
+                "comp": comp?.jsonValue,
+                "layer": layer?.jsonValue,
+                "effect": effect?.jsonValue,
+                "sensorWidth": sensorWidth?.jsonValue,
+                "unitScale": unitScale?.jsonValue,
+                "startFrame": startFrame?.jsonValue,
+                "includePoints": includePoints?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Create Cameras from 3D Model.
     ///
     /// The engine describes its parameters as: {comp?, layers?: 3D model layers (default selected)}
@@ -342,6 +553,30 @@ extension EffectsEngine.CameraCommands {
         )
     }
 
+    /// Create Cameras from 3D Model. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, layers?: 3D model layers (default selected)}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - layers: The key `layers`: layers?: 3D model layers (default selected)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func fromModelStep(
+        comp: JSONValue? = nil,
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "camera.fromModel",
+            [
+                "comp": comp?.jsonValue,
+                "layers": layers?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Create Camera from 3D View.
     ///
     /// The engine describes its parameters as: {comp?}
@@ -356,6 +591,27 @@ extension EffectsEngine.CameraCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "camera.fromView",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Create Camera from 3D View. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func fromViewStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "camera.fromView",
             [
                 "comp": comp?.jsonValue
@@ -392,6 +648,33 @@ extension EffectsEngine.CameraCommands {
         )
     }
 
+    /// Link Focus Distance to Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, camera?, layer?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - camera: The key `camera`: camera?
+    ///   - layer: The key `layer`: layer?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func linkFocusToLayerStep(
+        comp: JSONValue? = nil,
+        camera: JSONValue? = nil,
+        layer: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "camera.linkFocusToLayer",
+            [
+                "comp": comp?.jsonValue,
+                "camera": camera?.jsonValue,
+                "layer": layer?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Link Focus Distance to Point of Interest.
     ///
     /// The engine describes its parameters as: {comp?, camera?}
@@ -408,6 +691,30 @@ extension EffectsEngine.CameraCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "camera.linkFocusToPoi",
+            [
+                "comp": comp?.jsonValue,
+                "camera": camera?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Link Focus Distance to Point of Interest. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, camera?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - camera: The key `camera`: camera?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func linkFocusToPoiStep(
+        comp: JSONValue? = nil,
+        camera: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "camera.linkFocusToPoi",
             [
                 "comp": comp?.jsonValue,
@@ -463,6 +770,51 @@ extension EffectsEngine.CameraCommands {
         )
     }
 
+    /// Orbit Camera. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {yaw|dx deg, pitch|dy deg, mode?: aroundCursor|aroundScene|aroundCameraPoi (default; alias aroundCameraTarget), cursor? [x,y] comp px, point? [x,y,z] pivot, layer?, merge?} — current 3D view (camera layer in Active Camera); returns `pivot`, the world point used (null when the tool works about the point of interest)
+    ///
+    /// - Parameters:
+    ///   - yaw: The key `yaw`: yaw|dx deg
+    ///   - dx: The key `dx`: yaw|dx deg
+    ///   - pitch: The key `pitch`: pitch|dy deg
+    ///   - dy: The key `dy`: pitch|dy deg
+    ///   - mode: The key `mode`: mode?: aroundCursor|aroundScene|aroundCameraPoi (default; alias aroundCameraTarget)
+    ///   - cursor: The key `cursor`: cursor? [x,y] comp px
+    ///   - point: The key `point`: point? [x,y,z] pivot
+    ///   - layer: The key `layer`: layer?
+    ///   - merge: The key `merge`: merge?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func orbitStep(
+        yaw: JSONValue? = nil,
+        dx: JSONValue? = nil,
+        pitch: JSONValue? = nil,
+        dy: JSONValue? = nil,
+        mode: OrbitMode? = nil,
+        cursor: JSONValue? = nil,
+        point: JSONValue? = nil,
+        layer: JSONValue? = nil,
+        merge: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "camera.orbit",
+            [
+                "yaw": yaw?.jsonValue,
+                "dx": dx?.jsonValue,
+                "pitch": pitch?.jsonValue,
+                "dy": dy?.jsonValue,
+                "mode": mode?.jsonValue,
+                "cursor": cursor?.jsonValue,
+                "point": point?.jsonValue,
+                "layer": layer?.jsonValue,
+                "merge": merge?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Create Orbit Null.
     ///
     /// The engine describes its parameters as: {comp?, layer?: camera (default selected/active)}
@@ -479,6 +831,30 @@ extension EffectsEngine.CameraCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "camera.orbitNull",
+            [
+                "comp": comp?.jsonValue,
+                "layer": layer?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Create Orbit Null. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, layer?: camera (default selected/active)}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - layer: The key `layer`: layer?: camera (default selected/active)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func orbitNullStep(
+        comp: JSONValue? = nil,
+        layer: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "camera.orbitNull",
             [
                 "comp": comp?.jsonValue,
@@ -528,6 +904,45 @@ extension EffectsEngine.CameraCommands {
         )
     }
 
+    /// Pan Camera. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {dx, dy (comp px), mode?: underCursor|cameraPoi (default; alias toCameraTarget), cursor? [x,y], point? [x,y,z], layer?, merge?} — returns `pivot` (null: the point of interest)
+    ///
+    /// - Parameters:
+    ///   - dx: The key `dx`: dx
+    ///   - dy: The key `dy`: dy (comp px)
+    ///   - mode: The key `mode`: mode?: underCursor|cameraPoi (default; alias toCameraTarget)
+    ///   - cursor: The key `cursor`: cursor? [x,y]
+    ///   - point: The key `point`: point? [x,y,z]
+    ///   - layer: The key `layer`: layer?
+    ///   - merge: The key `merge`: merge?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func panStep(
+        dx: JSONValue,
+        dy: JSONValue,
+        mode: PanMode? = nil,
+        cursor: Vec2? = nil,
+        point: Vec3? = nil,
+        layer: JSONValue? = nil,
+        merge: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "camera.pan",
+            [
+                "dx": dx.jsonValue,
+                "dy": dy.jsonValue,
+                "mode": mode?.jsonValue,
+                "cursor": cursor?.jsonValue,
+                "point": point?.jsonValue,
+                "layer": layer?.jsonValue,
+                "merge": merge?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// 3D Camera Tracker Points.
     ///
     /// The engine describes its parameters as: {layer?, effect?, time?: comp seconds} → visible solved points
@@ -546,6 +961,33 @@ extension EffectsEngine.CameraCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "camera.points",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect?.jsonValue,
+                "time": time?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// 3D Camera Tracker Points. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect?, time?: comp seconds} → visible solved points
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect?
+    ///   - time: The key `time`: time?: comp seconds
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func pointsStep(
+        layer: JSONValue? = nil,
+        effect: JSONValue? = nil,
+        time: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "camera.points",
             [
                 "layer": layer?.jsonValue,
@@ -584,6 +1026,33 @@ extension EffectsEngine.CameraCommands {
         )
     }
 
+    /// Select Track Points. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {points: [id], add?, toggle?}
+    ///
+    /// - Parameters:
+    ///   - points: The key `points`: points: [id]
+    ///   - add: The key `add`: add?
+    ///   - toggle: The key `toggle`: toggle?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func selectPointsStep(
+        points: JSONValue,
+        add: JSONValue? = nil,
+        toggle: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "camera.selectPoints",
+            [
+                "points": points.jsonValue,
+                "add": add?.jsonValue,
+                "toggle": toggle?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Set Focus Distance to Layer.
     ///
     /// The engine describes its parameters as: {comp?, camera?, layer?}
@@ -602,6 +1071,33 @@ extension EffectsEngine.CameraCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "camera.setFocusToLayer",
+            [
+                "comp": comp?.jsonValue,
+                "camera": camera?.jsonValue,
+                "layer": layer?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Set Focus Distance to Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, camera?, layer?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - camera: The key `camera`: camera?
+    ///   - layer: The key `layer`: layer?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setFocusToLayerStep(
+        comp: JSONValue? = nil,
+        camera: JSONValue? = nil,
+        layer: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "camera.setFocusToLayer",
             [
                 "comp": comp?.jsonValue,
@@ -640,6 +1136,33 @@ extension EffectsEngine.CameraCommands {
         )
     }
 
+    /// Set Ground Plane and Origin. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {points?: [id] (default: selected), layer?, effect?}
+    ///
+    /// - Parameters:
+    ///   - points: The key `points`: points?: [id] (default: selected)
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setGroundPlaneStep(
+        points: JSONValue? = nil,
+        layer: JSONValue? = nil,
+        effect: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "camera.setGroundPlane",
+            [
+                "points": points?.jsonValue,
+                "layer": layer?.jsonValue,
+                "effect": effect?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// 3D Camera Tracker Status.
     ///
     /// The engine describes its parameters as: {layer?, effect?}
@@ -656,6 +1179,30 @@ extension EffectsEngine.CameraCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "camera.solveStatus",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// 3D Camera Tracker Status. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func solveStatusStep(
+        layer: JSONValue? = nil,
+        effect: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "camera.solveStatus",
             [
                 "layer": layer?.jsonValue,
@@ -691,6 +1238,45 @@ extension EffectsEngine.CameraCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "camera.stereoRig",
+            [
+                "comp": comp?.jsonValue,
+                "configuration": configuration?.jsonValue,
+                "sceneDepth": sceneDepth?.jsonValue,
+                "convergence": convergence?.jsonValue,
+                "convergenceOf": convergenceOf?.jsonValue,
+                "zOffset": zOffset?.jsonValue,
+                "view3d": view3d?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Create Stereo 3D Rig. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, configuration?: stereoPair|centerRight|centerLeft, sceneDepth? (% of comp width, default 3), convergence?: bool, convergenceOf?: poi|zoom, zOffset?, view3d?: 3D Glasses view index (default 5 Balanced Colored Red Blue)}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - configuration: The key `configuration`: configuration?: stereoPair|centerRight|centerLeft
+    ///   - sceneDepth: The key `sceneDepth`: sceneDepth? (% of comp width, default 3)
+    ///   - convergence: The key `convergence`: convergence?: bool
+    ///   - convergenceOf: The key `convergenceOf`: convergenceOf?: poi|zoom
+    ///   - zOffset: The key `zOffset`: zOffset?
+    ///   - view3d: The key `view3d`: view3d?: 3D Glasses view index (default 5 Balanced Colored Red Blue)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func stereoRigStep(
+        comp: JSONValue? = nil,
+        configuration: StereoRigConfiguration? = nil,
+        sceneDepth: JSONValue? = nil,
+        convergence: Bool? = nil,
+        convergenceOf: StereoRigConvergenceOf? = nil,
+        zOffset: JSONValue? = nil,
+        view3d: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "camera.stereoRig",
             [
                 "comp": comp?.jsonValue,

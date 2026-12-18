@@ -46,6 +46,33 @@ extension EffectsEngine.RotoModelCommands {
         )
     }
 
+    /// Install Roto Brush Model. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path: weights file, id?, wait?} — verified against the registry's SHA-256
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path: weights file
+    ///   - id: The key `id`: id?
+    ///   - wait: The key `wait`: wait?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func installStep(
+        path: JSONValue,
+        id: JSONValue? = nil,
+        wait: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "roto.model.install",
+            [
+                "path": path.jsonValue,
+                "id": id?.jsonValue,
+                "wait": wait?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Remove Roto Brush Model.
     ///
     /// The engine describes its parameters as: {id}
@@ -60,6 +87,27 @@ extension EffectsEngine.RotoModelCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "roto.model.remove",
+            [
+                "id": id.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Remove Roto Brush Model. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {id}
+    ///
+    /// - Parameters:
+    ///   - id: The key `id`: id
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func removeStep(
+        id: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "roto.model.remove",
             [
                 "id": id.jsonValue
@@ -84,6 +132,30 @@ extension EffectsEngine.RotoModelCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "roto.model.select",
+            [
+                "id": id.jsonValue,
+                "wait": wait?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Use Roto Brush Model. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {id: classical|mobilesam|sam2.1-hiera-tiny|sam2.1-hiera-small|sam2.1-hiera-base-plus|sam2.1-hiera-large, wait?} (Roto Brush 2.0 / 3.0 use it; wait: loaded before returning)
+    ///
+    /// - Parameters:
+    ///   - id: The key `id`: id: classical|mobilesam|sam2.1-hiera-tiny|sam2.1-hiera-small|sam2.1-hiera-base-plus|sam2.1-hiera-large
+    ///   - wait: The key `wait`: wait?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func selectStep(
+        id: JSONValue,
+        wait: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "roto.model.select",
             [
                 "id": id.jsonValue,

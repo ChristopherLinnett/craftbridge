@@ -341,6 +341,30 @@ extension EffectsEngine.FileCommands {
         )
     }
 
+    /// Apply Interpretation. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {items?|item?}
+    ///
+    /// - Parameters:
+    ///   - items: The key `items`: items?|item?
+    ///   - item: The key `item`: items?|item?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func applyInterpretationStep(
+        items: JSONValue? = nil,
+        item: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "file.applyInterpretation",
+            [
+                "items": items?.jsonValue,
+                "item": item?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Check Output File.
     ///
     /// The engine describes its parameters as: {path} → {path, blocked, source?: footage|proxy|project, reason?}: whether an export may be written to path (it may not replace a file the project reads)
@@ -355,6 +379,27 @@ extension EffectsEngine.FileCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "file.checkOutput",
+            [
+                "path": path.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Check Output File. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path} → {path, blocked, source?: footage|proxy|project, reason?}: whether an export may be written to path (it may not replace a file the project reads)
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func checkOutputStep(
+        path: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "file.checkOutput",
             [
                 "path": path.jsonValue
@@ -380,6 +425,22 @@ extension EffectsEngine.FileCommands {
         )
     }
 
+    /// Clear Recent Projects. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func clearRecentStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "file.clearRecent",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Clear Recent Footage.
     ///
     /// The engine describes its parameters as: {}
@@ -391,6 +452,22 @@ extension EffectsEngine.FileCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "file.clearRecentFootage",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Clear Recent Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func clearRecentFootageStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "file.clearRecentFootage",
             [:],
             extra: extra
@@ -419,6 +496,27 @@ extension EffectsEngine.FileCommands {
         )
     }
 
+    /// Close. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func closeStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "file.close",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Close Project.
     ///
     /// The engine describes its parameters as: {}
@@ -430,6 +528,22 @@ extension EffectsEngine.FileCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "file.closeProject",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Close Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func closeProjectStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "file.closeProject",
             [:],
             extra: extra
@@ -458,6 +572,27 @@ extension EffectsEngine.FileCommands {
         )
     }
 
+    /// Collect Files. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {folder}
+    ///
+    /// - Parameters:
+    ///   - folder: The key `folder`: folder
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func collectFilesStep(
+        folder: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "file.collectFiles",
+            [
+                "folder": folder.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Consolidate All Footage.
     ///
     /// The engine describes its parameters as: {}
@@ -469,6 +604,22 @@ extension EffectsEngine.FileCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "file.consolidateFootage",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Consolidate All Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func consolidateFootageStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "file.consolidateFootage",
             [:],
             extra: extra
@@ -512,6 +663,42 @@ extension EffectsEngine.FileCommands {
         )
     }
 
+    /// Create Proxy. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {kind: still|movie, comp?|item?, path?|output? (template), resolution? (default 0.5)}
+    ///
+    /// - Parameters:
+    ///   - kind: The key `kind`: kind: still|movie
+    ///   - comp: The key `comp`: comp?|item?
+    ///   - item: The key `item`: comp?|item?
+    ///   - path: The key `path`: path?|output? (template)
+    ///   - output: The key `output`: path?|output? (template)
+    ///   - resolution: The key `resolution`: resolution? (default 0.5)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func createProxyStep(
+        kind: CreateProxyKind,
+        comp: JSONValue? = nil,
+        item: JSONValue? = nil,
+        path: JSONValue? = nil,
+        output: JSONValue? = nil,
+        resolution: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "file.createProxy",
+            [
+                "kind": kind.jsonValue,
+                "comp": comp?.jsonValue,
+                "item": item?.jsonValue,
+                "path": path?.jsonValue,
+                "output": output?.jsonValue,
+                "resolution": resolution?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Cycle Project Bit Depth.
     ///
     /// The engine describes its parameters as: {}
@@ -523,6 +710,22 @@ extension EffectsEngine.FileCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "file.cycleBitDepth",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Cycle Project Bit Depth. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func cycleBitDepthStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "file.cycleBitDepth",
             [:],
             extra: extra
@@ -557,6 +760,33 @@ extension EffectsEngine.FileCommands {
         )
     }
 
+    /// Adobe After Effects Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path (.aep), allowLosses?: bool (export although parts cannot be exported), dryRun?: bool (only return the report)}
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path (.aep)
+    ///   - allowLosses: The key `allowLosses`: allowLosses?: bool (export although parts cannot be exported)
+    ///   - dryRun: The key `dryRun`: dryRun?: bool (only return the report)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func exportAepStep(
+        path: JSONValue,
+        allowLosses: Bool? = nil,
+        dryRun: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "file.exportAep",
+            [
+                "path": path.jsonValue,
+                "allowLosses": allowLosses?.jsonValue,
+                "dryRun": dryRun?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Lottie JSON.
     ///
     /// The engine describes its parameters as: {comp?, path (.json or .lottie), includeExpressions?: bool, textAsShapes?: bool}
@@ -577,6 +807,36 @@ extension EffectsEngine.FileCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "file.exportLottie",
+            [
+                "comp": comp?.jsonValue,
+                "path": path.jsonValue,
+                "includeExpressions": includeExpressions?.jsonValue,
+                "textAsShapes": textAsShapes?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Lottie JSON. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, path (.json or .lottie), includeExpressions?: bool, textAsShapes?: bool}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - path: The key `path`: path (.json or .lottie)
+    ///   - includeExpressions: The key `includeExpressions`: includeExpressions?: bool
+    ///   - textAsShapes: The key `textAsShapes`: textAsShapes?: bool
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func exportLottieStep(
+        comp: JSONValue? = nil,
+        path: JSONValue,
+        includeExpressions: Bool? = nil,
+        textAsShapes: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "file.exportLottie",
             [
                 "comp": comp?.jsonValue,
@@ -625,6 +885,42 @@ extension EffectsEngine.FileCommands {
         )
     }
 
+    /// Adobe Premiere Pro Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, path (Final Cut Pro XML .xml for Premiere Pro or .fcpxml .otio .edl .aaf .omf), format?: xml|fcpxml|otio|edl|aaf|omf, prerender?: none|unsupported|all, precomps?: nest|prerender, background?: bool (pre-render and write as a job, jobs.list / jobs.wait; returns {job})}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - path: The key `path`: path (Final Cut Pro XML .xml for Premiere Pro or .fcpxml .otio .edl .aaf .omf)
+    ///   - format: The key `format`: format?: xml|fcpxml|otio|edl|aaf|omf
+    ///   - prerender: The key `prerender`: prerender?: none|unsupported|all
+    ///   - precomps: The key `precomps`: precomps?: nest|prerender
+    ///   - background: The key `background`: background?: bool (pre-render and write as a job, jobs.list / jobs.wait; returns {job})
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func exportTimelineStep(
+        comp: JSONValue? = nil,
+        path: JSONValue,
+        format: ExportTimelineFormat? = nil,
+        prerender: ExportTimelinePrerender? = nil,
+        precomps: ExportTimelinePrecomps? = nil,
+        background: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "file.exportTimeline",
+            [
+                "comp": comp?.jsonValue,
+                "path": path.jsonValue,
+                "format": format?.jsonValue,
+                "prerender": prerender?.jsonValue,
+                "precomps": precomps?.jsonValue,
+                "background": background?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Find Missing.
     ///
     /// The engine describes its parameters as: {what: footage|effects|fonts}
@@ -639,6 +935,27 @@ extension EffectsEngine.FileCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "file.findMissing",
+            [
+                "what": what.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Find Missing. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {what: footage|effects|fonts}
+    ///
+    /// - Parameters:
+    ///   - what: The key `what`: what: footage|effects|fonts
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func findMissingStep(
+        what: FindMissingWhat,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "file.findMissing",
             [
                 "what": what.jsonValue
@@ -702,6 +1019,60 @@ extension EffectsEngine.FileCommands {
         )
     }
 
+    /// File. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {paths: [string] (files or folders), sequence?: bool (the Sequence checkbox: true imports numbered stills of one run as one image sequence, one picked file bringing its whole run and several picked files that range; default false: picked or dropped files import as stills, as in After Effects; folders' runs import as sequences; false imports stills and a folder's files individually), alphabetical?: bool (Force Alphabetical Order: every image of that type in the folder, by name), preserveSequenceRuns?: bool (with alphabetical, sort within numbered runs and keep them separate), frameRate?: fps (image sequences; default Settings ▸ Import ▸ Sequence Footage), importAs?: footage|composition|compositionLayerSizes (Photoshop, PhotoCraft, PDF, Illustrator and EPS files), layer?: name|index (footage of one Photoshop layer), page?: number from 1 (PDF / Illustrator page), drag?: bool (dropped files: Settings ▸ Import ▸ Default Drag Import As; files import as stills unless sequence), addToComp?: bool (also add them to the active comp, at time?, index?, position? as in layer.addItem), newComp?: bool (make one new composition of the footage and solids imported, as file.newCompFromSelection with single; a layered file imported as a composition is that composition and gets no other; takes precedence over addToComp), background?: bool (probe the files in a background job, jobs.list / jobs.wait; returns {job})}
+    ///
+    /// - Parameters:
+    ///   - paths: The key `paths`: paths: [string] (files or folders)
+    ///   - sequence: The key `sequence`: sequence?: bool (the Sequence checkbox: true imports numbered stills of one run as one image sequence, one picked file bringing its whole run and several picked files that range; default false: picked or dropped files import as stills, as in After Effects; folders' runs import as sequences; false imports stills and a folder's files individually)
+    ///   - alphabetical: The key `alphabetical`: alphabetical?: bool (Force Alphabetical Order: every image of that type in the folder, by name)
+    ///   - preserveSequenceRuns: The key `preserveSequenceRuns`: preserveSequenceRuns?: bool (with alphabetical, sort within numbered runs and keep them separate)
+    ///   - frameRate: The key `frameRate`: frameRate?: fps (image sequences; default Settings ▸ Import ▸ Sequence Footage)
+    ///   - importAs: The key `importAs`: importAs?: footage|composition|compositionLayerSizes (Photoshop, PhotoCraft, PDF, Illustrator and EPS files)
+    ///   - layer: The key `layer`: layer?: name|index (footage of one Photoshop layer)
+    ///   - page: The key `page`: page?: number from 1 (PDF / Illustrator page)
+    ///   - drag: The key `drag`: drag?: bool (dropped files: Settings ▸ Import ▸ Default Drag Import As; files import as stills unless sequence)
+    ///   - addToComp: The key `addToComp`: addToComp?: bool (also add them to the active comp, at time?, index?, position? as in layer.addItem)
+    ///   - newComp: The key `newComp`: newComp?: bool (make one new composition of the footage and solids imported, as file.newCompFromSelection with single; a layered file imported as a composition is that composition and gets no other; takes precedence over addToComp)
+    ///   - background: The key `background`: background?: bool (probe the files in a background job, jobs.list / jobs.wait; returns {job})
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func importStep(
+        paths: JSONValue,
+        sequence: Bool? = nil,
+        alphabetical: Bool? = nil,
+        preserveSequenceRuns: Bool? = nil,
+        frameRate: Double? = nil,
+        importAs: ImportImportAs? = nil,
+        layer: ItemReference? = nil,
+        page: JSONValue? = nil,
+        drag: Bool? = nil,
+        addToComp: Bool? = nil,
+        newComp: Bool? = nil,
+        background: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "file.import",
+            [
+                "paths": paths.jsonValue,
+                "sequence": sequence?.jsonValue,
+                "alphabetical": alphabetical?.jsonValue,
+                "preserveSequenceRuns": preserveSequenceRuns?.jsonValue,
+                "frameRate": frameRate?.jsonValue,
+                "importAs": importAs?.jsonValue,
+                "layer": layer?.jsonValue,
+                "page": page?.jsonValue,
+                "drag": drag?.jsonValue,
+                "addToComp": addToComp?.jsonValue,
+                "newComp": newComp?.jsonValue,
+                "background": background?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Adobe After Effects Project.
     ///
     /// The engine describes its parameters as: {path (.aep or .aepx), allowLosses?: bool (import although parts cannot be imported), dryRun?: bool (only return the report), applySettings?: bool (take over the file's project settings; default: when the project has no compositions)}
@@ -722,6 +1093,36 @@ extension EffectsEngine.FileCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "file.importAep",
+            [
+                "path": path.jsonValue,
+                "allowLosses": allowLosses?.jsonValue,
+                "dryRun": dryRun?.jsonValue,
+                "applySettings": applySettings?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Adobe After Effects Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path (.aep or .aepx), allowLosses?: bool (import although parts cannot be imported), dryRun?: bool (only return the report), applySettings?: bool (take over the file's project settings; default: when the project has no compositions)}
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path (.aep or .aepx)
+    ///   - allowLosses: The key `allowLosses`: allowLosses?: bool (import although parts cannot be imported)
+    ///   - dryRun: The key `dryRun`: dryRun?: bool (only return the report)
+    ///   - applySettings: The key `applySettings`: applySettings?: bool (take over the file's project settings; default: when the project has no compositions)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func importAepStep(
+        path: JSONValue,
+        allowLosses: Bool? = nil,
+        dryRun: Bool? = nil,
+        applySettings: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "file.importAep",
             [
                 "path": path.jsonValue,
@@ -755,6 +1156,27 @@ extension EffectsEngine.FileCommands {
         )
     }
 
+    /// Lottie. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path (.json or .lottie)}
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path (.json or .lottie)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func importLottieStep(
+        path: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "file.importLottie",
+            [
+                "path": path.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Multiple Files.
     ///
     /// The engine describes its parameters as: {paths: [string]}
@@ -769,6 +1191,27 @@ extension EffectsEngine.FileCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "file.importMultiple",
+            [
+                "paths": paths.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Multiple Files. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {paths: [string]}
+    ///
+    /// - Parameters:
+    ///   - paths: The key `paths`: paths: [string]
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func importMultipleStep(
+        paths: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "file.importMultiple",
             [
                 "paths": paths.jsonValue
@@ -811,6 +1254,39 @@ extension EffectsEngine.FileCommands {
         )
     }
 
+    /// Placeholder. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {name?, width?, height?, frameRate?, duration? (s)}
+    ///
+    /// - Parameters:
+    ///   - name: The key `name`: name?
+    ///   - width: The key `width`: width?
+    ///   - height: The key `height`: height?
+    ///   - frameRate: The key `frameRate`: frameRate?
+    ///   - duration: The key `duration`: duration? (s)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func importPlaceholderStep(
+        name: JSONValue? = nil,
+        width: JSONValue? = nil,
+        height: JSONValue? = nil,
+        frameRate: JSONValue? = nil,
+        duration: Double? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "file.importPlaceholder",
+            [
+                "name": name?.jsonValue,
+                "width": width?.jsonValue,
+                "height": height?.jsonValue,
+                "frameRate": frameRate?.jsonValue,
+                "duration": duration?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// EffectCraft Project.
     ///
     /// The engine describes its parameters as: {path (.ecproj or .ecprojx)} — merges the project into a folder named after the file; returns {folder, items, comps, rootComps, primaryComp (the only root comp, else null), missingMedia, warnings}
@@ -825,6 +1301,27 @@ extension EffectsEngine.FileCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "file.importProject",
+            [
+                "path": path.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// EffectCraft Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path (.ecproj or .ecprojx)} — merges the project into a folder named after the file; returns {folder, items, comps, rootComps, primaryComp (the only root comp, else null), missingMedia, warnings}
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path (.ecproj or .ecprojx)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func importProjectStep(
+        path: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "file.importProject",
             [
                 "path": path.jsonValue
@@ -849,6 +1346,30 @@ extension EffectsEngine.FileCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "file.importRecent",
+            [
+                "index": index?.jsonValue,
+                "path": path?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Import Recent Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {index? | path?}
+    ///
+    /// - Parameters:
+    ///   - index: The key `index`: index? | path?
+    ///   - path: The key `path`: index? | path?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func importRecentStep(
+        index: JSONValue? = nil,
+        path: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "file.importRecent",
             [
                 "index": index?.jsonValue,
@@ -889,6 +1410,36 @@ extension EffectsEngine.FileCommands {
         )
     }
 
+    /// Solid. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {name?, color?, width?, height?}
+    ///
+    /// - Parameters:
+    ///   - name: The key `name`: name?
+    ///   - color: The key `color`: color?
+    ///   - width: The key `width`: width?
+    ///   - height: The key `height`: height?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func importSolidStep(
+        name: JSONValue? = nil,
+        color: JSONValue? = nil,
+        width: JSONValue? = nil,
+        height: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "file.importSolid",
+            [
+                "name": name?.jsonValue,
+                "color": color?.jsonValue,
+                "width": width?.jsonValue,
+                "height": height?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Timeline Interchange File.
     ///
     /// The engine describes its parameters as: {path (.xml Final Cut Pro XML from Premiere Pro or .fcpxml .otio .edl .aaf .omf), format?: auto|xml|fcpxml|otio|edl|aaf|omf, edlFrameRate?: number}
@@ -917,6 +1468,33 @@ extension EffectsEngine.FileCommands {
         )
     }
 
+    /// Timeline Interchange File. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path (.xml Final Cut Pro XML from Premiere Pro or .fcpxml .otio .edl .aaf .omf), format?: auto|xml|fcpxml|otio|edl|aaf|omf, edlFrameRate?: number}
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path (.xml Final Cut Pro XML from Premiere Pro or .fcpxml .otio .edl .aaf .omf)
+    ///   - format: The key `format`: format?: auto|xml|fcpxml|otio|edl|aaf|omf
+    ///   - edlFrameRate: The key `edlFrameRate`: edlFrameRate?: number
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func importTimelineStep(
+        path: JSONValue,
+        format: ImportTimelineFormat? = nil,
+        edlFrameRate: Double? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "file.importTimeline",
+            [
+                "path": path.jsonValue,
+                "format": format?.jsonValue,
+                "edlFrameRate": edlFrameRate?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Vanishing Point (.vpe).
     ///
     /// The engine describes its parameters as: {} (always disabled: undocumented format)
@@ -934,6 +1512,22 @@ extension EffectsEngine.FileCommands {
         )
     }
 
+    /// Vanishing Point (.vpe). The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {} (always disabled: undocumented format)
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func importVanishingPointStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "file.importVanishingPoint",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Increment and Save.
     ///
     /// The engine describes its parameters as: {}
@@ -945,6 +1539,22 @@ extension EffectsEngine.FileCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "file.incrementAndSave",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Increment and Save. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func incrementAndSaveStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "file.incrementAndSave",
             [:],
             extra: extra
@@ -1013,6 +1623,99 @@ extension EffectsEngine.FileCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "file.interpretFootage",
+            [
+                "items": items?.jsonValue,
+                "item": item?.jsonValue,
+                "frameRate": frameRate?.jsonValue,
+                "alpha": alpha?.jsonValue,
+                "guessAlpha": guessAlpha?.jsonValue,
+                "matteColor": matteColor?.jsonValue,
+                "premulColor": premulColor?.jsonValue,
+                "invertAlpha": invertAlpha?.jsonValue,
+                "loop": loop?.jsonValue,
+                "pixelAspect": pixelAspect?.jsonValue,
+                "fields": fields?.jsonValue,
+                "colorProfile": colorProfile?.jsonValue,
+                "linearLight": linearLight?.jsonValue,
+                "preserveRgb": preserveRgb?.jsonValue,
+                "overrideStart": overrideStart?.jsonValue,
+                "startTimecode": startTimecode?.jsonValue,
+                "logConversion": logConversion?.jsonValue,
+                "cineonUnits": cineonUnits?.jsonValue,
+                "convertedBlack": convertedBlack?.jsonValue,
+                "convertedWhite": convertedWhite?.jsonValue,
+                "pointUnits": pointUnits?.jsonValue,
+                "tenBitBlack": tenBitBlack?.jsonValue,
+                "tenBitWhite": tenBitWhite?.jsonValue,
+                "currentGamma": currentGamma?.jsonValue,
+                "highlightRolloff": highlightRolloff?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Main. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {items?|item?, frameRate?: fps|"file", alpha?: straight|premultiplied|ignore|guess, guessAlpha?, matteColor?|premulColor?, invertAlpha?, loop?, pixelAspect?, fields?: off|upper|lower, colorProfile?: srgb|rec709|rec2020|p3|auto, linearLight?, preserveRgb? (the file's values unconverted), overrideStart?: bool (false: Use Source File Timecode), startTimecode?: timecode|frame (Override Start), logConversion? (Cineon Settings of DPX and Cineon files), cineonUnits?: 10bit|8bit|float, convertedBlack?, convertedWhite?, pointUnits?: 10bit|8bit|float (the units of convertedBlack and convertedWhite; default cineonUnits, else the footage's Units), tenBitBlack?, tenBitWhite? (0..1023), currentGamma? (0.1..10), highlightRolloff? (0..100)}
+    ///
+    /// - Parameters:
+    ///   - items: The key `items`: items?|item?
+    ///   - item: The key `item`: items?|item?
+    ///   - frameRate: The key `frameRate`: frameRate?: fps|"file"
+    ///   - alpha: The key `alpha`: alpha?: straight|premultiplied|ignore|guess
+    ///   - guessAlpha: The key `guessAlpha`: guessAlpha?
+    ///   - matteColor: The key `matteColor`: matteColor?|premulColor?
+    ///   - premulColor: The key `premulColor`: matteColor?|premulColor?
+    ///   - invertAlpha: The key `invertAlpha`: invertAlpha?
+    ///   - loop: The key `loop`: loop?
+    ///   - pixelAspect: The key `pixelAspect`: pixelAspect?
+    ///   - fields: The key `fields`: fields?: off|upper|lower
+    ///   - colorProfile: The key `colorProfile`: colorProfile?: srgb|rec709|rec2020|p3|auto
+    ///   - linearLight: The key `linearLight`: linearLight?
+    ///   - preserveRgb: The key `preserveRgb`: preserveRgb? (the file's values unconverted)
+    ///   - overrideStart: The key `overrideStart`: overrideStart?: bool (false: Use Source File Timecode)
+    ///   - startTimecode: The key `startTimecode`: startTimecode?: timecode|frame (Override Start)
+    ///   - logConversion: The key `logConversion`: logConversion? (Cineon Settings of DPX and Cineon files)
+    ///   - cineonUnits: The key `cineonUnits`: cineonUnits?: 10bit|8bit|float
+    ///   - convertedBlack: The key `convertedBlack`: convertedBlack?
+    ///   - convertedWhite: The key `convertedWhite`: convertedWhite?
+    ///   - pointUnits: The key `pointUnits`: pointUnits?: 10bit|8bit|float (the units of convertedBlack and convertedWhite; default cineonUnits, else the footage's Units)
+    ///   - tenBitBlack: The key `tenBitBlack`: tenBitBlack?
+    ///   - tenBitWhite: The key `tenBitWhite`: tenBitWhite? (0..1023)
+    ///   - currentGamma: The key `currentGamma`: currentGamma? (0.1..10)
+    ///   - highlightRolloff: The key `highlightRolloff`: highlightRolloff? (0..100)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func interpretFootageStep(
+        items: JSONValue? = nil,
+        item: JSONValue? = nil,
+        frameRate: JSONValue? = nil,
+        alpha: InterpretFootageAlpha? = nil,
+        guessAlpha: JSONValue? = nil,
+        matteColor: JSONValue? = nil,
+        premulColor: JSONValue? = nil,
+        invertAlpha: JSONValue? = nil,
+        loop: JSONValue? = nil,
+        pixelAspect: JSONValue? = nil,
+        fields: InterpretFootageFields? = nil,
+        colorProfile: InterpretFootageColorProfile? = nil,
+        linearLight: JSONValue? = nil,
+        preserveRgb: JSONValue? = nil,
+        overrideStart: Bool? = nil,
+        startTimecode: JSONValue? = nil,
+        logConversion: JSONValue? = nil,
+        cineonUnits: JSONValue? = nil,
+        convertedBlack: JSONValue? = nil,
+        convertedWhite: JSONValue? = nil,
+        pointUnits: JSONValue? = nil,
+        tenBitBlack: JSONValue? = nil,
+        tenBitWhite: JSONValue? = nil,
+        currentGamma: JSONValue? = nil,
+        highlightRolloff: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "file.interpretFootage",
             [
                 "items": items?.jsonValue,
@@ -1139,6 +1842,99 @@ extension EffectsEngine.FileCommands {
         )
     }
 
+    /// Proxy. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {items?|item?, alpha?, guessAlpha?, matteColor?|premulColor?, invertAlpha?, frameRate?, loop?, pixelAspect?, fields?, colorProfile?, linearLight?, preserveRgb?, overrideStart?, startTimecode? (as file.interpretFootage), logConversion?, cineonUnits?, convertedBlack?, convertedWhite?, pointUnits?, tenBitBlack?, tenBitWhite?, currentGamma?, highlightRolloff? (Cineon Settings of DPX and Cineon proxies)}
+    ///
+    /// - Parameters:
+    ///   - items: The key `items`: items?|item?
+    ///   - item: The key `item`: items?|item?
+    ///   - alpha: The key `alpha`: alpha?
+    ///   - guessAlpha: The key `guessAlpha`: guessAlpha?
+    ///   - matteColor: The key `matteColor`: matteColor?|premulColor?
+    ///   - premulColor: The key `premulColor`: matteColor?|premulColor?
+    ///   - invertAlpha: The key `invertAlpha`: invertAlpha?
+    ///   - frameRate: The key `frameRate`: frameRate?
+    ///   - loop: The key `loop`: loop?
+    ///   - pixelAspect: The key `pixelAspect`: pixelAspect?
+    ///   - fields: The key `fields`: fields?
+    ///   - colorProfile: The key `colorProfile`: colorProfile?
+    ///   - linearLight: The key `linearLight`: linearLight?
+    ///   - preserveRgb: The key `preserveRgb`: preserveRgb?
+    ///   - overrideStart: The key `overrideStart`: overrideStart?
+    ///   - startTimecode: The key `startTimecode`: startTimecode? (as file.interpretFootage)
+    ///   - logConversion: The key `logConversion`: logConversion?
+    ///   - cineonUnits: The key `cineonUnits`: cineonUnits?
+    ///   - convertedBlack: The key `convertedBlack`: convertedBlack?
+    ///   - convertedWhite: The key `convertedWhite`: convertedWhite?
+    ///   - pointUnits: The key `pointUnits`: pointUnits?
+    ///   - tenBitBlack: The key `tenBitBlack`: tenBitBlack?
+    ///   - tenBitWhite: The key `tenBitWhite`: tenBitWhite?
+    ///   - currentGamma: The key `currentGamma`: currentGamma?
+    ///   - highlightRolloff: The key `highlightRolloff`: highlightRolloff? (Cineon Settings of DPX and Cineon proxies)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func interpretProxyStep(
+        items: JSONValue? = nil,
+        item: JSONValue? = nil,
+        alpha: JSONValue? = nil,
+        guessAlpha: JSONValue? = nil,
+        matteColor: JSONValue? = nil,
+        premulColor: JSONValue? = nil,
+        invertAlpha: JSONValue? = nil,
+        frameRate: JSONValue? = nil,
+        loop: JSONValue? = nil,
+        pixelAspect: JSONValue? = nil,
+        fields: JSONValue? = nil,
+        colorProfile: JSONValue? = nil,
+        linearLight: JSONValue? = nil,
+        preserveRgb: JSONValue? = nil,
+        overrideStart: JSONValue? = nil,
+        startTimecode: JSONValue? = nil,
+        logConversion: JSONValue? = nil,
+        cineonUnits: JSONValue? = nil,
+        convertedBlack: JSONValue? = nil,
+        convertedWhite: JSONValue? = nil,
+        pointUnits: JSONValue? = nil,
+        tenBitBlack: JSONValue? = nil,
+        tenBitWhite: JSONValue? = nil,
+        currentGamma: JSONValue? = nil,
+        highlightRolloff: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "file.interpretProxy",
+            [
+                "items": items?.jsonValue,
+                "item": item?.jsonValue,
+                "alpha": alpha?.jsonValue,
+                "guessAlpha": guessAlpha?.jsonValue,
+                "matteColor": matteColor?.jsonValue,
+                "premulColor": premulColor?.jsonValue,
+                "invertAlpha": invertAlpha?.jsonValue,
+                "frameRate": frameRate?.jsonValue,
+                "loop": loop?.jsonValue,
+                "pixelAspect": pixelAspect?.jsonValue,
+                "fields": fields?.jsonValue,
+                "colorProfile": colorProfile?.jsonValue,
+                "linearLight": linearLight?.jsonValue,
+                "preserveRgb": preserveRgb?.jsonValue,
+                "overrideStart": overrideStart?.jsonValue,
+                "startTimecode": startTimecode?.jsonValue,
+                "logConversion": logConversion?.jsonValue,
+                "cineonUnits": cineonUnits?.jsonValue,
+                "convertedBlack": convertedBlack?.jsonValue,
+                "convertedWhite": convertedWhite?.jsonValue,
+                "pointUnits": pointUnits?.jsonValue,
+                "tenBitBlack": tenBitBlack?.jsonValue,
+                "tenBitWhite": tenBitWhite?.jsonValue,
+                "currentGamma": currentGamma?.jsonValue,
+                "highlightRolloff": highlightRolloff?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// New Comp from Selection.
     ///
     /// The engine describes its parameters as: {duration? (s, for stills), single?: bool (one comp for all), dimensionsFrom?: index, sequence?: bool, overlap?: bool, overlapDuration? (s), transition?: off|dissolveFront|crossDissolve, addToRenderQueue?: bool} → {comps}
@@ -1182,6 +1978,48 @@ extension EffectsEngine.FileCommands {
         )
     }
 
+    /// New Comp from Selection. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {duration? (s, for stills), single?: bool (one comp for all), dimensionsFrom?: index, sequence?: bool, overlap?: bool, overlapDuration? (s), transition?: off|dissolveFront|crossDissolve, addToRenderQueue?: bool} → {comps}
+    ///
+    /// - Parameters:
+    ///   - duration: The key `duration`: duration? (s, for stills)
+    ///   - single: The key `single`: single?: bool (one comp for all)
+    ///   - dimensionsFrom: The key `dimensionsFrom`: dimensionsFrom?: index
+    ///   - sequence: The key `sequence`: sequence?: bool
+    ///   - overlap: The key `overlap`: overlap?: bool
+    ///   - overlapDuration: The key `overlapDuration`: overlapDuration? (s)
+    ///   - transition: The key `transition`: transition?: off|dissolveFront|crossDissolve
+    ///   - addToRenderQueue: The key `addToRenderQueue`: addToRenderQueue?: bool
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func newCompFromSelectionStep(
+        duration: JSONValue? = nil,
+        single: Bool? = nil,
+        dimensionsFrom: JSONValue? = nil,
+        sequence: Bool? = nil,
+        overlap: Bool? = nil,
+        overlapDuration: Double? = nil,
+        transition: NewCompFromSelectionTransition? = nil,
+        addToRenderQueue: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "file.newCompFromSelection",
+            [
+                "duration": duration?.jsonValue,
+                "single": single?.jsonValue,
+                "dimensionsFrom": dimensionsFrom?.jsonValue,
+                "sequence": sequence?.jsonValue,
+                "overlap": overlap?.jsonValue,
+                "overlapDuration": overlapDuration?.jsonValue,
+                "transition": transition?.jsonValue,
+                "addToRenderQueue": addToRenderQueue?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// New Project from Template.
     ///
     /// The engine describes its parameters as: {} → the Home screen's Templates tab
@@ -1199,6 +2037,22 @@ extension EffectsEngine.FileCommands {
         )
     }
 
+    /// New Project from Template. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {} → the Home screen's Templates tab
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func newFromTemplateStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "file.newFromTemplate",
+            [:],
+            extra: extra
+        )
+    }
+
     /// New Project.
     ///
     /// The engine describes its parameters as: {}
@@ -1210,6 +2064,22 @@ extension EffectsEngine.FileCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "file.newProject",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// New Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func newProjectStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "file.newProject",
             [:],
             extra: extra
@@ -1238,6 +2108,27 @@ extension EffectsEngine.FileCommands {
         )
     }
 
+    /// Open Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path}
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func openStep(
+        path: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "file.open",
+            [
+                "path": path.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Open Demo Project.
     ///
     /// The engine describes its parameters as: {}
@@ -1249,6 +2140,22 @@ extension EffectsEngine.FileCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "file.openDemoProject",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Open Demo Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func openDemoProjectStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "file.openDemoProject",
             [:],
             extra: extra
@@ -1271,6 +2178,30 @@ extension EffectsEngine.FileCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "file.openRecent",
+            [
+                "index": index?.jsonValue,
+                "path": path?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Open Recent. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {index? | path?}
+    ///
+    /// - Parameters:
+    ///   - index: The key `index`: index? | path?
+    ///   - path: The key `path`: index? | path?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func openRecentStep(
+        index: JSONValue? = nil,
+        path: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "file.openRecent",
             [
                 "index": index?.jsonValue,
@@ -1332,6 +2263,57 @@ extension EffectsEngine.FileCommands {
         )
     }
 
+    /// Project Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {bitDepth?: 8|16|32, colorEngine?: adobe|ocio, workingSpace?: none|srgb|rec709|rec2020|p3|acescg|aces2065, workingGamma?: 2.2|2.4 (with no working space), linearize?, blendLinear?, hdr?: clip|compand|toneMap, outputSpace?: srgb|rec709|rec2020|p3|rec2100pq|rec2100hlg, renderer?: gpu|software, timeDisplay?: timecode|frames|feet35|feet16, frameStart?: 0|1 (Frame Count: Start at 0 / Start at 1)}
+    ///
+    /// - Parameters:
+    ///   - bitDepth: The key `bitDepth`: bitDepth?: 8|16|32
+    ///   - colorEngine: The key `colorEngine`: colorEngine?: adobe|ocio
+    ///   - workingSpace: The key `workingSpace`: workingSpace?: none|srgb|rec709|rec2020|p3|acescg|aces2065
+    ///   - workingGamma: The key `workingGamma`: workingGamma?: 2.2|2.4 (with no working space)
+    ///   - linearize: The key `linearize`: linearize?
+    ///   - blendLinear: The key `blendLinear`: blendLinear?
+    ///   - hdr: The key `hdr`: hdr?: clip|compand|toneMap
+    ///   - outputSpace: The key `outputSpace`: outputSpace?: srgb|rec709|rec2020|p3|rec2100pq|rec2100hlg
+    ///   - renderer: The key `renderer`: renderer?: gpu|software
+    ///   - timeDisplay: The key `timeDisplay`: timeDisplay?: timecode|frames|feet35|feet16
+    ///   - frameStart: The key `frameStart`: frameStart?: 0|1 (Frame Count: Start at 0 / Start at 1)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func projectSettingsStep(
+        bitDepth: JSONValue? = nil,
+        colorEngine: ProjectSettingsColorEngine? = nil,
+        workingSpace: ProjectSettingsWorkingSpace? = nil,
+        workingGamma: JSONValue? = nil,
+        linearize: JSONValue? = nil,
+        blendLinear: JSONValue? = nil,
+        hdr: ProjectSettingsHdr? = nil,
+        outputSpace: ProjectSettingsOutputSpace? = nil,
+        renderer: ProjectSettingsRenderer? = nil,
+        timeDisplay: JSONValue? = nil,
+        frameStart: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "file.projectSettings",
+            [
+                "bitDepth": bitDepth?.jsonValue,
+                "colorEngine": colorEngine?.jsonValue,
+                "workingSpace": workingSpace?.jsonValue,
+                "workingGamma": workingGamma?.jsonValue,
+                "linearize": linearize?.jsonValue,
+                "blendLinear": blendLinear?.jsonValue,
+                "hdr": hdr?.jsonValue,
+                "outputSpace": outputSpace?.jsonValue,
+                "renderer": renderer?.jsonValue,
+                "timeDisplay": timeDisplay?.jsonValue,
+                "frameStart": frameStart?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Auto-Save Status.
     ///
     /// The engine describes its parameters as: {}
@@ -1349,6 +2331,22 @@ extension EffectsEngine.FileCommands {
         )
     }
 
+    /// Auto-Save Status. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func recoveryInfoStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "file.recoveryInfo",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Reduce Project.
     ///
     /// The engine describes its parameters as: {} (keeps the selected comps and what they use)
@@ -1360,6 +2358,22 @@ extension EffectsEngine.FileCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "file.reduceProject",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Reduce Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {} (keeps the selected comps and what they use)
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func reduceProjectStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "file.reduceProject",
             [:],
             extra: extra
@@ -1384,6 +2398,33 @@ extension EffectsEngine.FileCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "file.relinkFootage",
+            [
+                "folder": folder.jsonValue,
+                "dryRun": dryRun?.jsonValue,
+                "wait": wait?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Relink Missing Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {folder: string (recursive desktop search, no symlinks; max 100000 entries), dryRun?: bool (report only), wait?: bool (return results inline; otherwise jobs.list/jobs.wait)} — relinks only unique exact filenames with compatible metadata; preserves interpretation and sequence ranges. Reports high/low confidence and ambiguous, incompatible, unsupported or notFound items.
+    ///
+    /// - Parameters:
+    ///   - folder: The key `folder`: folder: string (recursive desktop search, no symlinks; max 100000 entries)
+    ///   - dryRun: The key `dryRun`: dryRun?: bool (report only)
+    ///   - wait: The key `wait`: wait?: bool (return results inline; otherwise jobs.list/jobs.wait)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func relinkFootageStep(
+        folder: String,
+        dryRun: Bool? = nil,
+        wait: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "file.relinkFootage",
             [
                 "folder": folder.jsonValue,
@@ -1419,6 +2460,30 @@ extension EffectsEngine.FileCommands {
         )
     }
 
+    /// Reload Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {items?|item?}
+    ///
+    /// - Parameters:
+    ///   - items: The key `items`: items?|item?
+    ///   - item: The key `item`: items?|item?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func reloadFootageStep(
+        items: JSONValue? = nil,
+        item: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "file.reloadFootage",
+            [
+                "items": items?.jsonValue,
+                "item": item?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Remember Interpretation.
     ///
     /// The engine describes its parameters as: {item?}
@@ -1441,6 +2506,27 @@ extension EffectsEngine.FileCommands {
         )
     }
 
+    /// Remember Interpretation. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {item?}
+    ///
+    /// - Parameters:
+    ///   - item: The key `item`: item?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func rememberInterpretationStep(
+        item: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "file.rememberInterpretation",
+            [
+                "item": item?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Remove Unused Footage.
     ///
     /// The engine describes its parameters as: {}
@@ -1452,6 +2538,22 @@ extension EffectsEngine.FileCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "file.removeUnusedFootage",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Remove Unused Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func removeUnusedFootageStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "file.removeUnusedFootage",
             [:],
             extra: extra
@@ -1489,6 +2591,36 @@ extension EffectsEngine.FileCommands {
         )
     }
 
+    /// File. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path, item?, sequence?: bool (a numbered still brings its image sequence; default: the item keeps its kind, so a still stays a still and a sequence stays a sequence), alphabetical?: bool}
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path
+    ///   - item: The key `item`: item?
+    ///   - sequence: The key `sequence`: sequence?: bool (a numbered still brings its image sequence; default: the item keeps its kind, so a still stays a still and a sequence stays a sequence)
+    ///   - alphabetical: The key `alphabetical`: alphabetical?: bool
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func replaceFootageStep(
+        path: JSONValue,
+        item: JSONValue? = nil,
+        sequence: Bool? = nil,
+        alphabetical: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "file.replaceFootage",
+            [
+                "path": path.jsonValue,
+                "item": item?.jsonValue,
+                "sequence": sequence?.jsonValue,
+                "alphabetical": alphabetical?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// With Layered Comp.
     ///
     /// The engine describes its parameters as: {item?}
@@ -1503,6 +2635,27 @@ extension EffectsEngine.FileCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "file.replaceWithLayeredComp",
+            [
+                "item": item?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// With Layered Comp. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {item?}
+    ///
+    /// - Parameters:
+    ///   - item: The key `item`: item?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func replaceWithLayeredCompStep(
+        item: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "file.replaceWithLayeredComp",
             [
                 "item": item?.jsonValue
@@ -1545,6 +2698,39 @@ extension EffectsEngine.FileCommands {
         )
     }
 
+    /// Placeholder. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {item?, width?, height?, frameRate?, duration?}
+    ///
+    /// - Parameters:
+    ///   - item: The key `item`: item?
+    ///   - width: The key `width`: width?
+    ///   - height: The key `height`: height?
+    ///   - frameRate: The key `frameRate`: frameRate?
+    ///   - duration: The key `duration`: duration?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func replaceWithPlaceholderStep(
+        item: JSONValue? = nil,
+        width: JSONValue? = nil,
+        height: JSONValue? = nil,
+        frameRate: JSONValue? = nil,
+        duration: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "file.replaceWithPlaceholder",
+            [
+                "item": item?.jsonValue,
+                "width": width?.jsonValue,
+                "height": height?.jsonValue,
+                "frameRate": frameRate?.jsonValue,
+                "duration": duration?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Replace with Precomposition.
     ///
     /// The engine describes its parameters as: {item?}
@@ -1559,6 +2745,27 @@ extension EffectsEngine.FileCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "file.replaceWithPrecomp",
+            [
+                "item": item?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Replace with Precomposition. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {item?}
+    ///
+    /// - Parameters:
+    ///   - item: The key `item`: item?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func replaceWithPrecompStep(
+        item: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "file.replaceWithPrecomp",
             [
                 "item": item?.jsonValue
@@ -1598,6 +2805,36 @@ extension EffectsEngine.FileCommands {
         )
     }
 
+    /// Solid. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {item?, color?, width?, height?}
+    ///
+    /// - Parameters:
+    ///   - item: The key `item`: item?
+    ///   - color: The key `color`: color?
+    ///   - width: The key `width`: width?
+    ///   - height: The key `height`: height?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func replaceWithSolidStep(
+        item: JSONValue? = nil,
+        color: JSONValue? = nil,
+        width: JSONValue? = nil,
+        height: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "file.replaceWithSolid",
+            [
+                "item": item?.jsonValue,
+                "color": color?.jsonValue,
+                "width": width?.jsonValue,
+                "height": height?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Revert.
     ///
     /// The engine describes its parameters as: {}
@@ -1609,6 +2846,22 @@ extension EffectsEngine.FileCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "file.revert",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Revert. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func revertStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "file.revert",
             [:],
             extra: extra
@@ -1629,6 +2882,27 @@ extension EffectsEngine.FileCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "file.save",
+            [
+                "path": path?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Save. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path?}
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func saveStep(
+        path: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "file.save",
             [
                 "path": path?.jsonValue
@@ -1659,6 +2933,27 @@ extension EffectsEngine.FileCommands {
         )
     }
 
+    /// Save As. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path}
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func saveAsStep(
+        path: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "file.saveAs",
+            [
+                "path": path.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Save a Copy.
     ///
     /// The engine describes its parameters as: {path}
@@ -1681,6 +2976,27 @@ extension EffectsEngine.FileCommands {
         )
     }
 
+    /// Save a Copy. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path}
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func saveCopyStep(
+        path: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "file.saveCopy",
+            [
+                "path": path.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Save a Copy As XML.
     ///
     /// The engine describes its parameters as: {path: .ecprojx}
@@ -1695,6 +3011,27 @@ extension EffectsEngine.FileCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "file.saveCopyAsXml",
+            [
+                "path": path.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Save a Copy As XML. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path: .ecprojx}
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path: .ecprojx
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func saveCopyAsXmlStep(
+        path: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "file.saveCopyAsXml",
             [
                 "path": path.jsonValue
@@ -1731,6 +3068,33 @@ extension EffectsEngine.FileCommands {
         )
     }
 
+    /// File. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path, items?|item?}
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path
+    ///   - items: The key `items`: items?|item?
+    ///   - item: The key `item`: items?|item?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setProxyStep(
+        path: JSONValue,
+        items: JSONValue? = nil,
+        item: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "file.setProxy",
+            [
+                "path": path.jsonValue,
+                "items": items?.jsonValue,
+                "item": item?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// None.
     ///
     /// The engine describes its parameters as: {items?|item?}
@@ -1747,6 +3111,30 @@ extension EffectsEngine.FileCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "file.setProxyNone",
+            [
+                "items": items?.jsonValue,
+                "item": item?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// None. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {items?|item?}
+    ///
+    /// - Parameters:
+    ///   - items: The key `items`: items?|item?
+    ///   - item: The key `item`: items?|item?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setProxyNoneStep(
+        items: JSONValue? = nil,
+        item: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "file.setProxyNone",
             [
                 "items": items?.jsonValue,
@@ -1773,6 +3161,22 @@ extension EffectsEngine.FileCommands {
         )
     }
 
+    /// Timeline Interchange Formats. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func timelineFormatsStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "file.timelineFormats",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Use Proxy.
     ///
     /// The engine describes its parameters as: {items?|item?, on?}
@@ -1791,6 +3195,33 @@ extension EffectsEngine.FileCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "file.useProxy",
+            [
+                "items": items?.jsonValue,
+                "item": item?.jsonValue,
+                "on": on?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Use Proxy. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {items?|item?, on?}
+    ///
+    /// - Parameters:
+    ///   - items: The key `items`: items?|item?
+    ///   - item: The key `item`: items?|item?
+    ///   - on: The key `on`: on?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func useProxyStep(
+        items: JSONValue? = nil,
+        item: JSONValue? = nil,
+        on: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "file.useProxy",
             [
                 "items": items?.jsonValue,

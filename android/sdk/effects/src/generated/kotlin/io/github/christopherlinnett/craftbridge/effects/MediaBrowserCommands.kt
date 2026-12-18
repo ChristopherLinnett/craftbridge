@@ -193,4 +193,186 @@ public class MediaBrowserCommands internal constructor(
             extra,
             "path" to path?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Media Browser Action. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {action}: an action from mediaBrowser.list's `actions` (web: openFolder, addFiles,
+         *  uploadFolder)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param action The key `action`: action
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun actionStep(
+            vararg namedOnly: NamedArguments,
+            action: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "mediaBrowser.action",
+                extra,
+                "action" to action.jsonValue,
+            )
+
+        /**
+         * Add to Favorites. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {path?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param path The key `path`: path?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun addFavoriteStep(
+            vararg namedOnly: NamedArguments,
+            path: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "mediaBrowser.addFavorite",
+                extra,
+                "path" to path?.jsonValue,
+            )
+
+        /**
+         * File Info. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {path}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param path The key `path`: path
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun fileInfoStep(
+            vararg namedOnly: NamedArguments,
+            path: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "mediaBrowser.fileInfo",
+                extra,
+                "path" to path.jsonValue,
+            )
+
+        /**
+         * Go to Folder. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {path?: folder | "..", importableOnly?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param path The key `path`: path?: folder | ".."
+         * @param importableOnly The key `importableOnly`: importableOnly?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun goStep(
+            vararg namedOnly: NamedArguments,
+            path: JSONValue? = null,
+            importableOnly: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "mediaBrowser.go",
+                extra,
+                "path" to path?.jsonValue,
+                "importableOnly" to importableOnly?.jsonValue,
+            )
+
+        /**
+         * Import. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {paths, sequence? (default true: a numbered still brings its image sequence),
+         *  addToComp?, time?, index?, position? (where the layers go, as in layer.addItem)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param paths The key `paths`: paths
+         * @param sequence The key `sequence`: sequence? (default true: a numbered still brings its image sequence)
+         * @param addToComp The key `addToComp`: addToComp?
+         * @param time The key `time`: time?
+         * @param index The key `index`: index?
+         * @param position The key `position`: position? (where the layers go, as in layer.addItem)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun importStep(
+            vararg namedOnly: NamedArguments,
+            paths: JSONValue,
+            sequence: JSONValue? = null,
+            addToComp: JSONValue? = null,
+            time: JSONValue? = null,
+            index: JSONValue? = null,
+            position: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "mediaBrowser.import",
+                extra,
+                "paths" to paths.jsonValue,
+                "sequence" to sequence?.jsonValue,
+                "addToComp" to addToComp?.jsonValue,
+                "time" to time?.jsonValue,
+                "index" to index?.jsonValue,
+                "position" to position?.jsonValue,
+            )
+
+        /**
+         * List Folder. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {path?, importableOnly?, collapseSequences?: each image sequence as one entry}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param path The key `path`: path?
+         * @param importableOnly The key `importableOnly`: importableOnly?
+         * @param collapseSequences The key `collapseSequences`: collapseSequences?: each image sequence as one entry
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun listStep(
+            vararg namedOnly: NamedArguments,
+            path: JSONValue? = null,
+            importableOnly: JSONValue? = null,
+            collapseSequences: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "mediaBrowser.list",
+                extra,
+                "path" to path?.jsonValue,
+                "importableOnly" to importableOnly?.jsonValue,
+                "collapseSequences" to collapseSequences?.jsonValue,
+            )
+
+        /**
+         * Remove from Favorites. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {path?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param path The key `path`: path?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun removeFavoriteStep(
+            vararg namedOnly: NamedArguments,
+            path: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "mediaBrowser.removeFavorite",
+                extra,
+                "path" to path?.jsonValue,
+            )
+    }
 }

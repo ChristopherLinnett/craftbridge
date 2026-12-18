@@ -96,4 +96,88 @@ public class LightCommands internal constructor(
             "comp" to comp?.jsonValue,
             "layers" to layers?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Control Light with Camera. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?, layers?: lights (default selected), camera? (default active), on?: bool
+         *  (default toggle)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param layers The key `layers`: layers?: lights (default selected)
+         * @param camera The key `camera`: camera? (default active)
+         * @param on The key `on`: on?: bool (default toggle)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun controlWithCameraStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            layers: JSONValue? = null,
+            camera: JSONValue? = null,
+            on: Boolean? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "light.controlWithCamera",
+                extra,
+                "comp" to comp?.jsonValue,
+                "layers" to layers?.jsonValue,
+                "camera" to camera?.jsonValue,
+                "on" to on?.jsonValue,
+            )
+
+        /**
+         * Create Environment Light Background Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the
+         *  same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?, layer?: environment light (default selected / first)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param layer The key `layer`: layer?: environment light (default selected / first)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun environmentBackgroundStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            layer: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "light.environmentBackground",
+                extra,
+                "comp" to comp?.jsonValue,
+                "layer" to layer?.jsonValue,
+            )
+
+        /**
+         * Create Lights from 3D Model. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?, layers?: 3D model layers (default selected)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param layers The key `layers`: layers?: 3D model layers (default selected)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun fromModelStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            layers: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "light.fromModel",
+                extra,
+                "comp" to comp?.jsonValue,
+                "layers" to layers?.jsonValue,
+            )
+    }
 }

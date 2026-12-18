@@ -158,13 +158,13 @@ suspend fun addTitleAndCaption(
 ): JSONValue =
     engine.run(
         listOf(
-            RunStep(command = "essential.addText", params = mapOf("comp" to comp, "text" to title.jsonValue)),
-            RunStep(command = "essential.addText", params = mapOf("comp" to comp, "text" to caption.jsonValue)),
+            LayerCommands.newTextStep(text = title.jsonValue, extra = mapOf("comp" to comp)),
+            LayerCommands.newTextStep(text = caption.jsonValue, extra = mapOf("comp" to comp)),
         ),
     )
 ```
 
-`run` reads every step before it runs the first, so a malformed step anywhere runs none of them; it then runs the steps in order and stops at the first that fails, throwing `CommandFailedException` naming that step, while the steps before it keep what they did. Values in and out are `JSONValue`, whose cases mirror JSON; `"text".jsonValue` and `number.jsonValue` lift Kotlin values into it. The [command reference](generated/commands.md) lists every command with its keys, types and requiredness.
+Each command has a typed step beside its typed call, `LayerCommands.newTextStep(...)` for `layer.newText`, which takes the call's own parameters and sends the keys the call sends; `run` and the `engine.batchSteps(steps = ...)` take a list of them, which may mix in a `RunStep(command, params)` for a command no typed step covers. `run` reads every step before it runs the first, so a malformed step anywhere runs none of them; it then runs the steps in order and stops at the first that fails, throwing `CommandFailedException` naming that step, while the steps before it keep what they did. Values in and out are `JSONValue`, whose cases mirror JSON; `"text".jsonValue` and `number.jsonValue` lift Kotlin values into it. The [command reference](generated/commands.md) lists every command with its keys, types and requiredness.
 
 ## Opening a project
 

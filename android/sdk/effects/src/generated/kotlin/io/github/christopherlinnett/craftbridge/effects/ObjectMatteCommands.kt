@@ -198,4 +198,163 @@ public class ObjectMatteCommands internal constructor(
             "layer" to layer?.jsonValue,
             "effect" to effect?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Object Matte. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, effect? (uid: re-prompt this Object Matte instead of adding one), point: [x,
+         *  y] (layer pixels: the object), box?: [x0, y0, x1, y1] (layer pixels, around the object), frame? (reference layer frame;
+         *  default current), track?: follow the object from that frame (default true), before?, after? (frames to follow it; default
+         *  30, up to 600)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param effect The key `effect`: effect? (uid: re-prompt this Object Matte instead of adding one)
+         * @param point The key `point`: point: [x, y] (layer pixels: the object)
+         * @param box The key `box`: box?: [x0, y0, x1, y1] (layer pixels, around the object)
+         * @param frame The key `frame`: frame? (reference layer frame; default current)
+         * @param track The key `track`: track?: follow the object from that frame (default true)
+         * @param before The key `before`: before?
+         * @param after The key `after`: after? (frames to follow it; default 30, up to 600)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun applyStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            effect: JSONValue? = null,
+            point: Vec2,
+            box: JSONValue? = null,
+            frame: JSONValue? = null,
+            track: JSONValue? = null,
+            before: JSONValue? = null,
+            after: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "objectMatte.apply",
+                extra,
+                "layer" to layer?.jsonValue,
+                "effect" to effect?.jsonValue,
+                "point" to point.jsonValue,
+                "box" to box?.jsonValue,
+                "frame" to frame?.jsonValue,
+                "track" to track?.jsonValue,
+                "before" to before?.jsonValue,
+                "after" to after?.jsonValue,
+            )
+
+        /**
+         * Freeze Object Matte. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, effect?, wait?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param effect The key `effect`: effect?
+         * @param wait The key `wait`: wait?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun freezeStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            effect: JSONValue? = null,
+            wait: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "objectMatte.freeze",
+                extra,
+                "layer" to layer?.jsonValue,
+                "effect" to effect?.jsonValue,
+                "wait" to wait?.jsonValue,
+            )
+
+        /**
+         * Track Object Matte. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, effect?, direction?: forward|backward|both, wait?: block until done} (a
+         *  background job like Roto Brush propagation; roto.cancel stops it)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param effect The key `effect`: effect?
+         * @param direction The key `direction`: direction?: forward|backward|both
+         * @param wait The key `wait`: wait?: block until done
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun propagateStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            effect: JSONValue? = null,
+            direction: PropagateDirection? = null,
+            wait: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "objectMatte.propagate",
+                extra,
+                "layer" to layer?.jsonValue,
+                "effect" to effect?.jsonValue,
+                "direction" to direction?.jsonValue,
+                "wait" to wait?.jsonValue,
+            )
+
+        /**
+         * Object Matte Status. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, effect?}: the job's progress, whether the instance is frozen, its frames and
+         *  which are computed
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param effect The key `effect`: effect?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun statusStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            effect: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "objectMatte.status",
+                extra,
+                "layer" to layer?.jsonValue,
+                "effect" to effect?.jsonValue,
+            )
+
+        /**
+         * Unfreeze Object Matte. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, effect?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param effect The key `effect`: effect?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun unfreezeStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            effect: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "objectMatte.unfreeze",
+                extra,
+                "layer" to layer?.jsonValue,
+                "effect" to effect?.jsonValue,
+            )
+    }
 }

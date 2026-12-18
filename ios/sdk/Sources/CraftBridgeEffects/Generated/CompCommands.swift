@@ -136,6 +136,27 @@ extension EffectsEngine.CompCommands {
         )
     }
 
+    /// Activate Most Recent Composition in Hierarchy. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func activateRecentStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "comp.activateRecent",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Add Marker.
     ///
     /// The engine describes its parameters as: {time?, comment?}
@@ -161,6 +182,30 @@ extension EffectsEngine.CompCommands {
         )
     }
 
+    /// Add Marker. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {time?, comment?}
+    ///
+    /// - Parameters:
+    ///   - time: The key `time`: time?
+    ///   - comment: The key `comment`: comment?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func addMarkerStep(
+        time: JSONValue? = nil,
+        comment: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "comp.addMarker",
+            [
+                "time": time?.jsonValue,
+                "comment": comment?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Close Composition.
     ///
     /// The engine describes its parameters as: {comp?}
@@ -175,6 +220,27 @@ extension EffectsEngine.CompCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "comp.close",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Close Composition. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func closeStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "comp.close",
             [
                 "comp": comp?.jsonValue
@@ -211,6 +277,33 @@ extension EffectsEngine.CompCommands {
         )
     }
 
+    /// Copy Frame to Clipboard. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, time?, scale?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - time: The key `time`: time?
+    ///   - scale: The key `scale`: scale?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func copyFrameStep(
+        comp: JSONValue? = nil,
+        time: JSONValue? = nil,
+        scale: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "comp.copyFrame",
+            [
+                "comp": comp?.jsonValue,
+                "time": time?.jsonValue,
+                "scale": scale?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Crop Comp to Selected Layer(s) Bounds.
     ///
     /// The engine describes its parameters as: {layers?}
@@ -225,6 +318,27 @@ extension EffectsEngine.CompCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "comp.cropToLayerBounds",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Crop Comp to Selected Layer(s) Bounds. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func cropToLayerBoundsStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "comp.cropToLayerBounds",
             [
                 "layers": layers?.jsonValue
@@ -255,6 +369,27 @@ extension EffectsEngine.CompCommands {
         )
     }
 
+    /// Crop Comp to Region of Interest. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func cropToRegionOfInterestStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "comp.cropToRegionOfInterest",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Delete All Markers.
     ///
     /// The engine describes its parameters as: {comp?}
@@ -269,6 +404,27 @@ extension EffectsEngine.CompCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "comp.deleteAllMarkers",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Delete All Markers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func deleteAllMarkersStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "comp.deleteAllMarkers",
             [
                 "comp": comp?.jsonValue
@@ -299,6 +455,27 @@ extension EffectsEngine.CompCommands {
         )
     }
 
+    /// Delete Composition Preset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {name}
+    ///
+    /// - Parameters:
+    ///   - name: The key `name`: name
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func deletePresetStep(
+        name: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "comp.deletePreset",
+            [
+                "name": name.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Composition Flowchart.
     ///
     /// The engine describes its parameters as: {}
@@ -310,6 +487,22 @@ extension EffectsEngine.CompCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "comp.flowchart",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Composition Flowchart. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func flowchartStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "comp.flowchart",
             [:],
             extra: extra
@@ -338,6 +531,27 @@ extension EffectsEngine.CompCommands {
         )
     }
 
+    /// Composition Info. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func infoStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "comp.info",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Composition Mini-Flowchart.
     ///
     /// The engine describes its parameters as: {}
@@ -349,6 +563,22 @@ extension EffectsEngine.CompCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "comp.miniFlowchart",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Composition Mini-Flowchart. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func miniFlowchartStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "comp.miniFlowchart",
             [:],
             extra: extra
@@ -428,6 +658,78 @@ extension EffectsEngine.CompCommands {
         )
     }
 
+    /// New Composition. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {name?, width?, height?, frameRate?, duration? (s), startTime? (s) | startTimecode?, background? [r,g,b]|#hex, pixelAspect?, shutterAngle?, shutterPhase?, motionBlurSamples?, adaptiveSampleLimit? (16–256), preserveFrameRate?: bool, preserveResolution?: bool, renderer?: classic3D|advanced3D, anchor?, open?}
+    ///
+    /// - Parameters:
+    ///   - name: The key `name`: name?
+    ///   - width: The key `width`: width?
+    ///   - height: The key `height`: height?
+    ///   - frameRate: The key `frameRate`: frameRate?
+    ///   - duration: The key `duration`: duration? (s)
+    ///   - startTime: The key `startTime`: startTime? (s) | startTimecode?
+    ///   - startTimecode: The key `startTimecode`: startTime? (s) | startTimecode?
+    ///   - background: The key `background`: background? [r,g,b]|#hex
+    ///   - pixelAspect: The key `pixelAspect`: pixelAspect?
+    ///   - shutterAngle: The key `shutterAngle`: shutterAngle?
+    ///   - shutterPhase: The key `shutterPhase`: shutterPhase?
+    ///   - motionBlurSamples: The key `motionBlurSamples`: motionBlurSamples?
+    ///   - adaptiveSampleLimit: The key `adaptiveSampleLimit`: adaptiveSampleLimit? (16–256)
+    ///   - preserveFrameRate: The key `preserveFrameRate`: preserveFrameRate?: bool
+    ///   - preserveResolution: The key `preserveResolution`: preserveResolution?: bool
+    ///   - renderer: The key `renderer`: renderer?: classic3D|advanced3D
+    ///   - anchor: The key `anchor`: anchor?
+    ///   - open: The key `open`: open?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func newStep(
+        name: JSONValue? = nil,
+        width: JSONValue? = nil,
+        height: JSONValue? = nil,
+        frameRate: JSONValue? = nil,
+        duration: Double? = nil,
+        startTime: JSONValue? = nil,
+        startTimecode: JSONValue? = nil,
+        background: CraftColor? = nil,
+        pixelAspect: JSONValue? = nil,
+        shutterAngle: JSONValue? = nil,
+        shutterPhase: JSONValue? = nil,
+        motionBlurSamples: JSONValue? = nil,
+        adaptiveSampleLimit: Double? = nil,
+        preserveFrameRate: Bool? = nil,
+        preserveResolution: Bool? = nil,
+        renderer: NewRenderer? = nil,
+        anchor: JSONValue? = nil,
+        open: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "comp.new",
+            [
+                "name": name?.jsonValue,
+                "width": width?.jsonValue,
+                "height": height?.jsonValue,
+                "frameRate": frameRate?.jsonValue,
+                "duration": duration?.jsonValue,
+                "startTime": startTime?.jsonValue,
+                "startTimecode": startTimecode?.jsonValue,
+                "background": background?.jsonValue,
+                "pixelAspect": pixelAspect?.jsonValue,
+                "shutterAngle": shutterAngle?.jsonValue,
+                "shutterPhase": shutterPhase?.jsonValue,
+                "motionBlurSamples": motionBlurSamples?.jsonValue,
+                "adaptiveSampleLimit": adaptiveSampleLimit?.jsonValue,
+                "preserveFrameRate": preserveFrameRate?.jsonValue,
+                "preserveResolution": preserveResolution?.jsonValue,
+                "renderer": renderer?.jsonValue,
+                "anchor": anchor?.jsonValue,
+                "open": open?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Open Composition.
     ///
     /// The engine describes its parameters as: {comp: id|name}
@@ -442,6 +744,27 @@ extension EffectsEngine.CompCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "comp.open",
+            [
+                "comp": comp.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Open Composition. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp: id|name}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp: id|name
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func openStep(
+        comp: ItemReference,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "comp.open",
             [
                 "comp": comp.jsonValue
@@ -472,6 +795,27 @@ extension EffectsEngine.CompCommands {
         )
     }
 
+    /// Open in Essential Graphics. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?} → makes it the Essential Graphics panel's Primary composition and shows the panel
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func openInEssentialGraphicsStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "comp.openInEssentialGraphics",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Composition Presets.
     ///
     /// The engine describes its parameters as: {}
@@ -483,6 +827,22 @@ extension EffectsEngine.CompCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "comp.presets",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Composition Presets. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func presetsStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "comp.presets",
             [:],
             extra: extra
@@ -514,6 +874,30 @@ extension EffectsEngine.CompCommands {
         )
     }
 
+    /// Renderer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {renderer?: advanced3d|classic3d (omit to read), value?}
+    ///
+    /// - Parameters:
+    ///   - renderer: The key `renderer`: renderer?: advanced3d|classic3d (omit to read)
+    ///   - value: The key `value`: value?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func rendererStep(
+        renderer: RendererRenderer? = nil,
+        value: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "comp.renderer",
+            [
+                "renderer": renderer?.jsonValue,
+                "value": value?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Responsive Design — Time.
     ///
     /// The engine describes its parameters as: {op: intro|outro|workArea}
@@ -528,6 +912,27 @@ extension EffectsEngine.CompCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "comp.responsiveTime",
+            [
+                "op": op.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Responsive Design — Time. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {op: intro|outro|workArea}
+    ///
+    /// - Parameters:
+    ///   - op: The key `op`: op: intro|outro|workArea
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func responsiveTimeStep(
+        op: ResponsiveTimeOp,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "comp.responsiveTime",
             [
                 "op": op.jsonValue
@@ -558,6 +963,27 @@ extension EffectsEngine.CompCommands {
         )
     }
 
+    /// Reveal Composition in Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func revealInProjectStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "comp.revealInProject",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// File.
     ///
     /// The engine describes its parameters as: {path (.png; with queue: an output path or template), time?, scale?, queue?: bool (add a Render Queue item from the Frame Default templates instead of writing now), transparent?: bool (default true)}
@@ -580,6 +1006,39 @@ extension EffectsEngine.CompCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "comp.saveFrameAs",
+            [
+                "path": path.jsonValue,
+                "time": time?.jsonValue,
+                "scale": scale?.jsonValue,
+                "queue": queue?.jsonValue,
+                "transparent": transparent?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// File. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path (.png; with queue: an output path or template), time?, scale?, queue?: bool (add a Render Queue item from the Frame Default templates instead of writing now), transparent?: bool (default true)}
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path (.png; with queue: an output path or template)
+    ///   - time: The key `time`: time?
+    ///   - scale: The key `scale`: scale?
+    ///   - queue: The key `queue`: queue?: bool (add a Render Queue item from the Frame Default templates instead of writing now)
+    ///   - transparent: The key `transparent`: transparent?: bool (default true)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func saveFrameAsStep(
+        path: JSONValue,
+        time: JSONValue? = nil,
+        scale: JSONValue? = nil,
+        queue: Bool? = nil,
+        transparent: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "comp.saveFrameAs",
             [
                 "path": path.jsonValue,
@@ -623,6 +1082,36 @@ extension EffectsEngine.CompCommands {
         )
     }
 
+    /// ProEXR. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path (.exr), comp?, time?, scale?} → a multi-layer OpenEXR: composite R,G,B,A + `<layer>.R/G/B/A` per layer (linear, premultiplied)
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path (.exr)
+    ///   - comp: The key `comp`: comp?
+    ///   - time: The key `time`: time?
+    ///   - scale: The key `scale`: scale?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func saveFrameAsExrStep(
+        path: JSONValue,
+        comp: JSONValue? = nil,
+        time: JSONValue? = nil,
+        scale: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "comp.saveFrameAsExr",
+            [
+                "path": path.jsonValue,
+                "comp": comp?.jsonValue,
+                "time": time?.jsonValue,
+                "scale": scale?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Photoshop Layers.
     ///
     /// The engine describes its parameters as: {path (.psd), comp?, time?, scale?} → a layered PSD: one layer per visible comp layer (blend mode, opacity) + the merged frame
@@ -643,6 +1132,36 @@ extension EffectsEngine.CompCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "comp.saveFrameAsPsd",
+            [
+                "path": path.jsonValue,
+                "comp": comp?.jsonValue,
+                "time": time?.jsonValue,
+                "scale": scale?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Photoshop Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path (.psd), comp?, time?, scale?} → a layered PSD: one layer per visible comp layer (blend mode, opacity) + the merged frame
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path (.psd)
+    ///   - comp: The key `comp`: comp?
+    ///   - time: The key `time`: time?
+    ///   - scale: The key `scale`: scale?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func saveFrameAsPsdStep(
+        path: JSONValue,
+        comp: JSONValue? = nil,
+        time: JSONValue? = nil,
+        scale: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "comp.saveFrameAsPsd",
             [
                 "path": path.jsonValue,
@@ -688,6 +1207,39 @@ extension EffectsEngine.CompCommands {
         )
     }
 
+    /// Save Composition Preset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {name, width, height, pixelAspect, frameRate} (replaces a saved preset with the same name)
+    ///
+    /// - Parameters:
+    ///   - name: The key `name`: name
+    ///   - width: The key `width`: width
+    ///   - height: The key `height`: height
+    ///   - pixelAspect: The key `pixelAspect`: pixelAspect
+    ///   - frameRate: The key `frameRate`: frameRate
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func savePresetStep(
+        name: JSONValue,
+        width: JSONValue,
+        height: JSONValue,
+        pixelAspect: JSONValue,
+        frameRate: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "comp.savePreset",
+            [
+                "name": name.jsonValue,
+                "width": width.jsonValue,
+                "height": height.jsonValue,
+                "pixelAspect": pixelAspect.jsonValue,
+                "frameRate": frameRate.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Scale Composition.
     ///
     /// The engine describes its parameters as: {comp?, factor? (2 = twice the size) | width? | height? (the other side keeps the aspect ratio)}
@@ -719,6 +1271,36 @@ extension EffectsEngine.CompCommands {
         )
     }
 
+    /// Scale Composition. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, factor? (2 = twice the size) | width? | height? (the other side keeps the aspect ratio)}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - factor: The key `factor`: factor? (2 = twice the size) | width? | height? (the other side keeps the aspect ratio)
+    ///   - width: The key `width`: factor? (2 = twice the size) | width? | height? (the other side keeps the aspect ratio)
+    ///   - height: The key `height`: factor? (2 = twice the size) | width? | height? (the other side keeps the aspect ratio)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func scaleStep(
+        comp: JSONValue? = nil,
+        factor: JSONValue? = nil,
+        width: JSONValue? = nil,
+        height: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "comp.scale",
+            [
+                "comp": comp?.jsonValue,
+                "factor": factor?.jsonValue,
+                "width": width?.jsonValue,
+                "height": height?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Set Poster Time.
     ///
     /// The engine describes its parameters as: {}
@@ -730,6 +1312,22 @@ extension EffectsEngine.CompCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "comp.setPosterTime",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Set Poster Time. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setPosterTimeStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "comp.setPosterTime",
             [:],
             extra: extra
@@ -752,6 +1350,30 @@ extension EffectsEngine.CompCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "comp.setSwitch",
+            [
+                "switch": switchValue.jsonValue,
+                "value": value?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Composition Switch. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {switch: hideShy|motionBlur|frameBlending|draft3d, value?}
+    ///
+    /// - Parameters:
+    ///   - switchValue: The key `switch`: switch: hideShy|motionBlur|frameBlending|draft3d
+    ///   - value: The key `value`: value?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setSwitchStep(
+        `switch` switchValue: SetSwitchSwitch,
+        value: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "comp.setSwitch",
             [
                 "switch": switchValue.jsonValue,
@@ -834,6 +1456,78 @@ extension EffectsEngine.CompCommands {
         )
     }
 
+    /// Composition Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, name?, width?, height?, anchor? 0-8 (resize anchor, 4 = center), frameRate?, duration?, startTime? (s) | startTimecode?, background?, shutterAngle?, shutterPhase?, motionBlurSamples?, adaptiveSampleLimit? (16–256), preserveFrameRate?: bool (nested or in the render queue it shows only its own frames), preserveResolution?: bool (nested, it renders at full size), pixelAspect?, renderer?: classic3D|advanced3D}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - name: The key `name`: name?
+    ///   - width: The key `width`: width?
+    ///   - height: The key `height`: height?
+    ///   - anchor: The key `anchor`: anchor? 0-8 (resize anchor, 4 = center)
+    ///   - frameRate: The key `frameRate`: frameRate?
+    ///   - duration: The key `duration`: duration?
+    ///   - startTime: The key `startTime`: startTime? (s) | startTimecode?
+    ///   - startTimecode: The key `startTimecode`: startTime? (s) | startTimecode?
+    ///   - background: The key `background`: background?
+    ///   - shutterAngle: The key `shutterAngle`: shutterAngle?
+    ///   - shutterPhase: The key `shutterPhase`: shutterPhase?
+    ///   - motionBlurSamples: The key `motionBlurSamples`: motionBlurSamples?
+    ///   - adaptiveSampleLimit: The key `adaptiveSampleLimit`: adaptiveSampleLimit? (16–256)
+    ///   - preserveFrameRate: The key `preserveFrameRate`: preserveFrameRate?: bool (nested or in the render queue it shows only its own frames)
+    ///   - preserveResolution: The key `preserveResolution`: preserveResolution?: bool (nested, it renders at full size)
+    ///   - pixelAspect: The key `pixelAspect`: pixelAspect?
+    ///   - renderer: The key `renderer`: renderer?: classic3D|advanced3D
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func settingsStep(
+        comp: JSONValue? = nil,
+        name: JSONValue? = nil,
+        width: JSONValue? = nil,
+        height: JSONValue? = nil,
+        anchor: JSONValue? = nil,
+        frameRate: JSONValue? = nil,
+        duration: JSONValue? = nil,
+        startTime: JSONValue? = nil,
+        startTimecode: JSONValue? = nil,
+        background: JSONValue? = nil,
+        shutterAngle: JSONValue? = nil,
+        shutterPhase: JSONValue? = nil,
+        motionBlurSamples: JSONValue? = nil,
+        adaptiveSampleLimit: Double? = nil,
+        preserveFrameRate: Bool? = nil,
+        preserveResolution: Bool? = nil,
+        pixelAspect: JSONValue? = nil,
+        renderer: SettingsRenderer? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "comp.settings",
+            [
+                "comp": comp?.jsonValue,
+                "name": name?.jsonValue,
+                "width": width?.jsonValue,
+                "height": height?.jsonValue,
+                "anchor": anchor?.jsonValue,
+                "frameRate": frameRate?.jsonValue,
+                "duration": duration?.jsonValue,
+                "startTime": startTime?.jsonValue,
+                "startTimecode": startTimecode?.jsonValue,
+                "background": background?.jsonValue,
+                "shutterAngle": shutterAngle?.jsonValue,
+                "shutterPhase": shutterPhase?.jsonValue,
+                "motionBlurSamples": motionBlurSamples?.jsonValue,
+                "adaptiveSampleLimit": adaptiveSampleLimit?.jsonValue,
+                "preserveFrameRate": preserveFrameRate?.jsonValue,
+                "preserveResolution": preserveResolution?.jsonValue,
+                "pixelAspect": pixelAspect?.jsonValue,
+                "renderer": renderer?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Trim Comp to Work Area.
     ///
     /// The engine describes its parameters as: {comp?}
@@ -848,6 +1542,27 @@ extension EffectsEngine.CompCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "comp.trimToWorkArea",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Trim Comp to Work Area. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func trimToWorkAreaStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "comp.trimToWorkArea",
             [
                 "comp": comp?.jsonValue
@@ -884,6 +1599,33 @@ extension EffectsEngine.CompCommands {
         )
     }
 
+    /// Set Work Area. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {start?, end?, set?: begin|end (at CTI)}
+    ///
+    /// - Parameters:
+    ///   - start: The key `start`: start?
+    ///   - end: The key `end`: end?
+    ///   - set: The key `set`: set?: begin|end (at CTI)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func workAreaStep(
+        start: JSONValue? = nil,
+        end: JSONValue? = nil,
+        set: WorkAreaSet? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "comp.workArea",
+            [
+                "start": start?.jsonValue,
+                "end": end?.jsonValue,
+                "set": set?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Set Work Area to Selected Layers.
     ///
     /// The engine describes its parameters as: {comp?, layers? (default the selected layers; the whole composition with none)}
@@ -900,6 +1642,30 @@ extension EffectsEngine.CompCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "comp.workAreaToSelection",
+            [
+                "comp": comp?.jsonValue,
+                "layers": layers?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Set Work Area to Selected Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, layers? (default the selected layers; the whole composition with none)}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - layers: The key `layers`: layers? (default the selected layers; the whole composition with none)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func workAreaToSelectionStep(
+        comp: JSONValue? = nil,
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "comp.workAreaToSelection",
             [
                 "comp": comp?.jsonValue,

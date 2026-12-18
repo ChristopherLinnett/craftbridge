@@ -39,4 +39,25 @@ extension EffectsEngine.JournalCommands {
             extra: extra
         )
     }
+
+    /// Export Command Journal. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path? (write the script there)} → {script, steps} or {path, steps}: the commands run since the project was last opened, as a replay script (docs/agents.md, Repro scripts)
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path? (write the script there)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func exportStep(
+        path: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "journal.export",
+            [
+                "path": path?.jsonValue
+            ],
+            extra: extra
+        )
+    }
 }

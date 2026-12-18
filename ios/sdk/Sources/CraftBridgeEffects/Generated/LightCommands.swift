@@ -49,6 +49,36 @@ extension EffectsEngine.LightCommands {
         )
     }
 
+    /// Control Light with Camera. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, layers?: lights (default selected), camera? (default active), on?: bool (default toggle)}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - layers: The key `layers`: layers?: lights (default selected)
+    ///   - camera: The key `camera`: camera? (default active)
+    ///   - on: The key `on`: on?: bool (default toggle)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func controlWithCameraStep(
+        comp: JSONValue? = nil,
+        layers: JSONValue? = nil,
+        camera: JSONValue? = nil,
+        on: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "light.controlWithCamera",
+            [
+                "comp": comp?.jsonValue,
+                "layers": layers?.jsonValue,
+                "camera": camera?.jsonValue,
+                "on": on?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Create Environment Light Background Layer.
     ///
     /// The engine describes its parameters as: {comp?, layer?: environment light (default selected / first)}
@@ -74,6 +104,30 @@ extension EffectsEngine.LightCommands {
         )
     }
 
+    /// Create Environment Light Background Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, layer?: environment light (default selected / first)}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - layer: The key `layer`: layer?: environment light (default selected / first)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func environmentBackgroundStep(
+        comp: JSONValue? = nil,
+        layer: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "light.environmentBackground",
+            [
+                "comp": comp?.jsonValue,
+                "layer": layer?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Create Lights from 3D Model.
     ///
     /// The engine describes its parameters as: {comp?, layers?: 3D model layers (default selected)}
@@ -90,6 +144,30 @@ extension EffectsEngine.LightCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "light.fromModel",
+            [
+                "comp": comp?.jsonValue,
+                "layers": layers?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Create Lights from 3D Model. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, layers?: 3D model layers (default selected)}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - layers: The key `layers`: layers?: 3D model layers (default selected)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func fromModelStep(
+        comp: JSONValue? = nil,
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "light.fromModel",
             [
                 "comp": comp?.jsonValue,

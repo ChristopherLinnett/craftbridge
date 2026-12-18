@@ -44,8 +44,8 @@
         caption: String
     ) async throws -> JSONValue {
         try await engine.run([
-            ("essential.addText", ["comp": comp.jsonValue, "text": .string(title)]),
-            ("essential.addText", ["comp": comp.jsonValue, "text": .string(caption)]),
+            EffectsEngine.LayerCommands.newTextStep(text: .string(title), extra: ["comp": comp.jsonValue]),
+            EffectsEngine.LayerCommands.newTextStep(text: .string(caption), extra: ["comp": comp.jsonValue]),
         ])
     }
 

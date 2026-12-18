@@ -43,6 +43,30 @@ extension EffectsEngine.ShapeDashesCommands {
         )
     }
 
+    /// Add Dash or Gap. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, prop?: stroke uid}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - prop: The key `prop`: prop?: stroke uid
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func addStep(
+        layer: JSONValue? = nil,
+        prop: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "shape.dashes.add",
+            [
+                "layer": layer?.jsonValue,
+                "prop": prop?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Remove Dash or Gap.
     ///
     /// The engine describes its parameters as: {layer?, prop?: stroke uid}
@@ -59,6 +83,30 @@ extension EffectsEngine.ShapeDashesCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "shape.dashes.remove",
+            [
+                "layer": layer?.jsonValue,
+                "prop": prop?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Remove Dash or Gap. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, prop?: stroke uid}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - prop: The key `prop`: prop?: stroke uid
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func removeStep(
+        layer: JSONValue? = nil,
+        prop: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "shape.dashes.remove",
             [
                 "layer": layer?.jsonValue,

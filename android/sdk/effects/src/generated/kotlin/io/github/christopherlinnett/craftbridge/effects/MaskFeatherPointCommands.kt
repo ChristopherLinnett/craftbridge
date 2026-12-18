@@ -162,4 +162,153 @@ public class MaskFeatherPointCommands internal constructor(
             "tension" to tension?.jsonValue,
             "merge" to merge?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Add Mask Feather Point. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, mask, segment?, t?: 0..1, point?: [x,y] (layer space), radius? (px, negative
+         *  = inner), tension? (%)} → {index}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param mask The key `mask`: mask
+         * @param segment The key `segment`: segment?
+         * @param t The key `t`: t?: 0..1
+         * @param point The key `point`: point?: [x,y] (layer space)
+         * @param radius The key `radius`: radius? (px, negative = inner)
+         * @param tension The key `tension`: tension? (%)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun addStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            mask: JSONValue,
+            segment: JSONValue? = null,
+            t: JSONValue? = null,
+            point: Vec2? = null,
+            radius: JSONValue? = null,
+            tension: Double? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "mask.featherPoint.add",
+                extra,
+                "layer" to layer?.jsonValue,
+                "mask" to mask.jsonValue,
+                "segment" to segment?.jsonValue,
+                "t" to t?.jsonValue,
+                "point" to point?.jsonValue,
+                "radius" to radius?.jsonValue,
+                "tension" to tension?.jsonValue,
+            )
+
+        /**
+         * Mask Feather Points. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, mask}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param mask The key `mask`: mask
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun listStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            mask: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "mask.featherPoint.list",
+                extra,
+                "layer" to layer?.jsonValue,
+                "mask" to mask.jsonValue,
+            )
+
+        /**
+         * Delete Mask Feather Point. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, mask, index? | all?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param mask The key `mask`: mask
+         * @param index The key `index`: index? | all?
+         * @param all The key `all`: index? | all?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun removeStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            mask: JSONValue,
+            index: JSONValue? = null,
+            all: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "mask.featherPoint.remove",
+                extra,
+                "layer" to layer?.jsonValue,
+                "mask" to mask.jsonValue,
+                "index" to index?.jsonValue,
+                "all" to all?.jsonValue,
+            )
+
+        /**
+         * Move Mask Feather Point. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, mask, index, segment?, t?, point? (slide along the path), radius?, toward?:
+         *  [x,y] (radius from the drag point, layer space), tension? (%), merge?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param mask The key `mask`: mask
+         * @param index The key `index`: index
+         * @param segment The key `segment`: segment?
+         * @param t The key `t`: t?
+         * @param point The key `point`: point? (slide along the path)
+         * @param radius The key `radius`: radius?
+         * @param toward The key `toward`: toward?: [x,y] (radius from the drag point, layer space)
+         * @param tension The key `tension`: tension? (%)
+         * @param merge The key `merge`: merge?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            mask: JSONValue,
+            index: JSONValue,
+            segment: JSONValue? = null,
+            t: JSONValue? = null,
+            point: JSONValue? = null,
+            radius: JSONValue? = null,
+            toward: Vec2? = null,
+            tension: Double? = null,
+            merge: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "mask.featherPoint.set",
+                extra,
+                "layer" to layer?.jsonValue,
+                "mask" to mask.jsonValue,
+                "index" to index.jsonValue,
+                "segment" to segment?.jsonValue,
+                "t" to t?.jsonValue,
+                "point" to point?.jsonValue,
+                "radius" to radius?.jsonValue,
+                "toward" to toward?.jsonValue,
+                "tension" to tension?.jsonValue,
+                "merge" to merge?.jsonValue,
+            )
+    }
 }

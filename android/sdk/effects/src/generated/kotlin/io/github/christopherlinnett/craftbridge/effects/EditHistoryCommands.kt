@@ -65,4 +65,58 @@ public class EditHistoryCommands internal constructor(
             "edit.history.list",
             extra,
         )
+
+    public companion object {
+        /**
+         * Go to History State. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {index? (from edit.history.list) | id? | steps? (negative = back along the line),
+         *  expect?: state id (refused when it is not the current state)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param index The key `index`: index? (from edit.history.list) | id? | steps? (negative = back along the line)
+         * @param id The key `id`: index? (from edit.history.list) | id? | steps? (negative = back along the line)
+         * @param steps The key `steps`: index? (from edit.history.list) | id? | steps? (negative = back along the line)
+         * @param expect The key `expect`: expect?: state id (refused when it is not the current state)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun gotoStep(
+            vararg namedOnly: NamedArguments,
+            index: JSONValue? = null,
+            id: JSONValue? = null,
+            steps: JSONValue? = null,
+            expect: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "edit.history.goto",
+                extra,
+                "index" to index?.jsonValue,
+                "id" to id?.jsonValue,
+                "steps" to steps?.jsonValue,
+                "expect" to expect?.jsonValue,
+            )
+
+        /**
+         * History. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {} → {states: [{index, id, label, parent, depth, current, line, future}], current,
+         *  branches}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun listStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "edit.history.list",
+                extra,
+            )
+    }
 }

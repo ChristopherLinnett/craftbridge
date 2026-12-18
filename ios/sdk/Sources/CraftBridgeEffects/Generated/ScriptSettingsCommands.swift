@@ -43,6 +43,30 @@ extension EffectsEngine.ScriptSettingsCommands {
         )
     }
 
+    /// Get Script Setting. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {section, key} → {have, value} (app.settings.haveSetting / getSetting)
+    ///
+    /// - Parameters:
+    ///   - section: The key `section`: section
+    ///   - key: The key `key`: key
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func getStep(
+        section: JSONValue,
+        key: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "script.settings.get",
+            [
+                "section": section.jsonValue,
+                "key": key.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Save Script Setting.
     ///
     /// The engine describes its parameters as: {section, key, value (text)} → kept in the settings store (app.settings.saveSetting)
@@ -61,6 +85,33 @@ extension EffectsEngine.ScriptSettingsCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "script.settings.save",
+            [
+                "section": section.jsonValue,
+                "key": key.jsonValue,
+                "value": value.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Save Script Setting. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {section, key, value (text)} → kept in the settings store (app.settings.saveSetting)
+    ///
+    /// - Parameters:
+    ///   - section: The key `section`: section
+    ///   - key: The key `key`: key
+    ///   - value: The key `value`: value (text)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func saveStep(
+        section: JSONValue,
+        key: JSONValue,
+        value: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "script.settings.save",
             [
                 "section": section.jsonValue,

@@ -49,6 +49,36 @@ extension EffectsEngine.PathsCommands {
         )
     }
 
+    /// Nulls Follow Points. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, path?|prop?, pins?: [uid | name…]} → a null per vertex (or puppet pin) following it (Position expressions)
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - path: The key `path`: path?|prop?
+    ///   - prop: The key `prop`: path?|prop?
+    ///   - pins: The key `pins`: pins?: [uid | name…]
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func nullsFollowPointsStep(
+        layer: JSONValue? = nil,
+        path: JSONValue? = nil,
+        prop: JSONValue? = nil,
+        pins: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "paths.nullsFollowPoints",
+            [
+                "layer": layer?.jsonValue,
+                "path": path?.jsonValue,
+                "prop": prop?.jsonValue,
+                "pins": pins?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Points Follow Nulls.
     ///
     /// The engine describes its parameters as: {layer?, path?|prop?, pins?: [uid | name…]} → a null per vertex (or Position / Advanced puppet pin); the path (pins) follow them (expressions)
@@ -80,6 +110,36 @@ extension EffectsEngine.PathsCommands {
         )
     }
 
+    /// Points Follow Nulls. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, path?|prop?, pins?: [uid | name…]} → a null per vertex (or Position / Advanced puppet pin); the path (pins) follow them (expressions)
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - path: The key `path`: path?|prop?
+    ///   - prop: The key `prop`: path?|prop?
+    ///   - pins: The key `pins`: pins?: [uid | name…]
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func pointsFollowNullsStep(
+        layer: JSONValue? = nil,
+        path: JSONValue? = nil,
+        prop: JSONValue? = nil,
+        pins: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "paths.pointsFollowNulls",
+            [
+                "layer": layer?.jsonValue,
+                "path": path?.jsonValue,
+                "prop": prop?.jsonValue,
+                "pins": pins?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Trace Path.
     ///
     /// The engine describes its parameters as: {layer?, path?|prop?, loop?: bool} → a null moving along the path (Progress slider)
@@ -100,6 +160,36 @@ extension EffectsEngine.PathsCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "paths.tracePath",
+            [
+                "layer": layer?.jsonValue,
+                "path": path?.jsonValue,
+                "prop": prop?.jsonValue,
+                "loop": loop?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Trace Path. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, path?|prop?, loop?: bool} → a null moving along the path (Progress slider)
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - path: The key `path`: path?|prop?
+    ///   - prop: The key `prop`: path?|prop?
+    ///   - loop: The key `loop`: loop?: bool
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func tracePathStep(
+        layer: JSONValue? = nil,
+        path: JSONValue? = nil,
+        prop: JSONValue? = nil,
+        loop: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "paths.tracePath",
             [
                 "layer": layer?.jsonValue,

@@ -61,6 +61,27 @@ extension EffectsEngine.PlaybackCommands {
         )
     }
 
+    /// Audio. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {value?: include audio in previews}
+    ///
+    /// - Parameters:
+    ///   - value: The key `value`: value?: include audio in previews
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func audioStep(
+        value: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "playback.audio",
+            [
+                "value": value?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Cache Frames When Idle.
     ///
     /// The engine describes its parameters as: {value?}
@@ -75,6 +96,27 @@ extension EffectsEngine.PlaybackCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "playback.cacheWhenIdle",
+            [
+                "value": value?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Cache Frames When Idle. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {value?}
+    ///
+    /// - Parameters:
+    ///   - value: The key `value`: value?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func cacheWhenIdleStep(
+        value: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "playback.cacheWhenIdle",
             [
                 "value": value?.jsonValue
@@ -105,6 +147,27 @@ extension EffectsEngine.PlaybackCommands {
         )
     }
 
+    /// Scrub Audio. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {time? (s, default the current time)} — plays one frame of the comp's audio there (Ctrl/Cmd-drag the current time)
+    ///
+    /// - Parameters:
+    ///   - time: The key `time`: time? (s, default the current time)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func scrubAudioStep(
+        time: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "playback.scrubAudio",
+            [
+                "time": time?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Play Current Preview.
     ///
     /// The engine describes its parameters as: {shortcut?: spacebar|shiftSpacebar|numpad0|shiftNumpad0|altNumpad0 (whose Preview panel options to use; default spacebar)}
@@ -119,6 +182,27 @@ extension EffectsEngine.PlaybackCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "playback.toggle",
+            [
+                "shortcut": shortcut?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Play Current Preview. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {shortcut?: spacebar|shiftSpacebar|numpad0|shiftNumpad0|altNumpad0 (whose Preview panel options to use; default spacebar)}
+    ///
+    /// - Parameters:
+    ///   - shortcut: The key `shortcut`: shortcut?: spacebar|shiftSpacebar|numpad0|shiftNumpad0|altNumpad0 (whose Preview panel options to use; default spacebar)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func toggleStep(
+        shortcut: ToggleShortcut? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "playback.toggle",
             [
                 "shortcut": shortcut?.jsonValue

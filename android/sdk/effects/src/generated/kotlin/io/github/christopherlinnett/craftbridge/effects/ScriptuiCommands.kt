@@ -101,4 +101,94 @@ public class ScriptuiCommands internal constructor(
             "window" to window?.jsonValue,
             "size" to size.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Script File Dialogs. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {} → [{id, host, kind: open|save|folder, prompt, exts, label, any, many, start,
+         *  shown}]: the file dialogs scripts wait on (File.openDialog, File.saveDialog, Folder.selectDialog…)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun fileDialogsStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "scriptui.fileDialogs",
+                extra,
+            )
+
+        /**
+         * Script Window Controls. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {window?: id | title} → {id, title, kind, root: {id, type, name, text, value,
+         *  checked, items, selection, bounds, enabled, draw (onDraw paint list), children…}}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param window The key `window`: window?: id | title
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun getStep(
+            vararg namedOnly: NamedArguments,
+            window: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "scriptui.get",
+                extra,
+                "window" to window?.jsonValue,
+            )
+
+        /**
+         * List Script Windows. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {} → [{window, title, kind: dialog|palette|window|panel, script, modal, size}]
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun listStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "scriptui.list",
+                extra,
+            )
+
+        /**
+         * Resize Script Window. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {window?, size: [width, height] (pixels)} → the window takes the size, lays itself
+         *  out again and its onResizing / onResize run (a docked ScriptUI panel gets its dock's size)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param window The key `window`: window?
+         * @param size The key `size`: size: [width, height] (pixels)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun resizeStep(
+            vararg namedOnly: NamedArguments,
+            window: JSONValue? = null,
+            size: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "scriptui.resize",
+                extra,
+                "window" to window?.jsonValue,
+                "size" to size.jsonValue,
+            )
+    }
 }

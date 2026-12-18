@@ -137,4 +137,97 @@ public class PlaybackCommands internal constructor(
             extra,
             "shortcut" to shortcut?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Audio. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {value?: include audio in previews}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param value The key `value`: value?: include audio in previews
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun audioStep(
+            vararg namedOnly: NamedArguments,
+            value: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "playback.audio",
+                extra,
+                "value" to value?.jsonValue,
+            )
+
+        /**
+         * Cache Frames When Idle. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {value?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param value The key `value`: value?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun cacheWhenIdleStep(
+            vararg namedOnly: NamedArguments,
+            value: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "playback.cacheWhenIdle",
+                extra,
+                "value" to value?.jsonValue,
+            )
+
+        /**
+         * Scrub Audio. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {time? (s, default the current time)} — plays one frame of the comp's audio there
+         *  (Ctrl/Cmd-drag the current time)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param time The key `time`: time? (s, default the current time)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun scrubAudioStep(
+            vararg namedOnly: NamedArguments,
+            time: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "playback.scrubAudio",
+                extra,
+                "time" to time?.jsonValue,
+            )
+
+        /**
+         * Play Current Preview. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {shortcut?: spacebar|shiftSpacebar|numpad0|shiftNumpad0|altNumpad0 (whose Preview
+         *  panel options to use; default spacebar)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param shortcut The key `shortcut`: shortcut?: spacebar|shiftSpacebar|numpad0|shiftNumpad0|altNumpad0 (whose Preview panel
+         *  options to use; default spacebar)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun toggleStep(
+            vararg namedOnly: NamedArguments,
+            shortcut: ToggleShortcut? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "playback.toggle",
+                extra,
+                "shortcut" to shortcut?.jsonValue,
+            )
+    }
 }

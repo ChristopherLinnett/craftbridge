@@ -40,6 +40,7 @@
           "journal": true,
           "name": "addKeyframe",
           "params": [],
+          "step": "addKeyframeStep",
           "summary": "Add Keyframe."
         },
         {
@@ -63,6 +64,7 @@
               "type": "json"
             }
           ],
+          "step": "applyBuiltinPresetStep",
           "summary": "Apply Built-in Animation Preset."
         },
         {
@@ -93,6 +95,7 @@
               "type": "json"
             }
           ],
+          "step": "applyPresetStep",
           "summary": "Apply Animation Preset."
         },
         {
@@ -123,6 +126,7 @@
               "type": "json"
             }
           ],
+          "step": "applyRecentPresetStep",
           "summary": "Recent Animation Presets."
         },
         {
@@ -131,6 +135,7 @@
           "journal": true,
           "name": "browsePresets",
           "params": [],
+          "step": "browsePresetsStep",
           "summary": "Browse Presets."
         },
         {
@@ -147,6 +152,7 @@
               "type": "json"
             }
           ],
+          "step": "builtinPresetsStep",
           "summary": "Built-in Animation Presets."
         },
         {
@@ -155,6 +161,7 @@
           "journal": true,
           "name": "clearRecentPresets",
           "params": [],
+          "step": "clearRecentPresetsStep",
           "summary": "Clear Recent Presets."
         },
         {
@@ -172,6 +179,7 @@
               "type": "enum"
             }
           ],
+          "step": "revealStep",
           "summary": "Reveal Properties."
         },
         {
@@ -195,6 +203,7 @@
               "type": "json"
             }
           ],
+          "step": "savePresetStep",
           "summary": "Save Animation Preset."
         }
       ],
@@ -254,6 +263,7 @@
           "journal": true,
           "name": "about",
           "params": [],
+          "step": "aboutStep",
           "summary": "About EffectCraft."
         },
         {
@@ -262,6 +272,7 @@
           "journal": false,
           "name": "capabilities",
           "params": [],
+          "step": "capabilitiesStep",
           "summary": "App Capabilities."
         },
         {
@@ -278,6 +289,7 @@
               "type": "json"
             }
           ],
+          "step": "commandPaletteStep",
           "summary": "Quick Apply."
         },
         {
@@ -302,6 +314,7 @@
               "type": "enum"
             }
           ],
+          "step": "findStep",
           "summary": "Find."
         },
         {
@@ -310,6 +323,7 @@
           "journal": true,
           "name": "gpuInfo",
           "params": [],
+          "step": "gpuInfoStep",
           "summary": "GPU Information."
         },
         {
@@ -318,6 +332,7 @@
           "journal": true,
           "name": "hide",
           "params": [],
+          "step": "hideStep",
           "summary": "Hide EffectCraft."
         },
         {
@@ -326,6 +341,7 @@
           "journal": true,
           "name": "hideOthers",
           "params": [],
+          "step": "hideOthersStep",
           "summary": "Hide Others."
         },
         {
@@ -334,6 +350,7 @@
           "journal": true,
           "name": "keyboardShortcuts",
           "params": [],
+          "step": "keyboardShortcutsStep",
           "summary": "Keyboard Shortcuts."
         },
         {
@@ -342,6 +359,7 @@
           "journal": true,
           "name": "quit",
           "params": [],
+          "step": "quitStep",
           "summary": "Quit EffectCraft."
         },
         {
@@ -358,6 +376,7 @@
               "type": "json"
             }
           ],
+          "step": "settingsStep",
           "summary": "Settings."
         },
         {
@@ -366,6 +385,7 @@
           "journal": true,
           "name": "showAll",
           "params": [],
+          "step": "showAllStep",
           "summary": "Show All."
         },
         {
@@ -383,6 +403,7 @@
               "type": "enum"
             }
           ],
+          "step": "templatesStep",
           "summary": "Templates."
         }
       ],
@@ -400,6 +421,7 @@
           "journal": false,
           "name": "diskStats",
           "params": [],
+          "step": "diskStatsStep",
           "summary": "Disk Cache Statistics."
         }
       ],
@@ -545,6 +567,7 @@
               "type": "json"
             }
           ],
+          "step": "analyzeStep",
           "summary": "Analyze."
         },
         {
@@ -553,6 +576,7 @@
           "journal": true,
           "name": "cancel",
           "params": [],
+          "step": "cancelStep",
           "summary": "Cancel."
         },
         {
@@ -576,6 +600,7 @@
               "type": "json"
             }
           ],
+          "step": "createStep",
           "summary": "Create Camera."
         },
         {
@@ -627,6 +652,7 @@
               "type": "json"
             }
           ],
+          "step": "createFromSolveStep",
           "summary": "Create from Camera Solve."
         },
         {
@@ -664,6 +690,7 @@
               "type": "json"
             }
           ],
+          "step": "deletePointsStep",
           "summary": "Delete Selected Points."
         },
         {
@@ -716,6 +743,7 @@
               "type": "json"
             }
           ],
+          "step": "dollyStep",
           "summary": "Dolly Camera."
         },
         {
@@ -781,6 +809,7 @@
               "type": "json"
             }
           ],
+          "step": "exportBlenderStep",
           "summary": "Export Scene to Blender."
         },
         {
@@ -804,6 +833,7 @@
               "type": "json"
             }
           ],
+          "step": "fromModelStep",
           "summary": "Create Cameras from 3D Model."
         },
         {
@@ -820,6 +850,7 @@
               "type": "json"
             }
           ],
+          "step": "fromViewStep",
           "summary": "Create Camera from 3D View."
         },
         {
@@ -850,6 +881,7 @@
               "type": "json"
             }
           ],
+          "step": "linkFocusToLayerStep",
           "summary": "Link Focus Distance to Layer."
         },
         {
@@ -873,6 +905,7 @@
               "type": "json"
             }
           ],
+          "step": "linkFocusToPoiStep",
           "summary": "Link Focus Distance to Point of Interest."
         },
         {
@@ -946,6 +979,7 @@
               "type": "json"
             }
           ],
+          "step": "orbitStep",
           "summary": "Orbit Camera."
         },
         {
@@ -969,6 +1003,7 @@
               "type": "json"
             }
           ],
+          "step": "orbitNullStep",
           "summary": "Create Orbit Null."
         },
         {
@@ -1028,6 +1063,7 @@
               "type": "json"
             }
           ],
+          "step": "panStep",
           "summary": "Pan Camera."
         },
         {
@@ -1058,6 +1094,7 @@
               "type": "json"
             }
           ],
+          "step": "pointsStep",
           "summary": "3D Camera Tracker Points."
         },
         {
@@ -1088,6 +1125,7 @@
               "type": "json"
             }
           ],
+          "step": "selectPointsStep",
           "summary": "Select Track Points."
         },
         {
@@ -1118,6 +1156,7 @@
               "type": "json"
             }
           ],
+          "step": "setFocusToLayerStep",
           "summary": "Set Focus Distance to Layer."
         },
         {
@@ -1148,6 +1187,7 @@
               "type": "json"
             }
           ],
+          "step": "setGroundPlaneStep",
           "summary": "Set Ground Plane and Origin."
         },
         {
@@ -1171,6 +1211,7 @@
               "type": "json"
             }
           ],
+          "step": "solveStatusStep",
           "summary": "3D Camera Tracker Status."
         },
         {
@@ -1231,6 +1272,7 @@
               "type": "json"
             }
           ],
+          "step": "stereoRigStep",
           "summary": "Create Stereo 3D Rig."
         }
       ],
@@ -1256,6 +1298,7 @@
               "type": "json"
             }
           ],
+          "step": "describeStep",
           "summary": "Describe Command."
         },
         {
@@ -1286,6 +1329,7 @@
               "type": "json"
             }
           ],
+          "step": "listStep",
           "summary": "List Commands."
         }
       ],
@@ -1435,6 +1479,7 @@
               "type": "json"
             }
           ],
+          "step": "activateRecentStep",
           "summary": "Activate Most Recent Composition in Hierarchy."
         },
         {
@@ -1458,6 +1503,7 @@
               "type": "json"
             }
           ],
+          "step": "addMarkerStep",
           "summary": "Add Marker."
         },
         {
@@ -1474,6 +1520,7 @@
               "type": "json"
             }
           ],
+          "step": "closeStep",
           "summary": "Close Composition."
         },
         {
@@ -1504,6 +1551,7 @@
               "type": "json"
             }
           ],
+          "step": "copyFrameStep",
           "summary": "Copy Frame to Clipboard."
         },
         {
@@ -1520,6 +1568,7 @@
               "type": "json"
             }
           ],
+          "step": "cropToLayerBoundsStep",
           "summary": "Crop Comp to Selected Layer(s) Bounds."
         },
         {
@@ -1536,6 +1585,7 @@
               "type": "json"
             }
           ],
+          "step": "cropToRegionOfInterestStep",
           "summary": "Crop Comp to Region of Interest."
         },
         {
@@ -1552,6 +1602,7 @@
               "type": "json"
             }
           ],
+          "step": "deleteAllMarkersStep",
           "summary": "Delete All Markers."
         },
         {
@@ -1568,6 +1619,7 @@
               "type": "json"
             }
           ],
+          "step": "deletePresetStep",
           "summary": "Delete Composition Preset."
         },
         {
@@ -1576,6 +1628,7 @@
           "journal": true,
           "name": "flowchart",
           "params": [],
+          "step": "flowchartStep",
           "summary": "Composition Flowchart."
         },
         {
@@ -1592,6 +1645,7 @@
               "type": "json"
             }
           ],
+          "step": "infoStep",
           "summary": "Composition Info."
         },
         {
@@ -1600,6 +1654,7 @@
           "journal": true,
           "name": "miniFlowchart",
           "params": [],
+          "step": "miniFlowchartStep",
           "summary": "Composition Mini-Flowchart."
         },
         {
@@ -1736,6 +1791,7 @@
               "type": "json"
             }
           ],
+          "step": "newStep",
           "summary": "New Composition."
         },
         {
@@ -1752,6 +1808,7 @@
               "type": "ref"
             }
           ],
+          "step": "openStep",
           "summary": "Open Composition."
         },
         {
@@ -1768,6 +1825,7 @@
               "type": "json"
             }
           ],
+          "step": "openInEssentialGraphicsStep",
           "summary": "Open in Essential Graphics."
         },
         {
@@ -1776,6 +1834,7 @@
           "journal": false,
           "name": "presets",
           "params": [],
+          "step": "presetsStep",
           "summary": "Composition Presets."
         },
         {
@@ -1800,6 +1859,7 @@
               "type": "json"
             }
           ],
+          "step": "rendererStep",
           "summary": "Renderer."
         },
         {
@@ -1817,6 +1877,7 @@
               "type": "enum"
             }
           ],
+          "step": "responsiveTimeStep",
           "summary": "Responsive Design — Time."
         },
         {
@@ -1833,6 +1894,7 @@
               "type": "json"
             }
           ],
+          "step": "revealInProjectStep",
           "summary": "Reveal Composition in Project."
         },
         {
@@ -1877,6 +1939,7 @@
               "type": "bool"
             }
           ],
+          "step": "saveFrameAsStep",
           "summary": "File."
         },
         {
@@ -1914,6 +1977,7 @@
               "type": "json"
             }
           ],
+          "step": "saveFrameAsExrStep",
           "summary": "ProEXR."
         },
         {
@@ -1951,6 +2015,7 @@
               "type": "json"
             }
           ],
+          "step": "saveFrameAsPsdStep",
           "summary": "Photoshop Layers."
         },
         {
@@ -1995,6 +2060,7 @@
               "type": "json"
             }
           ],
+          "step": "savePresetStep",
           "summary": "Save Composition Preset."
         },
         {
@@ -2032,6 +2098,7 @@
               "type": "json"
             }
           ],
+          "step": "scaleStep",
           "summary": "Scale Composition."
         },
         {
@@ -2040,6 +2107,7 @@
           "journal": true,
           "name": "setPosterTime",
           "params": [],
+          "step": "setPosterTimeStep",
           "summary": "Set Poster Time."
         },
         {
@@ -2064,6 +2132,7 @@
               "type": "json"
             }
           ],
+          "step": "setSwitchStep",
           "summary": "Composition Switch."
         },
         {
@@ -2200,6 +2269,7 @@
               "type": "enum"
             }
           ],
+          "step": "settingsStep",
           "summary": "Composition Settings."
         },
         {
@@ -2216,6 +2286,7 @@
               "type": "json"
             }
           ],
+          "step": "trimToWorkAreaStep",
           "summary": "Trim Comp to Work Area."
         },
         {
@@ -2247,6 +2318,7 @@
               "type": "enum"
             }
           ],
+          "step": "workAreaStep",
           "summary": "Set Work Area."
         },
         {
@@ -2270,6 +2342,7 @@
               "type": "json"
             }
           ],
+          "step": "workAreaToSelectionStep",
           "summary": "Set Work Area to Selected Layers."
         }
       ],
@@ -2309,6 +2382,7 @@
               "type": "vec3"
             }
           ],
+          "step": "createEnvironmentStep",
           "summary": "Create VR Environment."
         },
         {
@@ -2317,6 +2391,7 @@
           "journal": false,
           "name": "environments",
           "params": [],
+          "step": "environmentsStep",
           "summary": "VR Environments."
         },
         {
@@ -2340,6 +2415,7 @@
               "type": "json"
             }
           ],
+          "step": "extractCubemapStep",
           "summary": "Extract Cubemap."
         },
         {
@@ -2384,6 +2460,7 @@
               "type": "json"
             }
           ],
+          "step": "setViewStep",
           "summary": "VR View Orientation."
         }
       ],
@@ -2518,6 +2595,7 @@
               "type": "number"
             }
           ],
+          "step": "setStep",
           "summary": "Content-Aware Fill Settings."
         }
       ],
@@ -2543,6 +2621,7 @@
               "type": "json"
             }
           ],
+          "step": "clearStep",
           "summary": "Clear."
         },
         {
@@ -2559,6 +2638,7 @@
               "type": "json"
             }
           ],
+          "step": "copyStep",
           "summary": "Copy."
         },
         {
@@ -2567,6 +2647,7 @@
           "journal": true,
           "name": "copyExpressionOnly",
           "params": [],
+          "step": "copyExpressionOnlyStep",
           "summary": "Copy Expression Only."
         },
         {
@@ -2583,6 +2664,7 @@
               "type": "json"
             }
           ],
+          "step": "copyWithPropertyLinksStep",
           "summary": "Copy with Property Links."
         },
         {
@@ -2599,6 +2681,7 @@
               "type": "json"
             }
           ],
+          "step": "copyWithRelativePropertyLinksStep",
           "summary": "Copy with Relative Property Links."
         },
         {
@@ -2615,6 +2698,7 @@
               "type": "json"
             }
           ],
+          "step": "cutStep",
           "summary": "Cut."
         },
         {
@@ -2623,6 +2707,7 @@
           "journal": true,
           "name": "deselectAll",
           "params": [],
+          "step": "deselectAllStep",
           "summary": "Deselect All."
         },
         {
@@ -2646,6 +2731,7 @@
               "type": "json"
             }
           ],
+          "step": "duplicateStep",
           "summary": "Duplicate."
         },
         {
@@ -2662,6 +2748,7 @@
               "type": "json"
             }
           ],
+          "step": "extractWorkAreaStep",
           "summary": "Extract Work Area."
         },
         {
@@ -2692,6 +2779,7 @@
               "type": "json"
             }
           ],
+          "step": "historyStep",
           "summary": "History."
         },
         {
@@ -2729,6 +2817,7 @@
               "type": "json"
             }
           ],
+          "step": "labelStep",
           "summary": "Label."
         },
         {
@@ -2745,6 +2834,7 @@
               "type": "json"
             }
           ],
+          "step": "liftWorkAreaStep",
           "summary": "Lift Work Area."
         },
         {
@@ -2753,6 +2843,7 @@
           "journal": true,
           "name": "paste",
           "params": [],
+          "step": "pasteStep",
           "summary": "Paste."
         },
         {
@@ -2790,6 +2881,7 @@
               "type": "json"
             }
           ],
+          "step": "pasteReversedKeyframesStep",
           "summary": "Paste Reversed Keyframes."
         },
         {
@@ -2820,6 +2912,7 @@
               "type": "json"
             }
           ],
+          "step": "pasteSvgStep",
           "summary": "Paste SVG as Shapes."
         },
         {
@@ -2836,6 +2929,7 @@
               "type": "json"
             }
           ],
+          "step": "pasteTextFormattingOnlyStep",
           "summary": "Paste Text Formatting Only."
         },
         {
@@ -2852,6 +2946,7 @@
               "type": "json"
             }
           ],
+          "step": "pasteTextMatchFormattingStep",
           "summary": "Paste Text and Match Formatting."
         },
         {
@@ -2868,6 +2963,7 @@
               "type": "json"
             }
           ],
+          "step": "purgeStep",
           "summary": "Purge."
         },
         {
@@ -2876,6 +2972,7 @@
           "journal": true,
           "name": "purgeUndo",
           "params": [],
+          "step": "purgeUndoStep",
           "summary": "Undo."
         },
         {
@@ -2899,6 +2996,7 @@
               "type": "json"
             }
           ],
+          "step": "redoStep",
           "summary": "Redo."
         },
         {
@@ -2907,6 +3005,7 @@
           "journal": true,
           "name": "selectAll",
           "params": [],
+          "step": "selectAllStep",
           "summary": "Select All."
         },
         {
@@ -2915,6 +3014,7 @@
           "journal": true,
           "name": "selectLabelGroup",
           "params": [],
+          "step": "selectLabelGroupStep",
           "summary": "Select Label Group."
         },
         {
@@ -2931,6 +3031,7 @@
               "type": "json"
             }
           ],
+          "step": "splitLayerStep",
           "summary": "Split Layer."
         },
         {
@@ -2954,6 +3055,7 @@
               "type": "json"
             }
           ],
+          "step": "undoStep",
           "summary": "Undo."
         }
       ],
@@ -3000,6 +3102,7 @@
               "type": "json"
             }
           ],
+          "step": "gotoStep",
           "summary": "Go to History State."
         },
         {
@@ -3008,6 +3111,7 @@
           "journal": false,
           "name": "list",
           "params": [],
+          "step": "listStep",
           "summary": "History."
         }
       ],
@@ -3026,6 +3130,7 @@
           "journal": false,
           "name": "state",
           "params": [],
+          "step": "stateStep",
           "summary": "Editor State."
         }
       ],
@@ -3082,6 +3187,7 @@
               "type": "json"
             }
           ],
+          "step": "applyStep",
           "summary": "Apply Effect."
         },
         {
@@ -3098,6 +3204,7 @@
               "type": "json"
             }
           ],
+          "step": "applyLastStep",
           "summary": "Last Effect."
         },
         {
@@ -3128,6 +3235,7 @@
               "type": "json"
             }
           ],
+          "step": "copyStep",
           "summary": "Copy Effects."
         },
         {
@@ -3186,6 +3294,7 @@
               "type": "bool"
             }
           ],
+          "step": "cryptomatteAtStep",
           "summary": "Cryptomatte At."
         },
         {
@@ -3209,6 +3318,7 @@
               "type": "json"
             }
           ],
+          "step": "duplicateStep",
           "summary": "Duplicate Effect."
         },
         {
@@ -3246,6 +3356,7 @@
               "type": "json"
             }
           ],
+          "step": "editDropdownStep",
           "summary": "Edit Dropdown Menu."
         },
         {
@@ -3262,6 +3373,7 @@
               "type": "json"
             }
           ],
+          "step": "listStep",
           "summary": "List Effects."
         },
         {
@@ -3270,6 +3382,7 @@
           "journal": true,
           "name": "manage",
           "params": [],
+          "step": "manageStep",
           "summary": "Manage Effects."
         },
         {
@@ -3286,6 +3399,7 @@
               "type": "json"
             }
           ],
+          "step": "pasteStep",
           "summary": "Paste Effects."
         },
         {
@@ -3344,6 +3458,7 @@
               "type": "json"
             }
           ],
+          "step": "pickColorStep",
           "summary": "Pick Effect Colour."
         },
         {
@@ -3410,6 +3525,7 @@
               "type": "json"
             }
           ],
+          "step": "pickCryptomatteStep",
           "summary": "Pick Cryptomatte."
         },
         {
@@ -3433,6 +3549,7 @@
               "type": "ref"
             }
           ],
+          "step": "removeStep",
           "summary": "Remove Effect."
         },
         {
@@ -3449,6 +3566,7 @@
               "type": "json"
             }
           ],
+          "step": "removeAllStep",
           "summary": "Remove All."
         },
         {
@@ -3479,6 +3597,7 @@
               "type": "json"
             }
           ],
+          "step": "reorderStep",
           "summary": "Reorder Effect."
         },
         {
@@ -3502,6 +3621,7 @@
               "type": "json"
             }
           ],
+          "step": "resetStep",
           "summary": "Reset Effect."
         },
         {
@@ -3532,6 +3652,7 @@
               "type": "json"
             }
           ],
+          "step": "setLabelStep",
           "summary": "Effect Label."
         },
         {
@@ -3562,6 +3683,7 @@
               "type": "ref"
             }
           ],
+          "step": "swapTintColorsStep",
           "summary": "Swap Tint Colors."
         },
         {
@@ -3592,6 +3714,7 @@
               "type": "json"
             }
           ],
+          "step": "toggleStep",
           "summary": "Toggle Effect."
         },
         {
@@ -3622,6 +3745,7 @@
               "type": "json"
             }
           ],
+          "step": "warningStep",
           "summary": "Effect Warning."
         }
       ],
@@ -3639,6 +3763,7 @@
           "journal": false,
           "name": "list",
           "params": [],
+          "step": "listStep",
           "summary": "List Effect Helpers."
         }
       ],
@@ -3657,6 +3782,7 @@
           "journal": false,
           "name": "list",
           "params": [],
+          "step": "listStep",
           "summary": "List Effect Plug-ins."
         },
         {
@@ -3680,6 +3806,7 @@
               "type": "json"
             }
           ],
+          "step": "loadStep",
           "summary": "Load Effect Plug-in."
         }
       ],
@@ -3698,6 +3825,7 @@
           "journal": true,
           "name": "copyPresetsFolderPath",
           "params": [],
+          "step": "copyPresetsFolderPathStep",
           "summary": "Copy Presets Folder Path."
         }
       ],
@@ -3737,6 +3865,7 @@
               "type": "bool"
             }
           ],
+          "step": "batchStep",
           "summary": "Run Commands (Batch)."
         }
       ],
@@ -3776,6 +3905,7 @@
               "type": "json"
             }
           ],
+          "step": "addCommentStep",
           "summary": "Add Comment."
         },
         {
@@ -3806,6 +3936,7 @@
               "type": "json"
             }
           ],
+          "step": "addGroupStep",
           "summary": "Add Group."
         },
         {
@@ -3836,6 +3967,7 @@
               "type": "json"
             }
           ],
+          "step": "addMediaStep",
           "summary": "Add Media Replacement."
         },
         {
@@ -3880,6 +4012,7 @@
               "type": "json"
             }
           ],
+          "step": "addMirrorStep",
           "summary": "Add Mirror."
         },
         {
@@ -3952,6 +4085,7 @@
               "type": "bool"
             }
           ],
+          "step": "addPropertyStep",
           "summary": "Add Property to Essential Graphics."
         },
         {
@@ -3989,6 +4123,7 @@
               "type": "json"
             }
           ],
+          "step": "canAddStep",
           "summary": "Can Add Property to Essential Graphics."
         },
         {
@@ -4019,6 +4154,7 @@
               "type": "json"
             }
           ],
+          "step": "exportTemplateStep",
           "summary": "Essential Graphics Template."
         },
         {
@@ -4049,6 +4185,7 @@
               "type": "bool"
             }
           ],
+          "step": "importTemplateStep",
           "summary": "Essential Graphics Template."
         },
         {
@@ -4072,6 +4209,7 @@
               "type": "json"
             }
           ],
+          "step": "instanceStep",
           "summary": "Essential Properties of a precomp layer."
         },
         {
@@ -4116,6 +4254,7 @@
               "type": "json"
             }
           ],
+          "step": "linkPropertyStep",
           "summary": "Link Property to Control."
         },
         {
@@ -4139,6 +4278,7 @@
               "type": "bool"
             }
           ],
+          "step": "listStep",
           "summary": "Essential Graphics controls."
         },
         {
@@ -4176,6 +4316,7 @@
               "type": "json"
             }
           ],
+          "step": "moveStep",
           "summary": "Move Control."
         },
         {
@@ -4206,6 +4347,7 @@
               "type": "json"
             }
           ],
+          "step": "pushToCompStep",
           "summary": "Push Override Values to Source."
         },
         {
@@ -4229,6 +4371,7 @@
               "type": "json"
             }
           ],
+          "step": "removeStep",
           "summary": "Remove Control."
         },
         {
@@ -4259,6 +4402,7 @@
               "type": "json"
             }
           ],
+          "step": "renameStep",
           "summary": "Rename Control."
         },
         {
@@ -4289,6 +4433,7 @@
               "type": "json"
             }
           ],
+          "step": "revertStep",
           "summary": "Revert."
         },
         {
@@ -4333,6 +4478,7 @@
               "type": "json"
             }
           ],
+          "step": "setStep",
           "summary": "Set Essential Property."
         },
         {
@@ -4356,6 +4502,7 @@
               "type": "json"
             }
           ],
+          "step": "setNameStep",
           "summary": "Essential Graphics Name."
         },
         {
@@ -4372,6 +4519,7 @@
               "type": "json"
             }
           ],
+          "step": "setPrimaryStep",
           "summary": "Primary Composition."
         },
         {
@@ -4388,6 +4536,7 @@
               "type": "json"
             }
           ],
+          "step": "soloSupportedStep",
           "summary": "Solo Supported Properties."
         },
         {
@@ -4404,6 +4553,7 @@
               "type": "json"
             }
           ],
+          "step": "templateInfoStep",
           "summary": "Read a template's manifest."
         },
         {
@@ -4448,6 +4598,7 @@
               "type": "json"
             }
           ],
+          "step": "unlinkPropertyStep",
           "summary": "Unlink Property."
         }
       ],
@@ -4480,6 +4631,7 @@
               "type": "number"
             }
           ],
+          "step": "errorsStep",
           "summary": "Expression errors (the error bar)."
         },
         {
@@ -4488,6 +4640,7 @@
           "journal": false,
           "name": "languageMenu",
           "params": [],
+          "step": "languageMenuStep",
           "summary": "Expression Language menu."
         }
       ],
@@ -4505,6 +4658,7 @@
           "journal": false,
           "name": "models",
           "params": [],
+          "step": "modelsStep",
           "summary": "Face Tracking Models."
         }
       ],
@@ -4544,6 +4698,7 @@
               "type": "json"
             }
           ],
+          "step": "installStep",
           "summary": "Install Face Tracking Model."
         },
         {
@@ -4560,6 +4715,7 @@
               "type": "json"
             }
           ],
+          "step": "removeStep",
           "summary": "Remove Face Tracking Model."
         },
         {
@@ -4583,6 +4739,7 @@
               "type": "json"
             }
           ],
+          "step": "selectStep",
           "summary": "Use Face Tracking Model."
         }
       ],
@@ -5050,6 +5207,7 @@
               "type": "json"
             }
           ],
+          "step": "applyInterpretationStep",
           "summary": "Apply Interpretation."
         },
         {
@@ -5066,6 +5224,7 @@
               "type": "json"
             }
           ],
+          "step": "checkOutputStep",
           "summary": "Check Output File."
         },
         {
@@ -5074,6 +5233,7 @@
           "journal": true,
           "name": "clearRecent",
           "params": [],
+          "step": "clearRecentStep",
           "summary": "Clear Recent Projects."
         },
         {
@@ -5082,6 +5242,7 @@
           "journal": true,
           "name": "clearRecentFootage",
           "params": [],
+          "step": "clearRecentFootageStep",
           "summary": "Clear Recent Footage."
         },
         {
@@ -5098,6 +5259,7 @@
               "type": "json"
             }
           ],
+          "step": "closeStep",
           "summary": "Close."
         },
         {
@@ -5106,6 +5268,7 @@
           "journal": true,
           "name": "closeProject",
           "params": [],
+          "step": "closeProjectStep",
           "summary": "Close Project."
         },
         {
@@ -5122,6 +5285,7 @@
               "type": "json"
             }
           ],
+          "step": "collectFilesStep",
           "summary": "Collect Files."
         },
         {
@@ -5130,6 +5294,7 @@
           "journal": true,
           "name": "consolidateFootage",
           "params": [],
+          "step": "consolidateFootageStep",
           "summary": "Consolidate All Footage."
         },
         {
@@ -5182,6 +5347,7 @@
               "type": "json"
             }
           ],
+          "step": "createProxyStep",
           "summary": "Create Proxy."
         },
         {
@@ -5190,6 +5356,7 @@
           "journal": true,
           "name": "cycleBitDepth",
           "params": [],
+          "step": "cycleBitDepthStep",
           "summary": "Cycle Project Bit Depth."
         },
         {
@@ -5220,6 +5387,7 @@
               "type": "bool"
             }
           ],
+          "step": "exportAepStep",
           "summary": "Adobe After Effects Project."
         },
         {
@@ -5257,6 +5425,7 @@
               "type": "bool"
             }
           ],
+          "step": "exportLottieStep",
           "summary": "Lottie JSON."
         },
         {
@@ -5311,6 +5480,7 @@
               "type": "bool"
             }
           ],
+          "step": "exportTimelineStep",
           "summary": "Adobe Premiere Pro Project."
         },
         {
@@ -5328,6 +5498,7 @@
               "type": "enum"
             }
           ],
+          "step": "findMissingStep",
           "summary": "Find Missing."
         },
         {
@@ -5422,6 +5593,7 @@
               "type": "bool"
             }
           ],
+          "step": "importStep",
           "summary": "File."
         },
         {
@@ -5459,6 +5631,7 @@
               "type": "bool"
             }
           ],
+          "step": "importAepStep",
           "summary": "Adobe After Effects Project."
         },
         {
@@ -5475,6 +5648,7 @@
               "type": "json"
             }
           ],
+          "step": "importLottieStep",
           "summary": "Lottie."
         },
         {
@@ -5491,6 +5665,7 @@
               "type": "json"
             }
           ],
+          "step": "importMultipleStep",
           "summary": "Multiple Files."
         },
         {
@@ -5535,6 +5710,7 @@
               "type": "number"
             }
           ],
+          "step": "importPlaceholderStep",
           "summary": "Placeholder."
         },
         {
@@ -5551,6 +5727,7 @@
               "type": "json"
             }
           ],
+          "step": "importProjectStep",
           "summary": "EffectCraft Project."
         },
         {
@@ -5574,6 +5751,7 @@
               "type": "json"
             }
           ],
+          "step": "importRecentStep",
           "summary": "Import Recent Footage."
         },
         {
@@ -5611,6 +5789,7 @@
               "type": "json"
             }
           ],
+          "step": "importSolidStep",
           "summary": "Solid."
         },
         {
@@ -5642,6 +5821,7 @@
               "type": "number"
             }
           ],
+          "step": "importTimelineStep",
           "summary": "Timeline Interchange File."
         },
         {
@@ -5650,6 +5830,7 @@
           "journal": true,
           "name": "importVanishingPoint",
           "params": [],
+          "step": "importVanishingPointStep",
           "summary": "Vanishing Point (.vpe)."
         },
         {
@@ -5658,6 +5839,7 @@
           "journal": true,
           "name": "incrementAndSave",
           "params": [],
+          "step": "incrementAndSaveStep",
           "summary": "Increment and Save."
         },
         {
@@ -5845,6 +6027,7 @@
               "type": "json"
             }
           ],
+          "step": "interpretFootageStep",
           "summary": "Main."
         },
         {
@@ -6029,6 +6212,7 @@
               "type": "json"
             }
           ],
+          "step": "interpretProxyStep",
           "summary": "Proxy."
         },
         {
@@ -6095,6 +6279,7 @@
               "type": "bool"
             }
           ],
+          "step": "newCompFromSelectionStep",
           "summary": "New Comp from Selection."
         },
         {
@@ -6103,6 +6288,7 @@
           "journal": true,
           "name": "newFromTemplate",
           "params": [],
+          "step": "newFromTemplateStep",
           "summary": "New Project from Template."
         },
         {
@@ -6111,6 +6297,7 @@
           "journal": true,
           "name": "newProject",
           "params": [],
+          "step": "newProjectStep",
           "summary": "New Project."
         },
         {
@@ -6127,6 +6314,7 @@
               "type": "json"
             }
           ],
+          "step": "openStep",
           "summary": "Open Project."
         },
         {
@@ -6135,6 +6323,7 @@
           "journal": true,
           "name": "openDemoProject",
           "params": [],
+          "step": "openDemoProjectStep",
           "summary": "Open Demo Project."
         },
         {
@@ -6158,6 +6347,7 @@
               "type": "json"
             }
           ],
+          "step": "openRecentStep",
           "summary": "Open Recent."
         },
         {
@@ -6249,6 +6439,7 @@
               "type": "json"
             }
           ],
+          "step": "projectSettingsStep",
           "summary": "Project Settings."
         },
         {
@@ -6257,6 +6448,7 @@
           "journal": false,
           "name": "recoveryInfo",
           "params": [],
+          "step": "recoveryInfoStep",
           "summary": "Auto-Save Status."
         },
         {
@@ -6265,6 +6457,7 @@
           "journal": true,
           "name": "reduceProject",
           "params": [],
+          "step": "reduceProjectStep",
           "summary": "Reduce Project."
         },
         {
@@ -6295,6 +6488,7 @@
               "type": "bool"
             }
           ],
+          "step": "relinkFootageStep",
           "summary": "Relink Missing Footage."
         },
         {
@@ -6318,6 +6512,7 @@
               "type": "json"
             }
           ],
+          "step": "reloadFootageStep",
           "summary": "Reload Footage."
         },
         {
@@ -6334,6 +6529,7 @@
               "type": "json"
             }
           ],
+          "step": "rememberInterpretationStep",
           "summary": "Remember Interpretation."
         },
         {
@@ -6342,6 +6538,7 @@
           "journal": true,
           "name": "removeUnusedFootage",
           "params": [],
+          "step": "removeUnusedFootageStep",
           "summary": "Remove Unused Footage."
         },
         {
@@ -6379,6 +6576,7 @@
               "type": "bool"
             }
           ],
+          "step": "replaceFootageStep",
           "summary": "File."
         },
         {
@@ -6395,6 +6593,7 @@
               "type": "json"
             }
           ],
+          "step": "replaceWithLayeredCompStep",
           "summary": "With Layered Comp."
         },
         {
@@ -6439,6 +6638,7 @@
               "type": "json"
             }
           ],
+          "step": "replaceWithPlaceholderStep",
           "summary": "Placeholder."
         },
         {
@@ -6455,6 +6655,7 @@
               "type": "json"
             }
           ],
+          "step": "replaceWithPrecompStep",
           "summary": "Replace with Precomposition."
         },
         {
@@ -6492,6 +6693,7 @@
               "type": "json"
             }
           ],
+          "step": "replaceWithSolidStep",
           "summary": "Solid."
         },
         {
@@ -6500,6 +6702,7 @@
           "journal": true,
           "name": "revert",
           "params": [],
+          "step": "revertStep",
           "summary": "Revert."
         },
         {
@@ -6516,6 +6719,7 @@
               "type": "json"
             }
           ],
+          "step": "saveStep",
           "summary": "Save."
         },
         {
@@ -6532,6 +6736,7 @@
               "type": "json"
             }
           ],
+          "step": "saveAsStep",
           "summary": "Save As."
         },
         {
@@ -6548,6 +6753,7 @@
               "type": "json"
             }
           ],
+          "step": "saveCopyStep",
           "summary": "Save a Copy."
         },
         {
@@ -6564,6 +6770,7 @@
               "type": "json"
             }
           ],
+          "step": "saveCopyAsXmlStep",
           "summary": "Save a Copy As XML."
         },
         {
@@ -6594,6 +6801,7 @@
               "type": "json"
             }
           ],
+          "step": "setProxyStep",
           "summary": "File."
         },
         {
@@ -6617,6 +6825,7 @@
               "type": "json"
             }
           ],
+          "step": "setProxyNoneStep",
           "summary": "None."
         },
         {
@@ -6625,6 +6834,7 @@
           "journal": true,
           "name": "timelineFormats",
           "params": [],
+          "step": "timelineFormatsStep",
           "summary": "Timeline Interchange Formats."
         },
         {
@@ -6655,6 +6865,7 @@
               "type": "json"
             }
           ],
+          "step": "useProxyStep",
           "summary": "Use Proxy."
         }
       ],
@@ -6672,6 +6883,7 @@
           "journal": false,
           "name": "list",
           "params": [],
+          "step": "listStep",
           "summary": "List Scripts."
         }
       ],
@@ -6705,6 +6917,7 @@
               "type": "json"
             }
           ],
+          "step": "checkStep",
           "summary": "Check Footage."
         },
         {
@@ -6713,6 +6926,7 @@
           "journal": true,
           "name": "clearInOut",
           "params": [],
+          "step": "clearInOutStep",
           "summary": "Clear In and Out."
         },
         {
@@ -6721,6 +6935,7 @@
           "journal": false,
           "name": "info",
           "params": [],
+          "step": "infoStep",
           "summary": "Footage Panel State."
         },
         {
@@ -6729,6 +6944,7 @@
           "journal": false,
           "name": "missing",
           "params": [],
+          "step": "missingStep",
           "summary": "Missing Footage."
         },
         {
@@ -6745,6 +6961,7 @@
               "type": "ref"
             }
           ],
+          "step": "openStep",
           "summary": "Open in Footage Panel."
         },
         {
@@ -6789,6 +7006,7 @@
               "type": "json"
             }
           ],
+          "step": "overlayEditStep",
           "summary": "Overlay Edit."
         },
         {
@@ -6812,6 +7030,7 @@
               "type": "json"
             }
           ],
+          "step": "relinkStep",
           "summary": "Relink Footage."
         },
         {
@@ -6820,6 +7039,7 @@
           "journal": true,
           "name": "reloadChanged",
           "params": [],
+          "step": "reloadChangedStep",
           "summary": "Reload Changed Footage."
         },
         {
@@ -6864,6 +7084,7 @@
               "type": "json"
             }
           ],
+          "step": "rippleInsertEditStep",
           "summary": "Ripple Insert Edit."
         },
         {
@@ -6887,6 +7108,7 @@
               "type": "json"
             }
           ],
+          "step": "setInStep",
           "summary": "Set In Point."
         },
         {
@@ -6910,6 +7132,7 @@
               "type": "json"
             }
           ],
+          "step": "setOutStep",
           "summary": "Set Out Point."
         },
         {
@@ -6933,6 +7156,7 @@
               "type": "json"
             }
           ],
+          "step": "setTimeStep",
           "summary": "Footage Panel Time."
         }
       ],
@@ -7040,6 +7264,7 @@
           "journal": true,
           "name": "appPage",
           "params": [],
+          "step": "appPageStep",
           "summary": "EffectCraft Home Page."
         },
         {
@@ -7048,6 +7273,7 @@
           "journal": true,
           "name": "discord",
           "params": [],
+          "step": "discordStep",
           "summary": "Join the ArtCraft Discord."
         },
         {
@@ -7065,6 +7291,7 @@
               "type": "enum"
             }
           ],
+          "step": "docsStep",
           "summary": "EffectCraft Help."
         },
         {
@@ -7081,6 +7308,7 @@
               "type": "json"
             }
           ],
+          "step": "enableLoggingStep",
           "summary": "Enable Logging."
         },
         {
@@ -7097,6 +7325,7 @@
               "type": "json"
             }
           ],
+          "step": "exportReproStep",
           "summary": "Save Bug Repro."
         },
         {
@@ -7105,6 +7334,7 @@
           "journal": true,
           "name": "github",
           "params": [],
+          "step": "githubStep",
           "summary": "EffectCraft on GitHub."
         },
         {
@@ -7113,6 +7343,7 @@
           "journal": true,
           "name": "inAppTutorials",
           "params": [],
+          "step": "inAppTutorialsStep",
           "summary": "In-App Tutorials."
         },
         {
@@ -7121,6 +7352,7 @@
           "journal": true,
           "name": "onlineTutorials",
           "params": [],
+          "step": "onlineTutorialsStep",
           "summary": "Online Tutorials."
         },
         {
@@ -7129,6 +7361,7 @@
           "journal": true,
           "name": "reportIssue",
           "params": [],
+          "step": "reportIssueStep",
           "summary": "Provide Feedback."
         },
         {
@@ -7154,6 +7387,7 @@
               "type": "enum"
             }
           ],
+          "step": "siblingStep",
           "summary": "Other ArtCraft Apps."
         },
         {
@@ -7162,6 +7396,7 @@
           "journal": false,
           "name": "systemInfo",
           "params": [],
+          "step": "systemInfoStep",
           "summary": "System Information."
         },
         {
@@ -7178,6 +7413,7 @@
               "type": "json"
             }
           ],
+          "step": "systemReportStep",
           "summary": "System Compatibility Report."
         },
         {
@@ -7186,6 +7422,7 @@
           "journal": true,
           "name": "website",
           "params": [],
+          "step": "websiteStep",
           "summary": "ArtCraft Website."
         }
       ],
@@ -7211,6 +7448,7 @@
               "type": "ref"
             }
           ],
+          "step": "metadataStep",
           "summary": "Metadata."
         }
       ],
@@ -7236,6 +7474,7 @@
               "type": "json"
             }
           ],
+          "step": "cancelStep",
           "summary": "Cancel Job."
         },
         {
@@ -7244,6 +7483,7 @@
           "journal": false,
           "name": "list",
           "params": [],
+          "step": "listStep",
           "summary": "Background Jobs."
         },
         {
@@ -7252,6 +7492,7 @@
           "journal": false,
           "name": "wait",
           "params": [],
+          "step": "waitStep",
           "summary": "Wait for Background Jobs."
         }
       ],
@@ -7277,6 +7518,7 @@
               "type": "json"
             }
           ],
+          "step": "exportStep",
           "summary": "Export Command Journal."
         }
       ],
@@ -7582,6 +7824,7 @@
               "type": "json"
             }
           ],
+          "step": "audioToKeyframesStep",
           "summary": "Convert Audio to Keyframes."
         },
         {
@@ -7590,6 +7833,7 @@
           "journal": true,
           "name": "copy",
           "params": [],
+          "step": "copyStep",
           "summary": "Copy Keyframes."
         },
         {
@@ -7621,6 +7865,7 @@
               "type": "json"
             }
           ],
+          "step": "deleteStep",
           "summary": "Delete Keyframes."
         },
         {
@@ -7629,6 +7874,7 @@
           "journal": true,
           "name": "deselectAll",
           "params": [],
+          "step": "deselectAllStep",
           "summary": "Deselect All Keyframes and Properties."
         },
         {
@@ -7646,6 +7892,7 @@
               "type": "enum"
             }
           ],
+          "step": "easyEaseStep",
           "summary": "Easy Ease."
         },
         {
@@ -7654,6 +7901,7 @@
           "journal": true,
           "name": "easyEaseIn",
           "params": [],
+          "step": "easyEaseInStep",
           "summary": "Easy Ease In."
         },
         {
@@ -7662,6 +7910,7 @@
           "journal": true,
           "name": "easyEaseOut",
           "params": [],
+          "step": "easyEaseOutStep",
           "summary": "Easy Ease Out."
         },
         {
@@ -7670,6 +7919,7 @@
           "journal": true,
           "name": "exponentialScale",
           "params": [],
+          "step": "exponentialScaleStep",
           "summary": "Exponential Scale."
         },
         {
@@ -7686,6 +7936,7 @@
               "type": "json"
             }
           ],
+          "step": "infoStep",
           "summary": "Keyframe Info."
         },
         {
@@ -7768,6 +8019,7 @@
               "type": "json"
             }
           ],
+          "step": "interpolationStep",
           "summary": "Keyframe Interpolation."
         },
         {
@@ -7791,6 +8043,7 @@
               "type": "json"
             }
           ],
+          "step": "moveStep",
           "summary": "Move Keyframes."
         },
         {
@@ -7814,6 +8067,7 @@
               "type": "json"
             }
           ],
+          "step": "nudgeStep",
           "summary": "Nudge Keyframes."
         },
         {
@@ -7822,6 +8076,7 @@
           "journal": true,
           "name": "nudgeBackward",
           "params": [],
+          "step": "nudgeBackwardStep",
           "summary": "Move Keyframes 1 Frame Earlier."
         },
         {
@@ -7830,6 +8085,7 @@
           "journal": true,
           "name": "nudgeBackward10",
           "params": [],
+          "step": "nudgeBackward10Step",
           "summary": "Move Keyframes 10 Frames Earlier."
         },
         {
@@ -7838,6 +8094,7 @@
           "journal": true,
           "name": "nudgeForward",
           "params": [],
+          "step": "nudgeForwardStep",
           "summary": "Move Keyframes 1 Frame Later."
         },
         {
@@ -7846,6 +8103,7 @@
           "journal": true,
           "name": "nudgeForward10",
           "params": [],
+          "step": "nudgeForward10Step",
           "summary": "Move Keyframes 10 Frames Later."
         },
         {
@@ -7883,6 +8141,7 @@
               "type": "json"
             }
           ],
+          "step": "pasteStep",
           "summary": "Paste Keyframes."
         },
         {
@@ -7913,6 +8172,7 @@
               "type": "bool"
             }
           ],
+          "step": "quickOffsetStep",
           "summary": "Quick Offset Keyframes."
         },
         {
@@ -7936,6 +8196,7 @@
               "type": "json"
             }
           ],
+          "step": "rpfCameraImportStep",
           "summary": "RPF Camera Import."
         },
         {
@@ -7988,6 +8249,7 @@
               "type": "json"
             }
           ],
+          "step": "selectStep",
           "summary": "Select Keyframes."
         },
         {
@@ -8011,6 +8273,7 @@
               "type": "json"
             }
           ],
+          "step": "selectAllStep",
           "summary": "Select All Keyframes."
         },
         {
@@ -8019,6 +8282,7 @@
           "journal": true,
           "name": "selectEqual",
           "params": [],
+          "step": "selectEqualStep",
           "summary": "Select Equal Keyframes."
         },
         {
@@ -8027,6 +8291,7 @@
           "journal": true,
           "name": "selectFollowing",
           "params": [],
+          "step": "selectFollowingStep",
           "summary": "Select Following Keyframes."
         },
         {
@@ -8051,6 +8316,7 @@
               "type": "json"
             }
           ],
+          "step": "selectLabelGroupStep",
           "summary": "Select Keyframe Label Group."
         },
         {
@@ -8059,6 +8325,7 @@
           "journal": true,
           "name": "selectPrevious",
           "params": [],
+          "step": "selectPreviousStep",
           "summary": "Select Previous Keyframes."
         },
         {
@@ -8125,6 +8392,7 @@
               "type": "json"
             }
           ],
+          "step": "setStep",
           "summary": "Edit Keyframe."
         },
         {
@@ -8198,6 +8466,7 @@
               "type": "json"
             }
           ],
+          "step": "setEaseStep",
           "summary": "Set Keyframe Ease."
         },
         {
@@ -8214,6 +8483,7 @@
               "type": "json"
             }
           ],
+          "step": "setLabelStep",
           "summary": "Keyframe Label."
         },
         {
@@ -8230,6 +8500,7 @@
               "type": "bool"
             }
           ],
+          "step": "setMutedStep",
           "summary": "Mute Keyframes."
         },
         {
@@ -8295,6 +8566,7 @@
               "type": "json"
             }
           ],
+          "step": "setSpatialTangentsStep",
           "summary": "Edit Spatial Tangents."
         },
         {
@@ -8311,6 +8583,7 @@
               "type": "json"
             }
           ],
+          "step": "smoothStep",
           "summary": "Smoother."
         },
         {
@@ -8319,6 +8592,7 @@
           "journal": true,
           "name": "timeReverse",
           "params": [],
+          "step": "timeReverseStep",
           "summary": "Time-Reverse Keyframes."
         },
         {
@@ -8327,6 +8601,7 @@
           "journal": true,
           "name": "toggleHold",
           "params": [],
+          "step": "toggleHoldStep",
           "summary": "Toggle Hold Keyframe."
         },
         {
@@ -8350,6 +8625,7 @@
               "type": "json"
             }
           ],
+          "step": "toggleTransformStep",
           "summary": "Add or Remove Transform Keyframe."
         },
         {
@@ -8429,6 +8705,7 @@
               "type": "bool"
             }
           ],
+          "step": "transformStep",
           "summary": "Transform Keyframes."
         },
         {
@@ -8495,6 +8772,7 @@
               "type": "json"
             }
           ],
+          "step": "velocityStep",
           "summary": "Keyframe Velocity."
         },
         {
@@ -8556,6 +8834,7 @@
               "type": "json"
             }
           ],
+          "step": "wiggleStep",
           "summary": "Wiggler."
         }
       ],
@@ -9782,6 +10061,7 @@
               "type": "json"
             }
           ],
+          "step": "addItemStep",
           "summary": "Add Footage to Comp."
         },
         {
@@ -9812,6 +10092,7 @@
               "type": "json"
             }
           ],
+          "step": "addMarkerStep",
           "summary": "Add Marker."
         },
         {
@@ -9864,6 +10145,7 @@
               "type": "json"
             }
           ],
+          "step": "addMaskStep",
           "summary": "New Mask."
         },
         {
@@ -9901,6 +10183,7 @@
               "type": "bool"
             }
           ],
+          "step": "addShapeItemStep",
           "summary": "Add (Shape)."
         },
         {
@@ -9931,6 +10214,7 @@
               "type": "json"
             }
           ],
+          "step": "addTextAnimatorStep",
           "summary": "Animate Text."
         },
         {
@@ -9961,6 +10245,7 @@
               "type": "json"
             }
           ],
+          "step": "addTextAnimatorPropertyStep",
           "summary": "Add Property."
         },
         {
@@ -9992,6 +10277,7 @@
               "type": "enum"
             }
           ],
+          "step": "addTextSelectorStep",
           "summary": "Add Text Selector."
         },
         {
@@ -10024,6 +10310,7 @@
               "type": "json"
             }
           ],
+          "step": "alignStep",
           "summary": "Align Layers."
         },
         {
@@ -10068,6 +10355,7 @@
               "type": "json"
             }
           ],
+          "step": "alignVideoToDataStep",
           "summary": "Align Video to Data."
         },
         {
@@ -10092,6 +10380,7 @@
               "type": "enum"
             }
           ],
+          "step": "applyTextPresetStep",
           "summary": "Apply Text Animation Preset."
         },
         {
@@ -10130,6 +10419,7 @@
               "type": "json"
             }
           ],
+          "step": "arrangeStep",
           "summary": "Arrange."
         },
         {
@@ -10154,6 +10444,7 @@
               "type": "json"
             }
           ],
+          "step": "autoOrientStep",
           "summary": "Auto-Orient."
         },
         {
@@ -10235,6 +10526,7 @@
               "type": "json"
             }
           ],
+          "step": "autoTraceStep",
           "summary": "Auto-trace."
         },
         {
@@ -10342,6 +10634,7 @@
               "type": "json"
             }
           ],
+          "step": "cameraSettingsStep",
           "summary": "Camera Settings."
         },
         {
@@ -10365,6 +10658,7 @@
               "type": "json"
             }
           ],
+          "step": "castsShadowsStep",
           "summary": "Casts Shadows."
         },
         {
@@ -10381,6 +10675,7 @@
               "type": "json"
             }
           ],
+          "step": "centerAnchorStep",
           "summary": "Center Anchor Point in Layer Content."
         },
         {
@@ -10397,6 +10692,7 @@
               "type": "json"
             }
           ],
+          "step": "channelsStep",
           "summary": "Layer Channels."
         },
         {
@@ -10421,6 +10717,7 @@
               "type": "json"
             }
           ],
+          "step": "createStep",
           "summary": "Create."
         },
         {
@@ -10437,6 +10734,7 @@
               "type": "json"
             }
           ],
+          "step": "deleteAllMarkersStep",
           "summary": "Delete All Markers."
         },
         {
@@ -10461,6 +10759,7 @@
               "type": "json"
             }
           ],
+          "step": "distributeStep",
           "summary": "Distribute Layers."
         },
         {
@@ -10491,6 +10790,7 @@
               "type": "bool"
             }
           ],
+          "step": "enablePerChar3DStep",
           "summary": "Enable Per-character 3D."
         },
         {
@@ -10514,6 +10814,7 @@
               "type": "json"
             }
           ],
+          "step": "enableTimeRemapStep",
           "summary": "Enable Time Remapping."
         },
         {
@@ -10537,6 +10838,7 @@
               "type": "json"
             }
           ],
+          "step": "environmentStep",
           "summary": "Environment Layer."
         },
         {
@@ -10560,6 +10862,7 @@
               "type": "bool"
             }
           ],
+          "step": "expressionsStep",
           "summary": "Enable/Disable Expressions."
         },
         {
@@ -10568,6 +10871,7 @@
           "journal": true,
           "name": "extendSelectionNext",
           "params": [],
+          "step": "extendSelectionNextStep",
           "summary": "Extend Selection to Next Layer."
         },
         {
@@ -10576,6 +10880,7 @@
           "journal": true,
           "name": "extendSelectionPrevious",
           "params": [],
+          "step": "extendSelectionPreviousStep",
           "summary": "Extend Selection to Previous Layer."
         },
         {
@@ -10600,6 +10905,7 @@
               "type": "enum"
             }
           ],
+          "step": "frameBlendingStep",
           "summary": "Frame Blending."
         },
         {
@@ -10616,6 +10922,7 @@
               "type": "json"
             }
           ],
+          "step": "freezeFrameStep",
           "summary": "Freeze Frame."
         },
         {
@@ -10632,6 +10939,7 @@
               "type": "json"
             }
           ],
+          "step": "freezeOnLastFrameStep",
           "summary": "Freeze On Last Frame."
         },
         {
@@ -10648,6 +10956,7 @@
               "type": "json"
             }
           ],
+          "step": "hideOtherVideoStep",
           "summary": "Hide Other Video."
         },
         {
@@ -10763,6 +11072,7 @@
               "type": "json"
             }
           ],
+          "step": "lightSettingsStep",
           "summary": "Light Settings."
         },
         {
@@ -10786,6 +11096,7 @@
               "type": "json"
             }
           ],
+          "step": "markersLockStep",
           "summary": "Lock Markers."
         },
         {
@@ -10802,6 +11113,7 @@
               "type": "json"
             }
           ],
+          "step": "moveEarlierStep",
           "summary": "Move Layers 1 Frame Earlier."
         },
         {
@@ -10818,6 +11130,7 @@
               "type": "json"
             }
           ],
+          "step": "moveEarlier10Step",
           "summary": "Move Layers 10 Frames Earlier."
         },
         {
@@ -10834,6 +11147,7 @@
               "type": "json"
             }
           ],
+          "step": "moveInToStartStep",
           "summary": "Move Layer In Point to Beginning of Comp."
         },
         {
@@ -10850,6 +11164,7 @@
               "type": "json"
             }
           ],
+          "step": "moveLaterStep",
           "summary": "Move Layers 1 Frame Later."
         },
         {
@@ -10866,6 +11181,7 @@
               "type": "json"
             }
           ],
+          "step": "moveLater10Step",
           "summary": "Move Layers 10 Frames Later."
         },
         {
@@ -10882,6 +11198,7 @@
               "type": "json"
             }
           ],
+          "step": "moveOutToEndStep",
           "summary": "Move Layer Out Point to End of Comp."
         },
         {
@@ -11011,6 +11328,7 @@
               "type": "json"
             }
           ],
+          "step": "new3dPrimitiveStep",
           "summary": "3D Primitive."
         },
         {
@@ -11027,6 +11345,7 @@
               "type": "json"
             }
           ],
+          "step": "newAdjustmentStep",
           "summary": "Adjustment Layer."
         },
         {
@@ -11135,6 +11454,7 @@
               "type": "vec3"
             }
           ],
+          "step": "newCameraStep",
           "summary": "Camera."
         },
         {
@@ -11243,6 +11563,7 @@
               "type": "vec3"
             }
           ],
+          "step": "newLightStep",
           "summary": "Light."
         },
         {
@@ -11294,6 +11615,7 @@
               "type": "json"
             }
           ],
+          "step": "newModelStep",
           "summary": "3D Model Layer."
         },
         {
@@ -11310,6 +11632,7 @@
               "type": "json"
             }
           ],
+          "step": "newNullStep",
           "summary": "Null Object."
         },
         {
@@ -11439,6 +11762,7 @@
               "type": "json"
             }
           ],
+          "step": "newPrimitiveStep",
           "summary": "New 3D Primitive."
         },
         {
@@ -11540,6 +11864,7 @@
               "type": "json"
             }
           ],
+          "step": "newShapeStep",
           "summary": "Shape Layer."
         },
         {
@@ -11584,6 +11909,7 @@
               "type": "json"
             }
           ],
+          "step": "newSolidStep",
           "summary": "Solid."
         },
         {
@@ -11873,6 +12199,7 @@
               "type": "json"
             }
           ],
+          "step": "newTextStep",
           "summary": "Text."
         },
         {
@@ -11910,6 +12237,7 @@
               "type": "json"
             }
           ],
+          "step": "nudgeStep",
           "summary": "Nudge Layers."
         },
         {
@@ -11926,6 +12254,7 @@
               "type": "json"
             }
           ],
+          "step": "openLayerStep",
           "summary": "Open Layer."
         },
         {
@@ -11971,6 +12300,7 @@
               "type": "json"
             }
           ],
+          "step": "precomposeStep",
           "summary": "Pre-compose."
         },
         {
@@ -11995,6 +12325,7 @@
               "type": "enum"
             }
           ],
+          "step": "qualityStep",
           "summary": "Quality."
         },
         {
@@ -12032,6 +12363,7 @@
               "type": "bool"
             }
           ],
+          "step": "quickOffsetStep",
           "summary": "Quick Offset."
         },
         {
@@ -12056,6 +12388,7 @@
               "type": "json"
             }
           ],
+          "step": "quickSetAnchorStep",
           "summary": "Quick Set Anchor."
         },
         {
@@ -12079,6 +12412,7 @@
               "type": "json"
             }
           ],
+          "step": "renameStep",
           "summary": "Rename."
         },
         {
@@ -12123,6 +12457,7 @@
               "type": "bool"
             }
           ],
+          "step": "replaceSourceStep",
           "summary": "Replace Layer Source."
         },
         {
@@ -12160,6 +12495,7 @@
               "type": "json"
             }
           ],
+          "step": "resetCameraPoseStep",
           "summary": "Reset Camera Pose at Current Time."
         },
         {
@@ -12176,6 +12512,7 @@
               "type": "json"
             }
           ],
+          "step": "revealExpressionErrorsStep",
           "summary": "Reveal Expression Errors."
         },
         {
@@ -12192,6 +12529,7 @@
               "type": "json"
             }
           ],
+          "step": "revealInFinderStep",
           "summary": "Reveal in Finder."
         },
         {
@@ -12208,6 +12546,7 @@
               "type": "json"
             }
           ],
+          "step": "revealSourceStep",
           "summary": "Reveal Layer Source in Project."
         },
         {
@@ -12239,6 +12578,7 @@
               "type": "json"
             }
           ],
+          "step": "samplingStep",
           "summary": "Sampling."
         },
         {
@@ -12277,6 +12617,7 @@
               "type": "bool"
             }
           ],
+          "step": "sceneEditDetectionStep",
           "summary": "Scene Edit Detection."
         },
         {
@@ -12307,6 +12648,7 @@
               "type": "json"
             }
           ],
+          "step": "selectStep",
           "summary": "Select Layers."
         },
         {
@@ -12323,6 +12665,7 @@
               "type": "json"
             }
           ],
+          "step": "selectNextStep",
           "summary": "Select Next Layer."
         },
         {
@@ -12339,6 +12682,7 @@
               "type": "json"
             }
           ],
+          "step": "selectPreviousStep",
           "summary": "Select Previous Layer."
         },
         {
@@ -12377,6 +12721,7 @@
               "type": "enum"
             }
           ],
+          "step": "sequenceStep",
           "summary": "Sequence Layers."
         },
         {
@@ -12407,6 +12752,7 @@
               "type": "json"
             }
           ],
+          "step": "setBlendModeStep",
           "summary": "Blending Mode."
         },
         {
@@ -12430,6 +12776,7 @@
               "type": "json"
             }
           ],
+          "step": "setCommentStep",
           "summary": "Layer Comment."
         },
         {
@@ -12467,6 +12814,7 @@
               "type": "json"
             }
           ],
+          "step": "setMaskStep",
           "summary": "Mask Mode."
         },
         {
@@ -12497,6 +12845,7 @@
               "type": "bool"
             }
           ],
+          "step": "setParentStep",
           "summary": "Parent."
         },
         {
@@ -12542,6 +12891,7 @@
               "type": "json"
             }
           ],
+          "step": "setSwitchStep",
           "summary": "Layer Switch."
         },
         {
@@ -13076,6 +13426,7 @@
               "type": "json"
             }
           ],
+          "step": "setTextStep",
           "summary": "Edit Text."
         },
         {
@@ -13114,6 +13465,7 @@
               "type": "enum"
             }
           ],
+          "step": "setTrackMatteStep",
           "summary": "Track Matte."
         },
         {
@@ -13144,6 +13496,7 @@
               "type": "json"
             }
           ],
+          "step": "setTransformStep",
           "summary": "Transform Value."
         },
         {
@@ -13202,6 +13555,7 @@
               "type": "bool"
             }
           ],
+          "step": "settingsStep",
           "summary": "Layer Settings."
         },
         {
@@ -13218,6 +13572,7 @@
               "type": "json"
             }
           ],
+          "step": "showAllVideoStep",
           "summary": "Show All Video."
         },
         {
@@ -13255,6 +13610,7 @@
               "type": "json"
             }
           ],
+          "step": "slipStep",
           "summary": "Slip Edit."
         },
         {
@@ -13271,6 +13627,7 @@
               "type": "json"
             }
           ],
+          "step": "slipBackStep",
           "summary": "Slip Edit 1 Frame Earlier."
         },
         {
@@ -13287,6 +13644,7 @@
               "type": "json"
             }
           ],
+          "step": "slipForwardStep",
           "summary": "Slip Edit 1 Frame Later."
         },
         {
@@ -13303,6 +13661,7 @@
               "type": "json"
             }
           ],
+          "step": "stretchInToTimeStep",
           "summary": "Stretch Layer In Point to Current Time."
         },
         {
@@ -13319,6 +13678,7 @@
               "type": "json"
             }
           ],
+          "step": "stretchOutToTimeStep",
           "summary": "Stretch Layer Out Point to Current Time."
         },
         {
@@ -13335,6 +13695,7 @@
               "type": "json"
             }
           ],
+          "step": "timeReverseStep",
           "summary": "Time-Reverse Layer."
         },
         {
@@ -13380,6 +13741,7 @@
               "type": "json"
             }
           ],
+          "step": "timeStretchStep",
           "summary": "Time Stretch."
         },
         {
@@ -13453,6 +13815,7 @@
               "type": "json"
             }
           ],
+          "step": "timingStep",
           "summary": "Layer Timing."
         },
         {
@@ -13477,6 +13840,7 @@
               "type": "enum"
             }
           ],
+          "step": "trackMatteStep",
           "summary": "Track Matte."
         },
         {
@@ -13522,6 +13886,7 @@
               "type": "json"
             }
           ],
+          "step": "transformStep",
           "summary": "Transform."
         },
         {
@@ -13559,6 +13924,7 @@
               "type": "json"
             }
           ],
+          "step": "treeStep",
           "summary": "Layer Property Tree."
         },
         {
@@ -13575,6 +13941,7 @@
               "type": "json"
             }
           ],
+          "step": "unlockAllStep",
           "summary": "Unlock All Layers."
         },
         {
@@ -13605,6 +13972,7 @@
               "type": "json"
             }
           ],
+          "step": "unprecomposeStep",
           "summary": "Un-precompose."
         },
         {
@@ -13621,6 +13989,7 @@
               "type": "json"
             }
           ],
+          "step": "updateMarkersFromSourceStep",
           "summary": "Update Markers From Source."
         }
       ],
@@ -13787,6 +14156,7 @@
               "type": "enum"
             }
           ],
+          "step": "featherFalloffStep",
           "summary": "Feather Falloff."
         },
         {
@@ -13803,6 +14173,7 @@
               "type": "json"
             }
           ],
+          "step": "hideLockedStep",
           "summary": "Hide Locked Masks."
         },
         {
@@ -13833,6 +14204,7 @@
               "type": "json"
             }
           ],
+          "step": "invertStep",
           "summary": "Inverted."
         },
         {
@@ -13863,6 +14235,7 @@
               "type": "json"
             }
           ],
+          "step": "lockStep",
           "summary": "Locked."
         },
         {
@@ -13886,6 +14259,7 @@
               "type": "json"
             }
           ],
+          "step": "lockOthersStep",
           "summary": "Lock Other Masks."
         },
         {
@@ -13917,6 +14291,7 @@
               "type": "enum"
             }
           ],
+          "step": "modeStep",
           "summary": "Mask Mode."
         },
         {
@@ -13948,6 +14323,7 @@
               "type": "enum"
             }
           ],
+          "step": "motionBlurStep",
           "summary": "Motion Blur."
         },
         {
@@ -13971,6 +14347,7 @@
               "type": "json"
             }
           ],
+          "step": "removeStep",
           "summary": "Remove Mask."
         },
         {
@@ -13987,6 +14364,7 @@
               "type": "json"
             }
           ],
+          "step": "removeAllStep",
           "summary": "Remove All Masks."
         },
         {
@@ -14010,6 +14388,7 @@
               "type": "json"
             }
           ],
+          "step": "resetStep",
           "summary": "Reset Mask."
         },
         {
@@ -14026,6 +14405,7 @@
               "type": "json"
             }
           ],
+          "step": "selectNextStep",
           "summary": "Select Next Mask."
         },
         {
@@ -14042,6 +14422,7 @@
               "type": "json"
             }
           ],
+          "step": "selectPreviousStep",
           "summary": "Select Previous Mask."
         },
         {
@@ -14080,6 +14461,7 @@
               "type": "json"
             }
           ],
+          "step": "setStep",
           "summary": "Mask Settings."
         },
         {
@@ -14118,6 +14500,7 @@
               "type": "enum"
             }
           ],
+          "step": "shapeStep",
           "summary": "Mask Shape."
         },
         {
@@ -14134,6 +14517,7 @@
               "type": "json"
             }
           ],
+          "step": "unlockAllStep",
           "summary": "Unlock All Masks."
         }
       ],
@@ -14181,6 +14565,7 @@
               "type": "json"
             }
           ],
+          "step": "addStep",
           "summary": "Add Layer Style."
         },
         {
@@ -14197,6 +14582,7 @@
               "type": "json"
             }
           ],
+          "step": "bevelEmbossStep",
           "summary": "Bevel and Emboss."
         },
         {
@@ -14213,6 +14599,7 @@
               "type": "json"
             }
           ],
+          "step": "colorOverlayStep",
           "summary": "Color Overlay."
         },
         {
@@ -14229,6 +14616,7 @@
               "type": "json"
             }
           ],
+          "step": "convertToEditableStep",
           "summary": "Convert to Editable Styles."
         },
         {
@@ -14245,6 +14633,7 @@
               "type": "json"
             }
           ],
+          "step": "dropShadowStep",
           "summary": "Drop Shadow."
         },
         {
@@ -14282,6 +14671,7 @@
               "type": "number"
             }
           ],
+          "step": "globalLightStep",
           "summary": "Global Light."
         },
         {
@@ -14298,6 +14688,7 @@
               "type": "json"
             }
           ],
+          "step": "gradientOverlayStep",
           "summary": "Gradient Overlay."
         },
         {
@@ -14314,6 +14705,7 @@
               "type": "json"
             }
           ],
+          "step": "innerGlowStep",
           "summary": "Inner Glow."
         },
         {
@@ -14330,6 +14722,7 @@
               "type": "json"
             }
           ],
+          "step": "innerShadowStep",
           "summary": "Inner Shadow."
         },
         {
@@ -14346,6 +14739,7 @@
               "type": "json"
             }
           ],
+          "step": "listStep",
           "summary": "List Layer Styles."
         },
         {
@@ -14369,6 +14763,7 @@
               "type": "json"
             }
           ],
+          "step": "optionsStep",
           "summary": "Layer Style Options."
         },
         {
@@ -14385,6 +14780,7 @@
               "type": "json"
             }
           ],
+          "step": "outerGlowStep",
           "summary": "Outer Glow."
         },
         {
@@ -14408,6 +14804,7 @@
               "type": "json"
             }
           ],
+          "step": "removeStep",
           "summary": "Remove Layer Style."
         },
         {
@@ -14424,6 +14821,7 @@
               "type": "json"
             }
           ],
+          "step": "removeAllStep",
           "summary": "Remove All."
         },
         {
@@ -14440,6 +14838,7 @@
               "type": "json"
             }
           ],
+          "step": "satinStep",
           "summary": "Satin."
         },
         {
@@ -14456,6 +14855,7 @@
               "type": "json"
             }
           ],
+          "step": "showAllStep",
           "summary": "Show All."
         },
         {
@@ -14472,6 +14872,7 @@
               "type": "json"
             }
           ],
+          "step": "strokeStep",
           "summary": "Stroke."
         },
         {
@@ -14502,6 +14903,7 @@
               "type": "json"
             }
           ],
+          "step": "toggleStep",
           "summary": "Toggle Layer Style."
         }
       ],
@@ -14549,6 +14951,7 @@
           "journal": false,
           "name": "list",
           "params": [],
+          "step": "listStep",
           "summary": "Learn Tutorials."
         },
         {
@@ -14565,6 +14968,7 @@
               "type": "json"
             }
           ],
+          "step": "startStep",
           "summary": "Start Tutorial."
         },
         {
@@ -14573,6 +14977,7 @@
           "journal": false,
           "name": "state",
           "params": [],
+          "step": "stateStep",
           "summary": "Tutorial State."
         },
         {
@@ -14597,6 +15002,7 @@
               "type": "json"
             }
           ],
+          "step": "stepStep",
           "summary": "Tutorial Step."
         },
         {
@@ -14605,6 +15011,7 @@
           "journal": true,
           "name": "stop",
           "params": [],
+          "step": "stopStep",
           "summary": "Close Tutorial."
         }
       ],
@@ -14644,6 +15051,7 @@
               "type": "bool"
             }
           ],
+          "step": "listStep",
           "summary": "Plug-in Library."
         },
         {
@@ -14652,6 +15060,7 @@
           "journal": false,
           "name": "missing",
           "params": [],
+          "step": "missingStep",
           "summary": "Missing Effects in the Plug-in Library."
         }
       ],
@@ -14698,6 +15107,7 @@
               "type": "bool"
             }
           ],
+          "step": "controlWithCameraStep",
           "summary": "Control Light with Camera."
         },
         {
@@ -14721,6 +15131,7 @@
               "type": "json"
             }
           ],
+          "step": "environmentBackgroundStep",
           "summary": "Create Environment Light Background Layer."
         },
         {
@@ -14744,6 +15155,7 @@
               "type": "json"
             }
           ],
+          "step": "fromModelStep",
           "summary": "Create Lights from 3D Model."
         }
       ],
@@ -14845,6 +15257,7 @@
               "type": "json"
             }
           ],
+          "step": "clearStep",
           "summary": "Clear Liquify Mesh."
         },
         {
@@ -14925,6 +15338,7 @@
               "type": "json"
             }
           ],
+          "step": "strokeStep",
           "summary": "Liquify Stroke."
         }
       ],
@@ -14971,6 +15385,7 @@
               "type": "json"
             }
           ],
+          "step": "convertStep",
           "summary": "Convert Marker."
         },
         {
@@ -15001,6 +15416,7 @@
               "type": "json"
             }
           ],
+          "step": "deleteStep",
           "summary": "Delete Marker."
         },
         {
@@ -15017,6 +15433,7 @@
               "type": "json"
             }
           ],
+          "step": "listStep",
           "summary": "List Markers."
         },
         {
@@ -15040,6 +15457,7 @@
               "type": "json"
             }
           ],
+          "step": "nestedStep",
           "summary": "Nested Comp Markers."
         },
         {
@@ -15140,6 +15558,7 @@
               "type": "json"
             }
           ],
+          "step": "setStep",
           "summary": "Marker Settings."
         }
       ],
@@ -15293,6 +15712,7 @@
               "type": "json"
             }
           ],
+          "step": "addVertexStep",
           "summary": "Add Mask Vertex."
         },
         {
@@ -15330,6 +15750,7 @@
               "type": "json"
             }
           ],
+          "step": "convertVertexStep",
           "summary": "Convert Vertex."
         },
         {
@@ -15346,6 +15767,7 @@
               "type": "json"
             }
           ],
+          "step": "deleteVerticesStep",
           "summary": "Delete Mask Vertices."
         },
         {
@@ -15383,6 +15805,7 @@
               "type": "json"
             }
           ],
+          "step": "insertVertexStep",
           "summary": "Add Vertex."
         },
         {
@@ -15485,6 +15908,7 @@
               "type": "json"
             }
           ],
+          "step": "interpolateStep",
           "summary": "Apply Mask Interpolation."
         },
         {
@@ -15566,6 +15990,7 @@
               "type": "json"
             }
           ],
+          "step": "interpolationOptionsStep",
           "summary": "Mask Interpolation Options."
         },
         {
@@ -15596,6 +16021,7 @@
               "type": "json"
             }
           ],
+          "step": "moveVerticesStep",
           "summary": "Move Mask Vertices."
         },
         {
@@ -15647,6 +16073,7 @@
               "type": "json"
             }
           ],
+          "step": "newStep",
           "summary": "New Mask from Points."
         },
         {
@@ -15670,6 +16097,7 @@
               "type": "json"
             }
           ],
+          "step": "removeStep",
           "summary": "Remove Mask."
         },
         {
@@ -15686,6 +16114,7 @@
               "type": "json"
             }
           ],
+          "step": "removeAllStep",
           "summary": "Remove All Masks."
         },
         {
@@ -15716,6 +16145,7 @@
               "type": "json"
             }
           ],
+          "step": "selectVerticesStep",
           "summary": "Select Mask Vertices."
         },
         {
@@ -15746,6 +16176,7 @@
               "type": "json"
             }
           ],
+          "step": "setClosedStep",
           "summary": "Closed."
         },
         {
@@ -15776,6 +16207,7 @@
               "type": "json"
             }
           ],
+          "step": "setRoundnessStep",
           "summary": "Set Mask Roundness."
         },
         {
@@ -15834,6 +16266,7 @@
               "type": "json"
             }
           ],
+          "step": "setVertexStep",
           "summary": "Set Mask Vertex."
         }
       ],
@@ -15901,6 +16334,7 @@
               "type": "number"
             }
           ],
+          "step": "addStep",
           "summary": "Add Mask Feather Point."
         },
         {
@@ -15924,6 +16358,7 @@
               "type": "json"
             }
           ],
+          "step": "listStep",
           "summary": "Mask Feather Points."
         },
         {
@@ -15961,6 +16396,7 @@
               "type": "json"
             }
           ],
+          "step": "removeStep",
           "summary": "Delete Mask Feather Point."
         },
         {
@@ -16040,6 +16476,7 @@
               "type": "json"
             }
           ],
+          "step": "setStep",
           "summary": "Move Mask Feather Point."
         }
       ],
@@ -16113,6 +16550,7 @@
               "type": "json"
             }
           ],
+          "step": "duplicateAssignStep",
           "summary": "Duplicate and Assign Material."
         },
         {
@@ -16129,6 +16567,7 @@
               "type": "json"
             }
           ],
+          "step": "resetStep",
           "summary": "Reset Material."
         },
         {
@@ -16145,6 +16584,7 @@
               "type": "json"
             }
           ],
+          "step": "revealSourceStep",
           "summary": "Reveal Material Source in Project."
         },
         {
@@ -16268,6 +16708,7 @@
               "type": "json"
             }
           ],
+          "step": "setStep",
           "summary": "Material Options."
         }
       ],
@@ -16293,6 +16734,7 @@
               "type": "json"
             }
           ],
+          "step": "actionStep",
           "summary": "Media Browser Action."
         },
         {
@@ -16309,6 +16751,7 @@
               "type": "json"
             }
           ],
+          "step": "addFavoriteStep",
           "summary": "Add to Favorites."
         },
         {
@@ -16325,6 +16768,7 @@
               "type": "json"
             }
           ],
+          "step": "fileInfoStep",
           "summary": "File Info."
         },
         {
@@ -16348,6 +16792,7 @@
               "type": "json"
             }
           ],
+          "step": "goStep",
           "summary": "Go to Folder."
         },
         {
@@ -16399,6 +16844,7 @@
               "type": "json"
             }
           ],
+          "step": "importStep",
           "summary": "Import."
         },
         {
@@ -16429,6 +16875,7 @@
               "type": "json"
             }
           ],
+          "step": "listStep",
           "summary": "List Folder."
         },
         {
@@ -16445,6 +16892,7 @@
               "type": "json"
             }
           ],
+          "step": "removeFavoriteStep",
           "summary": "Remove from Favorites."
         }
       ],
@@ -16498,6 +16946,7 @@
               "type": "json"
             }
           ],
+          "step": "sketchStep",
           "summary": "Motion Sketch."
         }
       ],
@@ -16596,6 +17045,7 @@
               "type": "json"
             }
           ],
+          "step": "applyStep",
           "summary": "Object Matte."
         },
         {
@@ -16626,6 +17076,7 @@
               "type": "json"
             }
           ],
+          "step": "freezeStep",
           "summary": "Freeze Object Matte."
         },
         {
@@ -16664,6 +17115,7 @@
               "type": "json"
             }
           ],
+          "step": "propagateStep",
           "summary": "Track Object Matte."
         },
         {
@@ -16687,6 +17139,7 @@
               "type": "json"
             }
           ],
+          "step": "statusStep",
           "summary": "Object Matte Status."
         },
         {
@@ -16710,6 +17163,7 @@
               "type": "json"
             }
           ],
+          "step": "unfreezeStep",
           "summary": "Unfreeze Object Matte."
         }
       ],
@@ -16833,6 +17287,7 @@
               "type": "ref"
             }
           ],
+          "step": "brushPresetStep",
           "summary": "Brush Preset."
         },
         {
@@ -17059,6 +17514,7 @@
               "type": "json"
             }
           ],
+          "step": "optionsStep",
           "summary": "Paint Options."
         },
         {
@@ -17067,6 +17523,7 @@
           "journal": false,
           "name": "presets",
           "params": [],
+          "step": "presetsStep",
           "summary": "Brush Presets."
         },
         {
@@ -17090,6 +17547,7 @@
               "type": "ref"
             }
           ],
+          "step": "removeStrokeStep",
           "summary": "Delete Paint Stroke."
         },
         {
@@ -17113,6 +17571,7 @@
               "type": "vec2"
             }
           ],
+          "step": "setCloneSourceStep",
           "summary": "Set Clone Source."
         },
         {
@@ -17322,6 +17781,7 @@
               "type": "json"
             }
           ],
+          "step": "strokeStep",
           "summary": "Paint Stroke."
         }
       ],
@@ -17368,6 +17828,7 @@
               "type": "json"
             }
           ],
+          "step": "convertToBezierStep",
           "summary": "Convert To Bezier Path."
         },
         {
@@ -17426,6 +17887,7 @@
               "type": "string"
             }
           ],
+          "step": "freeTransformStep",
           "summary": "Free Transform Points."
         },
         {
@@ -17449,6 +17911,7 @@
               "type": "json"
             }
           ],
+          "step": "groupShapesStep",
           "summary": "Group Shapes."
         },
         {
@@ -17479,6 +17942,7 @@
               "type": "json"
             }
           ],
+          "step": "rotoBezierStep",
           "summary": "RotoBezier."
         },
         {
@@ -17509,6 +17973,7 @@
               "type": "json"
             }
           ],
+          "step": "setFirstVertexStep",
           "summary": "Set First Vertex."
         },
         {
@@ -17517,6 +17982,7 @@
           "journal": true,
           "name": "toggleClosed",
           "params": [],
+          "step": "toggleClosedStep",
           "summary": "Closed."
         },
         {
@@ -17540,6 +18006,7 @@
               "type": "json"
             }
           ],
+          "step": "ungroupShapesStep",
           "summary": "Ungroup Shapes."
         }
       ],
@@ -17586,6 +18053,7 @@
               "type": "json"
             }
           ],
+          "step": "nullsFollowPointsStep",
           "summary": "Nulls Follow Points."
         },
         {
@@ -17623,6 +18091,7 @@
               "type": "json"
             }
           ],
+          "step": "pointsFollowNullsStep",
           "summary": "Points Follow Nulls."
         },
         {
@@ -17660,6 +18129,7 @@
               "type": "bool"
             }
           ],
+          "step": "tracePathStep",
           "summary": "Trace Path."
         }
       ],
@@ -17719,6 +18189,7 @@
               "type": "json"
             }
           ],
+          "step": "audioStep",
           "summary": "Audio."
         },
         {
@@ -17735,6 +18206,7 @@
               "type": "json"
             }
           ],
+          "step": "cacheWhenIdleStep",
           "summary": "Cache Frames When Idle."
         },
         {
@@ -17751,6 +18223,7 @@
               "type": "json"
             }
           ],
+          "step": "scrubAudioStep",
           "summary": "Scrub Audio."
         },
         {
@@ -17768,6 +18241,7 @@
               "type": "enum"
             }
           ],
+          "step": "toggleStep",
           "summary": "Play Current Preview."
         }
       ],
@@ -17912,6 +18386,7 @@
               "type": "enum"
             }
           ],
+          "step": "getStep",
           "summary": "Preview Settings."
         },
         {
@@ -18071,6 +18546,7 @@
               "type": "json"
             }
           ],
+          "step": "setStep",
           "summary": "Change Preview Settings."
         }
       ],
@@ -18097,6 +18573,7 @@
               "type": "json"
             }
           ],
+          "step": "getStep",
           "summary": "Get Setting."
         },
         {
@@ -18113,6 +18590,7 @@
               "type": "json"
             }
           ],
+          "step": "openStep",
           "summary": "Open Settings."
         },
         {
@@ -18121,6 +18599,7 @@
           "journal": false,
           "name": "pages",
           "params": [],
+          "step": "pagesStep",
           "summary": "Settings Pages."
         },
         {
@@ -18137,6 +18616,7 @@
               "type": "json"
             }
           ],
+          "step": "resetStep",
           "summary": "Reset Settings."
         },
         {
@@ -18167,6 +18647,7 @@
               "type": "json"
             }
           ],
+          "step": "setStep",
           "summary": "Change Setting."
         }
       ],
@@ -18192,6 +18673,7 @@
               "type": "json"
             }
           ],
+          "step": "deleteStep",
           "summary": "Delete Project Items."
         },
         {
@@ -18200,6 +18682,7 @@
           "journal": true,
           "name": "deleteWithoutConfirmation",
           "params": [],
+          "step": "deleteWithoutConfirmationStep",
           "summary": "Delete Project Items Without Confirmation."
         },
         {
@@ -18216,6 +18699,7 @@
               "type": "json"
             }
           ],
+          "step": "duplicateStep",
           "summary": "Duplicate Project Items."
         },
         {
@@ -18239,6 +18723,7 @@
               "type": "json"
             }
           ],
+          "step": "moveStep",
           "summary": "Move to Folder."
         },
         {
@@ -18269,6 +18754,7 @@
               "type": "json"
             }
           ],
+          "step": "newFolderStep",
           "summary": "New Folder."
         },
         {
@@ -18292,6 +18778,7 @@
               "type": "json"
             }
           ],
+          "step": "renameStep",
           "summary": "Rename Item."
         },
         {
@@ -18315,6 +18802,7 @@
               "type": "json"
             }
           ],
+          "step": "selectStep",
           "summary": "Select Project Items."
         },
         {
@@ -18338,6 +18826,7 @@
               "type": "json"
             }
           ],
+          "step": "setCommentStep",
           "summary": "Item Comment."
         },
         {
@@ -18361,6 +18850,7 @@
               "type": "ref"
             }
           ],
+          "step": "setLabelStep",
           "summary": "Item Label."
         },
         {
@@ -18377,6 +18867,7 @@
               "type": "json"
             }
           ],
+          "step": "setProjectCommentStep",
           "summary": "Project Comment."
         },
         {
@@ -18385,6 +18876,7 @@
           "journal": false,
           "name": "summary",
           "params": [],
+          "step": "summaryStep",
           "summary": "Project Summary."
         },
         {
@@ -18401,6 +18893,7 @@
               "type": "json"
             }
           ],
+          "step": "usageStep",
           "summary": "Project Item Usage."
         },
         {
@@ -18417,6 +18910,7 @@
               "type": "ref"
             }
           ],
+          "step": "usedInStep",
           "summary": "Project Item Used In."
         }
       ],
@@ -18515,6 +19009,7 @@
               "type": "json"
             }
           ],
+          "step": "addKeyStep",
           "summary": "Add Keyframe."
         },
         {
@@ -18545,6 +19040,7 @@
               "type": "json"
             }
           ],
+          "step": "convertExpressionToKeyframesStep",
           "summary": "Convert Expression to Keyframes."
         },
         {
@@ -18575,6 +19071,7 @@
               "type": "json"
             }
           ],
+          "step": "deselectStep",
           "summary": "Deselect Property."
         },
         {
@@ -18598,6 +19095,7 @@
               "type": "json"
             }
           ],
+          "step": "duplicateGroupStep",
           "summary": "Duplicate Property Group."
         },
         {
@@ -18635,6 +19133,7 @@
               "type": "json"
             }
           ],
+          "step": "editGradientStep",
           "summary": "Edit Gradient."
         },
         {
@@ -18672,6 +19171,7 @@
               "type": "json"
             }
           ],
+          "step": "getStep",
           "summary": "Get Property."
         },
         {
@@ -18709,6 +19209,7 @@
               "type": "json"
             }
           ],
+          "step": "moveGroupStep",
           "summary": "Reorder Property Group."
         },
         {
@@ -18767,6 +19268,7 @@
               "type": "bool"
             }
           ],
+          "step": "pickWhipStep",
           "summary": "Pick Whip (Link Property)."
         },
         {
@@ -18790,6 +19292,7 @@
               "type": "json"
             }
           ],
+          "step": "removeGroupStep",
           "summary": "Delete Property Group."
         },
         {
@@ -18820,6 +19323,7 @@
               "type": "json"
             }
           ],
+          "step": "renameGroupStep",
           "summary": "Rename Property Group."
         },
         {
@@ -18857,6 +19361,7 @@
               "type": "json"
             }
           ],
+          "step": "resetStep",
           "summary": "Reset Property."
         },
         {
@@ -18901,6 +19406,7 @@
               "type": "json"
             }
           ],
+          "step": "selectStep",
           "summary": "Select Property."
         },
         {
@@ -18924,6 +19430,7 @@
               "type": "json"
             }
           ],
+          "step": "separateDimensionsStep",
           "summary": "Separate Dimensions."
         },
         {
@@ -19032,6 +19539,7 @@
               "type": "json"
             }
           ],
+          "step": "setStep",
           "summary": "Set Property Value."
         },
         {
@@ -19076,6 +19584,7 @@
               "type": "json"
             }
           ],
+          "step": "setExpressionStep",
           "summary": "Add Expression."
         },
         {
@@ -19106,6 +19615,7 @@
               "type": "json"
             }
           ],
+          "step": "setGroupEnabledStep",
           "summary": "Enable Property Group."
         },
         {
@@ -19157,6 +19667,7 @@
               "type": "json"
             }
           ],
+          "step": "toggleAnimationStep",
           "summary": "Toggle Stopwatch."
         },
         {
@@ -19194,6 +19705,7 @@
               "type": "json"
             }
           ],
+          "step": "toggleKeyStep",
           "summary": "Add or Remove Keyframe at Current Time."
         }
       ],
@@ -19324,6 +19836,7 @@
               "type": "json"
             }
           ],
+          "step": "addPinStep",
           "summary": "Add Puppet Pin."
         },
         {
@@ -19375,6 +19888,7 @@
               "type": "json"
             }
           ],
+          "step": "followStep",
           "summary": "Follow-Through."
         },
         {
@@ -19405,6 +19919,7 @@
               "type": "json"
             }
           ],
+          "step": "infoStep",
           "summary": "Puppet Mesh Info."
         },
         {
@@ -19470,6 +19985,7 @@
               "type": "json"
             }
           ],
+          "step": "meshStep",
           "summary": "Puppet Mesh Options."
         },
         {
@@ -19535,6 +20051,7 @@
               "type": "json"
             }
           ],
+          "step": "movePinStep",
           "summary": "Move Puppet Pin."
         },
         {
@@ -19572,6 +20089,7 @@
               "type": "json"
             }
           ],
+          "step": "recordOptionsStep",
           "summary": "Record Options."
         },
         {
@@ -19630,6 +20148,7 @@
               "type": "json"
             }
           ],
+          "step": "recordPinStep",
           "summary": "Record Puppet Pin."
         },
         {
@@ -19660,6 +20179,7 @@
               "type": "json"
             }
           ],
+          "step": "removePinStep",
           "summary": "Delete Puppet Pin."
         },
         {
@@ -19697,6 +20217,7 @@
               "type": "json"
             }
           ],
+          "step": "selectPinsStep",
           "summary": "Select Puppet Pins."
         },
         {
@@ -19783,6 +20304,7 @@
               "type": "json"
             }
           ],
+          "step": "setPinStep",
           "summary": "Edit Puppet Pin."
         }
       ],
@@ -19897,6 +20419,7 @@
               "type": "json"
             }
           ],
+          "step": "addOutputModuleStep",
           "summary": "Add Output Module."
         },
         {
@@ -19914,6 +20437,7 @@
               "type": "enum"
             }
           ],
+          "step": "backendStep",
           "summary": "Video Rendering and Effects."
         },
         {
@@ -19944,6 +20468,7 @@
               "type": "json"
             }
           ],
+          "step": "preRenderStep",
           "summary": "Pre-render."
         }
       ],
@@ -21100,6 +21625,7 @@
               "type": "bool"
             }
           ],
+          "step": "addStep",
           "summary": "Add to Render Queue."
         },
         {
@@ -21151,6 +21677,7 @@
               "type": "number"
             }
           ],
+          "step": "applyTemplateStep",
           "summary": "Apply Template."
         },
         {
@@ -21175,6 +21702,7 @@
               "type": "json"
             }
           ],
+          "step": "deleteTemplateStep",
           "summary": "Delete Template."
         },
         {
@@ -21198,6 +21726,7 @@
               "type": "json"
             }
           ],
+          "step": "duplicateStep",
           "summary": "Duplicate Render Item."
         },
         {
@@ -21206,6 +21735,7 @@
           "journal": false,
           "name": "formats",
           "params": [],
+          "step": "formatsStep",
           "summary": "Output Formats."
         },
         {
@@ -21214,6 +21744,7 @@
           "journal": false,
           "name": "list",
           "params": [],
+          "step": "listStep",
           "summary": "Render Queue Items."
         },
         {
@@ -21251,6 +21782,7 @@
               "type": "number"
             }
           ],
+          "step": "moveStep",
           "summary": "Move in Render Queue."
         },
         {
@@ -21259,6 +21791,7 @@
           "journal": false,
           "name": "progress",
           "params": [],
+          "step": "progressStep",
           "summary": "Render Queue Progress."
         },
         {
@@ -21289,6 +21822,7 @@
               "type": "json"
             }
           ],
+          "step": "removeStep",
           "summary": "Remove from Render Queue."
         },
         {
@@ -21348,6 +21882,7 @@
               "type": "json"
             }
           ],
+          "step": "saveTemplateStep",
           "summary": "Save Template."
         },
         {
@@ -21386,6 +21921,7 @@
               "type": "enum"
             }
           ],
+          "step": "setLogStep",
           "summary": "Render Queue: Log."
         },
         {
@@ -21402,6 +21938,7 @@
               "type": "bool"
             }
           ],
+          "step": "setNotifyStep",
           "summary": "Notify When Done."
         },
         {
@@ -21453,6 +21990,7 @@
               "type": "json"
             }
           ],
+          "step": "setOutputStep",
           "summary": "Output To."
         },
         {
@@ -21732,6 +22270,7 @@
               "type": "json"
             }
           ],
+          "step": "setOutputModuleStep",
           "summary": "Output Module Settings."
         },
         {
@@ -21748,6 +22287,7 @@
               "type": "json"
             }
           ],
+          "step": "setOverflowFoldersStep",
           "summary": "Storage Overflow Folders."
         },
         {
@@ -21785,6 +22325,7 @@
               "type": "bool"
             }
           ],
+          "step": "setRenderStep",
           "summary": "Render Queue: Render Checkbox."
         },
         {
@@ -21957,6 +22498,7 @@
               "type": "bool"
             }
           ],
+          "step": "setRenderSettingsStep",
           "summary": "Render Settings."
         },
         {
@@ -21989,6 +22531,7 @@
               "type": "json"
             }
           ],
+          "step": "setTemplateDefaultStep",
           "summary": "Set Template Default."
         },
         {
@@ -21997,6 +22540,7 @@
           "journal": true,
           "name": "stop",
           "params": [],
+          "step": "stopStep",
           "summary": "Stop Rendering."
         },
         {
@@ -22005,6 +22549,7 @@
           "journal": false,
           "name": "templates",
           "params": [],
+          "step": "templatesStep",
           "summary": "Render Templates."
         }
       ],
@@ -22102,6 +22647,7 @@
           "journal": true,
           "name": "cancel",
           "params": [],
+          "step": "cancelStep",
           "summary": "Stop Roto Brush."
         },
         {
@@ -22146,6 +22692,7 @@
               "type": "json"
             }
           ],
+          "step": "clearStrokesStep",
           "summary": "Remove Roto Brush Strokes."
         },
         {
@@ -22176,6 +22723,7 @@
               "type": "json"
             }
           ],
+          "step": "freezeStep",
           "summary": "Freeze."
         },
         {
@@ -22184,6 +22732,7 @@
           "journal": false,
           "name": "models",
           "params": [],
+          "step": "modelsStep",
           "summary": "Roto Brush Models."
         },
         {
@@ -22250,6 +22799,7 @@
               "type": "json"
             }
           ],
+          "step": "optionsStep",
           "summary": "Roto Brush Options."
         },
         {
@@ -22295,6 +22845,7 @@
               "type": "json"
             }
           ],
+          "step": "propagateStep",
           "summary": "Propagate Roto Brush."
         },
         {
@@ -22332,6 +22883,7 @@
               "type": "json"
             }
           ],
+          "step": "spanStep",
           "summary": "Set Segmentation Span."
         },
         {
@@ -22383,6 +22935,7 @@
               "type": "json"
             }
           ],
+          "step": "statusStep",
           "summary": "Roto Brush Status."
         },
         {
@@ -22442,6 +22995,7 @@
               "type": "json"
             }
           ],
+          "step": "strokeStep",
           "summary": "Roto Brush Stroke."
         },
         {
@@ -22465,6 +23019,7 @@
               "type": "json"
             }
           ],
+          "step": "unfreezeStep",
           "summary": "Unfreeze."
         }
       ],
@@ -22504,6 +23059,7 @@
               "type": "json"
             }
           ],
+          "step": "installStep",
           "summary": "Install Roto Brush Model."
         },
         {
@@ -22520,6 +23076,7 @@
               "type": "json"
             }
           ],
+          "step": "removeStep",
           "summary": "Remove Roto Brush Model."
         },
         {
@@ -22543,6 +23100,7 @@
               "type": "json"
             }
           ],
+          "step": "selectStep",
           "summary": "Use Roto Brush Model."
         }
       ],
@@ -22692,6 +23250,7 @@
               "type": "json"
             }
           ],
+          "step": "analyzeStep",
           "summary": "Video Scopes."
         }
       ],
@@ -22732,6 +23291,7 @@
               "type": "json"
             }
           ],
+          "step": "getStep",
           "summary": "Get Script Setting."
         },
         {
@@ -22762,6 +23322,7 @@
               "type": "json"
             }
           ],
+          "step": "saveStep",
           "summary": "Save Script Setting."
         }
       ],
@@ -22780,6 +23341,7 @@
           "journal": false,
           "name": "fileDialogs",
           "params": [],
+          "step": "fileDialogsStep",
           "summary": "Script File Dialogs."
         },
         {
@@ -22796,6 +23358,7 @@
               "type": "json"
             }
           ],
+          "step": "getStep",
           "summary": "Script Window Controls."
         },
         {
@@ -22804,6 +23367,7 @@
           "journal": false,
           "name": "list",
           "params": [],
+          "step": "listStep",
           "summary": "List Script Windows."
         },
         {
@@ -22827,6 +23391,7 @@
               "type": "json"
             }
           ],
+          "step": "resizeStep",
           "summary": "Resize Script Window."
         }
       ],
@@ -23021,6 +23586,7 @@
               "type": "json"
             }
           ],
+          "step": "fillStrokeStep",
           "summary": "Fill and Stroke."
         },
         {
@@ -23143,6 +23709,7 @@
               "type": "json"
             }
           ],
+          "step": "newPathStep",
           "summary": "Pen Tool (Shape Path)."
         },
         {
@@ -23259,6 +23826,7 @@
               "type": "json"
             }
           ],
+          "step": "newShapeStep",
           "summary": "Shape Tool."
         },
         {
@@ -23346,6 +23914,7 @@
               "type": "json"
             }
           ],
+          "step": "toolOptionsStep",
           "summary": "Shape Tool Options."
         }
       ],
@@ -23378,6 +23947,7 @@
               "type": "json"
             }
           ],
+          "step": "addStep",
           "summary": "Add Dash or Gap."
         },
         {
@@ -23401,6 +23971,7 @@
               "type": "json"
             }
           ],
+          "step": "removeStep",
           "summary": "Remove Dash or Gap."
         }
       ],
@@ -23521,6 +24092,7 @@
               "type": "number"
             }
           ],
+          "step": "taperStep",
           "summary": "Stroke Taper."
         },
         {
@@ -23580,6 +24152,7 @@
               "type": "number"
             }
           ],
+          "step": "waveStep",
           "summary": "Stroke Wave."
         }
       ],
@@ -23632,6 +24205,7 @@
           "journal": false,
           "name": "conflicts",
           "params": [],
+          "step": "conflictsStep",
           "summary": "Keyboard Shortcut Conflicts."
         },
         {
@@ -23655,6 +24229,7 @@
               "type": "json"
             }
           ],
+          "step": "exportStep",
           "summary": "Export Keyboard Shortcuts."
         },
         {
@@ -23685,6 +24260,7 @@
               "type": "json"
             }
           ],
+          "step": "importStep",
           "summary": "Import Keyboard Shortcuts."
         },
         {
@@ -23715,6 +24291,7 @@
               "type": "bool"
             }
           ],
+          "step": "listStep",
           "summary": "List Keyboard Shortcuts."
         },
         {
@@ -23753,6 +24330,7 @@
               "type": "json"
             }
           ],
+          "step": "presetStep",
           "summary": "Keyboard Shortcut Preset."
         },
         {
@@ -23776,6 +24354,7 @@
               "type": "json"
             }
           ],
+          "step": "resetStep",
           "summary": "Reset Keyboard Shortcuts."
         },
         {
@@ -23806,6 +24385,7 @@
               "type": "json"
             }
           ],
+          "step": "setStep",
           "summary": "Set Keyboard Shortcut."
         }
       ],
@@ -23866,6 +24446,7 @@
               "type": "enum"
             }
           ],
+          "step": "clearStep",
           "summary": "Clear Browser Storage."
         },
         {
@@ -23874,6 +24455,7 @@
           "journal": false,
           "name": "info",
           "params": [],
+          "step": "infoStep",
           "summary": "Browser Storage."
         },
         {
@@ -23882,6 +24464,7 @@
           "journal": true,
           "name": "persist",
           "params": [],
+          "step": "persistStep",
           "summary": "Request Persistent Storage."
         }
       ],
@@ -23928,6 +24511,7 @@
               "type": "json"
             }
           ],
+          "step": "createStep",
           "summary": "New Project from Template."
         },
         {
@@ -23944,6 +24528,7 @@
               "type": "json"
             }
           ],
+          "step": "deleteStep",
           "summary": "Delete Template."
         },
         {
@@ -23960,6 +24545,7 @@
               "type": "bool"
             }
           ],
+          "step": "listStep",
           "summary": "Project Templates."
         },
         {
@@ -24011,6 +24597,7 @@
               "type": "json"
             }
           ],
+          "step": "saveAsStep",
           "summary": "Save as Template."
         },
         {
@@ -24027,6 +24614,7 @@
               "type": "json"
             }
           ],
+          "step": "thumbnailStep",
           "summary": "Template Thumbnail."
         }
       ],
@@ -24177,6 +24765,7 @@
               "type": "enum"
             }
           ],
+          "step": "addSelectorStep",
           "summary": "Add Text Selector."
         },
         {
@@ -24207,6 +24796,7 @@
               "type": "ref"
             }
           ],
+          "step": "animatorFontAxesStep",
           "summary": "Variable Font Axes."
         },
         {
@@ -24215,6 +24805,7 @@
           "journal": false,
           "name": "animatorProperties",
           "params": [],
+          "step": "animatorPropertiesStep",
           "summary": "Text Animator Properties."
         },
         {
@@ -24260,6 +24851,7 @@
               "type": "json"
             }
           ],
+          "step": "deleteStep",
           "summary": "Delete Text."
         },
         {
@@ -24304,6 +24896,7 @@
               "type": "json"
             }
           ],
+          "step": "deleteSurroundingStep",
           "summary": "Delete Text Around Selection."
         },
         {
@@ -24341,6 +24934,7 @@
               "type": "json"
             }
           ],
+          "step": "editStep",
           "summary": "Edit Text."
         },
         {
@@ -24349,6 +24943,7 @@
           "journal": true,
           "name": "endEdit",
           "params": [],
+          "step": "endEditStep",
           "summary": "Exit Text Editing."
         },
         {
@@ -24379,6 +24974,7 @@
               "type": "json"
             }
           ],
+          "step": "fontFeaturesStep",
           "summary": "OpenType Features."
         },
         {
@@ -24409,6 +25005,7 @@
               "type": "json"
             }
           ],
+          "step": "fontsStep",
           "summary": "List Fonts."
         },
         {
@@ -24446,6 +25043,7 @@
               "type": "json"
             }
           ],
+          "step": "insertStep",
           "summary": "Type Text."
         },
         {
@@ -24470,6 +25068,7 @@
               "type": "json"
             }
           ],
+          "step": "moveCaretStep",
           "summary": "Move Text Caret."
         },
         {
@@ -24478,6 +25077,7 @@
           "journal": false,
           "name": "presets",
           "params": [],
+          "step": "presetsStep",
           "summary": "Text Animation Presets."
         },
         {
@@ -24494,6 +25094,7 @@
               "type": "json"
             }
           ],
+          "step": "removeAllAnimatorsStep",
           "summary": "Remove All Text Animators."
         },
         {
@@ -24524,6 +25125,7 @@
               "type": "json"
             }
           ],
+          "step": "setSelectionStep",
           "summary": "Set Text Selection."
         }
       ],
@@ -24600,6 +25202,7 @@
           "journal": true,
           "name": "back10",
           "params": [],
+          "step": "back10Step",
           "summary": "Back 10 Frames."
         },
         {
@@ -24608,6 +25211,7 @@
           "journal": true,
           "name": "end",
           "params": [],
+          "step": "endStep",
           "summary": "Go to End."
         },
         {
@@ -24616,6 +25220,7 @@
           "journal": true,
           "name": "forward10",
           "params": [],
+          "step": "forward10Step",
           "summary": "Forward 10 Frames."
         },
         {
@@ -24647,6 +25252,7 @@
               "type": "json"
             }
           ],
+          "step": "goStep",
           "summary": "Go To."
         },
         {
@@ -24655,6 +25261,7 @@
           "journal": true,
           "name": "layerIn",
           "params": [],
+          "step": "layerInStep",
           "summary": "Go to Layer In Point."
         },
         {
@@ -24663,6 +25270,7 @@
           "journal": true,
           "name": "layerOut",
           "params": [],
+          "step": "layerOutStep",
           "summary": "Go to Layer Out Point."
         },
         {
@@ -24671,6 +25279,7 @@
           "journal": true,
           "name": "nextFrame",
           "params": [],
+          "step": "nextFrameStep",
           "summary": "Next Frame."
         },
         {
@@ -24679,6 +25288,7 @@
           "journal": true,
           "name": "nextInOut",
           "params": [],
+          "step": "nextInOutStep",
           "summary": "Go to Next In or Out Point."
         },
         {
@@ -24695,6 +25305,7 @@
               "type": "json"
             }
           ],
+          "step": "nextKeyStep",
           "summary": "Go to Next Keyframe or Marker."
         },
         {
@@ -24703,6 +25314,7 @@
           "journal": true,
           "name": "previousFrame",
           "params": [],
+          "step": "previousFrameStep",
           "summary": "Previous Frame."
         },
         {
@@ -24711,6 +25323,7 @@
           "journal": true,
           "name": "previousInOut",
           "params": [],
+          "step": "previousInOutStep",
           "summary": "Go to Previous In or Out Point."
         },
         {
@@ -24727,6 +25340,7 @@
               "type": "json"
             }
           ],
+          "step": "previousKeyStep",
           "summary": "Go to Previous Keyframe or Marker."
         },
         {
@@ -24757,6 +25371,7 @@
               "type": "json"
             }
           ],
+          "step": "setStep",
           "summary": "Go to Time."
         },
         {
@@ -24765,6 +25380,7 @@
           "journal": true,
           "name": "start",
           "params": [],
+          "step": "startStep",
           "summary": "Go to Start."
         },
         {
@@ -24781,6 +25397,7 @@
               "type": "json"
             }
           ],
+          "step": "stepStep",
           "summary": "Step Frames."
         },
         {
@@ -24789,6 +25406,7 @@
           "journal": true,
           "name": "workAreaEnd",
           "params": [],
+          "step": "workAreaEndStep",
           "summary": "Go to Work Area End."
         },
         {
@@ -24797,6 +25415,7 @@
           "journal": true,
           "name": "workAreaStart",
           "params": [],
+          "step": "workAreaStartStep",
           "summary": "Go to Work Area Start."
         }
       ],
@@ -24843,6 +25462,7 @@
               "type": "json"
             }
           ],
+          "step": "revealMaskStep",
           "summary": "Reveal Created Mask."
         }
       ],
@@ -25238,6 +25858,7 @@
               "type": "json"
             }
           ],
+          "step": "analyzeStep",
           "summary": "Analyze."
         },
         {
@@ -25269,6 +25890,7 @@
               "type": "enum"
             }
           ],
+          "step": "applyStep",
           "summary": "Apply."
         },
         {
@@ -25336,6 +25958,7 @@
               "type": "json"
             }
           ],
+          "step": "cameraStep",
           "summary": "Track Camera."
         },
         {
@@ -25359,6 +25982,7 @@
               "type": "json"
             }
           ],
+          "step": "deleteStep",
           "summary": "Delete Tracker."
         },
         {
@@ -25367,6 +25991,7 @@
           "journal": true,
           "name": "editTargetDialog",
           "params": [],
+          "step": "editTargetDialogStep",
           "summary": "Edit Target."
         },
         {
@@ -25383,6 +26008,7 @@
               "type": "json"
             }
           ],
+          "step": "extractFaceMeasurementsStep",
           "summary": "Extract & Copy Face Measurements."
         },
         {
@@ -25443,6 +26069,7 @@
               "type": "json"
             }
           ],
+          "step": "maskStep",
           "summary": "Track Mask."
         },
         {
@@ -25460,6 +26087,7 @@
               "type": "enum"
             }
           ],
+          "step": "maskMethodStep",
           "summary": "Mask Tracking Method."
         },
         {
@@ -25476,6 +26104,7 @@
               "type": "json"
             }
           ],
+          "step": "motionStep",
           "summary": "Track Motion."
         },
         {
@@ -25528,6 +26157,7 @@
               "type": "json"
             }
           ],
+          "step": "newStep",
           "summary": "New Tracker."
         },
         {
@@ -25616,6 +26246,7 @@
               "type": "json"
             }
           ],
+          "step": "optionsStep",
           "summary": "Motion Tracker Options."
         },
         {
@@ -25624,6 +26255,7 @@
           "journal": true,
           "name": "optionsDialog",
           "params": [],
+          "step": "optionsDialogStep",
           "summary": "Options."
         },
         {
@@ -25647,6 +26279,7 @@
               "type": "json"
             }
           ],
+          "step": "propertyStep",
           "summary": "Track this Property."
         },
         {
@@ -25670,6 +26303,7 @@
               "type": "json"
             }
           ],
+          "step": "resetStep",
           "summary": "Reset."
         },
         {
@@ -25693,6 +26327,7 @@
               "type": "ref"
             }
           ],
+          "step": "selectStep",
           "summary": "Current Track."
         },
         {
@@ -25772,6 +26407,7 @@
               "type": "number"
             }
           ],
+          "step": "setPointStep",
           "summary": "Move Track Point."
         },
         {
@@ -25802,6 +26438,7 @@
               "type": "json"
             }
           ],
+          "step": "setTargetStep",
           "summary": "Edit Target."
         },
         {
@@ -25854,6 +26491,7 @@
               "type": "json"
             }
           ],
+          "step": "setTypeStep",
           "summary": "Track Type."
         },
         {
@@ -25870,6 +26508,7 @@
               "type": "json"
             }
           ],
+          "step": "stabilizeStep",
           "summary": "Stabilize Motion."
         },
         {
@@ -25893,6 +26532,7 @@
               "type": "json"
             }
           ],
+          "step": "statusStep",
           "summary": "Tracker Status."
         },
         {
@@ -25901,6 +26541,7 @@
           "journal": true,
           "name": "stop",
           "params": [],
+          "step": "stopStep",
           "summary": "Stop Analysis."
         },
         {
@@ -25924,6 +26565,7 @@
               "type": "json"
             }
           ],
+          "step": "warpStabilizerStep",
           "summary": "Warp Stabilizer VFX."
         }
       ],
@@ -26294,6 +26936,7 @@
               "type": "json"
             }
           ],
+          "step": "activatePaneStep",
           "summary": "Activate Pane."
         },
         {
@@ -26325,6 +26968,7 @@
               "type": "bool"
             }
           ],
+          "step": "addGuideStep",
           "summary": "Add Guide."
         },
         {
@@ -26349,6 +26993,7 @@
               "type": "json"
             }
           ],
+          "step": "addPercentGuideStep",
           "summary": "Add Percentage Guide."
         },
         {
@@ -26373,6 +27018,7 @@
               "type": "json"
             }
           ],
+          "step": "assign3dShortcutStep",
           "summary": "Assign Shortcut to 3D View."
         },
         {
@@ -26404,6 +27050,7 @@
               "type": "json"
             }
           ],
+          "step": "channelStep",
           "summary": "Show Channel."
         },
         {
@@ -26420,6 +27067,7 @@
               "type": "json"
             }
           ],
+          "step": "clearGuidesStep",
           "summary": "Clear Guides."
         },
         {
@@ -26428,6 +27076,7 @@
           "journal": true,
           "name": "closeLockedViewer",
           "params": [],
+          "step": "closeLockedViewerStep",
           "summary": "Close Locked Viewer."
         },
         {
@@ -26459,6 +27108,7 @@
               "type": "json"
             }
           ],
+          "step": "convertGuidesStep",
           "summary": "Convert Guides to Percentage."
         },
         {
@@ -26538,6 +27188,7 @@
               "type": "bool"
             }
           ],
+          "step": "customRgbStep",
           "summary": "My Custom RGB."
         },
         {
@@ -26546,6 +27197,7 @@
           "journal": false,
           "name": "displayColor",
           "params": [],
+          "step": "displayColorStep",
           "summary": "Viewer Color State."
         },
         {
@@ -26562,6 +27214,7 @@
               "type": "json"
             }
           ],
+          "step": "displayColorManagementStep",
           "summary": "Use Display Color Management."
         },
         {
@@ -26578,6 +27231,7 @@
               "type": "json"
             }
           ],
+          "step": "exportGuidesStep",
           "summary": "Export Guides."
         },
         {
@@ -26601,6 +27255,7 @@
               "type": "json"
             }
           ],
+          "step": "exposureStep",
           "summary": "Adjust Exposure."
         },
         {
@@ -26617,6 +27272,7 @@
               "type": "json"
             }
           ],
+          "step": "extendedViewerStep",
           "summary": "Extended Viewer."
         },
         {
@@ -26634,6 +27290,7 @@
               "type": "enum"
             }
           ],
+          "step": "fastPreviewModeStep",
           "summary": "Fast Previews."
         },
         {
@@ -26642,6 +27299,7 @@
           "journal": true,
           "name": "fullScreen",
           "params": [],
+          "step": "fullScreenStep",
           "summary": "Enter Full Screen."
         },
         {
@@ -26658,6 +27316,7 @@
               "type": "json"
             }
           ],
+          "step": "get3DStep",
           "summary": "3D View State."
         },
         {
@@ -26674,6 +27333,7 @@
               "type": "json"
             }
           ],
+          "step": "gridStep",
           "summary": "Show Grid."
         },
         {
@@ -26690,6 +27350,7 @@
               "type": "json"
             }
           ],
+          "step": "guidesStep",
           "summary": "Show Guides."
         },
         {
@@ -26706,6 +27367,7 @@
               "type": "json"
             }
           ],
+          "step": "importGuidesStep",
           "summary": "Import Guides."
         },
         {
@@ -26722,6 +27384,7 @@
               "type": "json"
             }
           ],
+          "step": "layerControlsStep",
           "summary": "Show Layer Controls."
         },
         {
@@ -26738,6 +27401,7 @@
               "type": "json"
             }
           ],
+          "step": "layoutStep",
           "summary": "Switch View Layout."
         },
         {
@@ -26754,6 +27418,7 @@
               "type": "json"
             }
           ],
+          "step": "lockGuidesStep",
           "summary": "Lock Guides."
         },
         {
@@ -26770,6 +27435,7 @@
               "type": "json"
             }
           ],
+          "step": "lookAtAllStep",
           "summary": "Look at All Layers."
         },
         {
@@ -26793,6 +27459,7 @@
               "type": "json"
             }
           ],
+          "step": "lookAtSelectedStep",
           "summary": "Look at Selected Layers."
         },
         {
@@ -26830,6 +27497,7 @@
               "type": "json"
             }
           ],
+          "step": "moveGuideStep",
           "summary": "Move Guide."
         },
         {
@@ -26838,6 +27506,7 @@
           "journal": true,
           "name": "newViewer",
           "params": [],
+          "step": "newViewerStep",
           "summary": "New Viewer."
         },
         {
@@ -26846,6 +27515,7 @@
           "journal": true,
           "name": "options",
           "params": [],
+          "step": "optionsStep",
           "summary": "View Options."
         },
         {
@@ -26869,6 +27539,7 @@
               "type": "json"
             }
           ],
+          "step": "panelBackgroundStep",
           "summary": "Panel Background Color."
         },
         {
@@ -26892,6 +27563,7 @@
               "type": "json"
             }
           ],
+          "step": "removeGuideStep",
           "summary": "Remove Guide."
         },
         {
@@ -26908,6 +27580,7 @@
               "type": "json"
             }
           ],
+          "step": "reset3DViewStep",
           "summary": "Reset 3D View."
         },
         {
@@ -26916,6 +27589,7 @@
           "journal": true,
           "name": "resetExposure",
           "params": [],
+          "step": "resetExposureStep",
           "summary": "Reset Exposure."
         },
         {
@@ -26932,6 +27606,7 @@
               "type": "json"
             }
           ],
+          "step": "rulersStep",
           "summary": "Show Rulers."
         },
         {
@@ -26956,6 +27631,7 @@
               "type": "json"
             }
           ],
+          "step": "set3DViewStep",
           "summary": "Switch 3D View."
         },
         {
@@ -26993,6 +27669,7 @@
               "type": "json"
             }
           ],
+          "step": "set3DViewCameraStep",
           "summary": "Set 3D View Camera."
         },
         {
@@ -27031,6 +27708,7 @@
               "type": "json"
             }
           ],
+          "step": "setPaneViewStep",
           "summary": "Set View of Pane."
         },
         {
@@ -27047,6 +27725,7 @@
               "type": "json"
             }
           ],
+          "step": "setRegionOfInterestStep",
           "summary": "Region of Interest."
         },
         {
@@ -27063,6 +27742,7 @@
               "type": "json"
             }
           ],
+          "step": "shareViewOptionsStep",
           "summary": "Share View Options."
         },
         {
@@ -27079,6 +27759,7 @@
               "type": "json"
             }
           ],
+          "step": "showSnapshotStep",
           "summary": "Show Snapshot."
         },
         {
@@ -27110,6 +27791,7 @@
               "type": "json"
             }
           ],
+          "step": "simulateOutputStep",
           "summary": "Simulate Output."
         },
         {
@@ -27126,6 +27808,7 @@
               "type": "json"
             }
           ],
+          "step": "snapToGridStep",
           "summary": "Snap to Grid."
         },
         {
@@ -27142,6 +27825,7 @@
               "type": "json"
             }
           ],
+          "step": "snapToGuidesStep",
           "summary": "Snap to Guides."
         },
         {
@@ -27158,6 +27842,7 @@
               "type": "json"
             }
           ],
+          "step": "snappingStep",
           "summary": "Snapping."
         },
         {
@@ -27188,6 +27873,7 @@
               "type": "json"
             }
           ],
+          "step": "snappingOptionsStep",
           "summary": "Snapping Options."
         },
         {
@@ -27211,6 +27897,7 @@
               "type": "json"
             }
           ],
+          "step": "splitLockedViewerStep",
           "summary": "Split with New Locked Viewer."
         },
         {
@@ -27234,6 +27921,7 @@
               "type": "json"
             }
           ],
+          "step": "takeSnapshotStep",
           "summary": "Take Snapshot."
         },
         {
@@ -27242,6 +27930,7 @@
           "journal": true,
           "name": "zoomIn",
           "params": [],
+          "step": "zoomInStep",
           "summary": "Zoom In."
         },
         {
@@ -27250,6 +27939,7 @@
           "journal": true,
           "name": "zoomOut",
           "params": [],
+          "step": "zoomOutStep",
           "summary": "Zoom Out."
         }
       ],
@@ -27275,6 +27965,7 @@
               "type": "json"
             }
           ],
+          "step": "activeCameraStep",
           "summary": "Active Camera."
         },
         {
@@ -27291,6 +27982,7 @@
               "type": "json"
             }
           ],
+          "step": "backStep",
           "summary": "Back."
         },
         {
@@ -27307,6 +27999,7 @@
               "type": "json"
             }
           ],
+          "step": "bottomStep",
           "summary": "Bottom."
         },
         {
@@ -27323,6 +28016,7 @@
               "type": "json"
             }
           ],
+          "step": "custom1Step",
           "summary": "Custom View 1."
         },
         {
@@ -27339,6 +28033,7 @@
               "type": "json"
             }
           ],
+          "step": "custom2Step",
           "summary": "Custom View 2."
         },
         {
@@ -27355,6 +28050,7 @@
               "type": "json"
             }
           ],
+          "step": "custom3Step",
           "summary": "Custom View 3."
         },
         {
@@ -27371,6 +28067,7 @@
               "type": "json"
             }
           ],
+          "step": "defaultStep",
           "summary": "Default."
         },
         {
@@ -27387,6 +28084,7 @@
               "type": "json"
             }
           ],
+          "step": "frontStep",
           "summary": "Front."
         },
         {
@@ -27403,6 +28101,7 @@
               "type": "json"
             }
           ],
+          "step": "lastStep",
           "summary": "Switch to Last 3D View."
         },
         {
@@ -27419,6 +28118,7 @@
               "type": "json"
             }
           ],
+          "step": "leftStep",
           "summary": "Left."
         },
         {
@@ -27435,6 +28135,7 @@
               "type": "json"
             }
           ],
+          "step": "rightStep",
           "summary": "Right."
         },
         {
@@ -27451,6 +28152,7 @@
               "type": "json"
             }
           ],
+          "step": "topStep",
           "summary": "Top."
         }
       ],
@@ -27469,6 +28171,7 @@
           "journal": true,
           "name": "alpha",
           "params": [],
+          "step": "alphaStep",
           "summary": "Show Channel: Alpha."
         },
         {
@@ -27477,6 +28180,7 @@
           "journal": true,
           "name": "blue",
           "params": [],
+          "step": "blueStep",
           "summary": "Show Channel: Blue."
         },
         {
@@ -27485,6 +28189,7 @@
           "journal": true,
           "name": "blueColorized",
           "params": [],
+          "step": "blueColorizedStep",
           "summary": "Show Channel: Blue, Colorized."
         },
         {
@@ -27493,6 +28198,7 @@
           "journal": true,
           "name": "green",
           "params": [],
+          "step": "greenStep",
           "summary": "Show Channel: Green."
         },
         {
@@ -27501,6 +28207,7 @@
           "journal": true,
           "name": "greenColorized",
           "params": [],
+          "step": "greenColorizedStep",
           "summary": "Show Channel: Green, Colorized."
         },
         {
@@ -27509,6 +28216,7 @@
           "journal": true,
           "name": "red",
           "params": [],
+          "step": "redStep",
           "summary": "Show Channel: Red."
         },
         {
@@ -27517,6 +28225,7 @@
           "journal": true,
           "name": "redColorized",
           "params": [],
+          "step": "redColorizedStep",
           "summary": "Show Channel: Red, Colorized."
         },
         {
@@ -27525,6 +28234,7 @@
           "journal": true,
           "name": "rgbStraight",
           "params": [],
+          "step": "rgbStraightStep",
           "summary": "Show Channel: RGB Straight."
         }
       ],
@@ -27543,6 +28253,7 @@
           "journal": true,
           "name": "adaptive",
           "params": [],
+          "step": "adaptiveStep",
           "summary": "Fast Previews: Adaptive Resolution."
         },
         {
@@ -27551,6 +28262,7 @@
           "journal": true,
           "name": "draft",
           "params": [],
+          "step": "draftStep",
           "summary": "Fast Previews: Draft."
         },
         {
@@ -27559,6 +28271,7 @@
           "journal": true,
           "name": "fastDraft",
           "params": [],
+          "step": "fastDraftStep",
           "summary": "Fast Previews: Fast Draft."
         },
         {
@@ -27567,6 +28280,7 @@
           "journal": true,
           "name": "off",
           "params": [],
+          "step": "offStep",
           "summary": "Fast Previews: Off (Final Quality)."
         },
         {
@@ -27575,6 +28289,7 @@
           "journal": true,
           "name": "wireframe",
           "params": [],
+          "step": "wireframeStep",
           "summary": "Fast Previews: Wireframe."
         }
       ],
@@ -27601,6 +28316,7 @@
               "type": "json"
             }
           ],
+          "step": "autoStep",
           "summary": "Resolution: Auto."
         },
         {
@@ -27624,6 +28340,7 @@
               "type": "json"
             }
           ],
+          "step": "customStep",
           "summary": "Custom."
         },
         {
@@ -27640,6 +28357,7 @@
               "type": "json"
             }
           ],
+          "step": "fullStep",
           "summary": "Full."
         },
         {
@@ -27656,6 +28374,7 @@
               "type": "json"
             }
           ],
+          "step": "halfStep",
           "summary": "Half."
         },
         {
@@ -27672,6 +28391,7 @@
               "type": "json"
             }
           ],
+          "step": "quarterStep",
           "summary": "Quarter."
         },
         {
@@ -27688,6 +28408,7 @@
               "type": "json"
             }
           ],
+          "step": "thirdStep",
           "summary": "Third."
         }
       ],
@@ -27728,6 +28449,7 @@
               "type": "json"
             }
           ],
+          "step": "analyzeStep",
           "summary": "Analyze."
         },
         {
@@ -27736,6 +28458,7 @@
           "journal": true,
           "name": "cancel",
           "params": [],
+          "step": "cancelStep",
           "summary": "Cancel."
         },
         {
@@ -27759,6 +28482,7 @@
               "type": "json"
             }
           ],
+          "step": "statusStep",
           "summary": "Warp Stabilizer Status."
         }
       ],
@@ -27960,6 +28684,7 @@
               "type": "json"
             }
           ],
+          "step": "assignWorkspaceShortcutStep",
           "summary": "Assign Shortcut to Workspace."
         },
         {
@@ -27990,6 +28715,7 @@
               "type": "bool"
             }
           ],
+          "step": "editWorkspacesStep",
           "summary": "Edit Workspaces."
         },
         {
@@ -28007,6 +28733,7 @@
               "type": "enum"
             }
           ],
+          "step": "panelStep",
           "summary": "Show Panel."
         },
         {
@@ -28015,6 +28742,7 @@
           "journal": true,
           "name": "resetWorkspace",
           "params": [],
+          "step": "resetWorkspaceStep",
           "summary": "Reset to Saved Layout."
         },
         {
@@ -28023,6 +28751,7 @@
           "journal": true,
           "name": "saveWorkspace",
           "params": [],
+          "step": "saveWorkspaceStep",
           "summary": "Save Changes to this Workspace."
         },
         {
@@ -28039,6 +28768,7 @@
               "type": "json"
             }
           ],
+          "step": "saveWorkspaceAsStep",
           "summary": "Save as New Workspace."
         },
         {
@@ -28055,6 +28785,7 @@
               "type": "json"
             }
           ],
+          "step": "workspaceStep",
           "summary": "Workspace."
         }
       ],
@@ -28065,7 +28796,7 @@
   ],
   "pin": "c466af1130f08336da8545949154e0c1af0bbfb6",
   "returnsDoc": "The engine's reply.",
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "sdkTypes": {
     "color": "CraftColor",
     "json": "JSONValue",
@@ -28073,6 +28804,9 @@
     "vec2": "Vec2",
     "vec3": "Vec3"
   },
+  "stepDoc": "The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.",
+  "stepReturnsDoc": "The step, to put in the list `run` or `engine.batch` takes.",
+  "stepType": "RunStep",
   "throwsDoc": "Whatever the engine refuses the call with.",
   "wordDoc": "The word the engine takes for this value."
 }

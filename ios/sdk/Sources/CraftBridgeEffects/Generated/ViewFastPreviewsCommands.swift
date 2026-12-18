@@ -35,6 +35,22 @@ extension EffectsEngine.ViewFastPreviewsCommands {
         )
     }
 
+    /// Fast Previews: Adaptive Resolution. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func adaptiveStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.fastPreviews.adaptive",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Fast Previews: Draft.
     ///
     /// The engine describes its parameters as: {}
@@ -46,6 +62,22 @@ extension EffectsEngine.ViewFastPreviewsCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.fastPreviews.draft",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Fast Previews: Draft. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func draftStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.fastPreviews.draft",
             [:],
             extra: extra
@@ -69,6 +101,22 @@ extension EffectsEngine.ViewFastPreviewsCommands {
         )
     }
 
+    /// Fast Previews: Fast Draft. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func fastDraftStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.fastPreviews.fastDraft",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Fast Previews: Off (Final Quality).
     ///
     /// The engine describes its parameters as: {}
@@ -86,6 +134,22 @@ extension EffectsEngine.ViewFastPreviewsCommands {
         )
     }
 
+    /// Fast Previews: Off (Final Quality). The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func offStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.fastPreviews.off",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Fast Previews: Wireframe.
     ///
     /// The engine describes its parameters as: {}
@@ -97,6 +161,22 @@ extension EffectsEngine.ViewFastPreviewsCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.fastPreviews.wireframe",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Fast Previews: Wireframe. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func wireframeStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.fastPreviews.wireframe",
             [:],
             extra: extra
