@@ -191,6 +191,18 @@ answer = { x = 1 }
 fails = "`exec`: the parameter name \"\u00C0\" is not ASCII"
 
 [[case]]
+name = "the Kelvin sign after K, which it equals canonically, is refused, naming the Kelvin sign"
+call = { kind = "request", method = "exec", from_answer = { K = "/k", "\u212A" = "/kelvin" } }
+answer = { x = 1 }
+fails = "`exec`: the parameter name \"\u212A\" is not ASCII"
+
+[[case]]
+name = "two spellings of an accent in one table are refused, naming the decomposed one, the first in scalar order"
+call = { kind = "request", method = "exec", from_answer = { "\u00E9" = "/a", "e\u0301" = "/b" } }
+answer = { a = 1, b = 2 }
+fails = "`exec`: the parameter name \"e\u0301\" is not ASCII"
+
+[[case]]
 name = "a written name and a taken one, only canonically equal, are refused: the decomposed one is first"
 call = { kind = "request", method = "exec", params = { "\u00E9" = 0 }, from_answer = { "e\u0301" = "" } }
 answer = { comp = 1 }

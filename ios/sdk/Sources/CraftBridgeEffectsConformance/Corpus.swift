@@ -100,8 +100,13 @@ public struct Corpus: Decodable, Sendable {
         scenarios = try table.decode([Scenario].self, forKey: .scenario)
     }
 
-    /// The corpus `text` holds, parsed as TOML.
+    /// The corpus `text` holds, parsed as TOML, refused for its first call that names a parameter outside ASCII.
     public init(toml text: String) throws {
+        let scenarios = (try? TOMLTable(source: text).array(forKey: "scenario"))?.tables ?? []
+        let steps = scenarios.flatMap { (try? $0.array(forKey: "step"))?.tables ?? [] }
+        for call in steps.flatMap({ (try? $0.array(forKey: "call"))?.tables ?? [] }) {
+            if let refusal = try refusedName(ofCall: call) { throw RunnerFailure(description: refusal) }
+        }
         self = try decoded(Corpus.self, toml: text, of: "the corpus")
     }
 
@@ -129,9 +134,17 @@ public struct AnswerCases: Decodable, Sendable {
         cases = try table.decode([AnswerCase].self, forKey: .cases)
     }
 
-    /// The cases in `file`.
+    /// The cases in `file`, each call refused as the corpus's reader refuses one.
     public init(file: URL) throws {
-        self = try decoded(AnswerCases.self, toml: try String(contentsOf: file, encoding: .utf8), of: "the cases")
+        let text = try String(contentsOf: file, encoding: .utf8)
+        let read = try decoded(AnswerCases.self, toml: text, of: "the cases")
+        let calls = ((try? TOMLTable(source: text).array(forKey: "case"))?.tables ?? []).map {
+            try? $0.table(forKey: "call")
+        }
+        cases = try zip(read.cases, calls).map { one, call in
+            guard let call, let refusal = try refusedName(ofCall: call) else { return one }
+            return one.refused(RunnerFailure(description: refusal))
+        }
     }
 }
 
@@ -140,7 +153,7 @@ public struct AnswerCase: Decodable, Sendable {
     /// What the case shows, which a failure names.
     public let name: String
     /// The request, as the corpus writes one, or the runner's refusal of it as it reads the corpus.
-    public let call: Result<Call, RunnerFailure>
+    public private(set) var call: Result<Call, RunnerFailure>
     /// What the request before the call answered, or nil when no request came before it.
     public let answer: JSONValue?
     /// The parameters the request is then sent with, or the runner's failure, word for word.
@@ -153,11 +166,7 @@ public struct AnswerCase: Decodable, Sendable {
     public init(from decoder: any Decoder) throws {
         let table = try decoder.table(CodingKeys.self, allowing: names(CodingKeys.self))
         name = try table.decode(String.self, forKey: .name)
-        do {
-            call = .success(try table.decode(Call.self, forKey: .call))
-        } catch let refused as RunnerFailure {
-            call = .failure(refused)
-        }
+        call = .success(try table.decode(Call.self, forKey: .call))
         answer = try table.decodeIfPresent(JSONValue.self, forKey: .answer)
         let sent = try table.decodeIfPresent(JSONValue.self, forKey: .sent)
         let fails = try table.decodeIfPresent(String.self, forKey: .fails)
@@ -167,6 +176,52 @@ public struct AnswerCase: Decodable, Sendable {
         default:
             let why = "the case `\(name)` names neither or both of `sent` and `fails`"
             throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: why))
+        }
+    }
+
+    /// The case with its call refused, as the corpus's reader refuses it.
+    fileprivate func refused(_ refusal: RunnerFailure) -> AnswerCase {
+        var refused = self
+        refused.call = .failure(refusal)
+        return refused
+    }
+}
+
+/// Why every runner refuses the call `table` holds when it reads the corpus, if it does: a name of its parameters
+/// that is not ASCII, the first in the order of its Unicode scalars. The names are the keys of its `params` at any
+/// depth, of its `from_answer` and of its `files`, read as the file writes them, before anything compares them:
+/// TOMLDecoder keeps two keys apart by their bytes, where a `String`-keyed dictionary, and so the model read from
+/// it, takes two canonically equal names for one, the Kelvin sign and `K` among them. Two ASCII names are one name
+/// only when they are the same text, so no map can merge two of them: `from-answer.toml` beside the corpus holds
+/// the refusal word for word.
+private func refusedName(ofCall table: TOMLTable) throws -> String? {
+    let said = (try? table.string(forKey: "kind")) == "frame" ? "frame" : (try? table.string(forKey: "method")) ?? ""
+    let params =
+        (try? table.table(forKey: "params"))?.keysAtAnyDepth ?? (try? table.array(forKey: "params"))?
+        .keysAtAnyDepth ?? []
+    let named = ["from_answer", "files"].flatMap { (try? table.table(forKey: $0))?.keys ?? [] }
+    let outside = (params + named).filter { !$0.unicodeScalars.allSatisfy(\.isASCII) }
+    guard let name = outside.min(by: inScalarOrder) else { return nil }
+    return "`\(said)`: the parameter name \(try literal(name)) is not ASCII"
+}
+
+extension TOMLTable {
+    /// Every key of the table, at any depth, as the file writes it.
+    fileprivate var keysAtAnyDepth: [String] {
+        keys.flatMap { key in
+            [key] + ((try? table(forKey: key))?.keysAtAnyDepth ?? (try? array(forKey: key))?.keysAtAnyDepth ?? [])
+        }
+    }
+}
+
+extension TOMLArray {
+    /// The tables the array holds, in order.
+    fileprivate var tables: [TOMLTable] { (0..<count).compactMap { try? table(atIndex: $0) } }
+
+    /// Every key of the tables the array holds, at any depth, as the file writes it.
+    fileprivate var keysAtAnyDepth: [String] {
+        (0..<count).flatMap { index in
+            (try? table(atIndex: index))?.keysAtAnyDepth ?? (try? array(atIndex: index))?.keysAtAnyDepth ?? []
         }
     }
 }
@@ -379,36 +434,6 @@ public enum Call: Decodable, Sendable {
                 out: try table.decode(String.self, forKey: .out)
             )
         case .mcp: self = .mcp
-        }
-        if let refusal = try refusedName() { throw RunnerFailure(description: refusal) }
-    }
-
-    /// Why every runner refuses the call when it reads the corpus, if it does: a name of its parameters that is
-    /// not ASCII, the first in the order of its Unicode scalars. The names are the keys of its `params` at any
-    /// depth, of its `fromAnswer` and of its `files`. Two ASCII names are one name only when they are the same
-    /// text, where Swift's `String` takes two spellings of one accent for one name, and so would merge them in
-    /// a map: `from-answer.toml` beside the corpus holds the refusal word for word.
-    private func refusedName() throws -> String? {
-        let (said, params, named): (String, JSONValue, [String])
-        switch self {
-        case .request(let method, let written, let files, _, let fromAnswer):
-            (said, params, named) = (method, written, Array(fromAnswer.keys) + Array(files.keys))
-        case .frame(let written, _, _): (said, params, named) = ("frame", written, [])
-        case .mcp: return nil
-        }
-        let outside = (named + params.keysAtAnyDepth).filter { !$0.unicodeScalars.allSatisfy(\.isASCII) }
-        guard let name = outside.min(by: inScalarOrder) else { return nil }
-        return "`\(said)`: the parameter name \(try literal(name)) is not ASCII"
-    }
-}
-
-extension JSONValue {
-    /// Every key of the value, at any depth.
-    fileprivate var keysAtAnyDepth: [String] {
-        switch self {
-        case .object(let fields): fields.flatMap { [$0.key] + $0.value.keysAtAnyDepth }
-        case .array(let items): items.flatMap(\.keysAtAnyDepth)
-        default: []
         }
     }
 }
