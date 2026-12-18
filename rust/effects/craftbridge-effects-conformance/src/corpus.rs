@@ -417,6 +417,9 @@ fn scenario_errors(scenario: &Scenario) -> Vec<String> {
             {
                 errors.push(format!("{id}: step {index}, call {place} takes from the answer of the request before it, and none is before it"));
             }
+            if let Some(refusal) = refused_name(call) {
+                errors.push(format!("{id}: step {index}, call {place}: {refusal}"));
+            }
         }
         let mut inside = step.host.plugins.iter().map(String::as_str).chain(step.calls.iter().flat_map(call_paths));
         if let Some(path) = inside.find(|path| !stays_inside(path)) {
@@ -453,6 +456,36 @@ fn scenario_errors(scenario: &Scenario) -> Vec<String> {
         }
     }
     errors
+}
+
+/// Why every runner refuses `call` when it reads the corpus, if it does: a name of its parameters that is not
+/// ASCII, the first in the order of its Unicode scalars, which is a `String`'s own order. The names are the keys
+/// of its `params` at any depth, of its `from_answer` and of its `files`. Two ASCII names are one name only when
+/// they are the same text, so no runner's map can take two of them for one, which a platform that compares text
+/// by canonical equivalence would do with two spellings of one accent. `conformance/effects/from-answer.toml`
+/// holds the refusal word for word.
+pub(crate) fn refused_name(call: &Call) -> Option<String> {
+    let (said, params, named) = match call {
+        Call::Request { method, params, files, from_answer, .. } => (method.as_str(), params, from_answer.keys().chain(files.keys()).collect()),
+        Call::Frame { params, .. } => ("frame", params, Vec::new()),
+        Call::Mcp {} => return None,
+    };
+    let mut names: Vec<&String> = named;
+    keys_of(params, &mut names);
+    let name = names.into_iter().filter(|name| !name.is_ascii()).min()?;
+    Some(format!("`{said}`: the parameter name {} is not ASCII", Value::from(name.as_str())))
+}
+
+/// Every key of `value`, at any depth, added to `keys`.
+fn keys_of<'a>(value: &'a Value, keys: &mut Vec<&'a String>) {
+    match value {
+        Value::Object(fields) => fields.iter().for_each(|(key, inner)| {
+            keys.push(key);
+            keys_of(inner, keys);
+        }),
+        Value::Array(items) => items.iter().for_each(|item| keys_of(item, keys)),
+        _ => {}
+    }
 }
 
 /// The paths of a call inside the scenario's folder.
@@ -624,6 +657,21 @@ reference_frame = 0
         let first = GOOD.replace("method = \"info\"\n", "method = \"info\"\nfrom_answer = { params = \"\" }\n");
         assert!(errors(&first).contains(&refused.replace("call 1", "call 0")), "{}", errors(&first));
         assert!(errors(&after("").replace("from_answer = { params = \"\" }", "from_answer = { params = 1 }")).contains("does not parse"));
+    }
+
+    /// The corpus is refused when it reads a call whose parameters name anything outside ASCII, whether a key of
+    /// its parameters, of what it takes from an answer or of its files, or a frame's; the line is the table's.
+    #[test]
+    fn a_parameter_name_outside_ascii_is_refused_when_the_corpus_is_read() {
+        let named = |key: &str| GOOD.replace("method = \"info\"\n", &format!("method = \"info\"\n{key}\n"));
+        let refused = |name: &str| format!("T5: step 0, call 0: `info`: the parameter name \"{name}\" is not ASCII");
+        assert!(errors(&named("params = { run = { \"\\u00E9\" = 1 } }")).contains(&refused("\u{e9}")));
+        assert!(errors(&named("from_answer = { \"\\u212A\" = \"/k\", Z = \"/z\" }")).contains(&refused("\u{212a}")));
+        assert!(errors(&named("files = { \"\\uE000\" = \"a.jsonl\", \"\\U00010000\" = \"b.jsonl\" }")).contains(&refused("\u{e000}")));
+        let frame =
+            GOOD.replace("kind = \"request\"\nmethod = \"info\"\n", "kind = \"frame\"\nformat = \"png\"\nout = \"a.png\"\nparams = { \"\\u00E9\" = 1 }\n");
+        assert!(errors(&frame).contains("T5: step 0, call 0: `frame`: the parameter name \"\u{e9}\" is not ASCII"), "{}", errors(&frame));
+        assert!(!errors(&named("params = { run = { name = \"\\u00E9\" } }")).contains("not ASCII"), "a value outside ASCII is no name");
     }
 
     #[test]

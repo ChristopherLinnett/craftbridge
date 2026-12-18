@@ -158,10 +158,7 @@ extension Call {
         guard case .object(var fields) = sent else {
             throw RunnerFailure(description: "`\(method)`: parameters that take from an answer must be a table")
         }
-        // By the names' Unicode scalars, as the other runners order them: Swift's own `<` orders canonically
-        // equivalent spellings as one, the Kelvin sign as a K.
-        let names = fromAnswer.sorted { $0.key.unicodeScalars.lexicographicallyPrecedes($1.key.unicodeScalars) }
-        for (name, pointer) in names {
+        for (name, pointer) in fromAnswer.sorted(by: { inScalarOrder($0.key, $1.key) }) {
             let written = try literal(pointer)
             guard let answer else {
                 throw RunnerFailure(description: "there is no answer before the call to take \(written) from")
@@ -175,9 +172,17 @@ extension Call {
     }
 }
 
-/// `text` as a JSON string literal, the one way every runner writes a pointer in a failure: as the desktop
-/// runner's `serde_json` writes one, which `JSONEncoder` writes too once it is told to leave a slash as it is.
-private func literal(_ text: String) throws -> String {
+/// Whether `one` comes before `other` in the order of their Unicode scalars, which is UTF-8 byte order and the
+/// order every runner takes names in: Swift's own `<` orders canonically equivalent spellings as one, the Kelvin
+/// sign as a K.
+func inScalarOrder(_ one: String, _ other: String) -> Bool {
+    one.unicodeScalars.lexicographicallyPrecedes(other.unicodeScalars)
+}
+
+/// `text` as a JSON string literal, the one way every runner writes a pointer or a name in a failure: as the
+/// desktop runner's `serde_json` writes one, which `JSONEncoder` writes too once it is told to leave a slash as
+/// it is.
+func literal(_ text: String) throws -> String {
     let encoder = JSONEncoder()
     encoder.outputFormatting = .withoutEscapingSlashes
     return String(decoding: try encoder.encode(text), as: UTF8.self)

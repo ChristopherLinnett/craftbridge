@@ -423,18 +423,3 @@ internal fun taking(
         }
     return JSONValue.Object(fields + taken)
 }
-
-/**
- * Orders texts by their Unicode scalars, which is the order of their UTF-8 bytes and the other runners' order.
- * Kotlin's own order compares UTF-16 units, which write a scalar past U+FFFF from U+D800 on, and so put it before
- * one from U+E000 to U+FFFF.
- */
-private val scalarOrder =
-    Comparator<String> { left, right ->
-        val scalars = left.codePoints().toArray() to right.codePoints().toArray()
-        scalars.first
-            .zip(scalars.second)
-            .firstOrNull { (one, other) -> one != other }
-            ?.let { (one, other) -> one.compareTo(other) }
-            ?: scalars.first.size.compareTo(scalars.second.size)
-    }

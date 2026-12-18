@@ -264,9 +264,10 @@ mod tests {
         assert_eq!(refused, Err("`exec`: parameters that take from an answer must be a table".to_string()));
     }
 
-    /// Every case of `conformance/effects/from-answer.toml` comes out as it says, word for word, through the carry
-    /// this runner makes: the table the Swift and Kotlin runners' tests hold theirs to as well. The answer goes in
-    /// as the text the request before the call printed, none when no request came before it.
+    /// Every case of `conformance/effects/from-answer.toml` comes out as it says, word for word, through the
+    /// refusal this runner's corpus reader makes and then its carry: the table the Swift and Kotlin runners' tests
+    /// hold theirs to as well. The answer goes in as the text the request before the call printed, none when no
+    /// request came before it.
     #[test]
     fn every_case_of_what_a_call_takes_from_the_answer_before_it_comes_out_as_the_table_says() {
         #[derive(Deserialize)]
@@ -297,7 +298,8 @@ mod tests {
                     _ => return Some(format!("{}: the case names neither or both of `sent` and `fails`", case.name)),
                 };
                 let before = case.answer.as_ref().map(Value::to_string).unwrap_or_default();
-                let made = taking(method, params.clone(), from_answer, &before);
+                // The corpus is refused before any call is made, so a name it refuses is the case's outcome.
+                let made = crate::corpus::refused_name(&case.call).map_or_else(|| taking(method, params.clone(), from_answer, &before), Err);
                 (made != outcome).then(|| format!("{}: {made:?}, where the table says {outcome:?}", case.name))
             })
             .collect();

@@ -78,6 +78,14 @@ import Testing
             (corpus().replacingOccurrences(of: "kind = \"request\"", with: "kind = \"launch\""), "launch"),
             (corpus() + "[[scenario.compare]]\nkind = \"similar\"\nactual = \"a\"\nreference = \"b\"\n", "similar"),
             ("surplus = 1\n" + corpus(), "\(unread) `surplus`"),
+            // A name outside ASCII, a key of the parameters at any depth or of a frame's, as the table words it.
+            (corpus(#"params = { run = { "\u00E9" = 1 } }"#), "`info`: the parameter name \"\u{e9}\" is not ASCII"),
+            (
+                corpus().replacingOccurrences(
+                    of: "kind = \"request\"\nmethod = \"info\"",
+                    with: #"kind = "frame"\#nformat = "png"\#nout = "a.png"\#nparams = { "\u00E9" = 1 }"#),
+                "`frame`: the parameter name \"\u{e9}\" is not ASCII"
+            ),
         ]
         for (text, why) in refused {
             let said = refusal(of: text)
@@ -165,24 +173,30 @@ import Testing
         #expect(date?.contains("the corpus holds a TOML value JSON has none for") == true, "\(date ?? "")")
     }
 
-    /// Every case of `from-answer.toml` comes out as it says, word for word, through the carry both Swift runners
-    /// make: the table the desktop and Kotlin runners' tests hold theirs to as well.
+    /// Every case of `from-answer.toml` comes out as it says, word for word, through the refusal the corpus's
+    /// reader makes and then the carry both Swift runners make: the table the desktop and Kotlin runners' tests
+    /// hold theirs to as well.
     @Test func everyCaseOfWhatACallTakesFromTheAnswerBeforeItComesOutAsTheTableSays() throws {
         let cases = try AnswerCases(file: AnswerCases.file).cases
         #expect(!cases.isEmpty, "\(AnswerCases.file.lastPathComponent) holds no case")
         for one in cases {
-            guard case .request(let method, let params, let files, _, let fromAnswer) = one.call else {
+            let made: Result<JSONValue, RunnerFailure>
+            switch one.call {
+            case .failure(let refused):
+                // The corpus is refused before any call is made, so a name it refuses is the case's outcome.
+                made = .failure(refused)
+            case .success(.request(let method, let params, let files, _, let fromAnswer)):
+                let folder = FileManager.default.temporaryDirectory
+                do {
+                    made = .success(
+                        try Call.parameters(
+                            of: method, params, files: files, in: folder, taking: fromAnswer, from: one.answer))
+                } catch let failure as RunnerFailure {
+                    made = .failure(failure)
+                }
+            case .success:
                 Issue.record("\(one.name): the call is no request")
                 continue
-            }
-            let made: Result<JSONValue, RunnerFailure>
-            let folder = FileManager.default.temporaryDirectory
-            do {
-                made = .success(
-                    try Call.parameters(
-                        of: method, params, files: files, in: folder, taking: fromAnswer, from: one.answer))
-            } catch let failure as RunnerFailure {
-                made = .failure(failure)
             }
             #expect(made == one.outcome, "\(one.name)")
         }

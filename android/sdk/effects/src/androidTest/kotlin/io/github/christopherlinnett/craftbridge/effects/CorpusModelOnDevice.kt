@@ -92,6 +92,11 @@ private fun refusedCorpora(): List<Pair<String, String>> =
             "the key `files` holds [\"a.jsonl\"], not a table",
         corpusOfOneStep().replace("method = \"info\"", "method = \"info\"\nfrom_answer = { comp = 1 }") to
             "the parameter `comp` holds 1, not a pointer",
+        corpusOfOneStep("params = { run = { \"\\u00E9\" = 1 } }") to "`info`: the parameter name \"\u00e9\" is not ASCII",
+        corpusOfOneStep().replace(
+            "kind = \"request\"\nmethod = \"info\"",
+            "kind = \"frame\"\nformat = \"png\"\nout = \"a.png\"\nparams = { \"\\u00E9\" = 1 }",
+        ) to "`frame`: the parameter name \"\u00e9\" is not ASCII",
         corpusOfOneStep() + "[[scenario.compare]]\nkind = \"pixels\"\nactual = \"a\"\nreference = \"a\"\ntolerance = 256\n" to
             "the key `tolerance` holds 256, not a level from 0 to 255",
         corpusOfOneStep() + "[[scenario.compare]]\nkind = \"pixels\"\nactual = \"a\"\nreference = \"a\"\ncap = -1\n" to
@@ -228,8 +233,9 @@ internal val corpusModelChecks: List<Case> =
             require(cases.isNotEmpty()) { "$ANSWER_CASES holds no case" }
             val wrong =
                 cases.mapNotNull { case ->
+                    // The corpus is refused before any call is made, so a name it refuses is the case's outcome.
                     val made =
-                        try {
+                        case.refused?.let { null to it } ?: try {
                             taking(case.call, case.call.params, case.answer) to null
                         } catch (failure: RunnerFailure) {
                             null to failure.description

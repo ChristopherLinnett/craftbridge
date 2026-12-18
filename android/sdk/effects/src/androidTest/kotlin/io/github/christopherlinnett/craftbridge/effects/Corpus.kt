@@ -305,7 +305,11 @@ private fun decodeHost(value: JSONValue): Host {
 
 private fun decodeStop(value: JSONValue): Stop = Stop(Table(value, setOf("cancel_at")).number("cancel_at"))
 
-private fun decodeCall(value: JSONValue): Call {
+/** The call [value] holds, refused as every runner refuses it when it reads the corpus (see [refusedName]). */
+private fun decodeCall(value: JSONValue): Call = readCall(value).also { call -> refusedName(call)?.let { throw RunnerFailure(it) } }
+
+/** The call [value] holds, as the model reads it, before the corpus's refusal of a name. */
+private fun readCall(value: JSONValue): Call {
     val (kind, table) =
         tableOf(
             value,
@@ -499,14 +503,57 @@ private fun arrayIndex(token: String): Int? =
     token.takeIf { it.isNotEmpty() && it.all { digit -> digit in '0'..'9' } && (it == "0" || !it.startsWith('0')) }?.toIntOrNull()
 
 /**
+ * Why every runner refuses [call] when it reads the corpus, if it does: a name of its parameters that is not ASCII,
+ * the first in the order of its Unicode scalars. The names are the keys of its `params` at any depth, of its
+ * `from_answer` and of its `files`. Two ASCII names are one name only when they are the same text, so no runner's
+ * map can take two of them for one, which a platform that compares text by canonical equivalence does with two
+ * spellings of an accent: `from-answer.toml` beside the corpus holds the refusal word for word.
+ */
+private fun refusedName(call: Call): String? {
+    val (said, params, named) =
+        when (call) {
+            is Call.Request -> Triple(call.method, call.params, call.fromAnswer.keys + call.files.keys)
+            is Call.Frame -> Triple("frame", call.params, emptySet())
+            else -> return null
+        }
+    val name = (named + params.keysAtAnyDepth()).filter { name -> name.any { it.code > 0x7F } }.minWithOrNull(scalarOrder)
+    return name?.let { "`$said`: the parameter name ${jsonText(JSONValue.Text(it))} is not ASCII" }
+}
+
+/** Every key of the value, at any depth. */
+private fun JSONValue.keysAtAnyDepth(): List<String> =
+    when (this) {
+        is JSONValue.Object -> entries.flatMap { (key, value) -> listOf(key) + value.keysAtAnyDepth() }
+        is JSONValue.Array -> values.flatMap { it.keysAtAnyDepth() }
+        else -> emptyList()
+    }
+
+/**
+ * Orders texts by their Unicode scalars, which is the order of their UTF-8 bytes and the order every runner takes
+ * names in. Kotlin's own order compares UTF-16 units, which write a scalar past U+FFFF from U+D800 on, and so put it
+ * before one from U+E000 to U+FFFF.
+ */
+internal val scalarOrder =
+    Comparator<String> { left, right ->
+        val scalars = left.codePoints().toArray() to right.codePoints().toArray()
+        scalars.first
+            .zip(scalars.second)
+            .firstOrNull { (one, other) -> one != other }
+            ?.let { (one, other) -> one.compareTo(other) }
+            ?: scalars.first.size.compareTo(scalars.second.size)
+    }
+
+/**
  * One case of what a request takes from the answer of the request before it, as `from-answer.toml` beside the
- * corpus holds it: the request, that answer (null when no request came before it), and either the parameters the
- * request is then sent with or the runner's failure, word for word.
+ * corpus holds it: the request, the runner's refusal of it as it reads the corpus (null when it takes it), that
+ * answer (null when no request came before it), and either the parameters the request is then sent with or the
+ * runner's failure, word for word.
  */
 internal data class AnswerCase(
     /** What the case shows, which a failure names. */
     val name: String,
     val call: Call.Request,
+    val refused: String?,
     val answer: JSONValue?,
     val sent: JSONValue?,
     val fails: String?,
@@ -517,13 +564,13 @@ internal fun answerCasesOf(text: String): List<AnswerCase> =
     Table(tomlDocument(text, "the cases"), setOf("case")).tables("case") { value ->
         val table = Table(value, setOf("name", "call", "answer", "sent", "fails"))
         val name = table.text("name")
-        val call = decodeCall(table.required("call")) as? Call.Request ?: throw RunnerFailure("the case `$name` makes no request")
+        val call = readCall(table.required("call")) as? Call.Request ?: throw RunnerFailure("the case `$name` makes no request")
         val sent = table.value("sent")
         val fails = table.textOrNull("fails")
         if ((sent == null) == (fails == null)) {
             throw RunnerFailure("the case `$name` names neither or both of `sent` and `fails`")
         }
-        AnswerCase(name, call, table.value("answer"), sent, fails)
+        AnswerCase(name, call, refusedName(call), table.value("answer"), sent, fails)
     }
 
 /** The corpus's own scenario ids the plug-in runs, counted from the TOML document and not through the model or its filter. */

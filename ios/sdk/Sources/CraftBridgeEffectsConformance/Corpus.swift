@@ -139,8 +139,8 @@ public struct AnswerCases: Decodable, Sendable {
 public struct AnswerCase: Decodable, Sendable {
     /// What the case shows, which a failure names.
     public let name: String
-    /// The request, as the corpus writes one.
-    public let call: Call
+    /// The request, as the corpus writes one, or the runner's refusal of it as it reads the corpus.
+    public let call: Result<Call, RunnerFailure>
     /// What the request before the call answered, or nil when no request came before it.
     public let answer: JSONValue?
     /// The parameters the request is then sent with, or the runner's failure, word for word.
@@ -153,7 +153,11 @@ public struct AnswerCase: Decodable, Sendable {
     public init(from decoder: any Decoder) throws {
         let table = try decoder.table(CodingKeys.self, allowing: names(CodingKeys.self))
         name = try table.decode(String.self, forKey: .name)
-        call = try table.decode(Call.self, forKey: .call)
+        do {
+            call = .success(try table.decode(Call.self, forKey: .call))
+        } catch let refused as RunnerFailure {
+            call = .failure(refused)
+        }
         answer = try table.decodeIfPresent(JSONValue.self, forKey: .answer)
         let sent = try table.decodeIfPresent(JSONValue.self, forKey: .sent)
         let fails = try table.decodeIfPresent(String.self, forKey: .fails)
@@ -375,6 +379,36 @@ public enum Call: Decodable, Sendable {
                 out: try table.decode(String.self, forKey: .out)
             )
         case .mcp: self = .mcp
+        }
+        if let refusal = try refusedName() { throw RunnerFailure(description: refusal) }
+    }
+
+    /// Why every runner refuses the call when it reads the corpus, if it does: a name of its parameters that is
+    /// not ASCII, the first in the order of its Unicode scalars. The names are the keys of its `params` at any
+    /// depth, of its `fromAnswer` and of its `files`. Two ASCII names are one name only when they are the same
+    /// text, where Swift's `String` takes two spellings of one accent for one name, and so would merge them in
+    /// a map: `from-answer.toml` beside the corpus holds the refusal word for word.
+    private func refusedName() throws -> String? {
+        let (said, params, named): (String, JSONValue, [String])
+        switch self {
+        case .request(let method, let written, let files, _, let fromAnswer):
+            (said, params, named) = (method, written, Array(fromAnswer.keys) + Array(files.keys))
+        case .frame(let written, _, _): (said, params, named) = ("frame", written, [])
+        case .mcp: return nil
+        }
+        let outside = (named + params.keysAtAnyDepth).filter { !$0.unicodeScalars.allSatisfy(\.isASCII) }
+        guard let name = outside.min(by: inScalarOrder) else { return nil }
+        return "`\(said)`: the parameter name \(try literal(name)) is not ASCII"
+    }
+}
+
+extension JSONValue {
+    /// Every key of the value, at any depth.
+    fileprivate var keysAtAnyDepth: [String] {
+        switch self {
+        case .object(let fields): fields.flatMap { [$0.key] + $0.value.keysAtAnyDepth }
+        case .array(let items): items.flatMap(\.keysAtAnyDepth)
+        default: []
         }
     }
 }
