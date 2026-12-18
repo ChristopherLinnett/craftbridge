@@ -14,7 +14,7 @@
 //! alone would be missing from the bindings generated on another host, or named in bindings whose
 //! library lacks it, and UniFFI's Kotlin binds every call it names as the library loads.
 
-use crate::engine::Engine;
+use crate::engine::{Engine, PreviewTurn};
 use crate::error::CraftError;
 use craftbridge_core::surface::Swapchain;
 use std::sync::Arc;
@@ -46,7 +46,7 @@ mod ios {
     use crate::engine::Engine;
     use crate::error::CraftError;
 
-    pub(super) async fn attach(_: &Engine, _: u64) -> Result<(), CraftError> {
+    pub(super) async fn attach(_: &Engine, _: u64, _: super::PreviewTurn) -> Result<(), CraftError> {
         Err(super::absent("CAMetalLayer"))
     }
 }
@@ -64,7 +64,7 @@ mod android {
         Err(super::absent("Android window"))
     }
 
-    pub(super) async fn attach_with_alpha(_: &Engine, _: i64, _: super::PreviewAlpha) -> Result<(), CraftError> {
+    pub(super) async fn attach_with_alpha(_: &Engine, _: i64, _: super::PreviewAlpha, _: super::PreviewTurn) -> Result<(), CraftError> {
         Err(super::absent("Android window"))
     }
 
@@ -91,7 +91,13 @@ fn absent(object: &str) -> CraftError {
 /// [`Engine::present`]: crate::Engine::present
 #[uniffi::export]
 pub async fn attach_metal_layer(engine: Arc<Engine>, layer: u64) -> Result<(), CraftError> {
-    ios::attach(&engine, layer).await
+    attach_metal_layer_with_turn(engine, layer, PreviewTurn::default()).await
+}
+
+/// [`attach_metal_layer`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+#[uniffi::export]
+pub async fn attach_metal_layer_with_turn(engine: Arc<Engine>, layer: u64, turn: PreviewTurn) -> Result<(), CraftError> {
+    ios::attach(&engine, layer, turn).await
 }
 
 #[uniffi::export]
@@ -118,7 +124,13 @@ impl Engine {
     /// another is attached. Every refusal and platform answer of [`Self::attach_window`] is this
     /// call's too: on a platform with no Android window it answers `Unsupported` whichever is asked.
     pub async fn attach_window_with_alpha(&self, id: i64, alpha: PreviewAlpha) -> Result<(), CraftError> {
-        android::attach_with_alpha(self, id, alpha).await
+        self.attach_window_with_turn(id, alpha, PreviewTurn::default()).await
+    }
+
+    /// [`Self::attach_window_with_alpha`], taking its turn behind a long job as `turn` says
+    /// ([`PreviewTurn`]). A busy refusal leaves the window under its `id`, as every failed attach does.
+    pub async fn attach_window_with_turn(&self, id: i64, alpha: PreviewAlpha, turn: PreviewTurn) -> Result<(), CraftError> {
+        android::attach_with_alpha(self, id, alpha, turn).await
     }
 }
 

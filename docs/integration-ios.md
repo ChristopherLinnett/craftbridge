@@ -99,6 +99,8 @@ if let layer = previewLayer {
 }
 ```
 
+An app that counts the frames its layer showed, not the frames it asked for, calls `previewShown(_:into:at:)` instead: it draws the same frame and answers `Presented.shown` when the layer took the frame and queued it for display, and `Presented.skipped` when it took none, as with a layer that has no size. The answer is the layer's own, and no word from the display stands behind it. `preview` answers nothing and refuses what it always refused.
+
 When the view goes, end the preview, and attach a fresh layer when it comes back. Postcard Studio's one screen never goes, so the call is one of the snippets:
 
 ```swift

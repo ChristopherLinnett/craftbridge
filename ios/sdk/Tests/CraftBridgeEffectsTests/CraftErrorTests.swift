@@ -29,6 +29,7 @@ import Testing
             ),
             (.Gpu(detail: "no Metal adapter"), "no Metal adapter"),
             (.Internal(detail: "engine is closed"), "engine is closed"),
+            (.Busy(detail: "the engine is running `export`"), "the engine is running `export`"),
         ]
         for (error, expected) in words {
             #expect(error.errorDescription == expected)

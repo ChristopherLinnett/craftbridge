@@ -95,6 +95,14 @@ class CraftExceptionTest {
     }
 
     @Test
+    fun aPreviewCallThatDidNotWaitForAJobIsBusy() {
+        val refused = BoundaryException.Busy("the engine is running `export`").asCoreException(words)
+        assertIs<BusyException>(refused)
+        assertEquals("the engine is running `export`", refused.detail)
+        assertEquals(words, refused.message)
+    }
+
+    @Test
     fun aFailureWithNoRowOfItsOwnIsInternal() {
         val refused = BoundaryException.Internal("the actor call blew up").asCoreException(words)
         assertIs<InternalErrorException>(refused)

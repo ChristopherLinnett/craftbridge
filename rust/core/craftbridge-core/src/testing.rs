@@ -6,6 +6,7 @@ use crate::Result;
 use crate::engine::{Engine, Message};
 use crate::gpu::{GpuChoice, GpuDevice};
 use crate::gpu_refusal::GpuRefusal;
+use crate::preview::{Surface, SurfaceMaker};
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -276,6 +277,13 @@ impl Scripted {
     /// still holds the surface it was handed.
     pub(crate) fn holders(&self) -> usize {
         Arc::strong_count(&self.0)
+    }
+
+    /// The call that makes this script a preview surface on the engine's device, as a platform hands
+    /// its real surface over in an attach: it takes this holder, so a test that reads the script after
+    /// hands over a clone.
+    pub(crate) fn maker(self) -> SurfaceMaker {
+        Box::new(move |gpu| Surface::new(Box::new(self), gpu))
     }
 }
 

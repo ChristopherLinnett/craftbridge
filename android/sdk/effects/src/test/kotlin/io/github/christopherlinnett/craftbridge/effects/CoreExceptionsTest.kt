@@ -2,6 +2,7 @@
 
 package io.github.christopherlinnett.craftbridge.effects
 
+import io.github.christopherlinnett.craftbridge.core.BusyException
 import io.github.christopherlinnett.craftbridge.core.CancelledException
 import io.github.christopherlinnett.craftbridge.core.CommandFailedException
 import io.github.christopherlinnett.craftbridge.core.CraftException
@@ -30,6 +31,7 @@ class CoreExceptionsTest {
             IoException("disk", WORDS),
             GpuException("device", WORDS),
             InternalErrorException("panic", WORDS),
+            BusyException("export", WORDS),
         )
 
     @Test
