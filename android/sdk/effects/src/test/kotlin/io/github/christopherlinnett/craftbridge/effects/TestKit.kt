@@ -3,12 +3,14 @@
 
 package io.github.christopherlinnett.craftbridge.effects
 
+import io.github.christopherlinnett.craftbridge.core.BusyException
 import io.github.christopherlinnett.craftbridge.core.Engine
 import io.github.christopherlinnett.craftbridge.core.JSONValue
 import io.github.christopherlinnett.craftbridge.ffi.core.FrameBytes
 import io.github.christopherlinnett.craftbridge.ffi.core.NoHandle
 import io.github.christopherlinnett.craftbridge.ffi.core.PixelFormat
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewTurn
+import kotlinx.coroutines.CompletableDeferred
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
@@ -30,6 +32,13 @@ internal class RecordingBoundary : BoundaryEngine(NoHandle) {
     var holding = false
     val turns: MutableList<PreviewTurn> = mutableListOf()
 
+    /** A long job the stand-in engine runs ahead of every preview call while it is set: a call that waits waits
+     * for it to end, and one that does not is refused busy, as the engine refuses one at the job's beat. */
+    var jobAhead: CompletableDeferred<Unit>? = null
+
+    /** What the stand-in does as it refuses a call that does not wait, before the refusal reaches the caller. */
+    var refusing: suspend () -> Unit = {}
+
     override suspend fun frame(
         params: String,
         format: PixelFormat,
@@ -43,16 +52,35 @@ internal class RecordingBoundary : BoundaryEngine(NoHandle) {
         turn: PreviewTurn,
     ) {
         presents.add(params)
-        turns.add(turn)
+        takes(turn)
     }
 
     override suspend fun detachPreviewWithTurn(turn: PreviewTurn) {
         detachments++
-        turns.add(turn)
+        takes(turn)
     }
 
-    override suspend fun hasPreviewSurfaceWithTurn(turn: PreviewTurn): Boolean = holding.also { turns.add(turn) }
+    override suspend fun hasPreviewSurfaceWithTurn(turn: PreviewTurn): Boolean {
+        takes(turn)
+        return holding
+    }
+
+    /** Records the turn a preview call took, and holds or refuses the call as [jobAhead] says. The refusal is
+     * the core's exception, as the core makes it of the engine's: making it of the boundary's reads the engine's
+     * words through the native library, which a host test has not got. */
+    private suspend fun takes(turn: PreviewTurn) {
+        turns.add(turn)
+        val job = jobAhead ?: return
+        if (turn == PreviewTurn.UNLESS_BUSY) {
+            refusing()
+            throw BusyException(STAND_IN_BUSY, STAND_IN_BUSY)
+        }
+        job.await()
+    }
 }
+
+/** What the stand-in engine refuses a preview call that does not wait with while its job runs. */
+internal const val STAND_IN_BUSY = "the stand-in is running its job, and this call asked not to wait behind it"
 
 /** The engine over a recording boundary: what its typed picture and preview calls ask of the core. */
 internal fun boundaryEngine(boundary: RecordingBoundary): EffectsEngine = EffectsEngine(Engine.fromBoundary(boundary))

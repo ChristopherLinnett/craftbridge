@@ -16,21 +16,43 @@ private let outdated = CraftError.Gpu(
 private let noSurface = CraftError.Gpu(detail: "no surface")
 /// What a present answers once the GPU is given up: the device goes first, and the surface with it.
 private let noDevice = CraftError.Gpu(detail: "there is no device to preview on")
+/// What the engine answers a preview call that does not wait, made while an export runs.
+private let busyExporting = CraftError.Busy(
+    detail: "the engine is running `export`, and this call asked not to wait behind it")
+/// What the stand-in engine answers an attach of a layer or buffer it cannot take, as the boundary refuses one.
+private let cannotTake = CraftError.InvalidParams(detail: "the stand-in refuses this attach")
+
+/// A refusal an attach meets, and whether the attach it refused ran: one refused as busy, or for a layer or buffer
+/// the boundary cannot take, ran nothing, and any other came from an attach the engine ran, or from an engine whose
+/// state cannot be known.
+struct Refusal: Sendable {
+    let error: CraftError
+    let ran: Bool
+
+    /// One of each kind.
+    static let kinds = [
+        Refusal(error: busyExporting, ran: false), Refusal(error: cannotTake, ran: false),
+        Refusal(error: .Gpu(detail: "the layer cannot become a preview surface: the stand-in refuses it"), ran: true),
+        Refusal(error: .Internal(detail: "the engine is closed"), ran: true),
+    ]
+}
 
 /// The targets a stand-in engine was attached to, layers or buffers, the last of which it holds, and the targets
 /// its presents drew into, each in order.
 private actor Held {
     private(set) var attached: [ObjectIdentifier] = []
     private(set) var presentedInto: [ObjectIdentifier?] = []
-    /// The target whose attach the stand-in refuses, as the engine refuses a buffer it cannot draw into.
-    private var refused: ObjectIdentifier?
+    /// The target whose attach the stand-in refuses, and how, as the engine refuses a buffer it cannot draw into.
+    private var refused: (target: ObjectIdentifier, refusal: CraftError)?
 
     var target: ObjectIdentifier? { attached.last }
 
-    func refuse(_ target: ObjectIdentifier?) { refused = target }
+    func refuse(_ target: ObjectIdentifier?, with refusal: CraftError = cannotTake) {
+        refused = target.map { ($0, refusal) }
+    }
 
     func attach(_ target: ObjectIdentifier) throws {
-        if target == refused { throw CraftError.InvalidParams(detail: "the stand-in refuses this attach") }
+        if let refused, refused.target == target { throw refused.refusal }
         attached.append(target)
     }
 
@@ -53,6 +75,38 @@ private func recordingAttaches() -> (held: Held, fake: FakeEngine, target: Previ
 /// What a preview of these tests draws into.
 enum TargetKind: Sendable, CaseIterable {
     case layer, buffer
+}
+
+/// A way into the engine's preview slot: a target's own attach, or a preview of the effects engine, which attaches
+/// through its target.
+enum SlotRoute: Sendable, CaseIterable {
+    case target, effectsEngine
+
+    /// The preview into `layer` this way makes, on `turn`.
+    @MainActor
+    func preview(
+        _ layer: CAMetalLayer, on turn: PreviewTurn, of engine: EffectsEngine, through target: PreviewTarget
+    ) async throws {
+        switch self {
+        case .target: try await target.attach(layer, turn: turn)
+        case .effectsEngine: try await engine.preview(into: layer, turn: turn)
+        }
+    }
+}
+
+/// What a call made in a task of its own answered, read while that task may still be waiting.
+@MainActor
+private final class Answered {
+    private(set) var outcome: Result<Void, any Error>?
+
+    func run(_ call: @MainActor () async throws -> Void) async {
+        do {
+            try await call()
+            outcome = .success(())
+        } catch {
+            outcome = .failure(error)
+        }
+    }
 }
 
 /// A new layer or buffer of `kind` to preview into.
@@ -493,37 +547,47 @@ private func words(_ call: () async throws -> Void) async -> String {
             "the attaches the previews made, layer and buffer, were not each one's own")
     }
 
-    /// What the target remembers after a refused attach follows what the engine holds, which the target reads
-    /// from the engine: where the engine still holds a surface, the refusal came before it let go of what it held,
-    /// and the layer remembered before stands; where it holds none, the target remembers what was named, a layer
-    /// to try again or no layer for a buffer; where it cannot answer, as a closed engine cannot, the target keeps
-    /// what it remembered. A restoration once the engine holds nothing, as after the GPU came back, shows which:
-    /// it attaches the layer remembered, or nothing. A layer's attach asks the engine before it attaches too, so
-    /// the engine that cannot answer is the buffer's case alone.
-    @Test(arguments: [
-        (TargetKind.buffer, Bool?.some(true)), (.buffer, false), (.buffer, nil), (.layer, true), (.layer, false),
-    ])
-    func aRefusedAttachLeavesTheTargetRememberingWhatTheEngineHolds(
-        _ refusedKind: TargetKind, _ stillHeld: Bool?
+    /// What the target remembers after a refused attach is what the refusal says the attach did: one that ran
+    /// nothing leaves the layer remembered before, and one that ran leaves what was named, a layer to try again or
+    /// no layer for a buffer. The stand-in engine still holds a surface after each refusal, which the target does
+    /// not ask about. A restoration once the engine holds nothing, as after the GPU came back, shows which: it
+    /// attaches the layer remembered, or nothing.
+    @Test(arguments: TargetKind.allCases, Refusal.kinds)
+    func aRefusedAttachLeavesTheTargetRememberingWhatItsRefusalSays(
+        _ refusedKind: TargetKind, _ refused: Refusal
     ) async throws {
         let (held, fake, target, _) = recordingAttaches()
-        let (shown, refused) = (try newTarget(.layer), try newTarget(refusedKind))
+        let (shown, named) = (try newTarget(.layer), try newTarget(refusedKind))
         try await shown.attach(through: target)
-        await held.refuse(refused.object)
-        fake.holdsPreview = stillHeld
-        await #expect(throws: CraftError.self) { try await refused.attach(through: target) }
+        await held.refuse(named.object, with: refused.error)
+        fake.holdsPreview = true
+        await #expect(throws: refused.error) { try await named.attach(through: target) }
         await held.refuse(nil)
         fake.holdsPreview = false
         try await target.reattach()
-        let restored = stillHeld != false ? [shown.object] : refusedKind == .layer ? [refused.object] : []
+        let restored = !refused.ran ? [shown.object] : refusedKind == .layer ? [named.object] : []
         #expect(await held.attached == [shown.object] + restored, "the restoration attached another target")
     }
 
+    /// A buffer attach refused as busy while the slot is empty, as after the GPU was given up for the background,
+    /// ran nothing: the target still remembers the layer it attached before, and the resume of the GPU attaches it
+    /// again. The engine holds no surface as the refusal comes, which the target does not ask about.
+    @Test func aBusyRefusalWhileTheSlotIsEmptyLeavesTheLayerForTheResume() async throws {
+        let (held, _, target, _) = recordingAttaches()
+        let (shown, refused) = (try newTarget(.layer), try newTarget(.buffer))
+        try await shown.attach(through: target)
+        try await target.suspendGpu()
+        await held.refuse(refused.object, with: busyExporting)
+        await #expect(throws: busyExporting) { try await refused.attach(through: target) }
+        await held.refuse(nil)
+        #expect(try await target.resumeGpu() == nil, "the GPU did not come back")
+        #expect(await held.attached == [shown.object, shown.object], "the layer was not attached again")
+    }
+
     /// The app's entry into the background, arriving while a buffer attach is being refused, gives the GPU up only
-    /// once the attach's turn has ended: the target asks the engine what it holds before the surface goes, keeps
-    /// the layer the engine still held, and the return to the foreground attaches it again. The stand-in hands the
-    /// entry to the controller as it refuses the buffer, and gives the suspension every chance to land before
-    /// the target asks.
+    /// once the attach's turn has ended: the refusal ran nothing, so the target keeps the layer the engine held,
+    /// and the return to the foreground attaches it again. The stand-in hands the entry to the controller as it
+    /// refuses the buffer, and gives the suspension every chance to land before the attach's turn ends.
     @Test func anEntryIntoTheBackgroundDuringARefusedBufferAttachLeavesTheLayerToComeBack() async throws {
         let (held, fake, host) = (Held(), FakeEngine(), FakeHost())
         let (shown, refused) = (try newTarget(.layer), try newTarget(.buffer))
@@ -614,12 +678,11 @@ private func words(_ call: () async throws -> Void) async -> String {
         // The present that waits goes to the engine itself: through the target it would hold the target's
         // turn, which the calls below take after it.
         let waiting = Task { try await raw.present(params: "{}") }
-        let busy = CraftError.Busy(detail: "the engine is running `export`, and this call asked not to wait behind it")
-        await #expect(throws: busy) { try await engine.preview(into: target, turn: .unlessBusy) }
-        await #expect(throws: busy) { try await raw.attachMetalLayer(layer(), turn: .unlessBusy) }
-        await #expect(throws: busy) { try await engine.endPreview(turn: .unlessBusy) }
+        await #expect(throws: busyExporting) { try await engine.preview(into: target, turn: .unlessBusy) }
+        await #expect(throws: busyExporting) { try await raw.attachMetalLayer(layer(), turn: .unlessBusy) }
+        await #expect(throws: busyExporting) { try await engine.endPreview(turn: .unlessBusy) }
         let buffer = try pixelBuffer(width: 64, height: 36)
-        await #expect(throws: busy) { try await slot.attach(buffer, turn: .unlessBusy) }
+        await #expect(throws: busyExporting) { try await slot.attach(buffer, turn: .unlessBusy) }
         // Cancelled rather than finished: the export was still drawing when the refusals came back.
         job.cancel()
         await #expect(throws: CraftError.Cancelled) { try await job.result }
@@ -649,26 +712,33 @@ private func words(_ call: () async throws -> Void) async -> String {
         #expect(attached == [busy, busy, busy, busy, .inOrder], "the attach of each preview")
     }
 
-    /// An attach refused as busy is followed by the engine's word on what it holds, asked on the attach's own
-    /// turn, so the question never waits for the job the attach did not: the engine still holds the layer, and the
-    /// target still remembers it, so naming that layer again attaches nothing.
-    @Test func aTargetWhoseAttachIsRefusedBusyStillRemembersTheLayerBefore() async throws {
+    /// A preview call that does not wait, made while a call ahead of it through the same target or engine waits
+    /// behind a long job, is answered busy as the engine answers it, without waiting for the call ahead. The
+    /// stand-in target holds the call ahead in its attach, as the engine holds one behind a job, and the stand-in
+    /// engine refuses every call that does not wait meanwhile, as the engine does while a job runs.
+    @Test(arguments: SlotRoute.allCases)
+    func aCallThatDoesNotWaitIsAnsweredBusyWhileACallAheadWaitsBehindAJob(_ route: SlotRoute) async throws {
         let fake = FakeEngine()
-        let busy = CraftError.Busy(detail: "the engine is running `export`, and this call asked not to wait behind it")
-        var attached: [ObjectIdentifier] = []
-        let target = PreviewTarget(engine: fake) { attachment, turn in
-            if turn == .unlessBusy { throw busy }
-            attached.append(attachment.object)
+        let (entered, entering) = AsyncStream<Void>.makeStream()
+        let (held, release) = AsyncStream<Void>.makeStream()
+        let target = PreviewTarget(engine: fake) { _, _ in
+            entering.yield()
+            for await _ in held {}
         }
-        let (first, second) = (layer(), layer())
-        try await target.attach(first)
-        fake.holdsPreview = true
-        await #expect(throws: busy) { try await target.attach(second, turn: .unlessBusy) }
-        try await target.attach(first)
-        #expect(attached == [ObjectIdentifier(first)], "the refused layer was remembered: the held one attached again")
-        let busyTurn = PreviewTurn.unlessBusy
-        #expect(
-            fake.turns == [.inOrder, busyTurn, busyTurn, .inOrder], "the question after the refusal took another turn")
+        let engine = EffectsEngine(engine: fake, host: FakeHost(), previewTarget: target)
+        let ahead = Task { try await route.preview(layer(), on: .inOrder, of: engine, through: target) }
+        for await _ in entered { break }
+        fake.busy = busyExporting
+        let refused = Answered()
+        let made = Task {
+            await refused.run { try await route.preview(layer(), on: .unlessBusy, of: engine, through: target) }
+        }
+        let promptly = await eventually { refused.outcome != nil }
+        release.finish()
+        try await ahead.value
+        await made.value
+        #expect(promptly, "the call that does not wait waited for the call ahead")
+        #expect(throws: busyExporting) { try refused.outcome?.get() }
     }
 
     /// A comp the engine does not have is refused in the `frame` call's words, which name it.

@@ -18,14 +18,17 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.milliseconds
 import io.github.christopherlinnett.craftbridge.ffi.core.CancelToken as BoundaryCancelToken
 import io.github.christopherlinnett.craftbridge.ffi.core.CraftException as BoundaryException
 import io.github.christopherlinnett.craftbridge.ffi.core.Engine as BoundaryEngine
@@ -49,8 +52,9 @@ import io.github.christopherlinnett.craftbridge.ffi.core.Folders as BoundaryFold
  * [mcp] is the line of the app's MCP transport that such a plugin answers. Each preview call takes a `turn`
  * last: [PreviewTurn.IN_ORDER], the default, waits behind a long job the engine runs, and
  * [PreviewTurn.UNLESS_BUSY] is refused at the job's next progress report with [BusyException] instead,
- * having run nothing, so a surface held stays held. The Android guide's "When a preview call waits" gives
- * every case. What is not here is the
+ * having run nothing, so a surface held stays held; that holds too where the call waits behind an attach, a
+ * detach or a hold check of this engine that waits for the job, as [previewStep] says. The Android guide's
+ * "When a preview call waits" gives every case. What is not here is the
  * policy that suspends the GPU when the app goes to the background, which comes with the issue that gives
  * it somewhere to be used.
  */
@@ -189,7 +193,7 @@ public class Engine internal constructor(
         alpha: PreviewAlpha,
         turn: PreviewTurn = PreviewTurn.IN_ORDER,
     ) {
-        previewing.withLock {
+        previewStep(turn) {
             attachingWindow(windowOf(surface), NativeSurfaces::release) { window ->
                 val address = mapped { windowAddress(window) }
                 // The engine gives the surface it held up before it makes this one, and an attach that
@@ -211,8 +215,47 @@ public class Engine internal constructor(
 
     /** Makes an attach and what it remembers, a detach and what it forgets, and [holdsPreview]'s reading of
      * both one step each, in the order they were asked for: two attaches at once would otherwise leave the
-     * window remembered to whichever finished last, which need not be the one the engine took last. */
+     * window remembered to whichever finished last, which need not be the one the engine took last. Taken
+     * through [previewStep]. */
     private val previewing = Mutex()
+
+    /**
+     * Runs [step] holding [previewing], once the steps that took it before have let it go. A step on
+     * [PreviewTurn.UNLESS_BUSY] does not wait out a long job for them: a step ahead may be waiting behind one, so
+     * each time [previewing] has not come free within [BUSY_BOUND], it asks the engine on that turn whether it
+     * holds a preview surface. The engine refuses that question with [BusyException] while a job runs, and the
+     * refusal is this step's answer, [step] not run. A step on [PreviewTurn.IN_ORDER] waits for [previewing] as
+     * long as it takes.
+     */
+    private suspend fun <T> previewStep(
+        turn: PreviewTurn,
+        step: suspend () -> T,
+    ): T {
+        if (turn == PreviewTurn.UNLESS_BUSY) lockUnlessBusy() else previewing.lock()
+        try {
+            return step()
+        } finally {
+            previewing.unlock()
+        }
+    }
+
+    /** Takes [previewing] for a step on [PreviewTurn.UNLESS_BUSY], as [previewStep] says, keeping its place in
+     * the line for the lock while the engine is asked. */
+    private suspend fun lockUnlessBusy(): Unit =
+        coroutineScope {
+            val taken = async { previewing.lock() }
+            var held = false
+            try {
+                while (withTimeoutOrNull(BUSY_BOUND) { taken.await() } == null) hasPreviewSurface(PreviewTurn.UNLESS_BUSY)
+                held = true
+            } finally {
+                // The lock may have come free as the engine refused: it goes back, since the step will not run.
+                if (!held) {
+                    withContext(NonCancellable) { taken.cancelAndJoin() }
+                    if (!taken.isCancelled) previewing.unlock()
+                }
+            }
+        }
 
     /** The address of the window the last [attachPreview] handed the engine, or [NO_WINDOW] since a detach
      * or a failed attach: a window's, not a [Surface]'s, because one [Surface] object can name one window
@@ -268,7 +311,7 @@ public class Engine internal constructor(
         alpha: PreviewAlpha,
         turn: PreviewTurn = PreviewTurn.IN_ORDER,
     ): Boolean =
-        previewing.withLock {
+        previewStep(turn) {
             hasPreviewSurface(turn) &&
                 attachedWindow != NO_WINDOW &&
                 addressOf(surface) == attachedWindow &&
@@ -282,7 +325,7 @@ public class Engine internal constructor(
      * @throws CraftException when the engine has been shut down.
      */
     public suspend fun detachPreview(turn: PreviewTurn = PreviewTurn.IN_ORDER) {
-        previewing.withLock {
+        previewStep(turn) {
             mapped { boundary.detachPreviewWithTurn(turn) }
             attachedWindow = NO_WINDOW
         }
@@ -504,6 +547,12 @@ internal suspend fun answeredInto(
 /** What names no window: the id the native library hands out for a surface that is no live window, and
  * the address no window has. */
 private const val NO_WINDOW = 0L
+
+/** How long a preview step that does not wait gives the steps ahead of it to let [Engine]'s preview lock go before
+ * it asks the engine whether a long job holds them up: the engine's own progress beat. A step's ordinary work —
+ * an attach, a detach, a hold check — ends within it, so the engine is seldom asked, and a step that does not
+ * wait hears a job no later than this bound and one beat after it begins to wait. */
+private val BUSY_BOUND = 100.milliseconds
 
 /**
  * The id the native library holds the window of [surface] under, which `attachWindow` takes.

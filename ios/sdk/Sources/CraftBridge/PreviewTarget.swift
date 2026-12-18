@@ -32,22 +32,25 @@ public typealias PreviewTurn = CraftBridgeFFI.PreviewTurn
 /// ``reattach()`` attaches nothing until the app names a layer again: nothing attaches a buffer again after the
 /// GPU came back, so the app attaches one itself.
 ///
-/// What the target remembers follows what the engine holds. An attach that succeeds remembers the layer it
-/// attached, or no layer for a buffer. An attach the engine refuses is followed by the engine's own word on
-/// whether it still holds a surface: where it does, the refusal came before the engine let go of what it held,
-/// as a buffer in another format is refused, and the layer remembered before stands; where it holds none, the
-/// target remembers what was named, a layer to try again once there is a device to preview on, or no layer for a
-/// buffer. Where the engine cannot answer, as when it refused the question as busy too, the target keeps what it
-/// remembered. The question takes the attach's own turn, so an attach refused as busy is never followed by a
-/// question that waits for the job. What the target remembers is the
-/// layer ``reattach()`` and the resume of the GPU attach again. A layer preview does not depend on it, since it
-/// names its layer on every call and attaches it whenever the engine holds none: it matters to an app that has a
-/// buffer refused and then leaves its layer for the controller to bring back after the background.
+/// What the target remembers follows what the engine holds, which the way each attach ends tells. An attach that
+/// succeeds remembers the layer it attached, or no layer for a buffer. A refusal says whether the attach ran:
+/// ``CraftError/Busy(detail:)`` and ``CraftError/InvalidParams(detail:)`` ran nothing, since the engine refuses a
+/// call as busy before it runs it and the boundary refuses a layer or buffer it cannot take before it asks the
+/// engine, so the layer remembered before stands. Every other refusal came from an attach the engine ran, which
+/// lets go of the surface it held before it makes the new one, or from an engine whose state cannot be known, as
+/// ``CraftError/Internal(detail:)`` says of one closed or of a panic once the slot was emptied; so the target
+/// remembers what was named, a layer to try again once there is a device to preview on, or no layer for a buffer.
+/// What the target remembers is the layer ``reattach()`` and the resume of the GPU attach again. A layer preview
+/// does not depend on it, since it names its layer on every call and attaches it whenever the engine holds none:
+/// it matters to an app that has a buffer refused and then leaves its layer for the controller to bring back after
+/// the background.
 ///
 /// The target holds the layer weakly: the engine holds a retain of its own while attached, and an
 /// app's view is what decides how long its layer lives. Its attaches and its ending take turns, each
 /// once the one asked for before it has ended, so two previews into two layers at once leave the engine
-/// on the layer the target remembers, whichever reached it last.
+/// on the layer the target remembers, whichever reached it last. One on ``PreviewTurn/unlessBusy`` does not wait
+/// out a long job for the steps ahead of it: while they run, it asks the engine a tenth of a second at a time
+/// whether a job holds them up, and once one does it is refused as busy, as the engine refuses such a call.
 @MainActor
 public final class PreviewTarget {
     /// What the target hands the engine to preview into.
@@ -97,11 +100,12 @@ public final class PreviewTarget {
     /// every preview, so a layer the engine lost is attached again and one it holds costs no attach.
     ///
     /// A refused attach leaves the target remembering what the engine holds, as ``PreviewTarget`` says. Every
-    /// call it makes of the engine takes `turn`, as ``PreviewTurn`` says.
+    /// call it makes of the engine takes `turn`, as ``PreviewTurn`` says, and so does its wait for the target's
+    /// turn.
     ///
     /// - Throws: what ``Engine/attachMetalLayer(_:turn:)`` throws.
     public func attach(_ layer: CAMetalLayer, turn: PreviewTurn = .inOrder) async throws {
-        try await inTurn { try await self.attachUnlessHeld(layer, turn: turn) }
+        try await inTurn(turn) { try await self.attachUnlessHeld(layer, turn: turn) }
     }
 
     /// Attaches `buffer` in the layer's place, in the turn of the target's attaches and its ending: every later
@@ -109,7 +113,7 @@ public final class PreviewTarget {
     /// buffer holds the slot the target forgets its layer, so its next ``attach(_:turn:)-(CAMetalLayer,_)``
     /// attaches that layer again rather than draw into the buffer. A refused buffer leaves the target remembering
     /// what the engine holds, as ``PreviewTarget`` says. Every call it makes of the engine takes `turn`, as
-    /// ``PreviewTurn`` says.
+    /// ``PreviewTurn`` says, and so does its wait for the target's turn.
     ///
     /// The buffer is attached every time it is named, the one the engine holds already included: the target
     /// remembers no buffer, since a pool never hands out the buffer the engine holds, so an app that takes a
@@ -117,7 +121,7 @@ public final class PreviewTarget {
     ///
     /// - Throws: what ``Engine/attachPixelBuffer(_:turn:)`` throws.
     public func attach(_ buffer: CVPixelBuffer, turn: PreviewTurn = .inOrder) async throws {
-        try await inTurn { try await self.attached(.buffer(buffer), turn: turn) }
+        try await inTurn(turn) { try await self.attached(.buffer(buffer), turn: turn) }
     }
 
     /// Attaches the last layer the app named again, unless the engine is previewing into it already.
@@ -128,7 +132,7 @@ public final class PreviewTarget {
     ///
     /// - Throws: what ``Engine/attachMetalLayer(_:turn:)`` throws.
     public func reattach() async throws {
-        try await inTurn { try await self.attachRemembered() }
+        try await inTurn(.inOrder) { try await self.attachRemembered() }
     }
 
     /// Gives the engine's GPU up for the background (``Engine/suspendGpu()``) as a step of the target's turn,
@@ -136,7 +140,7 @@ public final class PreviewTarget {
     ///
     /// - Throws: what ``Engine/suspendGpu()`` throws.
     package func suspendGpu() async throws {
-        try await inTurn { try await self.engine.suspendGpu() }
+        try await inTurn(.inOrder) { try await self.engine.suspendGpu() }
     }
 
     /// Asks the engine for its GPU again (``Engine/resumeGpu()``) and, once it holds a device, attaches the layer
@@ -145,7 +149,7 @@ public final class PreviewTarget {
     ///
     /// - Throws: what ``Engine/resumeGpu()`` throws, and what ``Engine/attachMetalLayer(_:turn:)`` throws.
     package func resumeGpu() async throws -> String? {
-        try await inTurn {
+        try await inTurn(.inOrder) {
             let note = try await self.engine.resumeGpu()
             if note == nil { try await self.attachRemembered() }
             return note
@@ -153,11 +157,12 @@ public final class PreviewTarget {
     }
 
     /// Ends the preview: the engine gives its surface up, and the next ``attach(_:turn:)-(CAMetalLayer,_)``
-    /// attaches afresh. The ending takes `turn`, as ``PreviewTurn`` says.
+    /// attaches afresh. The ending takes `turn`, as ``PreviewTurn`` says, and so does its wait for the target's
+    /// turn.
     ///
     /// - Throws: what ``Engine/detachPreviewWithTurn(turn:)`` throws.
     public func detach(turn: PreviewTurn = .inOrder) async throws {
-        try await inTurn {
+        try await inTurn(turn) {
             try await self.engine.detachPreviewWithTurn(turn: turn)
             self.layer = nil
         }
@@ -179,24 +184,26 @@ public final class PreviewTarget {
     }
 
     /// Attaches `attachment` on `turn` and remembers what the engine then holds, as ``PreviewTarget`` says: the
-    /// one step every attach of the target ends in, run in its turn. A refusal is rethrown as it came; the
-    /// question asked after it, on the attach's own turn, decides only what the target remembers, so a failure
-    /// of the question keeps what it remembered.
+    /// one step every attach of the target ends in, run in its turn. A refusal is rethrown as it came, and its
+    /// kind alone decides what the target remembers.
     private func attached(_ attachment: Attachment, turn: PreviewTurn) async throws {
         do {
             try await attachToEngine(attachment, turn)
         } catch {
-            if (try? await engine.hasPreviewSurfaceWithTurn(turn: turn)) == false { layer = attachment.remembered }
+            switch error {
+            case CraftError.Busy, CraftError.InvalidParams: break
+            default: layer = attachment.remembered
+            }
             throw error
         }
         layer = attachment.remembered
     }
 
-    /// Runs `step` once the target's steps asked for before it have ended, and answers what it answered or
-    /// throws what it threw.
+    /// Runs `step` once the target's steps asked for before it have ended, waiting for them on `turn` as
+    /// ``Turns/attempt(on:of:_:)`` says, and answers what it answered or throws what it threw.
     private func inTurn<Answer: Sendable>(
-        _ step: @escaping @MainActor () async throws -> Answer
+        _ turn: PreviewTurn, _ step: @escaping @MainActor () async throws -> Answer
     ) async throws -> Answer {
-        try await turns.attempt(step)
+        try await turns.attempt(on: turn, of: engine, step)
     }
 }

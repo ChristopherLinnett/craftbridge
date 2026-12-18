@@ -145,7 +145,7 @@ extension EffectsEngine {
         _ comp: ItemReference? = nil, into layer: CAMetalLayer, at time: Duration? = nil, turn: PreviewTurn = .inOrder
     ) async throws {
         try await attachedAndPresented(
-            comp, at: time, attaching: { try await $0.attach(layer, turn: turn) },
+            comp, at: time, on: turn, attaching: { try await $0.attach(layer, turn: turn) },
             present: { try await $0.presentWithTurn(params: $1, turn: turn) })
     }
 
@@ -163,7 +163,7 @@ extension EffectsEngine {
         _ comp: ItemReference? = nil, into layer: CAMetalLayer, at time: Duration? = nil, turn: PreviewTurn = .inOrder
     ) async throws -> Presented {
         try await attachedAndPresented(
-            comp, at: time, attaching: { try await $0.attach(layer, turn: turn) },
+            comp, at: time, on: turn, attaching: { try await $0.attach(layer, turn: turn) },
             present: { try await $0.presentShownWithTurn(params: $1, turn: turn) })
     }
 
@@ -185,7 +185,7 @@ extension EffectsEngine {
         turn: PreviewTurn = .inOrder
     ) async throws {
         try await attachedAndPresented(
-            comp, at: time, attaching: { try await $0.attach(buffer, turn: turn) },
+            comp, at: time, on: turn, attaching: { try await $0.attach(buffer, turn: turn) },
             present: { try await $0.presentWithTurn(params: $1, turn: turn) })
     }
 
@@ -200,7 +200,7 @@ extension EffectsEngine {
         turn: PreviewTurn = .inOrder
     ) async throws -> Presented {
         try await attachedAndPresented(
-            comp, at: time, attaching: { try await $0.attach(buffer, turn: turn) },
+            comp, at: time, on: turn, attaching: { try await $0.attach(buffer, turn: turn) },
             present: { try await $0.presentShownWithTurn(params: $1, turn: turn) })
     }
 
@@ -208,13 +208,14 @@ extension EffectsEngine {
     /// the request a preview of `comp` at `time` makes of its present, as one step that no other preview of this
     /// engine enters until it ends: another preview's layer or buffer attached between the two would have this
     /// frame drawn into it, and the answer of a present that asks what became of its frame would be that one's.
+    /// The step waits for the previews ahead of it on `turn`, as `Turns.attempt(on:of:_:)` says.
     @MainActor
     private func attachedAndPresented<Answer: Sendable>(
-        _ comp: ItemReference?, at time: Duration?,
+        _ comp: ItemReference?, at time: Duration?, on turn: PreviewTurn,
         attaching attach: @escaping @MainActor (PreviewTarget) async throws -> Void,
         present: @escaping @MainActor (Engine, String) async throws -> Answer
     ) async throws -> Answer {
-        try await previewTurns.attempt {
+        try await previewTurns.attempt(on: turn, of: handle) {
             try await attach(self.previewTarget)
             return try await present(self.handle, self.presentRequest(comp: comp, at: time).jsonText())
         }

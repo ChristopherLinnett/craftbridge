@@ -23,10 +23,11 @@ extension Engine {
     ///
     /// The attach takes `turn`, as ``PreviewTurn`` says.
     ///
-    /// - Throws: ``CraftError/InvalidParams(detail:)`` naming what a buffer the engine cannot draw into
-    ///   lacks — another format, no IOSurface, a side longer than the device draws, or rows Metal cannot
-    ///   address — and ``CraftError/Gpu(detail:)`` when the engine holds no device to preview on, its
-    ///   ``CraftError/gpuRefusal`` ``GpuRefusal/noDevice``.
+    /// - Throws: ``CraftError/InvalidParams(detail:)`` naming what a buffer lacks that is refused before the
+    ///   engine is asked — another format, or no IOSurface — and ``CraftError/Gpu(detail:)`` when the engine
+    ///   holds no device to preview on, its ``CraftError/gpuRefusal`` ``GpuRefusal/noDevice``, or when the
+    ///   engine's device cannot draw into the buffer — a side longer than it draws, or rows Metal cannot
+    ///   address — ``GpuRefusal/surfaceRefused``, naming why.
     @MainActor
     public func attachPixelBuffer(_ buffer: CVPixelBuffer, turn: PreviewTurn = .inOrder) async throws {
         try await withUnretainedAddress(of: buffer) {

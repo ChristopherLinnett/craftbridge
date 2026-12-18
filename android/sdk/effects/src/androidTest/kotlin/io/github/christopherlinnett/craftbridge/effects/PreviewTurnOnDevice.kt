@@ -18,6 +18,7 @@ import io.github.christopherlinnett.craftbridge.ffi.core.Presented
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewAlpha
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewTurn
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
@@ -29,6 +30,10 @@ private const val RESIZES = 200
 
 /** How long one present after a resize may take to answer, in milliseconds. */
 private const val PRESENT_BOUND_MILLIS = 5_000L
+
+/** How long a preview call that does not wait may take to be refused while an export runs: far longer than the SDK
+ * gives a call ahead of it and the engine's beat together. */
+private const val REFUSED_WITHIN_MILLIS = 5_000L
 
 /** The engine's words for a preview call that did not wait, made while an export runs. */
 private const val BUSY = "the engine is running `export`, and this call asked not to wait behind it"
@@ -101,7 +106,10 @@ private class LiveSurface : AutoCloseable {
 
 internal val previewTurnChecks: List<Case> =
     listOf(
-        Case("a preview call that does not wait is refused busy during a long export, and one that waits is answered after it") { context ->
+        Case(
+            "a preview call that does not wait is refused busy during a long export, a hold check that waits ahead of it " +
+                "included, and one that waits is answered after it",
+        ) { context ->
             val output = exportInto(context, "kotlin-busy.png")
             removeExports(output, "kotlin-busy")
             onEngine(context, GpuChoice.PREFERRED) { engine ->
@@ -121,22 +129,32 @@ internal val previewTurnChecks: List<Case> =
                         }
                     require(withTimeoutOrNull(WAIT_FOR_RENDER) { rendering.await() } != null) { "the export never reported a frame drawn" }
                     val waiting = async { runCatching { engine.present() } }
+                    // Started undispatched, the hold check that waits takes the SDK's turn before it waits behind
+                    // the export, so the attach, detach and hold check below find it held.
+                    val holding = async(start = CoroutineStart.UNDISPATCHED) { runCatching { engine.holdsPreview(held.surface) } }
                     val refusals =
                         listOf(
                             "present" to suspend { engine.present(turn = PreviewTurn.UNLESS_BUSY) },
                             "attach" to suspend { engine.attachPreview(other.surface, PreviewAlpha.OPAQUE, PreviewTurn.UNLESS_BUSY) },
                             "detach" to suspend { engine.detachPreview(PreviewTurn.UNLESS_BUSY) },
-                        ).map { (call, made) -> call to runCatching { made() }.exceptionOrNull() }
-                    // Each refusal came back while the export was still drawing, and the present that waits
-                    // had no answer by then: it waits behind the export, which the refusals did not.
+                            "hold check" to suspend { engine.holdsPreview(held.surface, PreviewAlpha.OPAQUE, PreviewTurn.UNLESS_BUSY) },
+                        ).map { (call, made) ->
+                            call to withTimeoutOrNull(REFUSED_WITHIN_MILLIS) { runCatching { made() } }
+                        }
+                    // Each refusal came back while the export was still drawing, and the calls that wait had no
+                    // answer by then: they wait behind the export, which the refusals did not.
                     val drawing = export.isActive
-                    val unanswered = waiting.isActive
+                    val unanswered = waiting.isActive && holding.isActive
                     export.cancel()
-                    for ((call, refused) in refusals) {
-                        require(refused is BusyException && refused.detail == BUSY) { "a $call that does not wait was answered $refused" }
+                    for ((call, answered) in refusals) {
+                        val refused = answered?.exceptionOrNull()
+                        require(refused is BusyException && refused.detail == BUSY) {
+                            "a $call that does not wait was answered ${answered ?: "nothing within ${REFUSED_WITHIN_MILLIS / 1000} s"}"
+                        }
                     }
-                    require(drawing && unanswered) { "the export still drawing: $drawing; the present that waits unanswered: $unanswered" }
+                    require(drawing && unanswered) { "the export still drawing: $drawing; the calls that wait unanswered: $unanswered" }
                     require(waiting.await().isSuccess) { "the present that waited was answered ${waiting.await()} once the export ended" }
+                    require(holding.await().getOrNull() == true) { "the hold check that waited was answered ${holding.await()}" }
                 }
                 require(engine.holdsPreview(held.surface)) { "a refused attach or detach let the surface the engine held go" }
                 held.close()
