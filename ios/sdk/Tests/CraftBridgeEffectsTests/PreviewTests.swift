@@ -209,6 +209,56 @@ private func words(_ call: () async throws -> Void) async -> String {
         }
     }
 
+    /// The layer's answer reaches the app: a frame the layer takes answers shown, and the same layer, once it has
+    /// no size to show a frame on, answers skipped, the skip caused by the test resizing the layer to nothing.
+    @Test func aPreviewFrameTheLayerTookAnswersShownAndOneItCouldNotShowAnswersSkipped() async throws {
+        let raw = try await started()
+        let engine = EffectsEngine(engine: raw, host: FakeHost())
+        let target = layer()
+        #expect(try await engine.previewShown(into: target) == .shown, "the first frame on a sized layer")
+        #expect(try await engine.previewShown("Veil", into: target, at: .seconds(0.5)) == .shown)
+        target.bounds = .zero
+        #expect(try await engine.previewShown(into: target) == .skipped, "a layer with no size shows nothing")
+        target.bounds = CGRect(x: 0, y: 0, width: 32, height: 32)
+        #expect(try await engine.previewShown(into: target) == .shown, "the layer is drawn on again once it has a size")
+        try await raw.shutDown()
+    }
+
+    /// The existing preview answers nothing and refuses nothing, for a frame the layer takes and for one it
+    /// skips, as it did before the answer was asked for.
+    @Test func aPreviewThatAsksNothingAnswersAsItDidForAFrameShownAndOneSkipped() async throws {
+        let raw = try await started()
+        let engine = EffectsEngine(engine: raw, host: FakeHost())
+        let target = layer()
+        try await engine.preview(into: target)
+        try await raw.present(params: "{}")
+        target.bounds = .zero
+        try await engine.preview(into: target)
+        try await raw.present(params: "{}")
+        target.bounds = CGRect(x: 0, y: 0, width: 32, height: 32)
+        try await engine.preview(into: target)
+        try await drawsOn(target) { try await engine.preview(into: target) }
+        try await raw.shutDown()
+    }
+
+    /// The answer a preview asks for is the engine's own, whichever it is, and reaches the engine as the request
+    /// the plain preview makes, under the call that asks: the plain preview never asks.
+    @Test func aPreviewShownAsksTheEngineWhatBecameOfItsFrameAndAnswersWhatItAnswered() async throws {
+        let requests = Requests()
+        let fake = FakeEngine(recording: requests)
+        let engine = EffectsEngine(
+            engine: fake, host: FakeHost(), previewTarget: PreviewTarget(engine: fake) { _ in })
+        let target = layer()
+        for answer in [Presented.skipped, .shown] {
+            fake.presented = answer
+            #expect(try await engine.previewShown("Veil", into: target, at: .seconds(2)) == answer)
+            #expect(await requests.all.last?.method == "present_shown")
+            #expect(await requests.all.last?.params == engine.presentRequest(comp: "Veil", at: .seconds(2)))
+        }
+        try await engine.preview("Veil", into: target, at: .seconds(2))
+        #expect(await requests.all.last?.method == "present", "a preview that asks nothing is a present")
+    }
+
     /// A comp the engine does not have is refused in the `frame` call's words, which name it.
     @Test func aPreviewOfACompTheEngineLacksIsRefusedNamingIt() async throws {
         let raw = try await started()

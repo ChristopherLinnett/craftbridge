@@ -141,8 +141,32 @@ extension EffectsEngine {
     ///   errors a `frame` of the same request throws.
     @MainActor
     public func preview(_ comp: ItemReference? = nil, into layer: CAMetalLayer, at time: Duration? = nil) async throws {
+        try await handle.present(params: attachedPresentRequest(comp, into: layer, at: time))
+    }
+
+    /// Draws the frame ``preview(_:into:at:)`` draws, and answers what the layer did with it: ``Presented/shown``
+    /// when the layer took the frame and queued it for display, ``Presented/skipped`` when it took none — a layer
+    /// with no size, one covered, an acquire that gave up after the engine's own second — or when the engine drew
+    /// no frame at all. The answer is what the layer did with the frame: no word from the display itself stands
+    /// behind ``Presented/shown``, and none is waited for. A caller that asks nothing of its frame calls
+    /// ``preview(_:into:at:)`` and hears what it has always heard.
+    ///
+    /// - Throws: what ``preview(_:into:at:)`` throws, for the same layer and engine.
+    @MainActor
+    public func previewShown(
+        _ comp: ItemReference? = nil, into layer: CAMetalLayer, at time: Duration? = nil
+    ) async throws -> Presented {
+        try await handle.presentShown(params: attachedPresentRequest(comp, into: layer, at: time))
+    }
+
+    /// Attaches `layer` unless the engine holds it already, and answers the text of the request a preview of
+    /// `comp` at `time` makes of the engine's present: the one step both previews take before their present.
+    @MainActor
+    private func attachedPresentRequest(_ comp: ItemReference?, into layer: CAMetalLayer, at time: Duration?)
+        async throws -> String
+    {
         try await previewTarget.attach(layer)
-        try await handle.present(params: presentRequest(comp: comp, at: time).jsonText())
+        return try presentRequest(comp: comp, at: time).jsonText()
     }
 
     /// Ends the preview: the engine gives its surface up, and the next ``preview(_:into:at:)`` attaches the
