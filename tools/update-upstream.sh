@@ -23,9 +23,9 @@
 # — every stage but those that need a device or a Linux runner, its conformance stage comparing the new
 # revision's command line with the corpus; hosted CI runs the rest on the update's pull request, each
 # left out for a reason rust/xtask/src/update.rs gives; 6, the record appended to
-# docs/upstream-updates.md, whose gate line names each stage as failed, with no verdict, not run or passed,
-# and how tools/ci.sh ended where it did not exit 0, or that the gate gave no verdict, and whose recheck lines
-# the person completes; 7, every version of
+# docs/upstream-updates.md, whose gate line names each stage as failed, with no verdict or passed, and how
+# tools/ci.sh ended where it did not exit 0, or that the gate gave no verdict, and whose recheck lines the
+# person completes; 7, every version of
 # android/sdk/gradle/libs.versions.toml and of the Gradle wrapper
 # that has a newer release, for a change of its own. A run on the revision the tree already holds stops
 # after step 2: it fetches only what the cache lacks, and looks up no release. Its last line names what
@@ -35,8 +35,8 @@
 # Exit codes: 0 for an update that stands, up to date, clean or with adaptations to recheck; 2 for a
 # breaking API change, which makes the next release a major version; 1 for a failed gate, which the
 # run's output names, and for a step that could not finish; 64 for a misused script. The update starts only
-# where rust/Cargo.toml, rust/Cargo.lock and every generator's folder stand as HEAD holds them, and refuses,
-# naming each that does not. A step from 1 to 4 that cannot finish puts them back as that commit holds them
+# where rust/Cargo.toml, rust/Cargo.lock and every generator's folder stand byte for byte as a checkout of
+# HEAD writes them, and refuses, naming each that does not. A step from 1 to 4 that cannot finish puts them back as that commit holds them
 # and names what it put back, so the tree holds the old pin again and a run on the same revision takes the
 # revision afresh; from the gate on, the tree keeps the new pin. One update runs at a time in a checkout,
 # gate included: a second waits, saying so. A run stopped in steps 1 to 4, by a signal or a crash, is put

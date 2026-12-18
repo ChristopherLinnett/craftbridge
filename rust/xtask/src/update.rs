@@ -183,7 +183,7 @@ impl Gate {
         self.exit.is_none() && self.unrecorded.is_none() && Judged::of(self).passed.len() == GATE_STAGES.len()
     }
 
-    /// What the gate said, `failed: a; not run: b; tools/ci.sh exited 1`: each kind of verdict some stage has,
+    /// What the gate said, `failed: a; no verdict: b; tools/ci.sh exited 1`: each kind of verdict some stage has,
     /// the passed ones too when `with_passed`, or that no stage ended; then why the verdicts are not whole and
     /// how the run ended, where either went wrong.
     fn said(&self, with_passed: bool) -> String {
@@ -198,33 +198,27 @@ impl Gate {
 struct Judged {
     failed: Vec<&'static str>,
     no_verdict: Vec<&'static str>,
-    not_run: Vec<&'static str>,
     passed: Vec<&'static str>,
 }
 
 impl Judged {
-    /// Each stage as `gate` recorded it. One it recorded nothing for ran with no verdict where a later stage
-    /// has one, since the stages run in turn, or where the record is not whole; otherwise it never ran to its
-    /// end.
+    /// Each stage as `gate` recorded it, and with no verdict where it recorded none: a line that is missing
+    /// cannot tell a stage that never ran from one whose verdict could not be written.
     fn of(gate: &Gate) -> Self {
-        let verdict = |stage: &str| gate.ended.iter().find(|(name, _)| name == stage).map(|(_, passed)| *passed);
-        let last = GATE_STAGES.iter().rposition(|stage| verdict(stage).is_some());
         let mut judged = Self::default();
-        for (at, stage) in GATE_STAGES.into_iter().enumerate() {
-            match verdict(stage) {
-                Some(true) => judged.passed.push(stage),
-                Some(false) => judged.failed.push(stage),
-                None if gate.unrecorded.is_some() || last.is_some_and(|last| at < last) => judged.no_verdict.push(stage),
-                None => judged.not_run.push(stage),
+        for stage in GATE_STAGES {
+            match gate.ended.iter().find(|(name, _)| name == stage) {
+                Some((_, true)) => judged.passed.push(stage),
+                Some((_, false)) => judged.failed.push(stage),
+                None => judged.no_verdict.push(stage),
             }
         }
         judged
     }
 
-    /// Each kind of verdict some stage has, `failed: a, b; not run: c`, the passed ones too when `with_passed`.
+    /// Each kind of verdict some stage has, `failed: a, b; no verdict: c`, the passed ones too when `with_passed`.
     fn named(&self, with_passed: bool) -> String {
-        let kinds =
-            [("failed", &self.failed, true), ("no verdict", &self.no_verdict, true), ("not run", &self.not_run, true), ("passed", &self.passed, with_passed)];
+        let kinds = [("failed", &self.failed, true), ("no verdict", &self.no_verdict, true), ("passed", &self.passed, with_passed)];
         let named: Vec<String> =
             kinds.iter().filter(|(_, stages, shown)| *shown && !stages.is_empty()).map(|(kind, stages, _)| format!("{kind}: {}", stages.join(", "))).collect();
         named.join("; ")
@@ -242,7 +236,7 @@ fn gate_failure(gate: &Gate) -> Option<String> {
 
 /// The section of `docs/upstream-updates.md` for one update. How each adaptation was resolved is the
 /// recheck's to write, and the section says where. Its gate line says the gate passed whole, or names each
-/// stage as failed, with no verdict, not run or passed, or that no stage ended, with how `tools/ci.sh` ended;
+/// stage as failed, with no verdict or passed, or that no stage ended, with how `tools/ci.sh` ended;
 /// and it gives the command of the stages the gate ran, so it says what "passed" covers.
 fn section(old: &Revs, new: &Revs, comparison: &Comparison, surface: &SurfaceDiff, gate: &Gate) -> String {
     let mut text = format!("## {} to {}\n\n", short(&old.effectcraft), short(&new.effectcraft));
@@ -376,15 +370,23 @@ pub(crate) fn refuse_unfinished(root: &Path) -> Result<(), String> {
 }
 
 /// The commit `HEAD` names, where every one of `paths` stands as it holds it: no change in the work tree or
-/// in the index, and no file git does not track, an ignored one included. That commit then holds every byte a
-/// put-back brings back, and what git does not track there is the update's own to remove. Anything else is
-/// refused by name before anything is written.
+/// in the index, no file git does not track, an ignored one included, and each file it holds there byte for
+/// byte as a checkout of it writes the file, since git reads a change its filters undo, as of line endings
+/// alone under `text=auto`, as no change. That commit then holds every byte a put-back brings back, and what
+/// git does not track there is the update's own to remove. Anything else is refused by name before anything
+/// is written.
 fn as_head_holds(root: &Path, paths: &[&str]) -> Result<String, String> {
     let head = crate::git::output(root, &["rev-parse", "--verify", "HEAD^{commit}"])?;
     let named = |question: &[&str]| crate::git::listed(root, &[question, &["--"][..], paths].concat());
     let mut changed = named(&["diff", "--name-only", "-z", "HEAD"])?;
     changed.extend(named(&["diff", "--name-only", "-z", "--cached", "HEAD"])?);
     changed.extend(crate::generate::untracked(root, paths, &[])?);
+    for file in named(&["ls-tree", "-r", "-z", "--name-only", "HEAD"])? {
+        let checked_out = crate::git::output(root, &["cat-file", "--filters", &format!("HEAD:{file}")])?;
+        if std::fs::read(root.join(&file)).ok() != Some(checked_out) {
+            changed.push(file);
+        }
+    }
     changed.sort();
     changed.dedup();
     if !changed.is_empty() {
@@ -442,7 +444,8 @@ pub(crate) fn update(steps: &dyn Steps, rev: &str) -> Result<Outcome, String> {
         steps.say(WAITING)?;
     }
     let _one_update = crate::filelock::hold(&lock)?;
-    let turn = Turn::take(root, &|line| steps.say(line))?;
+    let say = |line: &str| steps.say(line);
+    let turn = Turn::take(root, &say)?;
     let paths = written_before_the_gate();
     let base = as_head_holds(root, &paths)?;
     let old = steps.before()?;
@@ -1521,8 +1524,8 @@ mod tests {
     }
 
     /// A gate whose run stops in a stage, `conformance` here, after another failed, keeps the verdict of each
-    /// stage that ended: the record names the failed one, each never run, and each that passed, the report
-    /// the first two, and the run ends with exit 1 holding the new pin.
+    /// stage that ended: the record names the failed one, each with no verdict, and each that passed, the
+    /// report the first two, and the run ends with exit 1 holding the new pin.
     #[test]
     fn a_gate_that_stops_keeps_the_verdict_of_each_stage_that_ended() {
         let mut fake = Fake::new();
@@ -1530,16 +1533,16 @@ mod tests {
         fake.fails = Some("conformance");
         let outcome = update(&fake, "2").unwrap();
         assert_eq!((outcome.state, outcome.code()), (State::GateFailed, 1));
-        let not_run = stages_but(&["doctor", "rules", "rust_fmt", "rust_clippy", "rust_test"]);
+        let unheard = stages_but(&["doctor", "rules", "rust_fmt", "rust_clippy", "rust_test"]);
         let recorded = fake.recorded.borrow().join("");
         let line = format!(
-            "\n- Gate: failed (`{}`): failed: rust_test; not run: {not_run}; passed: doctor, rules, rust_fmt, rust_clippy; tools/ci.sh exited 1\n",
+            "\n- Gate: failed (`{}`): failed: rust_test; no verdict: {unheard}; passed: doctor, rules, rust_fmt, rust_clippy; tools/ci.sh exited 1\n",
             gate_command()
         );
         assert!(recorded.contains(&line), "{recorded}");
         assert!(
             outcome.report.ends_with(&format!(
-                "upstream: GATE FAILED (failed: rust_test; not run: {not_run}; tools/ci.sh exited 1), as its output above says; the tree holds the new pin\n"
+                "upstream: GATE FAILED (failed: rust_test; no verdict: {unheard}; tools/ci.sh exited 1), as its output above says; the tree holds the new pin\n"
             )),
             "{}",
             outcome.report
@@ -1603,16 +1606,19 @@ mod tests {
         assert!(unstarted.ended.is_empty() && unstarted.exit.as_ref().is_some_and(|why| why.starts_with("tools/ci.sh could not start: ")), "{unstarted:?}");
     }
 
-    /// A verdict `tools/ci.sh` cannot write, here `rules`', as on a full disk, ends nothing: every later stage
-    /// still runs and writes its verdict, and the run exits 1, so the update reads `rules` as a stage with no
-    /// verdict, since a later stage ended, and every other as passed, and the gate fails.
+    /// A verdict `tools/ci.sh` cannot write, as on a full disk, ends nothing: every later stage still runs and
+    /// writes its verdict, and the run exits 1, so the update reads that stage as one with no verdict, every
+    /// other as passed, and the gate fails. So for `rules`, and for the last stage, `duplicates`, whose
+    /// write leaves no byte, which no later line shows to have run.
     #[test]
     fn the_gate_goes_on_past_a_verdict_it_cannot_write() {
-        let gate = planted_gate("true", "stage_rules() { chmod 444 \"$results\"; }\nstage_rust_fmt() { chmod 644 \"$results\"; }\n", &[]);
-        let read = Live::new(&gate.0).gate(&GATE_STAGES);
-        let ended: Vec<(String, bool)> = GATE_STAGES.iter().filter(|stage| **stage != "rules").map(|stage| (stage.to_string(), true)).collect();
-        assert_eq!(read, Gate { ended, exit: Some("tools/ci.sh exited 1".to_string()), unrecorded: None });
-        assert_eq!(read.said(false), "no verdict: rules; tools/ci.sh exited 1");
+        for (unwritten, after) in [("rules", "stage_rust_fmt() { chmod 644 \"$results\"; }\n"), ("duplicates", "")] {
+            let gate = planted_gate("true", &format!("stage_{unwritten}() {{ chmod 444 \"$results\"; }}\n{after}"), &[]);
+            let read = Live::new(&gate.0).gate(&GATE_STAGES);
+            let ended: Vec<(String, bool)> = GATE_STAGES.iter().filter(|stage| **stage != unwritten).map(|stage| (stage.to_string(), true)).collect();
+            assert_eq!(read, Gate { ended, exit: Some("tools/ci.sh exited 1".to_string()), unrecorded: None });
+            assert_eq!(read.said(false), format!("no verdict: {unwritten}; tools/ci.sh exited 1"));
+        }
     }
 
     /// The verdicts are read a line at a time: a last line cut short, as a file that took part of it leaves,
@@ -2175,6 +2181,21 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
         assert!(fake.calls.borrow().is_empty(), "no step ran");
         assert_eq!((fake.changed(), fake.holds(MANIFEST)), (before, "edited by hand\n".to_string()), "nothing was written");
         assert!(!fake.marked());
+    }
+
+    /// A change git's own filters undo, here line endings alone under `text=auto`, which git reads as no change,
+    /// is refused by name all the same, before any step: a put-back's checkout would not give its bytes back.
+    #[test]
+    fn a_change_of_line_endings_alone_is_refused_by_name() {
+        let fake = Fake::new();
+        fake.tree.write(".gitattributes", "* text=auto eol=lf\n");
+        crate::git::commit_all(&fake.tree.0, "the line endings");
+        fake.tree.write(MANIFEST, old_pin_text(MANIFEST).replace('\n', "\r\n"));
+        let diffed = crate::git::listed(&fake.tree.0, &["diff", "--name-only", "-z", "HEAD"]).unwrap();
+        assert_eq!(diffed, Vec::<String>::new(), "git's diff reads it as no change");
+        let refused = update(&fake, "2").unwrap_err();
+        assert!(refused.ends_with(&format!("commit or put back {MANIFEST} first")), "{refused}");
+        assert!(fake.calls.borrow().is_empty() && !fake.marked());
     }
 
     /// A put-back that cannot finish, here because the `rust` folder takes no new name, says so and leaves the
