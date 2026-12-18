@@ -120,12 +120,14 @@ pub async fn attach_metal_layer_with_turn(engine: Arc<Engine>, layer: u64, turn:
 /// device has dropped it.
 ///
 /// A null pointer, a buffer that is not `kCVPixelFormatType_32BGRA` and one with no IOSurface are refused
-/// with `InvalidParams` before the engine is asked, and so, once the engine's device is read, is one whose
-/// IOSurface Metal cannot draw into — a side longer than the device draws, or rows Metal cannot address —
-/// each naming what it lacks. Any other address must name a live `CVPixelBuffer`, which the caller keeps
-/// alive until the call answers: the address alone keeps nothing, and a stale one cannot be told from a
-/// live one. An engine with no device answers `Gpu`, as every attach does, and on a platform with no Core
-/// Video every call answers `Unsupported`.
+/// with `InvalidParams` before the engine is asked, each naming what it lacks. One whose IOSurface Metal
+/// cannot draw into — a side longer than the device draws, or rows Metal cannot address — is refused once
+/// the engine runs the attach and reads its device, with `Gpu` naming why, whose reason is
+/// `SurfaceRefused`: the engine has let go of the surface it held by then, as every attach it runs does,
+/// so `InvalidParams` always means the attach ran nothing. Any other address must name a live
+/// `CVPixelBuffer`, which the caller keeps alive until the call answers: the address alone keeps nothing,
+/// and a stale one cannot be told from a live one. An engine with no device answers `Gpu`, as every attach
+/// does, and on a platform with no Core Video every call answers `Unsupported`.
 ///
 /// The engine's one preview slot has one owner. Where an app previews through the SDK's preview target,
 /// that target owns the slot and remembers what it attached, so this export is not called beside it on

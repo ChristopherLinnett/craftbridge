@@ -5,9 +5,17 @@
 
 package io.github.christopherlinnett.craftbridge.effects
 
+import io.github.christopherlinnett.craftbridge.core.BusyException
 import io.github.christopherlinnett.craftbridge.core.JSONValue
 import io.github.christopherlinnett.craftbridge.ffi.core.PixelFormat
+import io.github.christopherlinnett.craftbridge.ffi.core.PreviewTurn
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -18,6 +26,10 @@ import kotlin.time.Duration.Companion.seconds
 
 /** The request every typed call makes of these arguments, written out once for the tests to read against. */
 private const val FULL_REQUEST = """{"comp":3.0,"time":1.5,"frame":12.0,"maxSide":512.0,"scale":0.5,"transparent":true}"""
+
+/** How long the stand-in waits for a preview call that does not wait to be refused: far beyond the bound the SDK
+ * gives the call ahead of it. */
+private val REFUSED_WITHIN = 5.seconds
 
 /** Runs a picture call to its end: it converts on another thread, which [await] cannot wait for. */
 private fun <R> settle(call: suspend () -> R): Result<R> = runBlocking { runCatching { call() } }
@@ -152,5 +164,68 @@ class TypedFrameCallsTest {
         )
         boundary.holding = true
         assertEquals(true, await { engine.core.hasPreviewSurface() }.getOrThrow(), "and it says yes when the engine holds a surface")
+    }
+
+    @Test
+    fun aPreviewItsEndingAndTheHoldReachTheEngineOnTheTurnTheyAreGiven() {
+        val boundary = RecordingBoundary()
+        val engine = boundaryEngine(boundary)
+        await { engine.preview(turn = PreviewTurn.UNLESS_BUSY) }
+        await { engine.endPreview(PreviewTurn.UNLESS_BUSY) }
+        await { engine.core.hasPreviewSurface(PreviewTurn.UNLESS_BUSY) }
+        await { engine.preview() }
+        await { engine.endPreview() }
+        await { engine.core.hasPreviewSurface() }
+        val asked = List(3) { PreviewTurn.UNLESS_BUSY } + List(3) { PreviewTurn.IN_ORDER }
+        assertEquals(asked, boundary.turns, "each call took the turn it was given, and the one that names none waits")
+    }
+
+    @Test
+    fun anEndingThatDoesNotWaitIsRefusedBusyWhileAnEndingAheadWaitsBehindAJob() {
+        val boundary = RecordingBoundary().apply { jobAhead = CompletableDeferred() }
+        val engine = boundaryEngine(boundary)
+        runBlocking {
+            // Started undispatched, the ending that waits takes the core's turn before it waits behind the job.
+            val ahead = async(start = CoroutineStart.UNDISPATCHED) { engine.endPreview() }
+            val refused = withTimeoutOrNull(REFUSED_WITHIN) { runCatching { engine.endPreview(PreviewTurn.UNLESS_BUSY) } }
+            boundary.jobAhead?.complete(Unit)
+            ahead.await()
+            val busy = refused?.exceptionOrNull()
+            assertTrue(busy is BusyException && busy.detail == STAND_IN_BUSY, "the ending that does not wait was answered $refused")
+        }
+    }
+
+    @Test
+    fun endingsTakeTheTurnInTheOrderTheyWereMadeWhetherOrNotTheyWait() {
+        val boundary = RecordingBoundary()
+        val engine = boundaryEngine(boundary)
+        runBlocking {
+            // Each starts undispatched, as a call made from the caller's own coroutine does, so each has taken its
+            // place in the turn before it first suspends.
+            launch(start = CoroutineStart.UNDISPATCHED) { engine.endPreview(PreviewTurn.UNLESS_BUSY) }
+            launch(start = CoroutineStart.UNDISPATCHED) { engine.endPreview() }
+        }
+        assertEquals(listOf(PreviewTurn.UNLESS_BUSY, PreviewTurn.IN_ORDER), boundary.turns, "the ending made second ran first")
+    }
+
+    @Test
+    fun anEndingRefusedBusyAsTheEndingAheadLetsTheTurnGoLeavesTheTurnFree() {
+        val boundary = RecordingBoundary().apply { jobAhead = CompletableDeferred() }
+        val engine = boundaryEngine(boundary)
+        runBlocking {
+            val ahead = async(start = CoroutineStart.UNDISPATCHED) { engine.endPreview() }
+            // The job ends while the engine refuses the question of the ending that does not wait, so the turn
+            // comes free for it then: its step does not run, and the turn goes back.
+            boundary.refusing = {
+                boundary.jobAhead?.complete(Unit)
+                ahead.await()
+                yield()
+            }
+            val refused = withTimeoutOrNull(REFUSED_WITHIN) { runCatching { engine.endPreview(PreviewTurn.UNLESS_BUSY) } }
+            assertTrue(refused?.exceptionOrNull() is BusyException, "the ending that does not wait was answered $refused")
+            boundary.jobAhead = null
+            val after = withTimeoutOrNull(REFUSED_WITHIN) { engine.endPreview() }
+            assertEquals(2, boundary.detachments, "the ending after the refusal found the turn held: answered $after")
+        }
     }
 }
