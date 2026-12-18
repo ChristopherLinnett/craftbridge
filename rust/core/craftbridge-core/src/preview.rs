@@ -12,7 +12,7 @@ use crate::Result;
 use crate::error::CraftError;
 use crate::frames::{FrameBytes, PixelFormat, check_raw_length, premultiply_rgba};
 use crate::gpu::{GpuDevice, validated};
-use crate::gpu_refusal::NO_DEVICE;
+use crate::gpu_refusal::need_device;
 use crate::surface::{Backing, Choice, Presented, PreviewAlpha, PreviewSurface, PreviewTexture, Swapchain};
 
 /// A platform's call to make its preview surface on the engine's device. It is built on the
@@ -116,7 +116,7 @@ impl Surface {
 
     /// Make the preview surface on the `gpu`'s device from a platform's swapchain: the one device
     /// the surface and every frame it shows are made on (§20). A CPU-only engine has no device,
-    /// and answers why ([`NO_DEVICE`]); a surface the engine cannot configure answers at this call, not at the
+    /// and answers why ([`need_device`]); a surface the engine cannot configure answers at this call, not at the
     /// first frame. This is an attach that did not ask to carry the composition's alpha.
     pub fn new(swapchain: Box<dyn Swapchain + Send>, gpu: &GpuDevice) -> Result<Self> {
         Self::new_with_alpha(swapchain, gpu, PreviewAlpha::default())
@@ -132,7 +132,7 @@ impl Surface {
     /// Make the preview surface on the `gpu`'s device from a texture the app owns, made on that same
     /// device, which every present draws into as [`PreviewTexture`] says. The surface keeps `holder`,
     /// what keeps the texture's memory alive, until it is dropped: by a detach, another attach, or the
-    /// device going. A CPU-only engine answers why ([`NO_DEVICE`]), as [`Surface::new`] does, and a
+    /// device going. A CPU-only engine answers why ([`need_device`]), as [`Surface::new`] does, and a
     /// texture the pass cannot draw into is refused as [`PreviewTexture::attach`] says.
     pub fn new_on_texture(texture: wgpu::Texture, holder: Box<dyn Send>, gpu: &GpuDevice) -> Result<Self> {
         // Held as one before anything can refuse them, so the texture goes before its holder on every
@@ -141,10 +141,10 @@ impl Surface {
         Self::on_device(gpu, |_, device| PreviewTexture::on(backing, device).map(Target::Texture))
     }
 
-    /// Make the surface whose target `make` builds on the `gpu`'s device, or answer [`NO_DEVICE`] with
-    /// nothing made when the engine has none.
+    /// Make the surface whose target `make` builds on the `gpu`'s device, or, when the engine has none,
+    /// answer [`need_device`]'s refusal with nothing made.
     fn on_device(gpu: &GpuDevice, make: impl FnOnce(&wgpu::Adapter, &wgpu::Device) -> Result<Target>) -> Result<Self> {
-        let (adapter, device, queue) = gpu.parts().ok_or_else(|| CraftError::gpu(NO_DEVICE))?;
+        let (adapter, device, queue) = need_device(gpu.parts())?;
         Ok(Self::with_target(make(adapter, device)?, device.clone(), queue.clone()))
     }
 

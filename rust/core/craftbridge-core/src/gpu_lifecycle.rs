@@ -9,9 +9,8 @@
 use crate::Result;
 use crate::app::CraftApp;
 use crate::engine::guarded;
-use crate::error::CraftError;
 use crate::gpu::{GpuChoice, GpuDevice};
-use crate::gpu_refusal::{NO_DEVICE, NO_SURFACE};
+use crate::gpu_refusal::{need_device, need_surface};
 use crate::preview::{Surface, SurfaceMaker};
 use crate::surface::Presented;
 use serde_json::Value;
@@ -54,15 +53,16 @@ impl GpuLifecycle {
     /// preview on and `make` never runs: the app attaches again once it holds a device.
     pub(crate) fn attach_preview(&mut self, make: SurfaceMaker) -> Result<()> {
         self.preview = None;
-        let device = self.held.as_ref().ok_or_else(|| CraftError::gpu(NO_DEVICE))?;
+        let device = need_device(self.held.as_ref())?;
         self.preview = Some(make(device)?);
         Ok(())
     }
 
     /// Run one `present` call on the app: the app takes the frame for its `params` and draws it
-    /// through the surface. With no surface — never attached, after an attach that failed, after
-    /// `detach_preview` or with the GPU gone — the call answers `Gpu { "no surface" }` and the
-    /// session is untouched (plan §17).
+    /// through the surface. With no device — the engine on the CPU, or the GPU gone, and its surface
+    /// with it — the call is refused as an attach would be; with a device and no surface — never
+    /// attached, after an attach that failed or `detach_preview` — it answers `Gpu { "no surface" }`
+    /// (`gpu_refusal::need_surface` says which). Either way the session is untouched (plan §17).
     pub(crate) fn present_preview(&mut self, app: &mut dyn CraftApp, params: Value) -> Result<()> {
         self.present_shown(app, params).map(|_| ())
     }
@@ -74,7 +74,7 @@ impl GpuLifecycle {
     /// leaves none to read. Every answer of [`GpuLifecycle::present_preview`] is here too, and means
     /// the same: the app, the surface and the session are touched in no other way.
     pub(crate) fn present_shown(&mut self, app: &mut dyn CraftApp, params: Value) -> Result<Presented> {
-        let surface = self.preview.as_mut().ok_or_else(|| CraftError::gpu(NO_SURFACE))?;
+        let surface = need_surface(self.held.as_ref(), self.preview.as_mut())?;
         let _ = surface.take_answer();
         app.present(params, surface)?;
         Ok(surface.take_answer().unwrap_or(Presented::Skipped))
@@ -164,7 +164,7 @@ mod tests {
     use crate::error::CraftError;
     use crate::frames::{FrameBytes, PixelFormat};
     use crate::gpu::GpuFailure;
-    use crate::gpu_refusal::GpuRefusal;
+    use crate::gpu_refusal::{GpuRefusal, NO_DEVICE};
     use crate::surface::{PreviewTexture, Swapchain};
     use crate::testing::{Gate, Scripted, refusal, rig, texture};
     use serde_json::{Value, json};
@@ -717,14 +717,14 @@ mod tests {
         assert_eq!(engine.present(json!({})), Ok(()));
         engine.suspend_gpu().expect("the GPU is given up");
         assert!(dropped.load(Ordering::SeqCst), "the surface goes with the device");
-        let no_surface = Err(CraftError::gpu("no surface"));
-        assert_eq!(engine.present(json!({})), no_surface);
+        let no_device = Err(CraftError::gpu(NO_DEVICE));
+        assert_eq!(engine.present(json!({})), no_device, "no device, so the present is refused for it first");
         let made = Arc::new(AtomicBool::new(false));
         let refused = engine.attach_preview(noting_maker(&made));
-        assert_eq!(refused, Err(CraftError::gpu(NO_DEVICE)), "no device, nothing to preview on");
+        assert_eq!(refused, no_device, "no device, nothing to preview on");
         assert!(!made.load(Ordering::SeqCst), "no surface is made without a device");
         assert_eq!(engine.resume_gpu(), Ok(None));
-        assert_eq!(engine.present(json!({})), no_surface, "a resume does not bring the surface back");
+        assert_eq!(engine.present(json!({})), Err(CraftError::gpu("no surface")), "a resume does not bring the surface back");
         let again = Arc::new(AtomicBool::new(false));
         engine.attach_preview(flagged(again.clone())).expect("the app attaches its surface again");
         assert_eq!(engine.present(json!({})), Ok(()));
@@ -799,32 +799,38 @@ mod tests {
         ("a device loss", |_, shared| assert!(shared.notice(0).report("planted device loss".to_string()))),
     ];
 
-    /// A present with no surface refuses as `NoSurface` however the engine came to hold none: it never
-    /// attached one, the app detached it, or it went with the device, given up or lost.
+    /// A present on an engine that holds a device and no surface refuses as `NoSurface`: it never attached
+    /// one, the app detached it, or a resume brought the device back, which brings no surface back with it.
     #[test]
-    fn a_present_with_no_surface_refuses_as_no_surface_however_it_went() {
+    fn a_present_with_a_device_and_no_surface_refuses_as_no_surface() {
         let (app, _) = Probe::new();
         let never = Engine::start(app, GpuChoice::Preferred).expect("the engine starts");
         assert_eq!(refusal(never.present(json!({}))), Some(GpuRefusal::NoSurface), "nothing was ever attached");
-        let detach: (&str, fn(&Engine, &Shared)) = ("a detach", |engine, _| engine.detach_preview().expect("the detach answers"));
-        for (way, go) in std::iter::once(detach).chain(DEVICE_GOES) {
-            let (engine, shared, _) = engine_with_preview();
-            go(&engine, &shared);
-            assert_eq!(refusal(engine.present(json!({}))), Some(GpuRefusal::NoSurface), "{way}");
-        }
-    }
-
-    /// An attach with no device refuses as `NoDevice`, on an engine started on the CPU and on one that gave
-    /// its device up or lost it, until a resume holds one again.
-    #[test]
-    fn an_attach_with_no_device_refuses_as_no_device_until_a_resume_holds_one() {
-        let (app, _) = Probe::new();
-        let cpu = Engine::start(app, GpuChoice::CpuOnly).expect("the engine starts");
-        assert_eq!(refusal(cpu.attach_preview(flagged(Arc::default()))), Some(GpuRefusal::NoDevice), "an engine started on the CPU");
+        let (detached, _, _) = engine_with_preview();
+        detached.detach_preview().expect("the detach answers");
+        assert_eq!(refusal(detached.present(json!({}))), Some(GpuRefusal::NoSurface), "a detach");
         for (way, go) in DEVICE_GOES {
             let (engine, shared, _) = engine_with_preview();
             go(&engine, &shared);
-            assert_eq!(refusal(engine.attach_preview(flagged(Arc::default()))), Some(GpuRefusal::NoDevice), "{way}");
+            assert_eq!(engine.resume_gpu(), Ok(None), "{way}: a resume takes a device again");
+            assert_eq!(refusal(engine.present(json!({}))), Some(GpuRefusal::NoSurface), "{way}, then a resume");
+        }
+    }
+
+    /// With no device, an attach and a present both refuse as `NoDevice`, the first of a preview's
+    /// prerequisites they lack, whether or not a surface was attached before the device went: on an engine
+    /// started on the CPU, and on one that gave its device up or lost it, until a resume holds one again.
+    #[test]
+    fn with_no_device_an_attach_and_a_present_refuse_as_no_device() {
+        let (app, _) = Probe::new();
+        let cpu = Engine::start(app, GpuChoice::CpuOnly).expect("the engine starts");
+        assert_eq!(refusal(cpu.present(json!({}))), Some(GpuRefusal::NoDevice), "a present on an engine started on the CPU");
+        assert_eq!(refusal(cpu.attach_preview(flagged(Arc::default()))), Some(GpuRefusal::NoDevice), "an attach there");
+        for (way, go) in DEVICE_GOES {
+            let (engine, shared, _) = engine_with_preview();
+            go(&engine, &shared);
+            assert_eq!(refusal(engine.present(json!({}))), Some(GpuRefusal::NoDevice), "{way}: the present of the surface that went");
+            assert_eq!(refusal(engine.attach_preview(flagged(Arc::default()))), Some(GpuRefusal::NoDevice), "{way}: an attach");
             assert_eq!(engine.resume_gpu(), Ok(None), "{way}: a resume takes a device again");
             assert_eq!(engine.attach_preview(flagged(Arc::default())), Ok(()), "{way}: and the attach after it is made");
         }

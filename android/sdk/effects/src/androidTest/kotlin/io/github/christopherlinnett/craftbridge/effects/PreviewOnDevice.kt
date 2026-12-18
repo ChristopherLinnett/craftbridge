@@ -242,19 +242,18 @@ internal val previewChecks: List<Case> =
                 replacement.close()
             }
         },
-        Case("the GPU given up drops the surface, a present answers NO_SURFACE, and the app attaches again once it is back") { context ->
+        Case("the GPU given up drops the surface, a present answers NO_DEVICE, then NO_SURFACE once the GPU is back") { context ->
             previewing(context) { engine ->
                 val first = reader()
                 engine.attachPreview(first.surface)
                 engine.drawsRedOn(first)
                 engine.suspendGpu()
                 val given = answeredGpu { engine.present() }
-                require(given?.reason == GpuRefusal.NO_SURFACE) { "a present after the GPU was given up was answered ${given?.reason}" }
+                require(given?.reason == GpuRefusal.NO_DEVICE) { "a present after the GPU was given up was answered ${given?.reason}" }
                 val note = engine.resumeGpu()
                 require(note == null) { "the device was not taken again: $note" }
-                require(
-                    answeredGpu { engine.present() } != null,
-                ) { "the surface came back with the device, which holds only what is attached after it" }
+                val back = answeredGpu { engine.present() }
+                require(back?.reason == GpuRefusal.NO_SURFACE) { "a present with the GPU back and no surface was answered ${back?.reason}" }
                 first.close()
                 val second = reader()
                 engine.attachPreview(second.surface)

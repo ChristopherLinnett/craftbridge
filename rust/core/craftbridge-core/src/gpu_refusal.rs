@@ -17,15 +17,17 @@ use crate::error::CraftError;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum GpuRefusal {
     /// The surface changed size or format, and the present that found it configured it again: the next
-    /// present draws.
+    /// present draws into the new configuration, though it may skip, as any present may, while the surface
+    /// is covered or has no size.
     SurfaceChanged,
     /// The surface is gone, and every present answers so until another is attached.
     SurfaceLost,
-    /// No surface is attached: none was, it was detached, its attach failed, or it went with the device,
-    /// given up (`suspend_gpu`) or lost.
+    /// The engine holds a device and no surface on it: none was attached, it was detached, its attach
+    /// failed, or a resume brought the device back, which brings no surface back with it.
     NoSurface,
     /// The engine renders on the CPU, with no device to preview on: it was started so, found no adapter,
-    /// or gave its device up or lost it.
+    /// or gave its device up or lost it. An attach and a present answer it alike, whether or not a surface
+    /// was attached before the device went, since no surface can be had before a device is.
     NoDevice,
     /// The surface cannot be previewed on: the platform cannot make a surface of it, or it offers no
     /// format, present mode or alpha mode the attach needs.
@@ -41,12 +43,30 @@ pub(crate) const SURFACE_CHANGED: &str = "the preview surface changed size or fo
 /// What every present answers once the surface is lost.
 pub(crate) const SURFACE_LOST: &str = "the preview surface was lost; attach a new surface to preview again";
 
-/// What a present answers with no surface attached.
+/// What a present answers with a device and no surface attached on it.
 pub(crate) const NO_SURFACE: &str = "no surface";
 
-/// What an attach answers with no device to make its surface on; a platform's maker that reads the device
-/// itself answers in these words too.
-pub const NO_DEVICE: &str = "there is no device to preview on";
+/// What a preview call answers with no device to make a surface on or to draw with.
+pub(crate) const NO_DEVICE: &str = "there is no device to preview on";
+
+/// The device a preview call works on, or the refusal of a call that has none. A preview call needs a
+/// device first and a surface on it second, and is refused for the first it lacks, so the reason names
+/// the step the caller takes first: every call that can be refused for either asks here, a platform's
+/// maker that reads the device itself among them, and [`need_surface`] asks this first.
+///
+/// # Errors
+///
+/// [`GpuRefusal::NoDevice`]'s refusal when `device` is none.
+pub fn need_device<D>(device: Option<D>) -> crate::Result<D> {
+    device.ok_or_else(|| CraftError::gpu(NO_DEVICE))
+}
+
+/// The surface a present draws into, or the refusal of the first of its prerequisites it lacks: the
+/// device ([`need_device`]), whether or not a surface is held, then the surface.
+pub(crate) fn need_surface<D, S>(device: Option<D>, surface: Option<S>) -> crate::Result<S> {
+    need_device(device)?;
+    surface.ok_or_else(|| CraftError::gpu(NO_SURFACE))
+}
 
 /// How the refusal of a surface that offers none of the platform's formats begins; the formats wanted
 /// and those offered follow.

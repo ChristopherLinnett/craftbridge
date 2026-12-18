@@ -1052,7 +1052,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_mcp() and 0xFFFF) != 14783) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_present() and 0xFFFF) != 5225) {
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_present() and 0xFFFF) != 44545) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_present_shown() and 0xFFFF) != 58229) {
@@ -1952,8 +1952,9 @@ public interface EngineInterface {
     
     /**
      * Draw one frame on the preview surface the app attached, and show it: the parameters are the app's
-     * `present` call's, and the frame waits its turn behind a running export as every call does. With
-     * nothing attached it throws `Gpu` with `no surface`; a surface lost or changed mid-preview throws
+     * `present` call's, and the frame waits its turn behind a running export as every call does. With no
+     * device it throws the `Gpu` an attach throws, and with a device and nothing attached `Gpu` with `no
+     * surface`; a surface lost or changed mid-preview throws
      * `Gpu` too — the session is kept either way, and the next `present` draws once the surface answers
      * again or a new one is attached.
      */
@@ -2348,8 +2349,9 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
     
     /**
      * Draw one frame on the preview surface the app attached, and show it: the parameters are the app's
-     * `present` call's, and the frame waits its turn behind a running export as every call does. With
-     * nothing attached it throws `Gpu` with `no surface`; a surface lost or changed mid-preview throws
+     * `present` call's, and the frame waits its turn behind a running export as every call does. With no
+     * device it throws the `Gpu` an attach throws, and with a device and nothing attached `Gpu` with `no
+     * surface`; a surface lost or changed mid-preview throws
      * `Gpu` too — the session is kept either way, and the next `present` draws once the surface answers
      * again or a new one is attached.
      */

@@ -10,7 +10,7 @@ use crate::engine::{Engine, PreviewTurn};
 use crate::error::CraftError;
 use crate::platform::{Held, OnSurface, ids::IdTable};
 use craftbridge_core::engine::guarded;
-use craftbridge_core::gpu_refusal::{NO_DEVICE, WINDOW_UNMADE};
+use craftbridge_core::gpu_refusal::{WINDOW_UNMADE, need_device};
 use craftbridge_core::{CraftError as CoreError, GpuDevice, PreviewAlpha, Surface, SurfaceMaker};
 use ndk::native_window::NativeWindow;
 use std::os::raw::c_void;
@@ -78,7 +78,7 @@ fn target(window: &NativeWindow) -> wgpu::SurfaceTargetUnsafe {
 /// of the window itself, which the surface holds — so the surface always reads its pointer from a live
 /// window, and the window ends only when the engine's preview of it does (§20 L6).
 fn preview(gpu: &GpuDevice, window: NativeWindow) -> craftbridge_core::Result<OnSurface<AppWindow>> {
-    let instance = gpu.instance().ok_or_else(|| CoreError::gpu(NO_DEVICE))?;
+    let instance = need_device(gpu.instance())?;
     let refused = |failure: &dyn std::fmt::Display| CoreError::gpu(format!("{WINDOW_UNMADE}{failure}"));
     // wgpu's Vulkan backend panics, rather than answering an error, when `vkCreateAndroidSurfaceKHR`
     // refuses the window, as it refuses one whose consumer the app has already released or that another
