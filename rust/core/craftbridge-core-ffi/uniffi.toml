@@ -35,6 +35,7 @@ omit_localized_error_conformance = true
 "CraftError.Io.message" = "detail"
 "CraftError.Gpu.message" = "detail"
 "CraftError.Internal.message" = "detail"
+"CraftError.Busy.message" = "detail"
 
 [bindings.swift.rename]
 "CraftError.InvalidParams.message" = "detail"
@@ -44,3 +45,4 @@ omit_localized_error_conformance = true
 "CraftError.Io.message" = "detail"
 "CraftError.Gpu.message" = "detail"
 "CraftError.Internal.message" = "detail"
+"CraftError.Busy.message" = "detail"

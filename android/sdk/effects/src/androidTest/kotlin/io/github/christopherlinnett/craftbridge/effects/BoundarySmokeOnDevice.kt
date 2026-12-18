@@ -17,8 +17,10 @@ import io.github.christopherlinnett.craftbridge.ffi.core.GpuChoice
 import io.github.christopherlinnett.craftbridge.ffi.core.NativeReply
 import io.github.christopherlinnett.craftbridge.ffi.core.PixelFormat
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewAlpha
+import io.github.christopherlinnett.craftbridge.ffi.core.PreviewTurn
 import io.github.christopherlinnett.craftbridge.ffi.core.ProgressListener
 import io.github.christopherlinnett.craftbridge.ffi.core.attachMetalLayer
+import io.github.christopherlinnett.craftbridge.ffi.core.attachMetalLayerWithTurn
 import io.github.christopherlinnett.craftbridge.ffi.core.craftErrorMessage
 import io.github.christopherlinnett.craftbridge.ffi.core.setDeviceCodecs
 import io.github.christopherlinnett.craftbridge.ffi.core.windowAddress
@@ -194,6 +196,35 @@ internal val boundarySmokeChecks: List<Case> =
                 require(
                     noLayer is CraftException.Unsupported && noLayer.detail == "this platform has no CAMetalLayer to preview on",
                 ) { "the Metal attach on Android answered $noLayer, not the core's Unsupported" }
+                // Each preview call that does not wait, with no job running, answers as the call that waits.
+                val unlessBusy = PreviewTurn.UNLESS_BUSY
+                val turns: List<Pair<Throwable?, suspend () -> Any>> =
+                    listOf(
+                        noSurface to suspend { called.made("Engine.present_with_turn") { boundary.presentWithTurn("{}", unlessBusy) } },
+                        noSurfaceShown to
+                            suspend { called.made("Engine.present_shown_with_turn") { boundary.presentShownWithTurn("{}", unlessBusy) } },
+                        noAlphaWindow to
+                            suspend {
+                                called.made("Engine.attach_window_with_turn") {
+                                    boundary.attachWindowWithTurn(NO_SUCH_ID, PreviewAlpha.OPAQUE, unlessBusy)
+                                }
+                            },
+                        noLayer to
+                            suspend { called.made("attach_metal_layer_with_turn") { attachMetalLayerWithTurn(boundary, 0uL, unlessBusy) } },
+                        null to suspend { called.made("Engine.detach_preview_with_turn") { boundary.detachPreviewWithTurn(unlessBusy) } },
+                        null to
+                            suspend {
+                                require(
+                                    !called.made("Engine.has_preview_surface_with_turn") { boundary.hasPreviewSurfaceWithTurn(unlessBusy) },
+                                )
+                            },
+                    )
+                for ((waited, made) in turns) {
+                    val answered = runCatching { made() }.exceptionOrNull()
+                    require(
+                        answered?.toString() == waited?.toString(),
+                    ) { "a call that does not wait answered $answered, the call that waits $waited" }
+                }
 
                 // The GPU: an engine started for the CPU suspends and resumes, and the resume answers
                 // the CPU's own reason, which is what the core says it answers when no device came.

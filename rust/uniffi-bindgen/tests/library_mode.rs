@@ -85,7 +85,7 @@ fn missing<'a>(file: &[String], expected: &[&'a str]) -> Vec<&'a str> {
 }
 
 /// The text of each `CraftError` variant that carries one, in the order UniFFI writes them.
-const TEXT_VARIANTS: [&str; 7] = ["InvalidParams", "CommandFailed", "NotFound", "Unsupported", "Io", "Gpu", "Internal"];
+const TEXT_VARIANTS: [&str; 8] = ["InvalidParams", "CommandFailed", "NotFound", "Unsupported", "Io", "Gpu", "Internal", "Busy"];
 
 #[test]
 fn the_core_s_kotlin_holds_every_export_and_no_name_kotlin_owns() {

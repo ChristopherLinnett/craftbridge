@@ -15,6 +15,9 @@ public final class EffectsEngine: Sendable {
     /// ``preview(_:into:at:)`` goes through it.
     let previewTarget: PreviewTarget
 
+    /// The previews of this engine, each attaching its layer and presenting its frame as one step.
+    let previewTurns = Turns()
+
     /// What the engine does with the GPU and with a running export when the app leaves the foreground:
     /// the policy ``start(folders:gpu:background:)`` was given, applied for as long as the engine lives.
     public let background: BackgroundController

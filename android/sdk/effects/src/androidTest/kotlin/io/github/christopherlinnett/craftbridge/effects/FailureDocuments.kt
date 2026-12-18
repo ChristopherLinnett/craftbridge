@@ -7,6 +7,7 @@ package io.github.christopherlinnett.craftbridge.effects
 
 import io.github.christopherlinnett.craftbridge.core.CraftException
 import io.github.christopherlinnett.craftbridge.core.JSONValue
+import io.github.christopherlinnett.craftbridge.core.BusyException as Busy
 import io.github.christopherlinnett.craftbridge.core.CancelledException as Cancelled
 import io.github.christopherlinnett.craftbridge.core.CommandFailedException as CommandFailed
 import io.github.christopherlinnett.craftbridge.core.GpuException as Gpu
@@ -31,6 +32,7 @@ internal fun kindOf(failure: CraftException): String =
         is Io -> "Io"
         is Gpu -> "Gpu"
         is Internal -> "Internal"
+        is Busy -> "Busy"
         is ProjectReplaced -> "ProjectReplaced"
     }
 
@@ -51,6 +53,7 @@ internal val failureDocumentCheck =
                 Io("f", "words of f") to "Io",
                 Gpu("g", "words of g") to "Gpu",
                 Internal("h", "words of h") to "Internal",
+                Busy("j", "words of j") to "Busy",
                 ProjectReplaced("words of i", "words of i") to "ProjectReplaced",
             )
         for ((failure, kind) in failures) {

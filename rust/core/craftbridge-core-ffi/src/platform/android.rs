@@ -6,7 +6,7 @@
 //! it reports into `Gpu` with the session kept (§17); what this module guarantees is only that the window
 //! is live while its surface lives, and that ids mean what the app holds them to mean.
 
-use crate::engine::Engine;
+use crate::engine::{Engine, PreviewTurn};
 use crate::error::CraftError;
 use crate::platform::{Held, OnSurface, ids::IdTable};
 use craftbridge_core::engine::guarded;
@@ -153,18 +153,18 @@ pub(super) fn address(id: i64) -> Result<i64, CraftError> {
 /// engine the call that makes its surface on the engine's device. This is an attach that did not ask
 /// to carry the composition's alpha.
 pub(super) async fn attach(engine: &Engine, id: i64) -> Result<(), CraftError> {
-    attach_with_alpha(engine, id, PreviewAlpha::default()).await
+    attach_with_alpha(engine, id, PreviewAlpha::default(), PreviewTurn::default()).await
 }
 
-/// The attach `Engine::attach_window_with_alpha` makes: as [`attach`], and the surface is made with
+/// The attach `Engine::attach_window_with_turn` makes: as [`attach`], and the surface is made with
 /// the ask, so its alpha mode is one the ask takes and the pass it draws frames with writes and clears
-/// as `alpha` asks (§17). A window whose surface offers no such mode is refused like any other the
-/// engine cannot make a preview of, and is back under its id.
-pub(super) async fn attach_with_alpha(engine: &Engine, id: i64, alpha: PreviewAlpha) -> Result<(), CraftError> {
+/// as `alpha` asks (§17), on the turn `turn` takes. A window whose surface offers no such mode is
+/// refused like any other the engine cannot make a preview of, and is back under its id.
+pub(super) async fn attach_with_alpha(engine: &Engine, id: i64, alpha: PreviewAlpha, turn: PreviewTurn) -> Result<(), CraftError> {
     let window = WINDOWS.take(id).ok_or_else(|| CraftError::not_found(UNKNOWN_ID))?;
     let held = window.clone();
     let make: SurfaceMaker = Box::new(move |gpu: &GpuDevice| Surface::new_with_alpha(Box::new(preview(gpu, held)?), gpu, alpha));
-    match engine.attach_surface(make).await {
+    match engine.attach_surface(make, turn).await {
         Ok(()) => Ok(()),
         Err(error) => {
             // The app still carries this id: give it its window back, so it can retry the attach or
