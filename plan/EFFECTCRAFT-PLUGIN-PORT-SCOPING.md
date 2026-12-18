@@ -479,7 +479,7 @@ A failed step of `run` names its step whichever row it maps onto: `CommandFailed
 }
 ```
 
-**The facade model** (`facade-model.json`, written by the generator beside the surface, at `rust/effects/craftbridge-effects-codegen/generated/facade-model.json`, the path a generator in another language reads it at, §21): what a facade of a language the codegen holds no emitter of is planned from — the namespaces, names, parameters and enums `facade::plan` decides, each command's `journal` mark as the surface words it, the type the SDK defines for each key type it defines one for (`sdkTypes`: a `bool`, `number` or `string` key is passed as the language's own type, and an `enum` key as its `enumName`), and the member a namespace's type keeps its engine by (`engine`). A method takes its `params` in their order, each optional unless `required`, then the optional `extra`, a map of key names to values of the `json` type, and answers the `json` type; a namespace is the property `name` of its `parent`'s type, or of the engine's when it has no `parent`. `schemaVersion` names the shape and a change of shape raises it, so a reader built in another repository for another shape refuses the file by that number rather than read it wrong; the surface file names none, since the codegen reads every surface it is given, an earlier pin's too, through the defaults of the keys a file lacks.
+**The facade model** (`facade-model.json`, written by the generator beside the surface, at `rust/effects/craftbridge-effects-codegen/generated/facade-model.json`, the path a generator in another language reads it at, §21): what a facade of a language the codegen holds no emitter of is planned from — the namespaces, names, parameters and enums `facade::plan` decides, each command's `journal` mark as the surface words it, the type the SDK defines for each key type it defines one for (`sdkTypes`: a `bool`, `number` or `string` key is passed as the language's own type, and an `enum` key as its `enumName`), the member a namespace's type keeps its engine by (`engine`), and how an `ItemReference` is written and read (`referenceForms`: for each of four forms, `number`, `place`, `name` and `id`, the JSON `shape` and `text` of each way to write it, and for each kind of item, a composition, layer, tracker, effect or mask, what the pinned engine's resolver reads it as first (`reads`: an `id`, a `place` counted from 1, a `name`, or for an effect a `nameOrMatchName`) and what it falls to when no item answers (`otherwise`: a `place` for a number, or the `number` an all-digit name spells). A `#n` text is a place for a layer and a tracker only; it is a name for the others, and the form's `doc` says which names the engine reads as another form first. The `id` form, `@` and an id, is read as that id and no other, never as a place or a name, by a layer, an effect and a mask, so a stale id is refused; a composition and a tracker read the text as a name, and a name of that spelling names nothing for a layer, an effect or a mask, as the name form's `doc` says). A method takes its `params` in their order, each optional unless `required`, then the optional `extra`, a map of key names to values of the `json` type, and answers the `json` type; a namespace is the property `name` of its `parent`'s type, or of the engine's when it has no `parent`. `schemaVersion` names the shape and a change of shape raises it, so a reader built in another repository for another shape refuses the file by that number rather than read it wrong; the surface file names none, since the codegen reads every surface it is given, an earlier pin's too, through the defaults of the keys a file lacks.
 
 <!-- @code contracts/facade-model.schema.json -->
 ```json
@@ -487,9 +487,9 @@ A failed step of `run` names its step whichever row it maps onto: `CommandFailed
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "CraftBridge facade model",
   "type": "object",
-  "required": ["schemaVersion", "app", "engineVersion", "pin", "engine", "extra", "extraDoc", "returnsDoc", "throwsDoc", "wordDoc", "fromWordDoc", "sdkTypes", "namespaces"],
+  "required": ["schemaVersion", "app", "engineVersion", "pin", "engine", "extra", "extraDoc", "returnsDoc", "throwsDoc", "wordDoc", "fromWordDoc", "sdkTypes", "referenceForms", "namespaces"],
   "properties": {
-    "schemaVersion": { "const": 1 },
+    "schemaVersion": { "const": 2 },
     "app": { "const": "effectcraft" },
     "engineVersion": { "type": "string" },
     "pin": { "type": "string", "pattern": "^[0-9a-f]{8,40}$" },
@@ -501,6 +501,40 @@ A failed step of `run` names its step whichever row it maps onto: `CommandFailed
     "wordDoc": { "type": "string" },
     "fromWordDoc": { "type": "string" },
     "sdkTypes": { "type": "object", "additionalProperties": { "type": "string" } },
+    "referenceForms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["form", "doc", "writings", "readings"],
+        "properties": {
+          "form": { "enum": ["number", "place", "name", "id"] },
+          "doc": { "type": "string" },
+          "writings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["shape", "text"],
+              "properties": {
+                "shape": { "enum": ["number", "string"] },
+                "text": { "type": "string" }
+              }
+            }
+          },
+          "readings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["item", "reads"],
+              "properties": {
+                "item": { "enum": ["composition", "layer", "tracker", "effect", "mask"] },
+                "reads": { "enum": ["id", "place", "name", "nameOrMatchName"] },
+                "otherwise": { "enum": ["place", "number"] }
+              }
+            }
+          }
+        }
+      }
+    },
     "namespaces": {
       "type": "array",
       "items": {
