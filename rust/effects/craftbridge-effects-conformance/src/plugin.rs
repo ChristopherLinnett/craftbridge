@@ -14,11 +14,11 @@ pub(crate) const FLAG: &str = "--plugin-step";
 pub(crate) struct Plugin(pub(crate) Cli);
 
 impl Side for Plugin {
-    /// The folder is written into each call before the plan is serialized, and the plan's text is handed on as
-    /// it is: a rewrite of that text would reach a name or a pointer a call takes from an answer, and would
-    /// write a folder's quote or backslash into JSON unescaped.
+    /// The folder is written into every path of the host and the calls before the plan is serialized, and the
+    /// plan's text is handed on as it is: a rewrite of that text would reach a name or a pointer a call takes
+    /// from an answer, and would write a folder's quote or backslash into JSON unescaped.
     fn run(&self, folder: &Path, step: &Step) -> Result<Outcome, String> {
-        let plan = Plan { host: step.host.clone(), calls: step.calls.iter().map(|call| call.in_folder(folder)).collect() };
+        let plan = Plan { host: step.host.in_folder(folder), calls: step.calls.iter().map(|call| call.in_folder(folder)).collect() };
         let text = serde_json::to_string(&plan).map_err(|error| format!("cannot write the step's calls: {error}"))?;
         self.0.invoke(folder, &[FLAG.to_string(), text], &step.stdin)
     }
@@ -106,5 +106,35 @@ mod tests {
         );
         let made = crate::host::run(handed, "", &dir, crate::oracle::config_folder(&dir));
         assert_eq!(made, Err("the answer before the call holds nothing at \"/<container>\"".to_string()));
+    }
+
+    /// Every path of the plan names the side's folder where it says `<container>`: a file a call reads, a frame's
+    /// `out` and the host's plug-in folder, as well as the parameters. So the runner reads the script staged in
+    /// the folder, writes the frame there and finds its plug-in folder there.
+    #[test]
+    fn every_path_of_the_plan_names_the_folder_where_it_says_so_and_the_runner_reads_and_writes_there() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let dir = scratch.path().to_path_buf();
+        std::fs::write(dir.join("repro.jsonl"), "{\"start\": \"new\"}\n").expect("the script");
+        std::fs::create_dir(dir.join("plug-ins")).expect("the plug-in folder");
+        let calls = serde_json::from_value(serde_json::json!([
+            {"kind": "request", "method": "replay", "files": {"script": "<container>/repro.jsonl"}},
+            {"kind": "request", "method": "run", "params": {"steps": [{"command": "comp.new", "params": {"width": 8, "height": 6}}]}},
+            {"kind": "frame", "format": "png", "out": "<container>/frame.png"},
+        ]))
+        .expect("calls");
+        let step = Step { host: Host { plugins: Some("<container>/plug-ins".to_string()), gpu: false }, calls, ..step(None) };
+        let outcome = side(&dir, "printf '%s' \"$2\"").run(&dir, &step).expect("runs");
+        let plan: Plan = serde_json::from_str(&outcome.stdout).expect("the plan is JSON");
+        let staged = |name: &str| dir.join(name).display().to_string();
+        assert_eq!(plan.host.plugins, Some(staged("plug-ins")));
+        assert!(
+            matches!(plan.calls.as_slice(), [Call::Request { files, .. }, _, Call::Frame { out, .. }]
+                if files.get("script") == Some(&staged("repro.jsonl")) && *out == staged("frame.png")),
+            "{plan:?}"
+        );
+        let made = crate::host::run(&outcome.stdout, "", &dir, crate::oracle::config_folder(&dir)).expect("runs");
+        assert_eq!(serde_json::from_str::<serde_json::Value>(&made).expect("JSON"), serde_json::json!({"width": 8, "height": 6}));
+        assert_eq!(image::open(dir.join("frame.png")).expect("a PNG").to_rgba8().dimensions(), (8, 6));
     }
 }

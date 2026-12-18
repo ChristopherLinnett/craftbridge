@@ -184,9 +184,9 @@ impl Progress {
     }
 }
 
-/// What a step's arguments and input, and the texts of its calls' parameters, say where the side's own folder
-/// goes: the plug-in takes absolute paths, and the scenario's folder is not known until it runs. Both sides are
-/// given the folder the same way, so a path the command line prints back is the one the plug-in prints.
+/// What a step's arguments, calls and input say where the side's own folder goes: the plug-in takes
+/// absolute paths, and the scenario's folder is not known until it runs. Both sides are given the folder
+/// the same way, so a path the command line prints back is the one the plug-in prints.
 pub(crate) const CONTAINER: &str = "<container>";
 
 /// `text` with the side's folder written where it says [`CONTAINER`].
@@ -205,20 +205,28 @@ fn value_in_folder(value: &Value, folder: &Path) -> Value {
     }
 }
 
+impl Host {
+    /// The host with the side's folder written where its plug-in folder says [`CONTAINER`].
+    pub(crate) fn in_folder(&self, folder: &Path) -> Host {
+        Host { plugins: self.plugins.as_deref().map(|plugins| in_folder(plugins, folder)), gpu: self.gpu }
+    }
+}
+
 impl Call {
-    /// The call with the side's folder written into its parameters, where the corpus names a path in the folder,
-    /// and nowhere else: a file's path and a frame's `out` are relative to the folder, and what the call takes
-    /// from an answer is a name and a pointer, which reach the plug-in's side as the corpus wrote them.
+    /// The call with the side's folder written where each of its paths says [`CONTAINER`]: every text of its
+    /// parameters, each file it reads and a frame's `out`. Names are no paths, neither the method's nor a
+    /// parameter's, and neither is what the call takes from an answer: a name and a pointer, which reach the
+    /// plug-in's side as the corpus wrote them.
     pub(crate) fn in_folder(&self, folder: &Path) -> Call {
         match self {
             Call::Request { method, params, files, progress, from_answer } => Call::Request {
                 method: method.clone(),
                 params: value_in_folder(params, folder),
-                files: files.clone(),
+                files: files.iter().map(|(name, path)| (name.clone(), in_folder(path, folder))).collect(),
                 progress: progress.clone(),
                 from_answer: from_answer.clone(),
             },
-            Call::Frame { params, format, out } => Call::Frame { params: value_in_folder(params, folder), format: *format, out: out.clone() },
+            Call::Frame { params, format, out } => Call::Frame { params: value_in_folder(params, folder), format: *format, out: in_folder(out, folder) },
             Call::Mcp {} => Call::Mcp {},
         }
     }
