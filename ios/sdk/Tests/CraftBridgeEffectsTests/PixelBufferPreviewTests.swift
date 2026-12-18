@@ -47,13 +47,14 @@ private func notBGRA(_ format: OSType) -> CraftError {
     }
 
     /// An engine on the CPU has no device to draw into a buffer with, and refuses the attach in the core's words,
-    /// as it refuses a layer's.
+    /// as it refuses a layer's, with the reason that says so.
     @Test func anEngineOnTheCpuRefusesTheAttach() async throws {
         let engine = try startEffectsEngine(folders: .isolated(bufferFolders), gpu: .cpuOnly)
         let buffer = try pixelBuffer(width: 16, height: 13)
-        await #expect(throws: CraftError.Gpu(detail: "there is no device to preview on")) {
+        let refused = await #expect(throws: CraftError.Gpu(detail: "there is no device to preview on")) {
             try await engine.attachPixelBuffer(buffer)
         }
+        #expect(refused?.gpuRefusal == .noDevice)
         try await engine.shutDown()
     }
 

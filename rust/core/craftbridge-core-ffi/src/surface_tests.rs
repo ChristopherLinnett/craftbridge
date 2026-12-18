@@ -2,7 +2,9 @@
 //! engine and a caught panic, and never answers with either as a reply.
 
 use crate::crossing::Limits;
-use crate::{CancelToken, CraftError, Engine, Folders, FrameBytes, GpuChoice, PixelFormat, ProgressListener, Recovery, RecoveryNote};
+use crate::{
+    CancelToken, CraftError, Engine, Folders, FrameBytes, GpuChoice, GpuRefusal, PixelFormat, ProgressListener, Recovery, RecoveryNote, craft_error_gpu_refusal,
+};
 use craftbridge_core::{CraftApp, Presented, Surface};
 use serde_json::{Value, json};
 use std::future::Future;
@@ -272,12 +274,13 @@ fn a_call_made_after_shut_down_is_refused_however_late_the_engine_thread_stops()
     }
 }
 
-/// §17's empty answer through the boundary: a present with nothing attached throws `Gpu` with `no
-/// surface`, detaching nothing is `Ok`, and the engine answers on after both. The same engine, never
-/// having attached one, answers its report no — and after the close it is refused as every call is.
+/// §17's empty answer through the boundary: a present with nothing attached on the engine's device
+/// throws `Gpu` with `no surface`, detaching nothing is `Ok`, and the engine answers on after both. The
+/// same engine, never having attached one, answers its report no — and after the close it is refused as
+/// every call is.
 #[test]
 fn a_present_without_a_surface_throws_the_empty_answer() {
-    let engine = engine();
+    let engine = engine_on_a_device();
     assert_eq!(pollster::block_on(engine.has_preview_surface()), Ok(false), "an engine that never attached holds nothing");
     empty_preview_keeps_the_session(&engine);
     assert_eq!(pollster::block_on(engine.detach_preview()), Ok(()));
@@ -287,18 +290,20 @@ fn a_present_without_a_surface_throws_the_empty_answer() {
 /// The boundary's answer with the preview empty: a present says `no surface` and the engine answers
 /// every other call the same — however the surface ended (§17). Every platform test ends this way.
 pub(crate) fn empty_preview_keeps_the_session(engine: &Engine) {
-    assert_eq!(pollster::block_on(engine.present("null".into())), Err(CraftError::gpu("no surface")));
+    let refused = pollster::block_on(engine.present("null".into()));
+    assert_eq!(refused, Err(CraftError::gpu("no surface")));
+    assert_eq!(refused.err().and_then(craft_error_gpu_refusal), Some(GpuRefusal::NoSurface), "the boundary answers the refusal's reason");
     assert_eq!(pollster::block_on(engine.request("echo".into(), "1".into())), Ok("1".to_string()), "the session kept answering after the surface ended");
 }
 
 /// A preview through the GPU's life, on a real surface (§14, §16): `attach` attaches the platform's
 /// surface and a present draws and shows on it; the GPU given up for the background drops the surface,
-/// so the present is the empty answer, and no resume brings it back, since only the app's own attach
-/// does once it holds the device again; then the present draws again. Every platform test of it passes
+/// so the present is refused for the device it lacks first, and a resume brings back the device and no
+/// surface, the empty answer, since only the app's own attach brings one back; then the present draws
+/// again. Every platform test of it passes
 /// the call that attaches its own surface, and `drew`, which it runs after each present that answered
 /// `Ok` to show on the platform's own terms that the frame reached the surface.
 pub(crate) fn a_preview_follows_the_gpu(engine: &Engine, mut attach: impl FnMut() -> Result<(), CraftError>, drew: impl Fn()) {
-    let no_surface = Err(CraftError::gpu("no surface"));
     assert_eq!(pollster::block_on(engine.has_preview_surface()), Ok(false), "nothing is attached before the app attaches");
     assert_eq!(attach(), Ok(()), "the surface attaches on the engine's device");
     assert_eq!(pollster::block_on(engine.has_preview_surface()), Ok(true), "the engine holds the surface it just attached");
@@ -306,10 +311,11 @@ pub(crate) fn a_preview_follows_the_gpu(engine: &Engine, mut attach: impl FnMut(
     drew();
     assert_eq!(pollster::block_on(engine.suspend_gpu()), Ok(()));
     assert_eq!(pollster::block_on(engine.has_preview_surface()), Ok(false), "the surface went with the GPU");
-    assert_eq!(pollster::block_on(engine.present("null".into())), no_surface, "the surface went with the GPU");
+    let no_device = Err(CraftError::gpu("there is no device to preview on"));
+    assert_eq!(pollster::block_on(engine.present("null".into())), no_device, "the surface went with the GPU, and the GPU first");
     assert_eq!(pollster::block_on(engine.resume_gpu()), Ok(None), "the device is back");
     assert_eq!(pollster::block_on(engine.has_preview_surface()), Ok(false), "a resume alone brings no surface back");
-    assert_eq!(pollster::block_on(engine.present("null".into())), no_surface, "a resume alone brings no surface back");
+    assert_eq!(pollster::block_on(engine.present("null".into())), Err(CraftError::gpu("no surface")), "a resume alone brings no surface back");
     assert_eq!(attach(), Ok(()), "the app attaches its surface again");
     assert_eq!(pollster::block_on(engine.has_preview_surface()), Ok(true), "the second attach is held as the first was");
     assert_eq!(pollster::block_on(engine.present("null".into())), Ok(()), "and a real texture is drawn and shown again");

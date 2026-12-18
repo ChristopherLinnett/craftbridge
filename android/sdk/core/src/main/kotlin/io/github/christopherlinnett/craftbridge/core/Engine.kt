@@ -182,6 +182,7 @@ public class Engine internal constructor(
      * device to preview on (it renders on the CPU), the surface cannot become a preview, as one whose
      * consumer is already gone cannot, or [alpha] is [PreviewAlpha.PREMULTIPLIED] and the surface offers
      * no alpha mode that carries it, which the refusal names: [PreviewAlpha.OPAQUE] attaches such a surface.
+     * Its [reason][GpuException.reason] says which.
      */
     public suspend fun attachPreview(
         surface: Surface,
@@ -296,8 +297,9 @@ public class Engine internal constructor(
      * resized one is drawn on again by the next call, and a lost one answers every call until the app
      * attaches another [Surface]. With no surface attached it answers [GpuException] too.
      *
-     * @throws GpuException for any failure of the surface or the device, [CraftException] for anything
-     * else the engine answers the call with.
+     * @throws GpuException for any failure of the surface or the device, its [reason][GpuException.reason]
+     * saying which and what the app does next, [CraftException] for anything else the engine answers the
+     * call with.
      */
     public suspend fun present(
         params: String = "{}",

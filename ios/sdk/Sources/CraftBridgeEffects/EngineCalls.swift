@@ -137,8 +137,8 @@ extension EffectsEngine {
     /// of the engine takes `turn`, as ``PreviewTurn`` says, and the app shows its last frame meanwhile.
     ///
     /// - Throws: ``CraftError/Gpu(detail:)`` when the engine renders on the CPU, has no surface or lost
-    ///   its device or surface (the next call draws again, once a resized layer is configured), and the
-    ///   errors a `frame` of the same request throws.
+    ///   its device or surface (the next call draws again, once a resized layer is configured), its
+    ///   ``CraftError/gpuRefusal`` saying which, and the errors a `frame` of the same request throws.
     @MainActor
     public func preview(
         _ comp: ItemReference? = nil, into layer: CAMetalLayer, at time: Duration? = nil, turn: PreviewTurn = .inOrder
