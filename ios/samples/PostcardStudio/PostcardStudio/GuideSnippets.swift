@@ -45,14 +45,17 @@
         return pool
     }
 
-    /// Attaches a buffer of the pool as the target the engine's next present draws into: the pool hands out
-    /// only a buffer nobody holds, so never one the compositor is reading. Nothing when the pool has none to give.
+    /// Draws the frame of `comp` at `time` into a buffer of the pool, and answers the buffer once the frame is in
+    /// it, for the app's compositor: the pool hands out only a buffer nobody holds, so never one the compositor is
+    /// reading. Nothing when the pool has none to give.
     @MainActor
-    func attachFreeBuffer(from pool: CVPixelBufferPool, to target: PreviewTarget) async throws -> CVPixelBuffer? {
+    func previewFrame(
+        _ engine: EffectsEngine, _ comp: ItemReference, at time: Duration, from pool: CVPixelBufferPool
+    ) async throws -> CVPixelBuffer? {
         var buffer: CVPixelBuffer?
         CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &buffer)
         guard let buffer else { return nil }
-        try await target.attach(buffer)
+        try await engine.preview(comp, into: buffer, at: time)
         return buffer
     }
 

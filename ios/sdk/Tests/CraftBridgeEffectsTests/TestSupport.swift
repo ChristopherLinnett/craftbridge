@@ -59,9 +59,16 @@ final class FakeEngine: Engine, @unchecked Sendable {
     var frameReply = FrameBytes(width: 2, height: 2, format: .png, data: Data())
     /// The line an MCP call answers.
     var mcpReply: String?
-    /// What the engine reports of holding a preview surface.
-    var holdsPreview = false
-    /// What a present that asks what became of its frame answers, read when the present reaches the engine.
+    /// What the engine reports of holding a preview surface: nil when it cannot answer, as a closed engine cannot.
+    var holdsPreview: Bool? = false
+    /// The turn each preview call took, in the order the calls reached the engine.
+    var turns: [PreviewTurn] = []
+    /// What a preview call that does not wait is answered while the engine runs a long job, as the engine answers
+    /// it: none while no job runs.
+    var busy: CraftError?
+    /// What a present that asks what became of its frame answers, read when the present reaches the engine. A
+    /// plain present reads it too and drops the answer, so a test that watches the moment a present arrives
+    /// watches both.
     var presentedAnswer: @Sendable () async -> Presented = { .shown }
     /// What a GPU suspend and resume throw, when a test sets it.
     var gpuRefusal: CraftError?
@@ -102,17 +109,28 @@ final class FakeEngine: Engine, @unchecked Sendable {
         return frameReply
     }
 
-    override func present(params: String) async throws {
-        await asked.record("present", try JSONValue(jsonText: params))
+    override func presentWithTurn(params: String, turn: PreviewTurn) async throws {
+        try takes(turn)
+        await asked.record("present", await asked.read(params))
+        _ = await presentedAnswer()
     }
 
-    override func presentShown(params: String) async throws -> Presented {
-        await asked.record("present_shown", try JSONValue(jsonText: params))
+    override func presentShownWithTurn(params: String, turn: PreviewTurn) async throws -> Presented {
+        try takes(turn)
+        await asked.record("present_shown", await asked.read(params))
         return await presentedAnswer()
     }
 
-    override func hasPreviewSurface() async throws -> Bool {
-        holdsPreview
+    override func hasPreviewSurfaceWithTurn(turn: PreviewTurn) async throws -> Bool {
+        try takes(turn)
+        guard let holdsPreview else { throw CraftError.Internal(detail: "the engine is closed") }
+        return holdsPreview
+    }
+
+    /// Records the turn a preview call took, and refuses one that does not wait while a job runs.
+    private func takes(_ turn: PreviewTurn) throws {
+        turns.append(turn)
+        if turn == .unlessBusy, let busy { throw busy }
     }
 
     override func mcp(line: String) async throws -> String? {
@@ -123,6 +141,8 @@ final class FakeEngine: Engine, @unchecked Sendable {
     override func suspendGpu() async throws {
         await asked.record("suspendGpu", .null)
         if let refusal = gpuRefusal { throw refusal }
+        // The engine's surface goes with its device.
+        holdsPreview = false
     }
 
     override func resumeGpu() async throws -> String? {

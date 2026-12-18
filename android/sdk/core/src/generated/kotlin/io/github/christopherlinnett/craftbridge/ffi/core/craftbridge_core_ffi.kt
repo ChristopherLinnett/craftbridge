@@ -1056,7 +1056,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer_with_turn() and 0xFFFF) != 11034) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_craftbridge_core_ffi_checksum_func_attach_pixel_buffer() and 0xFFFF) != 19321) {
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_func_attach_pixel_buffer() and 0xFFFF) != 64215) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_func_attach_pixel_buffer_with_turn() and 0xFFFF) != 43528) {
@@ -1095,7 +1095,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_present() and 0xFFFF) != 44545) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_present_shown() and 0xFFFF) != 58229) {
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_present_shown() and 0xFFFF) != 19799) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_present_shown_with_turn() and 0xFFFF) != 28842) {
@@ -2013,7 +2013,7 @@ public interface EngineInterface {
     /**
      * Draw one frame as [`Engine::present`] does, and answer what the surface did with it: `Shown` when the
      * surface took the frame and queued it for display, `Skipped` when it took none — a surface with no size,
-     * one covered, an acquire that gave up after the engine's second — or when the app drew no frame at all.
+     * one covered, a wait that gave up after the engine's second — or when the app drew no frame at all.
      * The answer is what the surface did: no word from the display itself stands behind `Shown`, and none is
      * waited for. A caller that counts the frames the surface took counts what this answers. Everything
      * [`Engine::present`] answers, it answers here too, and a caller that does not ask what became of its frame
@@ -2459,7 +2459,7 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
     /**
      * Draw one frame as [`Engine::present`] does, and answer what the surface did with it: `Shown` when the
      * surface took the frame and queued it for display, `Skipped` when it took none — a surface with no size,
-     * one covered, an acquire that gave up after the engine's second — or when the app drew no frame at all.
+     * one covered, a wait that gave up after the engine's second — or when the app drew no frame at all.
      * The answer is what the surface did: no word from the display itself stands behind `Shown`, and none is
      * waited for. A caller that counts the frames the surface took counts what this answers. Everything
      * [`Engine::present`] answers, it answers here too, and a caller that does not ask what became of its frame
@@ -4965,12 +4965,14 @@ public object FfiConverterSequenceTypeRecoveryNote: FfiConverterRustBuffer<List<
          * device has dropped it.
          *
          * A null pointer, a buffer that is not `kCVPixelFormatType_32BGRA` and one with no IOSurface are refused
-         * with `InvalidParams` before the engine is asked, and so, once the engine's device is read, is one whose
-         * IOSurface Metal cannot draw into — a side longer than the device draws, or rows Metal cannot address —
-         * each naming what it lacks. Any other address must name a live `CVPixelBuffer`, which the caller keeps
-         * alive until the call answers: the address alone keeps nothing, and a stale one cannot be told from a
-         * live one. An engine with no device answers `Gpu`, as every attach does, and on a platform with no Core
-         * Video every call answers `Unsupported`.
+         * with `InvalidParams` before the engine is asked, each naming what it lacks. One whose IOSurface Metal
+         * cannot draw into — a side longer than the device draws, or rows Metal cannot address — is refused once
+         * the engine runs the attach and reads its device, with `Gpu` naming why, whose reason is
+         * `SurfaceRefused`: the engine has let go of the surface it held by then, as every attach it runs does,
+         * so `InvalidParams` always means the attach ran nothing. Any other address must name a live
+         * `CVPixelBuffer`, which the caller keeps alive until the call answers: the address alone keeps nothing,
+         * and a stale one cannot be told from a live one. An engine with no device answers `Gpu`, as every attach
+         * does, and on a platform with no Core Video every call answers `Unsupported`.
          *
          * The engine's one preview slot has one owner. Where an app previews through the SDK's preview target,
          * that target owns the slot and remembers what it attached, so this export is not called beside it on

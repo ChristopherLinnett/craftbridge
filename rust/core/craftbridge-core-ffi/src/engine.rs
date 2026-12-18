@@ -153,7 +153,7 @@ impl Engine {
 
     /// Draw one frame as [`Engine::present`] does, and answer what the surface did with it: `Shown` when the
     /// surface took the frame and queued it for display, `Skipped` when it took none — a surface with no size,
-    /// one covered, an acquire that gave up after the engine's second — or when the app drew no frame at all.
+    /// one covered, a wait that gave up after the engine's second — or when the app drew no frame at all.
     /// The answer is what the surface did: no word from the display itself stands behind `Shown`, and none is
     /// waited for. A caller that counts the frames the surface took counts what this answers. Everything
     /// [`Engine::present`] answers, it answers here too, and a caller that does not ask what became of its frame
