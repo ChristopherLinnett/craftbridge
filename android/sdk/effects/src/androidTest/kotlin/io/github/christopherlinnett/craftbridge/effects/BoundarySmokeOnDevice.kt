@@ -14,6 +14,7 @@ import io.github.christopherlinnett.craftbridge.core.Folders
 import io.github.christopherlinnett.craftbridge.ffi.core.CancelToken
 import io.github.christopherlinnett.craftbridge.ffi.core.CraftException
 import io.github.christopherlinnett.craftbridge.ffi.core.GpuChoice
+import io.github.christopherlinnett.craftbridge.ffi.core.GpuRefusal
 import io.github.christopherlinnett.craftbridge.ffi.core.NativeReply
 import io.github.christopherlinnett.craftbridge.ffi.core.PixelFormat
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewAlpha
@@ -21,6 +22,9 @@ import io.github.christopherlinnett.craftbridge.ffi.core.PreviewTurn
 import io.github.christopherlinnett.craftbridge.ffi.core.ProgressListener
 import io.github.christopherlinnett.craftbridge.ffi.core.attachMetalLayer
 import io.github.christopherlinnett.craftbridge.ffi.core.attachMetalLayerWithTurn
+import io.github.christopherlinnett.craftbridge.ffi.core.attachPixelBuffer
+import io.github.christopherlinnett.craftbridge.ffi.core.attachPixelBufferWithTurn
+import io.github.christopherlinnett.craftbridge.ffi.core.craftErrorGpuRefusal
 import io.github.christopherlinnett.craftbridge.ffi.core.craftErrorMessage
 import io.github.christopherlinnett.craftbridge.ffi.core.setDeviceCodecs
 import io.github.christopherlinnett.craftbridge.ffi.core.windowAddress
@@ -41,6 +45,9 @@ private const val NO_WINDOW_WORDS = "no window of this process has that id"
 
 /** The note the core answers when the app asked for no GPU, which a CPU-only engine keeps getting. */
 private const val CPU_ONLY_NOTE = "the app asked for CPU-only rendering"
+
+/** What the smoke engine, which renders on the CPU, answers a preview: it has no device to preview on. */
+private const val NO_DEVICE_WORDS = "there is no device to preview on"
 
 /** The core's words for a call made after its engine was shut down: the boundary's own calls answer them,
  * and so does every call of an engine the app has ended. */
@@ -160,19 +167,22 @@ internal val boundarySmokeChecks: List<Case> =
                 }
                 require(frame.data.size == 64 * 36 * 4) { "the frame's bytes are not one RGBA pixel each: ${frame.data.size}" }
 
-                // The preview, from an engine holding nothing: the engine's own answer is no surface,
-                // detaching nothing is fine, and an id of no window is the core's NotFound on Android.
+                // The preview, from an engine on the CPU holding nothing: the engine's own answer is that it
+                // has no device, detaching nothing is fine, and an id of no window is the core's NotFound.
                 val previewing = called.made("Engine.has_preview_surface") { boundary.hasPreviewSurface() }
                 require(!previewing) { "a fresh engine answered that it previews" }
                 called.made("Engine.detach_preview") { boundary.detachPreview() }
-                val noSurface = runCatching { called.made("Engine.present") { boundary.present("{}") } }.exceptionOrNull()
+                val noDevice = runCatching { called.made("Engine.present") { boundary.present("{}") } }.exceptionOrNull()
                 require(
-                    noSurface is CraftException.Gpu && noSurface.detail == "no surface",
-                ) { "a present with nothing attached answered $noSurface, not the core's Gpu \"no surface\"" }
-                val noSurfaceShown = runCatching { called.made("Engine.present_shown") { boundary.presentShown("{}") } }.exceptionOrNull()
+                    noDevice is CraftException.Gpu && noDevice.detail == NO_DEVICE_WORDS,
+                ) { "a present with no device answered $noDevice, not the core's Gpu that says so" }
+                // The reason the core reads in that refusal, which the SDK's exception carries.
+                val reason = called.made("craft_error_gpu_refusal") { craftErrorGpuRefusal(noDevice) }
+                require(reason == GpuRefusal.NO_DEVICE) { "the core read the reason of a present with no device as $reason" }
+                val noDeviceShown = runCatching { called.made("Engine.present_shown") { boundary.presentShown("{}") } }.exceptionOrNull()
                 require(
-                    noSurfaceShown is CraftException.Gpu && noSurfaceShown.detail == "no surface",
-                ) { "the present that asks what became of its frame answered $noSurfaceShown, not the core's Gpu \"no surface\"" }
+                    noDeviceShown is CraftException.Gpu && noDeviceShown.detail == NO_DEVICE_WORDS,
+                ) { "the present that asks what became of its frame answered $noDeviceShown, not the core's Gpu that says so" }
                 val noWindow = runCatching { called.made("Engine.attach_window") { boundary.attachWindow(NO_SUCH_ID) } }.exceptionOrNull()
                 require(
                     noWindow is CraftException.NotFound && noWindow.detail == NO_WINDOW_WORDS,
@@ -196,12 +206,16 @@ internal val boundarySmokeChecks: List<Case> =
                 require(
                     noLayer is CraftException.Unsupported && noLayer.detail == "this platform has no CAMetalLayer to preview on",
                 ) { "the Metal attach on Android answered $noLayer, not the core's Unsupported" }
+                val noBuffer = runCatching { called.made("attach_pixel_buffer") { attachPixelBuffer(boundary, 0uL) } }.exceptionOrNull()
+                require(
+                    noBuffer is CraftException.Unsupported && noBuffer.detail == "this platform has no CVPixelBuffer to preview on",
+                ) { "the pixel buffer attach on Android answered $noBuffer, not the core's Unsupported" }
                 // Each preview call that does not wait, with no job running, answers as the call that waits.
                 val unlessBusy = PreviewTurn.UNLESS_BUSY
                 val turns: List<Pair<Throwable?, suspend () -> Any>> =
                     listOf(
-                        noSurface to suspend { called.made("Engine.present_with_turn") { boundary.presentWithTurn("{}", unlessBusy) } },
-                        noSurfaceShown to
+                        noDevice to suspend { called.made("Engine.present_with_turn") { boundary.presentWithTurn("{}", unlessBusy) } },
+                        noDeviceShown to
                             suspend { called.made("Engine.present_shown_with_turn") { boundary.presentShownWithTurn("{}", unlessBusy) } },
                         noAlphaWindow to
                             suspend {
@@ -211,6 +225,10 @@ internal val boundarySmokeChecks: List<Case> =
                             },
                         noLayer to
                             suspend { called.made("attach_metal_layer_with_turn") { attachMetalLayerWithTurn(boundary, 0uL, unlessBusy) } },
+                        noBuffer to
+                            suspend {
+                                called.made("attach_pixel_buffer_with_turn") { attachPixelBufferWithTurn(boundary, 0uL, unlessBusy) }
+                            },
                         null to suspend { called.made("Engine.detach_preview_with_turn") { boundary.detachPreviewWithTurn(unlessBusy) } },
                         null to
                             suspend {

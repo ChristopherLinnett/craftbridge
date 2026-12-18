@@ -5,14 +5,15 @@
 //! Every call of an [`Engine`] — `request`, `request_to_native`, `request_with_progress`, `frame`, `mcp`,
 //! `suspend_gpu`, `resume_gpu`, `present`, `present_shown`, `detach_preview`, `has_preview_surface`, the
 //! `_with_turn` form of each of those four, `attach_window`, `attach_window_with_alpha`,
-//! `attach_window_with_turn` and `shut_down` — and `attach_metal_layer` and `attach_metal_layer_with_turn`,
-//! which take the engine, is an
-//! `async` function that fails by throwing [`CraftError`], never by answering with one: a closed engine
-//! and a panic the engine caught throw as `request` does, so a reply the app never wrote is never read
-//! as one, and an `mcp` line that needs no reply answers `None`.
+//! `attach_window_with_turn` and `shut_down` — and `attach_metal_layer`, `attach_pixel_buffer` and the
+//! `_with_turn` form of each, which take the engine, is an `async` function that fails by throwing
+//! [`CraftError`], never by answering with one: a closed engine and a panic the engine caught throw as
+//! `request` does, so a reply the app never wrote is never read as one, and an `mcp` line that needs no
+//! reply answers `None`.
 //!
-//! `recovery` answers at once with what the start cleaned up after an export the system killed, and
-//! [`craft_error_message`] with the words a [`CraftError`] shows the app's user.
+//! `recovery` answers at once with what the start cleaned up after an export the system killed,
+//! [`craft_error_message`] with the words a [`CraftError`] shows the app's user, and
+//! [`craft_error_gpu_refusal`] with the [`GpuRefusal`] a GPU preview's refusal carries.
 //!
 //! No value crosses without a copy: only an object crosses as a handle. UniFFI serialises every
 //! record, a [`FrameBytes`] with its `data` included, into a buffer it hands to the foreign side,
@@ -24,9 +25,9 @@
 //! [`MAX_MCP_LINE_BYTES`]).
 
 // The scaffolding UniFFI generates needs `unsafe`, which the workspace's lints otherwise deny. What
-// unsafe this crate writes of its own — taking in the app's layer and window, the JNI call that hands
-// a window over, and the wgpu surfaces made from them — sits under `platform` alone, each block
-// carried by a `// SAFETY:` reason (plan §20).
+// unsafe this crate writes of its own — taking in the app's layer, pixel buffer and window, the JNI
+// call that hands a window over, and the wgpu surfaces and textures made from them — sits under
+// `platform` alone, each block carried by a `// SAFETY:` reason (plan §20).
 #![allow(unsafe_code)]
 
 mod blocking;
@@ -49,7 +50,7 @@ pub use cancel::CancelToken;
 pub use codecs::{CodecInfo, set_device_codecs};
 pub use crossing::{MAX_ANSWER_BYTES, MAX_FRAME_BYTES, MAX_MCP_LINE_BYTES};
 pub use engine::{Engine, Presented, PreviewTurn};
-pub use error::{CraftError, craft_error_message};
+pub use error::{CraftError, GpuRefusal, craft_error_gpu_refusal, craft_error_message};
 pub use folders::Folders;
 pub use frames::{FrameBytes, PixelFormat};
 pub use gpu::GpuChoice;

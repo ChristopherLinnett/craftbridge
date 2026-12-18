@@ -630,7 +630,8 @@ mod tests {
 
     /// A present made during an export waits like every call but `info`: it is not answered while the
     /// export runs, and once the export ends it runs ahead of a call made after it (plan §17's "a
-    /// preview during an export waits"). This engine has no surface, so its answer is the empty one.
+    /// preview during an export waits"). This engine renders on the CPU, so its answer is the refusal of
+    /// a preview with no device.
     #[test]
     fn a_present_during_an_export_waits_until_it_ends_then_runs_in_order() {
         let (engine, shared, _cancel, progress, answers) = started_export();
@@ -642,7 +643,8 @@ mod tests {
         shared.open(POLLS - 1);
         assert_eq!(recv(&answers), Ok(json!({ "done": POLLS })));
         assert_eq!(recv(&echo), Ok(json!({ "n": 2 })));
-        assert_eq!(present.try_recv(), Ok(Err(CraftError::gpu("no surface"))), "the present was answered before the call made after it");
+        let no_device = Err(CraftError::gpu("there is no device to preview on"));
+        assert_eq!(present.try_recv(), Ok(no_device), "the present was answered before the call made after it");
         engine.close().unwrap();
     }
 

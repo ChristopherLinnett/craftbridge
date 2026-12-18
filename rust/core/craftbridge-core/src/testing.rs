@@ -5,6 +5,7 @@
 use crate::Result;
 use crate::engine::{Engine, Message};
 use crate::gpu::{GpuChoice, GpuDevice};
+use crate::gpu_refusal::GpuRefusal;
 use crate::preview::{Surface, SurfaceMaker};
 use serde_json::Value;
 use std::collections::VecDeque;
@@ -185,6 +186,12 @@ pub(crate) fn read_back(rig: &Rig, texture: &wgpu::Texture) -> Vec<[u8; 4]> {
 /// with no width.
 pub(crate) fn refuse(device: &wgpu::Device) {
     let _ = texture(device, (0, 4), 1, wgpu::TextureFormat::Rgba8Unorm, wgpu::TextureUsages::TEXTURE_BINDING);
+}
+
+/// The reason a preview call's refusal carries, as a caller reads it from the error, or none for an
+/// answer that refused nothing.
+pub(crate) fn refusal<T>(answer: Result<T>) -> Option<GpuRefusal> {
+    answer.err().and_then(|refused| refused.gpu_refusal())
 }
 
 /// What a surface reports, written out: formats, present modes, alpha modes.
