@@ -15,6 +15,15 @@ private let outdated = CraftError.Gpu(
     detail: "the preview surface changed size or format; it is configured again, so the next frame draws")
 private let noSurface = CraftError.Gpu(detail: "no surface")
 
+/// The layer a stand-in engine holds, and the layers its presents drew into, in order.
+private actor Held {
+    private(set) var layer: ObjectIdentifier?
+    private(set) var presentedInto: [ObjectIdentifier?] = []
+
+    func attach(_ attached: ObjectIdentifier) { layer = attached }
+    func presented(into drawn: ObjectIdentifier?) { presentedInto.append(drawn) }
+}
+
 /// The containers of this suite's engines, removed when the suite ends.
 private let previewFolders = "preview"
 
@@ -250,13 +259,67 @@ private func words(_ call: () async throws -> Void) async -> String {
             engine: fake, host: FakeHost(), previewTarget: PreviewTarget(engine: fake) { _ in })
         let target = layer()
         for answer in [Presented.skipped, .shown] {
-            fake.presented = answer
+            fake.presentedAnswer = { answer }
             #expect(try await engine.previewShown("Veil", into: target, at: .seconds(2)) == answer)
             #expect(await requests.all.last?.method == "present_shown")
             #expect(await requests.all.last?.params == engine.presentRequest(comp: "Veil", at: .seconds(2)))
         }
         try await engine.preview("Veil", into: target, at: .seconds(2))
         #expect(await requests.all.last?.method == "present", "a preview that asks nothing is a present")
+    }
+
+    /// Two previews of one engine into two layers at once each draw into their own layer, and each answer is its
+    /// own layer's: the frame of the one that attached first is presented while the other waits for its turn,
+    /// however long the present takes. The stand-in's present gives the other call every chance to attach first,
+    /// and answers by the layer the engine holds when the present arrives.
+    @Test func twoPreviewsShownIntoTwoLayersAtOnceEachAnswerForTheirOwnLayer() async throws {
+        let (first, second) = (layer(), layer())
+        let firstLayer = ObjectIdentifier(first)
+        let held = Held()
+        let fake = FakeEngine()
+        fake.presentedAnswer = {
+            for _ in 0..<200 { await Task.yield() }
+            let layer = await held.layer
+            await held.presented(into: layer)
+            return layer == firstLayer ? .shown : .skipped
+        }
+        let engine = EffectsEngine(
+            engine: fake, host: FakeHost(),
+            previewTarget: PreviewTarget(engine: fake) { layer in
+                await Task.yield()
+                await held.attach(ObjectIdentifier(layer))
+            })
+        let early = Task { try await engine.previewShown(into: first) }
+        let late = Task { try await engine.previewShown(into: second) }
+        let (answeredFirst, answeredSecond) = try await (early.value, late.value)
+        #expect(answeredFirst == .shown, "the call for the first layer was answered for another layer")
+        #expect(answeredSecond == .skipped, "the call for the second layer was answered for another layer")
+        #expect(
+            await held.presentedInto == [firstLayer, ObjectIdentifier(second)],
+            "a frame was drawn into the layer of another call")
+    }
+
+    /// The same turn is taken by the preview that asks nothing, so a plain preview cannot land between a
+    /// `previewShown`'s attach and its present either.
+    @Test func aPlainPreviewTakesItsTurnBesideAPreviewShown() async throws {
+        let (first, second) = (layer(), layer())
+        let held = Held()
+        let fake = FakeEngine()
+        fake.presentedAnswer = {
+            for _ in 0..<200 { await Task.yield() }
+            await held.presented(into: await held.layer)
+            return .shown
+        }
+        let engine = EffectsEngine(
+            engine: fake, host: FakeHost(),
+            previewTarget: PreviewTarget(engine: fake) { layer in
+                await Task.yield()
+                await held.attach(ObjectIdentifier(layer))
+            })
+        let shown = Task { try await engine.previewShown(into: first) }
+        let plain = Task { try await engine.preview(into: second) }
+        _ = try await (shown.value, plain.value)
+        #expect(await held.presentedInto == [ObjectIdentifier(first)], "the shown frame went into another layer")
     }
 
     /// A comp the engine does not have is refused in the `frame` call's words, which name it.

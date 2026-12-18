@@ -141,7 +141,7 @@ extension EffectsEngine {
     ///   errors a `frame` of the same request throws.
     @MainActor
     public func preview(_ comp: ItemReference? = nil, into layer: CAMetalLayer, at time: Duration? = nil) async throws {
-        try await handle.present(params: attachedPresentRequest(comp, into: layer, at: time))
+        try await attachedAndPresented(comp, into: layer, at: time) { try await $0.present(params: $1) }
     }
 
     /// Draws the frame ``preview(_:into:at:)`` draws, and answers what the layer did with it: ``Presented/shown``
@@ -156,17 +156,22 @@ extension EffectsEngine {
     public func previewShown(
         _ comp: ItemReference? = nil, into layer: CAMetalLayer, at time: Duration? = nil
     ) async throws -> Presented {
-        try await handle.presentShown(params: attachedPresentRequest(comp, into: layer, at: time))
+        try await attachedAndPresented(comp, into: layer, at: time) { try await $0.presentShown(params: $1) }
     }
 
-    /// Attaches `layer` unless the engine holds it already, and answers the text of the request a preview of
-    /// `comp` at `time` makes of the engine's present: the one step both previews take before their present.
+    /// Attaches `layer` unless the engine holds it already, and hands the engine the request a preview of `comp`
+    /// at `time` makes of its present, as one step that no other preview of this engine enters until it ends: a
+    /// preview of another layer attaching between the two would have this frame drawn into that layer, and the
+    /// answer of a present that asks what became of its frame would be that layer's.
     @MainActor
-    private func attachedPresentRequest(_ comp: ItemReference?, into layer: CAMetalLayer, at time: Duration?)
-        async throws -> String
-    {
-        try await previewTarget.attach(layer)
-        return try presentRequest(comp: comp, at: time).jsonText()
+    private func attachedAndPresented<Answer: Sendable>(
+        _ comp: ItemReference?, into layer: CAMetalLayer, at time: Duration?,
+        present: @escaping @MainActor (Engine, String) async throws -> Answer
+    ) async throws -> Answer {
+        try await previewTurns.attempt {
+            try await self.previewTarget.attach(layer)
+            return try await present(self.handle, self.presentRequest(comp: comp, at: time).jsonText())
+        }
     }
 
     /// Ends the preview: the engine gives its surface up, and the next ``preview(_:into:at:)`` attaches the

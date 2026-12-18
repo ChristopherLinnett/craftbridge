@@ -6,14 +6,14 @@
 /// and then hand it something can interleave there, and what they hand it can reach it in either order:
 /// a step that remembers what it handed over would then remember what the engine did not take last.
 @MainActor
-final class Turns {
+package final class Turns {
     private var last: Task<Void, Never>?
 
     /// Turns with no step handed in yet.
-    nonisolated init() {}
+    package nonisolated init() {}
 
     /// Runs `step` once every step handed in before it has ended, and answers what it answered.
-    func run<Answer: Sendable>(_ step: @escaping @MainActor () async -> Answer) async -> Answer {
+    package func run<Answer: Sendable>(_ step: @escaping @MainActor () async -> Answer) async -> Answer {
         let before = last
         let mine = Task {
             await before?.value
@@ -23,8 +23,22 @@ final class Turns {
         return await mine.value
     }
 
+    /// Runs `step` as ``run(_:)`` does, and throws what it threw.
+    package func attempt<Answer: Sendable>(
+        _ step: @escaping @MainActor () async throws -> Answer
+    ) async throws -> Answer {
+        let outcome = await run { () async -> Result<Answer, any Error> in
+            do {
+                return .success(try await step())
+            } catch {
+                return .failure(error)
+            }
+        }
+        return try outcome.get()
+    }
+
     /// Waits until every step handed in so far has ended.
-    func settled() async {
+    package func settled() async {
         await last?.value
     }
 }

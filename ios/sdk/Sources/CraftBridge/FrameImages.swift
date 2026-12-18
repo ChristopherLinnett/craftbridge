@@ -14,6 +14,10 @@ public typealias FrameBytes = CraftBridgeFFI.FrameBytes
 /// pixels from the top row down with no padding, as straight RGBA or as premultiplied BGRA.
 public typealias PixelFormat = CraftBridgeFFI.PixelFormat
 
+/// What a surface did with a preview frame an engine drew: ``Presented/shown`` when it took the frame and
+/// queued it for display, ``Presented/skipped`` when it took none.
+public typealias Presented = CraftBridgeFFI.Presented
+
 extension FrameBytes {
     /// The bytes of one pixel of a ``PixelFormat/bgra8Premultiplied`` frame: blue, green, red, alpha.
     static let bytesPerPixel = 4
