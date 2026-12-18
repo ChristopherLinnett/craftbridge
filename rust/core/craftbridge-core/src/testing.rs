@@ -5,6 +5,7 @@
 use crate::Result;
 use crate::engine::{Engine, Message};
 use crate::gpu::{GpuChoice, GpuDevice};
+use crate::preview::{Surface, SurfaceMaker};
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -105,10 +106,19 @@ pub(crate) struct Rig {
 /// emulator's, asked as the engine asks for it. The machines the gate runs on have one (Metal), so a
 /// machine without one fails the tests that draw instead of passing what they never proved.
 pub(crate) fn rig() -> Rig {
-    match GpuDevice::request(GpuChoice::Preferred) {
-        GpuDevice::Device { adapter, device, queue, .. } => Rig { adapter, device, queue },
-        GpuDevice::CpuOnly { reason } => panic!("this machine must answer a GPU for this test to mean anything: {reason}"),
-    }
+    gpu_and_rig().1
+}
+
+/// The GPU of the machine the tests run on as the engine holds it — what a platform's maker is handed,
+/// its instance with it — beside the same device as a [`Rig`], which the tests draw and read back on: a
+/// surface's frames must be made on the device the surface was.
+pub(crate) fn gpu_and_rig() -> (GpuDevice, Rig) {
+    let gpu = GpuDevice::request(GpuChoice::Preferred);
+    let Some((adapter, device, queue)) = gpu.parts() else {
+        panic!("this machine must answer a GPU for this test to mean anything: {}", gpu.summary());
+    };
+    let rig = Rig { adapter: adapter.clone(), device: device.clone(), queue: queue.clone() };
+    (gpu, rig)
 }
 
 /// A 2D texture of `levels` mip levels, its first `size` pixels across.
@@ -260,6 +270,13 @@ impl Scripted {
     /// still holds the surface it was handed.
     pub(crate) fn holders(&self) -> usize {
         Arc::strong_count(&self.0)
+    }
+
+    /// The call that makes this script a preview surface on the engine's device, as a platform hands
+    /// its real surface over in an attach: it takes this holder, so a test that reads the script after
+    /// hands over a clone.
+    pub(crate) fn maker(self) -> SurfaceMaker {
+        Box::new(move |gpu| Surface::new(Box::new(self), gpu))
     }
 }
 

@@ -16,6 +16,7 @@ pub enum CraftError {
     Io { message: String },
     Gpu { message: String },
     Internal { message: String },
+    Busy { message: String },
 }
 
 /// The sentence `error` shows the app's user: the core's own `Display` of it, a `CommandFailed`'s
@@ -50,6 +51,10 @@ mod tests {
             ),
             (CraftError::gpu("no Metal adapter"), "no Metal adapter"),
             (CraftError::internal("engine is closed"), "engine is closed"),
+            (
+                CraftError::busy("the engine is running `export`, and this call asked not to wait behind it"),
+                "the engine is running `export`, and this call asked not to wait behind it",
+            ),
         ];
         for (error, expected) in words {
             assert_eq!(craft_error_message(error), expected);

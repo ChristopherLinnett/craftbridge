@@ -36,6 +36,7 @@ fn kind(error: &CraftError) -> &'static str {
         CraftError::Io { .. } => "Io",
         CraftError::Gpu { .. } => "Gpu",
         CraftError::Internal { .. } => "Internal",
+        CraftError::Busy { .. } => "Busy",
     }
 }
 

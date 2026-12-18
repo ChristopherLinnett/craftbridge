@@ -712,6 +712,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer(
     ): Int
+    external fun uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer_with_turn(
+    ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_func_window_address(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_canceltoken_cancel(
@@ -720,15 +722,23 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_detach_preview(
     ): Int
+    external fun uniffi_craftbridge_core_ffi_checksum_method_engine_detach_preview_with_turn(
+    ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_frame(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_has_preview_surface(
+    ): Int
+    external fun uniffi_craftbridge_core_ffi_checksum_method_engine_has_preview_surface_with_turn(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_mcp(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_present(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_present_shown(
+    ): Int
+    external fun uniffi_craftbridge_core_ffi_checksum_method_engine_present_shown_with_turn(
+    ): Int
+    external fun uniffi_craftbridge_core_ffi_checksum_method_engine_present_with_turn(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_recovery(
     ): Int
@@ -747,6 +757,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_attach_window(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_attach_window_with_alpha(
+    ): Int
+    external fun uniffi_craftbridge_core_ffi_checksum_method_engine_attach_window_with_turn(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_nativereply_address(
     ): Int
@@ -795,15 +807,23 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_detach_preview(`ptr`: Long,
     ): Long
+    external fun uniffi_craftbridge_core_ffi_fn_method_engine_detach_preview_with_turn(`ptr`: Long,`turn`: RustBuffer.ByValue,
+    ): Long
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_frame(`ptr`: Long,`params`: RustBuffer.ByValue,`format`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_has_preview_surface(`ptr`: Long,
+    ): Long
+    external fun uniffi_craftbridge_core_ffi_fn_method_engine_has_preview_surface_with_turn(`ptr`: Long,`turn`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_mcp(`ptr`: Long,`line`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_present(`ptr`: Long,`params`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_present_shown(`ptr`: Long,`params`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_craftbridge_core_ffi_fn_method_engine_present_shown_with_turn(`ptr`: Long,`params`: RustBuffer.ByValue,`turn`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_craftbridge_core_ffi_fn_method_engine_present_with_turn(`ptr`: Long,`params`: RustBuffer.ByValue,`turn`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_recovery(`ptr`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
@@ -822,6 +842,8 @@ internal object UniffiLib {
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_attach_window(`ptr`: Long,`id`: Long,
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_attach_window_with_alpha(`ptr`: Long,`id`: Long,`alpha`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_craftbridge_core_ffi_fn_method_engine_attach_window_with_turn(`ptr`: Long,`id`: Long,`alpha`: RustBuffer.ByValue,`turn`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_clone_nativereply(`handle`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
@@ -846,6 +868,8 @@ internal object UniffiLib {
     external fun uniffi_craftbridge_core_ffi_fn_func_craft_error_message(`error`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): RustBuffer.ByValue
     external fun uniffi_craftbridge_core_ffi_fn_func_attach_metal_layer(`engine`: Long,`layer`: Long,
+    ): Long
+    external fun uniffi_craftbridge_core_ffi_fn_func_attach_metal_layer_with_turn(`engine`: Long,`layer`: Long,`turn`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_func_window_address(`id`: Long,uniffi_out_err: UniffiRustCallStatus, 
     ): Long
@@ -977,6 +1001,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer() and 0xFFFF) != 10328) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer_with_turn() and 0xFFFF) != 11034) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_func_window_address() and 0xFFFF) != 45084) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -989,10 +1016,16 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_detach_preview() and 0xFFFF) != 24857) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_detach_preview_with_turn() and 0xFFFF) != 41628) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_frame() and 0xFFFF) != 23683) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_has_preview_surface() and 0xFFFF) != 29847) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_has_preview_surface_with_turn() and 0xFFFF) != 45653) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_mcp() and 0xFFFF) != 14783) {
@@ -1002,6 +1035,12 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_present_shown() and 0xFFFF) != 58229) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_present_shown_with_turn() and 0xFFFF) != 28842) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_present_with_turn() and 0xFFFF) != 40502) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_recovery() and 0xFFFF) != 41161) {
@@ -1029,6 +1068,9 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_attach_window_with_alpha() and 0xFFFF) != 2435) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_attach_window_with_turn() and 0xFFFF) != 33802) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_nativereply_address() and 0xFFFF) != 60310) {
@@ -1857,6 +1899,11 @@ public interface EngineInterface {
     suspend fun `detachPreview`()
     
     /**
+     * [`Engine::detach_preview`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+     */
+    suspend fun `detachPreviewWithTurn`(`turn`: PreviewTurn)
+    
+    /**
      * Render one frame as `format`. The bytes are copied as they cross, and a frame the boundary
      * cannot carry is refused (see [`crate::MAX_FRAME_BYTES`]).
      */
@@ -1870,6 +1917,11 @@ public interface EngineInterface {
      * both bindings; neither keeps a copy of the fact of its own.
      */
     suspend fun `hasPreviewSurface`(): kotlin.Boolean
+    
+    /**
+     * [`Engine::has_preview_surface`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+     */
+    suspend fun `hasPreviewSurfaceWithTurn`(`turn`: PreviewTurn): kotlin.Boolean
     
     /**
      * Answer one line of the app's MCP transport with the one line it replies with, or `None` for a
@@ -1896,6 +1948,16 @@ public interface EngineInterface {
      * keeps the empty answer it has always had.
      */
     suspend fun `presentShown`(`params`: kotlin.String): Presented
+    
+    /**
+     * [`Engine::present_shown`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+     */
+    suspend fun `presentShownWithTurn`(`params`: kotlin.String, `turn`: PreviewTurn): Presented
+    
+    /**
+     * [`Engine::present`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+     */
+    suspend fun `presentWithTurn`(`params`: kotlin.String, `turn`: PreviewTurn)
     
     /**
      * What the start did about the files an export killed mid-way left behind: the files it deleted,
@@ -1985,6 +2047,12 @@ public interface EngineInterface {
      * call's too: on a platform with no Android window it answers `Unsupported` whichever is asked.
      */
     suspend fun `attachWindowWithAlpha`(`id`: kotlin.Long, `alpha`: PreviewAlpha)
+    
+    /**
+     * [`Self::attach_window_with_alpha`], taking its turn behind a long job as `turn` says
+     * ([`PreviewTurn`]). A busy refusal leaves the window under its `id`, as every failed attach does.
+     */
+    suspend fun `attachWindowWithTurn`(`id`: kotlin.Long, `alpha`: PreviewAlpha, `turn`: PreviewTurn)
     
     companion object
 }
@@ -2126,6 +2194,32 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
 
     
     /**
+     * [`Engine::detach_preview`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+     */
+    @Throws(CraftException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `detachPreviewWithTurn`(`turn`: PreviewTurn) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_craftbridge_core_ffi_fn_method_engine_detach_preview_with_turn(
+                uniffiHandle,
+                
+        FfiConverterTypePreviewTurn.lower(`turn`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        CraftException.ErrorHandler,
+    )
+    }
+
+    
+    /**
      * Render one frame as `format`. The bytes are copied as they cross, and a frame the boundary
      * cannot carry is refused (see [`crate::MAX_FRAME_BYTES`]).
      */
@@ -2167,6 +2261,31 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
             UniffiLib.uniffi_craftbridge_core_ffi_fn_method_engine_has_preview_surface(
                 uniffiHandle,
                 
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_poll_i8(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_complete_i8(future, continuation) },
+        { future -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_free_i8(future) },
+        // lift function
+        { FfiConverterBoolean.lift(it) },
+        // Error FFI converter
+        CraftException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * [`Engine::has_preview_surface`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+     */
+    @Throws(CraftException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `hasPreviewSurfaceWithTurn`(`turn`: PreviewTurn) : kotlin.Boolean {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_craftbridge_core_ffi_fn_method_engine_has_preview_surface_with_turn(
+                uniffiHandle,
+                
+        FfiConverterTypePreviewTurn.lower(`turn`),
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_poll_i8(future, callback, continuation) },
@@ -2261,6 +2380,59 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
         { future -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_free_rust_buffer(future) },
         // lift function
         { FfiConverterTypePresented.lift(it) },
+        // Error FFI converter
+        CraftException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * [`Engine::present_shown`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+     */
+    @Throws(CraftException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `presentShownWithTurn`(`params`: kotlin.String, `turn`: PreviewTurn) : Presented {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_craftbridge_core_ffi_fn_method_engine_present_shown_with_turn(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`params`),
+        FfiConverterTypePreviewTurn.lower(`turn`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypePresented.lift(it) },
+        // Error FFI converter
+        CraftException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * [`Engine::present`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+     */
+    @Throws(CraftException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `presentWithTurn`(`params`: kotlin.String, `turn`: PreviewTurn) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_craftbridge_core_ffi_fn_method_engine_present_with_turn(
+                uniffiHandle,
+                
+        FfiConverterString.lower(`params`),
+        FfiConverterTypePreviewTurn.lower(`turn`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
         // Error FFI converter
         CraftException.ErrorHandler,
     )
@@ -2523,6 +2695,35 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
                 
         FfiConverterLong.lower(`id`),
         FfiConverterTypePreviewAlpha.lower(`alpha`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        CraftException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * [`Self::attach_window_with_alpha`], taking its turn behind a long job as `turn` says
+     * ([`PreviewTurn`]). A busy refusal leaves the window under its `id`, as every failed attach does.
+     */
+    @Throws(CraftException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `attachWindowWithTurn`(`id`: kotlin.Long, `alpha`: PreviewAlpha, `turn`: PreviewTurn) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_craftbridge_core_ffi_fn_method_engine_attach_window_with_turn(
+                uniffiHandle,
+                
+        FfiConverterLong.lower(`id`),
+        FfiConverterTypePreviewAlpha.lower(`alpha`),
+        FfiConverterTypePreviewTurn.lower(`turn`),
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_poll_void(future, callback, continuation) },
@@ -3600,6 +3801,14 @@ sealed class CraftException: kotlin.Exception() {
             get() = "detail=${ `detail` }"
     }
     
+    class Busy(
+        
+        val `detail`: kotlin.String
+        ) : CraftException() {
+        override val message
+            get() = "detail=${ `detail` }"
+    }
+    
 
     
 
@@ -3641,6 +3850,9 @@ public object FfiConverterTypeCraftError : FfiConverterRustBuffer<CraftException
                 FfiConverterString.read(buf),
                 )
             8 -> CraftException.Internal(
+                FfiConverterString.read(buf),
+                )
+            9 -> CraftException.Busy(
                 FfiConverterString.read(buf),
                 )
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
@@ -3690,6 +3902,11 @@ public object FfiConverterTypeCraftError : FfiConverterRustBuffer<CraftException
                 4UL
                 + FfiConverterString.allocationSize(value.`detail`)
             )
+            is CraftException.Busy -> (
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                4UL
+                + FfiConverterString.allocationSize(value.`detail`)
+            )
         }
     }
 
@@ -3733,6 +3950,11 @@ public object FfiConverterTypeCraftError : FfiConverterRustBuffer<CraftException
             }
             is CraftException.Internal -> {
                 buf.putInt(8)
+                FfiConverterString.write(value.`detail`, buf)
+                Unit
+            }
+            is CraftException.Busy -> {
+                buf.putInt(9)
                 FfiConverterString.write(value.`detail`, buf)
                 Unit
             }
@@ -3872,6 +4094,40 @@ public object FfiConverterTypePreviewAlpha: FfiConverterRustBuffer<PreviewAlpha>
     override fun allocationSize(value: PreviewAlpha) = 4UL
 
     override fun write(value: PreviewAlpha, buf: ByteBuffer) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+
+enum class PreviewTurn {
+    
+    IN_ORDER,
+    UNLESS_BUSY;
+
+    
+
+
+    companion object
+}
+
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePreviewTurn: FfiConverterRustBuffer<PreviewTurn> {
+    override fun read(buf: ByteBuffer) = try {
+        PreviewTurn.values()[buf.getInt() - 1]
+    } catch (e: IndexOutOfBoundsException) {
+        throw RuntimeException("invalid enum value, something is very wrong!!", e)
+    }
+
+    override fun allocationSize(value: PreviewTurn) = 4UL
+
+    override fun write(value: PreviewTurn, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
     }
 }
@@ -4120,6 +4376,28 @@ public object FfiConverterSequenceTypeRecoveryNote: FfiConverterRustBuffer<List<
         UniffiLib.uniffi_craftbridge_core_ffi_fn_func_attach_metal_layer(
         FfiConverterTypeEngine.lower(`engine`),
         FfiConverterULong.lower(`layer`),),
+        { future, callback, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        CraftException.ErrorHandler,
+    )
+    }
+
+        /**
+         * [`attach_metal_layer`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+         */
+    @Throws(CraftException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+     suspend fun `attachMetalLayerWithTurn`(`engine`: Engine, `layer`: kotlin.ULong, `turn`: PreviewTurn) {
+        return uniffiRustCallAsync(
+        UniffiLib.uniffi_craftbridge_core_ffi_fn_func_attach_metal_layer_with_turn(
+        FfiConverterTypeEngine.lower(`engine`),
+        FfiConverterULong.lower(`layer`),
+        FfiConverterTypePreviewTurn.lower(`turn`),),
         { future, callback, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_poll_void(future, callback, continuation) },
         { future, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_complete_void(future, continuation) },
         { future -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_free_void(future) },

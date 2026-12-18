@@ -39,6 +39,7 @@ private func kind(of error: CraftError) -> String {
     case .Io: "Io"
     case .Gpu: "Gpu"
     case .Internal: "Internal"
+    case .Busy: "Busy"
     }
 }
 

@@ -1,17 +1,18 @@
 //! The preview a `present` draws into: the surface the engine hands the app (plan §16, §17).
 //!
 //! The platform module builds the surface from the app's layer or window — it is the one that
-//! knows the handle's live size — and hands the engine a call that makes it on the engine's own
-//! thread, on the device the engine's GPU lifecycle holds. The lifecycle keeps the surface with
-//! that device: every `present` call runs the app's [`crate::app::CraftApp::present`] with it, and it is
-//! dropped, with the swapchain and the platform handle it holds, on the engine thread behind the
-//! same guard as a call, by `detach_preview` and wherever the device goes.
+//! knows the handle's live size — or from a texture over memory the app owns, and hands the engine a
+//! call that makes it on the engine's own thread, on the device the engine's GPU lifecycle holds. The
+//! lifecycle keeps the surface with that device: every `present` call runs the app's
+//! [`crate::app::CraftApp::present`] with it, and it is dropped, with the swapchain or texture and the
+//! platform handle it holds, on the engine thread behind the same guard as a call, by `detach_preview`
+//! and wherever the device goes.
 
 use crate::Result;
 use crate::error::CraftError;
 use crate::frames::{FrameBytes, PixelFormat, check_raw_length, premultiply_rgba};
 use crate::gpu::{GpuDevice, validated};
-use crate::surface::{Choice, Presented, PreviewAlpha, PreviewSurface, Swapchain};
+use crate::surface::{Backing, Choice, Presented, PreviewAlpha, PreviewSurface, PreviewTexture, Swapchain};
 
 /// The answer to a preview with no device to make its surface on: the engine is on the CPU, because
 /// the app chose so, no adapter answered, or the GPU was given up for the background.
@@ -26,12 +27,12 @@ pub type SurfaceMaker = Box<dyn FnOnce(&GpuDevice) -> Result<Surface> + Send>;
 ///
 /// A frame already on the GPU goes in through [`Surface::present`]; a CPU-rendered one through
 /// [`Surface::present_frame`], which uploads it to a reusable texture before the same blit
-/// (§17). Either way what the surface does with the frame — acquire, aspect-fit blit, show, and
-/// every way a frame fails to be acquired or shown answers [`CraftError::Gpu`] with the session
-/// kept — is [`PreviewSurface`]'s, and a surface resized or lost between presents is answered
-/// there.
+/// (§17). Either way what the surface does with the frame is its target's: for the platform's
+/// swapchain, [`PreviewSurface`]'s — acquire, aspect-fit blit, show, and every way a frame fails to
+/// be acquired or shown answers [`CraftError::Gpu`] with the session kept, a surface resized or lost
+/// between presents answered there — and for a texture the app owns, [`PreviewTexture`]'s.
 pub struct Surface {
-    surface: PreviewSurface<Box<dyn Swapchain + Send>>,
+    target: Target,
     device: wgpu::Device,
     queue: wgpu::Queue,
     /// The upload of the CPU frame presented last, kept for the next one of the same size (§17).
@@ -43,10 +44,20 @@ pub struct Surface {
     answer: Option<Presented>,
 }
 
+/// What a [`Surface`] draws its frames into, each through the same blit: the swapchain the platform
+/// made from the app's layer or window, or a texture the app owns.
+enum Target {
+    Swapchain(PreviewSurface<Box<dyn Swapchain + Send>>),
+    Texture(PreviewTexture),
+}
+
 impl Surface {
     /// Draw a frame that is already on the device, aspect-fit, and show it.
     pub fn present(&mut self, frame: &wgpu::Texture) -> Result<Presented> {
-        let answer = self.surface.present(&self.device, &self.queue, frame);
+        let answer = match &mut self.target {
+            Target::Swapchain(surface) => surface.present(&self.device, &self.queue, frame),
+            Target::Texture(texture) => texture.present(&self.device, &self.queue, frame),
+        };
         self.answer = answer.as_ref().ok().copied();
         answer
     }
@@ -87,16 +98,23 @@ impl Surface {
     }
 
     /// What the surface is configured with, apart from its size: the app renders its frame for
-    /// the format and alpha this names.
+    /// the format and alpha this names. A texture the app owns answers [`PreviewTexture::CHOICE`].
     #[must_use]
     pub const fn choice(&self) -> Choice {
-        self.surface.choice()
+        match &self.target {
+            Target::Swapchain(surface) => surface.choice(),
+            Target::Texture(_) => PreviewTexture::CHOICE,
+        }
     }
 
-    /// The size the surface is configured at, as its layer or window last reported it.
+    /// The size the surface is configured at, as its layer or window last reported it, or the size
+    /// of the texture the app owns.
     #[must_use]
     pub fn size(&self) -> (u32, u32) {
-        self.surface.size()
+        match &self.target {
+            Target::Swapchain(surface) => surface.size(),
+            Target::Texture(texture) => texture.size(),
+        }
     }
 
     /// Make the preview surface on the `gpu`'s device from a platform's swapchain: the one device
@@ -111,13 +129,37 @@ impl Surface {
     /// surface keeps the ask in the pass it draws frames with, which writes and clears as the ask says
     /// (§17). One that asked nothing is what [`Surface::new`] makes.
     pub fn new_with_alpha(swapchain: Box<dyn Swapchain + Send>, gpu: &GpuDevice, alpha: PreviewAlpha) -> Result<Self> {
+        Self::on_device(gpu, |adapter, device| PreviewSurface::attach_with_alpha(swapchain, adapter, device, alpha).map(Target::Swapchain))
+    }
+
+    /// Make the preview surface on the `gpu`'s device from a texture the app owns, made on that same
+    /// device, which every present draws into as [`PreviewTexture`] says. The surface keeps `holder`,
+    /// what keeps the texture's memory alive, until it is dropped: by a detach, another attach, or the
+    /// device going. A CPU-only engine answers why ([`NO_DEVICE`]), as [`Surface::new`] does, and a
+    /// texture the pass cannot draw into is refused as [`PreviewTexture::attach`] says.
+    pub fn new_on_texture(texture: wgpu::Texture, holder: Box<dyn Send>, gpu: &GpuDevice) -> Result<Self> {
+        // Held as one before anything can refuse them, so the texture goes before its holder on every
+        // way out, an engine with no device among them.
+        let backing = Backing::new(texture, holder);
+        Self::on_device(gpu, |_, device| PreviewTexture::on(backing, device).map(Target::Texture))
+    }
+
+    /// Make the surface whose target `make` builds on the `gpu`'s device, or answer [`NO_DEVICE`] with
+    /// nothing made when the engine has none.
+    fn on_device(gpu: &GpuDevice, make: impl FnOnce(&wgpu::Adapter, &wgpu::Device) -> Result<Target>) -> Result<Self> {
         let (adapter, device, queue) = gpu.parts().ok_or_else(|| CraftError::gpu(NO_DEVICE))?;
-        Ok(Self::from_parts(PreviewSurface::attach_with_alpha(swapchain, adapter, device, alpha)?, device.clone(), queue.clone()))
+        Ok(Self::with_target(make(adapter, device)?, device.clone(), queue.clone()))
     }
 
     /// Take a surface the platform made, with the device its frames show with.
+    #[cfg(test)]
     pub(crate) fn from_parts(surface: PreviewSurface<Box<dyn Swapchain + Send>>, device: wgpu::Device, queue: wgpu::Queue) -> Self {
-        Self { surface, device, queue, upload: None, answer: None }
+        Self::with_target(Target::Swapchain(surface), device, queue)
+    }
+
+    /// The surface over `target`, on the device and queue its frames show with, before any present.
+    fn with_target(target: Target, device: wgpu::Device, queue: wgpu::Queue) -> Self {
+        Self { target, device, queue, upload: None, answer: None }
     }
 
     /// Upload straight-RGBA `data`, premultiplied, to the reusable texture sized for a `width` by
@@ -173,10 +215,9 @@ impl Surface {
 mod tests {
     use super::*;
     use crate::blit::Output;
-    use crate::blit::tests::{frame, render};
-    use crate::gpu::GpuChoice;
+    use crate::blit::tests::{frame, render, target};
     use crate::surface::tests::bar_and_picture;
-    use crate::testing::{Rig, Scripted, rig};
+    use crate::testing::{Scripted, gpu_and_rig, read_back, rig};
 
     /// A CPU frame the width and height say, every pixel the colour `rgba`.
     fn cpu_frame(width: u32, height: u32, rgba: [u8; 4]) -> FrameBytes {
@@ -302,22 +343,47 @@ mod tests {
     /// and a maker that dropped its ask would draw the other's.
     #[test]
     fn a_surface_is_made_with_what_its_maker_asked() {
-        // The maker is handed the whole device, so the frame is drawn and read back on that same one.
-        let gpu = GpuDevice::request(GpuChoice::Preferred);
-        let (adapter, device, queue) = gpu.parts().expect("the machine the tests run on answers a device");
-        let rig = Rig { adapter: adapter.clone(), device: device.clone(), queue: queue.clone() };
+        let (gpu, rig) = gpu_and_rig();
         let source = frame(&rig, 8, 4, |_, _| [64, 32, 0, 128]);
         let swapchain = || -> Box<dyn Swapchain + Send> { Box::new(Scripted::new((8, 8), [])) };
         let attached = |alpha: PreviewAlpha| {
-            let surface = PreviewSurface::attach_with_alpha(swapchain(), adapter, device, alpha).expect("the scripted surface attaches");
+            let surface = PreviewSurface::attach_with_alpha(swapchain(), &rig.adapter, &rig.device, alpha).expect("the scripted surface attaches");
             bar_and_picture(&rig, surface, &source)
         };
         assert_ne!(attached(PreviewAlpha::Premultiplied), attached(PreviewAlpha::Opaque), "the bars tell the two asks apart");
         for alpha in [PreviewAlpha::Premultiplied, PreviewAlpha::Opaque] {
             let made = Surface::new_with_alpha(swapchain(), &gpu, alpha).expect("the scripted surface is made");
-            assert_eq!(bar_and_picture(&rig, made.surface, &source), attached(alpha), "{alpha:?}: the maker's ask is the attach's");
+            assert_eq!(bar_and_picture(&rig, swapchain_of(made), &source), attached(alpha), "{alpha:?}: the maker's ask is the attach's");
         }
         let quiet = Surface::new(swapchain(), &gpu).expect("the scripted surface is made");
-        assert_eq!(bar_and_picture(&rig, quiet.surface, &source), attached(PreviewAlpha::default()), "a maker that asks nothing makes the default");
+        assert_eq!(bar_and_picture(&rig, swapchain_of(quiet), &source), attached(PreviewAlpha::default()), "a maker that asks nothing makes the default");
+    }
+
+    /// The swapchain a surface made from one draws through.
+    fn swapchain_of(surface: Surface) -> PreviewSurface<Box<dyn Swapchain + Send>> {
+        match surface.target {
+            Target::Swapchain(swapchain) => swapchain,
+            Target::Texture(_) => panic!("a surface made from a swapchain draws through it"),
+        }
+    }
+
+    /// A surface made on a texture the app owns draws each present into it and answers that the frame
+    /// was shown. A frame of another aspect, each pixel its own — clear, soft and opaque, premultiplied
+    /// as the compositor leaves a frame — lands as its own bytes where `fit` places it, rows 1 and 2 of
+    /// four, and every bar pixel is clear, so a picture shifted, made opaque or written straight, and
+    /// bars cleared any other way, all show. The surface names the texture's size and the target's
+    /// choice.
+    #[test]
+    fn a_surface_on_an_apps_texture_draws_the_frame_premultiplied_between_clear_bars() {
+        let (gpu, rig) = gpu_and_rig();
+        let pixels: [[u8; 4]; 8] =
+            [[0, 0, 0, 0], [64, 32, 0, 128], [255, 0, 0, 255], [10, 20, 30, 40], [0, 128, 0, 128], [0, 0, 0, 0], [0, 0, 255, 255], [128, 96, 64, 255]];
+        let source = frame(&rig, 4, 2, |x, y| pixels[(y * 4 + x) as usize]);
+        let texture = target(&rig, PreviewTexture::FORMAT, (4, 4));
+        let mut surface = Surface::new_on_texture(texture.clone(), Box::new(()), &gpu).expect("the app's texture is a target");
+        assert_eq!((surface.size(), surface.choice()), ((4, 4), PreviewTexture::CHOICE));
+        assert_eq!(surface.present(&source), Ok(Presented::Shown));
+        let bar = [[0, 0, 0, 0]; 4];
+        assert_eq!(read_back(&rig, &texture), [bar.as_slice(), &pixels, &bar].concat());
     }
 }

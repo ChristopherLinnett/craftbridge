@@ -31,7 +31,7 @@ pub use cancel::CancelToken;
 /// The device's codec list an Android app hands over before it starts an engine, which the start registers the
 /// hardware decoders from and an export's hardware encoder is chosen from (plan §18).
 pub use craftbridge_media::{CodecInfo, set_device_codecs};
-pub use engine::{Answer, Engine};
+pub use engine::{Answer, Engine, PreviewTurn};
 pub use error::CraftError;
 pub use export::PROGRESS_INTERVAL;
 pub use frames::{FrameBytes, PixelFormat};
@@ -39,7 +39,7 @@ pub use gpu::{GpuChoice, GpuDevice, GpuFailure, Platform};
 pub use journal::{JOURNAL_FILE, Recovery};
 pub use platform::memory::available_memory;
 pub use preview::{Surface, SurfaceMaker};
-pub use surface::{Presented, PreviewAlpha, PreviewSurface};
+pub use surface::{Presented, PreviewAlpha, PreviewSurface, PreviewTexture};
 
 /// The result of a runtime call: what the call answers, or the [`CraftError`] it failed with. The
 /// error has a default so a signature can name just its answer, as the plan's runtime sketches write it.

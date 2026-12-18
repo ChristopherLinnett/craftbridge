@@ -163,8 +163,8 @@ mod tests {
     use crate::error::CraftError;
     use crate::frames::{FrameBytes, PixelFormat};
     use crate::gpu::GpuFailure;
-    use crate::surface::Swapchain;
-    use crate::testing::{Gate, Scripted, rig};
+    use crate::surface::{PreviewTexture, Swapchain};
+    use crate::testing::{Gate, Scripted, rig, texture};
     use serde_json::{Value, json};
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -639,12 +639,27 @@ mod tests {
         Box::new(move |gpu| Surface::new(Box::new(Flagged(dropped, Arc::default())), gpu))
     }
 
+    /// A platform's call that makes a target of a texture the app owns on the engine's device, kept
+    /// alive by a [`Flagged`] holder that flips `dropped` when the target lets it go.
+    fn on_texture(dropped: Arc<AtomicBool>) -> SurfaceMaker {
+        Box::new(move |gpu| {
+            let (_, device, _) = gpu.parts().expect("a maker runs only on a device");
+            let texture = texture(device, (4, 4), 1, PreviewTexture::FORMAT, wgpu::TextureUsages::RENDER_ATTACHMENT);
+            Surface::new_on_texture(texture, Box::new(Flagged(dropped, Arc::default())), gpu)
+        })
+    }
+
     /// A lifecycle on a device, holding a preview surface that flips `dropped` when it goes.
     fn with_preview() -> (GpuLifecycle, Probe, Arc<Shared>, Arc<AtomicBool>) {
+        with_preview_from(flagged)
+    }
+
+    /// A lifecycle on a device, holding the preview `make` makes, which flips `dropped` when it goes.
+    fn with_preview_from(make: fn(Arc<AtomicBool>) -> SurfaceMaker) -> (GpuLifecycle, Probe, Arc<Shared>, Arc<AtomicBool>) {
         let (mut app, shared) = Probe::new();
         let mut lifecycle = GpuLifecycle::start(&mut app, GpuChoice::Preferred);
         let dropped = Arc::new(AtomicBool::new(false));
-        lifecycle.attach_preview(flagged(dropped.clone())).expect("the surface attaches");
+        lifecycle.attach_preview(make(dropped.clone())).expect("the surface attaches");
         (lifecycle, app, shared, dropped)
     }
 
@@ -737,7 +752,7 @@ mod tests {
         let mut lifecycle = GpuLifecycle::start(&mut app, GpuChoice::Preferred);
         let first = Scripted::new((8, 8), []);
         let watch = first.clone();
-        lifecycle.attach_preview(Box::new(move |gpu| Surface::new(Box::new(first), gpu))).expect("the first surface attaches");
+        lifecycle.attach_preview(first.maker()).expect("the first surface attaches");
         assert_eq!(watch.holders(), 2, "the lifecycle holds the first surface");
         let held_when_made = Arc::new(Mutex::new(None));
         let noted = held_when_made.clone();
@@ -752,5 +767,40 @@ mod tests {
         lifecycle.detach_preview();
         lifecycle.detach_preview();
         assert!(lifecycle.preview.is_none(), "a detach drops the surface and a second changes nothing");
+    }
+
+    /// A target of a texture the app owns goes, and what keeps the texture's memory alive with it, every
+    /// way a surface goes: a detach, another attach, a suspend, and a device loss its notice reported.
+    #[test]
+    fn a_texture_target_lets_its_holder_go_on_a_detach_another_attach_a_suspend_and_a_device_loss() {
+        let ways: [(&str, fn(&mut GpuLifecycle, &mut Probe, &Shared)); 4] = [
+            ("a detach", |lifecycle, _, _| lifecycle.detach_preview()),
+            ("another attach", |lifecycle, _, _| lifecycle.attach_preview(flagged(Arc::default())).expect("another surface attaches")),
+            ("a suspend", |lifecycle, app, _| lifecycle.suspend(app)),
+            ("a device loss", |lifecycle, app, shared| {
+                assert!(shared.notice(0).report("planted device loss".to_string()));
+                lifecycle.settle(app);
+            }),
+        ];
+        for (way, go) in ways {
+            let (mut lifecycle, mut app, shared, dropped) = with_preview_from(on_texture);
+            assert!(lifecycle.holds_preview() && !dropped.load(Ordering::SeqCst), "{way}: the attached target holds its holder");
+            go(&mut lifecycle, &mut app, &shared);
+            assert!(dropped.load(Ordering::SeqCst), "{way}: the holder went with the target");
+        }
+    }
+
+    /// An engine with no device refuses a target of a texture the app owns in the words every attach
+    /// without one answers, and a surface made on a texture with no device to draw on answers the same.
+    #[test]
+    fn a_texture_target_without_a_device_is_refused() {
+        let no_device = Err(CraftError::gpu("there is no device to preview on"));
+        let (app, _) = Probe::new();
+        let engine = Engine::start(app, GpuChoice::CpuOnly).expect("the engine starts");
+        assert_eq!(engine.attach_preview(on_texture(Arc::default())), no_device.clone());
+        let rig = rig();
+        let texture = texture(&rig.device, (4, 4), 1, PreviewTexture::FORMAT, wgpu::TextureUsages::RENDER_ATTACHMENT);
+        let cpu = GpuDevice::CpuOnly { reason: "the app chose the CPU".to_string() };
+        assert_eq!(Surface::new_on_texture(texture, Box::new(()), &cpu).map(drop), no_device);
     }
 }
