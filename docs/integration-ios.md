@@ -163,6 +163,8 @@ func previewFrame(
 
 The engine holds the buffer it drew into until another is attached, and lets it go once the GPU has finished with it, so it goes back to the pool once the compositor lets go of it too. The engine lets the buffer go as well when it gives the GPU up for the background, as it lets a layer go, and the next preview attaches the buffer it names, so a return from the background asks nothing more of the app. A buffer's attach and presents are refused with the reasons of the table above: with no device, both answer `.noDevice`; with a device and no buffer attached, a present answers `.noSurface`, and a preview into the buffer attaches it again.
 
+A binding to another language, which carries the request a preview draws as the `requestText` that `previewRequest(_:at:width:height:)` answers, hands that text and its buffer to `previewJSON(params:into:)`, or to `previewShownJSON(params:into:)`, which answers `Presented` as `previewShown` does. The text reaches the engine's `present` exactly as written, so a time of 1/24 s draws the frame `frameJSON(params:format:)` renders for the same text, where the typed call's `Duration` is rounded to a whole nanosecond. The buffer is attached, and the frame drawn, in the same turn as the typed calls', and text that is not JSON is the engine's own `CraftError.InvalidParams`, as `frameJSON` throws it.
+
 An app that holds the core `Engine` alone attaches its buffer through a `PreviewTarget` of that engine, the owner of its one preview slot, with `attach(_:)`, and draws each frame into it with `present(params:)`.
 
 ## Export
@@ -228,11 +230,12 @@ func addTitleAndCaption(
 
 ## The generic door, for a binding to another language
 
-The typed calls are what an app uses: `exec`, `run`, `export`, `frame` and the rest name what each request takes, and the compiler checks what the app hands them. Under them sits a generic door of three calls on `EffectsEngine`, which a Swift app has no need of. It is for a binding to another language — a Flutter plugin, for one — which carries every engine call as a method's name with its parameters as JSON text, so that a method the engine gains reaches the other language with no new Swift. Each call has a form in JSON text, which a binding uses, and a form in `JSONValue`, which the typed calls are built on:
+The typed calls are what an app uses: `exec`, `run`, `export`, `frame` and the rest name what each request takes, and the compiler checks what the app hands them. Under them sits a generic door of three calls on `EffectsEngine`, and a buffer preview beside them, which a Swift app has no need of. It is for a binding to another language — a Flutter plugin, for one — which carries every engine call as a method's name with its parameters as JSON text, so that a method the engine gains reaches the other language with no new Swift. Each call has a form in JSON text, which a binding uses, and a form in `JSONValue`, which the typed calls are built on:
 
 - `requestJSON(_:params:)`, and `request(_:_:)` beside it, send one request of the engine's method table and answer its reply;
 - `jobJSON(_:params:progress:)`, and `job(_:_:progress:)`, start a method that reports progress, as `export` does, and answer its `ExportJob` at once;
-- `frameJSON(params:format:)`, and `frame(params:format:)`, render one frame from the `frame` request's own keys and answer its bytes.
+- `frameJSON(params:format:)`, and `frame(params:format:)`, render one frame from the `frame` request's own keys and answer its bytes;
+- `previewJSON(params:into:)` and `previewShownJSON(params:into:)` draw the frame of a `present` request, that request's own keys as JSON text, into a `CVPixelBuffer` ([Into a pixel buffer](#into-a-pixel-buffer)). They have no `JSONValue` form: the typed `preview(_:into:at:)` and `previewShown(_:into:at:)` are built on them.
 
 The engine answers each method at one of the three alone, so a binding sends a method through the door that answers it: `requestJSON` and `request` refuse a method that reports progress, and `frame`, with `CraftError.Unsupported`, whose words name the methods it does answer, and a job of a method that reports no progress ends in the same refusal. A binding keeps no list of methods for that: each call reaches it through the entry its caller chose by what it wants back, a reply, a job to watch and stop, or a frame, and a method sent through another door, like a method the engine does not have, is refused before anything runs.
 

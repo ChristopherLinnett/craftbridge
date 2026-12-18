@@ -105,12 +105,12 @@ final class FakeEngine: Engine, @unchecked Sendable {
     }
 
     override func present(params: String) async throws {
-        await asked.record("present", try JSONValue(jsonText: params))
+        await asked.record("present", await asked.read(params))
         _ = await presentedAnswer()
     }
 
     override func presentShown(params: String) async throws -> Presented {
-        await asked.record("present_shown", try JSONValue(jsonText: params))
+        await asked.record("present_shown", await asked.read(params))
         return await presentedAnswer()
     }
 
