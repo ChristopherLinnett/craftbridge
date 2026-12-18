@@ -277,9 +277,10 @@ impl Scripted {
         self.0.lock().unwrap().refuse = Some(device);
     }
 
-    /// Raise a device error on every configure the platform takes from now on, as wgpu does on a refused one.
-    pub(crate) fn refuse_configures(&self, device: wgpu::Device) {
-        self.0.lock().unwrap().refuse_configures = Some(device);
+    /// Raise a device error on `device` on every configure the platform takes from now on, as wgpu does on a
+    /// refused one, or, with none, take every configure as before.
+    pub(crate) fn refuse_configures(&self, device: Option<wgpu::Device>) {
+        self.0.lock().unwrap().refuse_configures = device;
     }
 
     /// The sizes every configuration so far named.
