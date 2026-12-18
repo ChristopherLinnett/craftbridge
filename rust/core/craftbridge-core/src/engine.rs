@@ -46,13 +46,30 @@ pub(crate) enum Message {
     Mcp { line: String, answer: Answering<Option<String>> },
     SuspendGpu { answer: Answering<()> },
     ResumeGpu { answer: Answering<Option<String>> },
-    PreviewAttach { make: SurfaceMaker, answer: Answering<()> },
-    PreviewPresent { params: Value, answer: Answering<()> },
-    PreviewPresentShown { params: Value, answer: Answering<Presented> },
-    PreviewDetach { answer: Answering<()> },
-    PreviewHolds { answer: Answering<bool> },
+    PreviewAttach { make: SurfaceMaker, turn: PreviewTurn, answer: Answering<()> },
+    PreviewPresent { params: Value, turn: PreviewTurn, answer: Answering<()> },
+    PreviewPresentShown { params: Value, turn: PreviewTurn, answer: Answering<Presented> },
+    PreviewDetach { turn: PreviewTurn, answer: Answering<()> },
+    PreviewHolds { turn: PreviewTurn, answer: Answering<bool> },
     Export { call: ExportCall },
     Close,
+}
+
+/// How a preview call takes its turn on the engine's one thread (plan §13, L3). A long job — a method that
+/// reports progress ([`Engine::request_with_progress`]: `export`, `template.render`, `contentFill.generate`)
+/// — holds the thread until it ends, and the engine reaches its inbox meanwhile only at the job's progress
+/// beats, one every [`crate::PROGRESS_INTERVAL`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum PreviewTurn {
+    /// In the order the calls were made, as every call: behind the call the engine is running, a long
+    /// job's whole length included, and behind every call made before it.
+    #[default]
+    InOrder,
+    /// In order too, but never for a long job: a beat of a job that finds the call still waiting — the
+    /// job was running when the call was made, or was made before it — answers it [`CraftError::Busy`],
+    /// naming the job. The busy call ran nothing and leaves nothing queued: a surface attached stays
+    /// attached, and its caller asks again. With no job running it answers as [`PreviewTurn::InOrder`].
+    UnlessBusy,
 }
 
 /// Where the engine thread sends one call's answer: a oneshot channel, whose receiving end a caller
@@ -121,31 +138,31 @@ impl Message {
     /// Attaching the preview surface, built once the engine gives it the channel its answer goes
     /// back on: the platform's call to make its surface, run on the engine thread where the
     /// device is (§20).
-    pub(crate) fn preview_attach(make: SurfaceMaker) -> impl FnOnce(Answering<()>) -> Message {
-        move |answer| Message::PreviewAttach { make, answer }
+    pub(crate) fn preview_attach(make: SurfaceMaker, turn: PreviewTurn) -> impl FnOnce(Answering<()>) -> Message {
+        move |answer| Message::PreviewAttach { make, turn, answer }
     }
 
     /// One `present` call, built once the engine gives it the channel its answer goes back on.
-    pub(crate) fn preview_present(params: Value) -> impl FnOnce(Answering<()>) -> Message {
-        move |answer| Message::PreviewPresent { params, answer }
+    pub(crate) fn preview_present(params: Value, turn: PreviewTurn) -> impl FnOnce(Answering<()>) -> Message {
+        move |answer| Message::PreviewPresent { params, turn, answer }
     }
 
     /// The same call as [`Message::PreviewPresent`] answered with what the surface did with the frame,
     /// instead of answering nothing at all (§16, §17), built once the engine gives it the channel its
     /// answer goes back on.
-    pub(crate) fn preview_present_shown(params: Value) -> impl FnOnce(Answering<Presented>) -> Message {
-        move |answer| Message::PreviewPresentShown { params, answer }
+    pub(crate) fn preview_present_shown(params: Value, turn: PreviewTurn) -> impl FnOnce(Answering<Presented>) -> Message {
+        move |answer| Message::PreviewPresentShown { params, turn, answer }
     }
 
     /// Emptying the preview slot, built once the engine gives it the channel its answer goes back on.
-    pub(crate) fn preview_detach() -> impl FnOnce(Answering<()>) -> Message {
-        move |answer| Message::PreviewDetach { answer }
+    pub(crate) fn preview_detach(turn: PreviewTurn) -> impl FnOnce(Answering<()>) -> Message {
+        move |answer| Message::PreviewDetach { turn, answer }
     }
 
     /// Asking whether the engine holds a preview surface, built once the engine gives it the
     /// channel its answer goes back on.
-    pub(crate) fn preview_holds() -> impl FnOnce(Answering<bool>) -> Message {
-        |answer| Message::PreviewHolds { answer }
+    pub(crate) fn preview_holds(turn: PreviewTurn) -> impl FnOnce(Answering<bool>) -> Message {
+        move |answer| Message::PreviewHolds { turn, answer }
     }
 }
 
@@ -300,8 +317,8 @@ impl Engine {
 
     /// Make one long call that reports progress and can be cancelled, and wait for the engine's
     /// answer (plan §16, §19). It waits its turn as any call does, then runs on the app's
-    /// [`CraftApp::request_with_progress`]; while it runs the engine answers only progress, cancel
-    /// and `info` (plan §13, L3). Progress arrives on `on_progress`, on the engine thread, as the app
+    /// [`CraftApp::request_with_progress`]; while it runs the engine answers only progress, cancel,
+    /// `info` and, as busy, a preview call that asked not to wait ([`PreviewTurn::UnlessBusy`]) (plan §13, L3). Progress arrives on `on_progress`, on the engine thread, as the app
     /// reports it, and a listener that fails is ignored, so a panicking listener never stops the
     /// export (plan §16's edge case). A cancel is `cancel` set from any thread, needing no call to
     /// the engine: the app is told to stop at its next report, and the call answers
@@ -445,17 +462,18 @@ impl Engine {
     /// turn as any call does, and a call made from inside one of this engine's own calls is refused
     /// with `Internal` at once, as [`Engine::request`] does.
     pub fn attach_preview(&self, make: SurfaceMaker) -> Result<()> {
-        self.send_attach_preview(make)?.wait()
+        self.send_attach_preview(make, PreviewTurn::default())?.wait()
     }
 
-    /// Hand [`Engine::attach_preview`]'s attach to the engine and answer with its [`Answer`],
-    /// without waiting for it, as [`Engine::send_request`] does for a plain call.
+    /// Hand [`Engine::attach_preview`]'s attach to the engine, to take its turn as `turn` says, and
+    /// answer with its [`Answer`], without waiting for it, as [`Engine::send_request`] does for a plain
+    /// call.
     ///
     /// # Errors
     ///
     /// What [`Engine::send_request`] refuses.
-    pub fn send_attach_preview(&self, make: SurfaceMaker) -> Result<Answer<()>> {
-        self.send(Message::preview_attach(make))
+    pub fn send_attach_preview(&self, make: SurfaceMaker, turn: PreviewTurn) -> Result<Answer<()>> {
+        self.send(Message::preview_attach(make, turn))
     }
 
     /// Draw one preview frame and wait for the engine's answer (plan §14, §16, §17). The call runs
@@ -468,17 +486,17 @@ impl Engine {
     /// and the session stays, and a call made from inside one of this engine's own calls is refused
     /// with `Internal` at once.
     pub fn present(&self, params: Value) -> Result<()> {
-        self.send_present(params)?.wait()
+        self.send_present(params, PreviewTurn::default())?.wait()
     }
 
-    /// Hand [`Engine::present`]'s call to the engine and answer with its [`Answer`], without
-    /// waiting for it, as [`Engine::send_request`] does for a plain call.
+    /// Hand [`Engine::present`]'s call to the engine, to take its turn as `turn` says, and answer with
+    /// its [`Answer`], without waiting for it, as [`Engine::send_request`] does for a plain call.
     ///
     /// # Errors
     ///
     /// What [`Engine::send_request`] refuses.
-    pub fn send_present(&self, params: Value) -> Result<Answer<()>> {
-        self.send(Message::preview_present(params))
+    pub fn send_present(&self, params: Value, turn: PreviewTurn) -> Result<Answer<()>> {
+        self.send(Message::preview_present(params, turn))
     }
 
     /// Draw one preview frame as [`Engine::present`] does, and answer what the surface did with it:
@@ -489,17 +507,17 @@ impl Engine {
     /// caller that does not ask what became of its frame reads [`Engine::present`] and hears the
     /// answer it has always heard.
     pub fn present_shown(&self, params: Value) -> Result<Presented> {
-        self.send_present_shown(params)?.wait()
+        self.send_present_shown(params, PreviewTurn::default())?.wait()
     }
 
-    /// Hand [`Engine::present_shown`]'s call to the engine and answer with its [`Answer`], without
-    /// waiting for it, as [`Engine::send_request`] does for a plain call.
+    /// Hand [`Engine::present_shown`]'s call to the engine, to take its turn as `turn` says, and answer
+    /// with its [`Answer`], without waiting for it, as [`Engine::send_request`] does for a plain call.
     ///
     /// # Errors
     ///
     /// What [`Engine::send_request`] refuses.
-    pub fn send_present_shown(&self, params: Value) -> Result<Answer<Presented>> {
-        self.send(Message::preview_present_shown(params))
+    pub fn send_present_shown(&self, params: Value, turn: PreviewTurn) -> Result<Answer<Presented>> {
+        self.send(Message::preview_present_shown(params, turn))
     }
 
     /// Empty the preview surface and wait for the engine's answer: the surface, the platform
@@ -507,17 +525,18 @@ impl Engine {
     /// guard as a call (§16). Every present then answers `{ "no surface" }` until a new surface
     /// is attached (§17). Detaching with nothing attached answers `Ok`: it is what a detach does.
     pub fn detach_preview(&self) -> Result<()> {
-        self.send_detach_preview()?.wait()
+        self.send_detach_preview(PreviewTurn::default())?.wait()
     }
 
-    /// Hand [`Engine::detach_preview`]'s call to the engine and answer with its [`Answer`],
-    /// without waiting for it, as [`Engine::send_request`] does for a plain call.
+    /// Hand [`Engine::detach_preview`]'s call to the engine, to take its turn as `turn` says, and
+    /// answer with its [`Answer`], without waiting for it, as [`Engine::send_request`] does for a plain
+    /// call.
     ///
     /// # Errors
     ///
     /// What [`Engine::send_request`] refuses.
-    pub fn send_detach_preview(&self) -> Result<Answer<()>> {
-        self.send(Message::preview_detach())
+    pub fn send_detach_preview(&self, turn: PreviewTurn) -> Result<Answer<()>> {
+        self.send(Message::preview_detach(turn))
     }
 
     /// Ask the engine whether it holds a preview surface right now, and wait for its answer: from
@@ -529,17 +548,18 @@ impl Engine {
     /// every call does, behind the settling of a device that failed since the last call, so it
     /// answers of the device the engine truly holds, never of one it has given up.
     pub fn has_preview_surface(&self) -> Result<bool> {
-        self.send_has_preview_surface()?.wait()
+        self.send_has_preview_surface(PreviewTurn::default())?.wait()
     }
 
-    /// Hand [`Engine::has_preview_surface`]'s query to the engine and answer with its [`Answer`],
-    /// without waiting for it, as [`Engine::send_request`] does for a plain call.
+    /// Hand [`Engine::has_preview_surface`]'s query to the engine, to take its turn as `turn` says, and
+    /// answer with its [`Answer`], without waiting for it, as [`Engine::send_request`] does for a plain
+    /// call.
     ///
     /// # Errors
     ///
     /// What [`Engine::send_request`] refuses.
-    pub fn send_has_preview_surface(&self) -> Result<Answer<bool>> {
-        self.send(Message::preview_holds())
+    pub fn send_has_preview_surface(&self, turn: PreviewTurn) -> Result<Answer<bool>> {
+        self.send(Message::preview_holds(turn))
     }
 
     /// Hand one call to the engine thread and answer with what its caller waits on.
@@ -690,14 +710,14 @@ fn run(mut app: Box<dyn CraftApp>, incoming: Receiver<Message>, closing: CancelT
             Message::Request { method, params, answer } => answer_call(answer, || app.request(&method, params)),
             Message::Frame { params, format, answer } => answer_call(answer, || app.frame(params, format)),
             Message::Mcp { line, answer } => answer_call(answer, || Ok(app.mcp(&line))),
-            Message::PreviewAttach { make, answer } => answer_call(answer, || gpu.attach_preview(make)),
-            Message::PreviewPresent { params, answer } => answer_call(answer, || gpu.present_preview(&mut *app, params)),
-            Message::PreviewPresentShown { params, answer } => answer_call(answer, || gpu.present_shown(&mut *app, params)),
-            Message::PreviewDetach { answer } => answer_call(answer, || {
+            Message::PreviewAttach { make, answer, .. } => answer_call(answer, || gpu.attach_preview(make)),
+            Message::PreviewPresent { params, answer, .. } => answer_call(answer, || gpu.present_preview(&mut *app, params)),
+            Message::PreviewPresentShown { params, answer, .. } => answer_call(answer, || gpu.present_shown(&mut *app, params)),
+            Message::PreviewDetach { answer, .. } => answer_call(answer, || {
                 gpu.detach_preview();
                 Ok(())
             }),
-            Message::PreviewHolds { answer } => answer_call(answer, || Ok(gpu.holds_preview())),
+            Message::PreviewHolds { answer, .. } => answer_call(answer, || Ok(gpu.holds_preview())),
             Message::Export { call } => export::run_export(
                 &mut *app,
                 call,
@@ -1184,8 +1204,7 @@ mod tests {
     /// The same surface, scripted to answer its first acquires with `acquisitions` — the script a
     /// present that timed out, or found the surface covered, is shown by.
     fn attach_acquisitions(engine: &Engine, size: (u32, u32), acquisitions: impl IntoIterator<Item = wgpu::CurrentSurfaceTexture>) {
-        let scripted = Scripted::new(size, acquisitions);
-        engine.attach_preview(Box::new(move |gpu| Surface::new(Box::new(scripted), gpu))).expect("a scripted surface attaches to the host's device");
+        engine.attach_preview(Scripted::new(size, acquisitions).maker()).expect("a scripted surface attaches to the host's device");
     }
 
     /// §17's empty answer: `present` with nothing attached, and `detach_preview` on an engine that
@@ -1274,25 +1293,54 @@ mod tests {
         assert_eq!(engine.has_preview_surface(), Err(closed()), "after close the query is refused as every call is");
     }
 
-    /// A present waits its turn behind a call that has the engine: handed over while the engine is
-    /// busy it is unanswered until the busy call ends, and runs before anything made after it
-    /// (plan §13, L3).
+    /// A present waits its turn behind a call that has the engine, in either turn, since no call but a
+    /// long job's is a job: handed over while the engine is busy it is unanswered until the busy call
+    /// ends, and runs before anything made after it (plan §13, L3).
     #[test]
     fn a_present_waits_its_turn_as_every_call_does() {
-        let (app, shared) = FakeApp::new();
-        let engine = Arc::new(Engine::start(app, GpuChoice::Preferred).unwrap());
-        attach_script(&engine, (8, 8));
-        let blocked = busy(&engine, &shared);
-        let waiting = engine.submit(Message::preview_present(Value::Null)).unwrap();
-        assert!(waiting.within(DEADLINE / 4).is_none(), "the present jumped the call the engine was running");
-        shared.released.open();
-        blocked.join().unwrap().unwrap();
-        assert_eq!(recv(&waiting), Ok(()), "the present ran once the engine was free");
-        engine.request("echo", Value::Null).unwrap();
-        let log = call(&engine, "log").unwrap();
-        let entries = log.as_array().unwrap();
-        assert_eq!(&entries[entries.len() - 3..entries.len() - 1], [json!(r#"present null"#), json!("echo null")], "the present ran in the order it was made");
-        engine.close().unwrap();
+        for turn in [PreviewTurn::InOrder, PreviewTurn::UnlessBusy] {
+            let (app, shared) = FakeApp::new();
+            let engine = Arc::new(Engine::start(app, GpuChoice::Preferred).unwrap());
+            attach_script(&engine, (8, 8));
+            let blocked = busy(&engine, &shared);
+            let waiting = engine.submit(Message::preview_present(Value::Null, turn)).unwrap();
+            assert!(waiting.within(DEADLINE / 4).is_none(), "the present jumped the call the engine was running ({turn:?})");
+            shared.released.open();
+            blocked.join().unwrap().unwrap();
+            assert_eq!(recv(&waiting), Ok(()), "the present ran once the engine was free ({turn:?})");
+            engine.request("echo", Value::Null).unwrap();
+            let log = call(&engine, "log").unwrap();
+            let entries = log.as_array().unwrap();
+            assert_eq!(
+                &entries[entries.len() - 3..entries.len() - 1],
+                [json!(r#"present null"#), json!("echo null")],
+                "the present ran in the order it was made"
+            );
+            engine.close().unwrap();
+        }
+    }
+
+    /// With no long job running, a preview call that asked not to wait answers as one that waits, call
+    /// for call: the same answers, the same surface held, and the same calls of the app.
+    #[test]
+    fn a_preview_call_that_does_not_wait_answers_as_one_that_waits_with_no_job_running() {
+        for turn in [PreviewTurn::InOrder, PreviewTurn::UnlessBusy] {
+            let (app, _shared) = FakeApp::new();
+            let engine = Engine::start(app, GpuChoice::Preferred).unwrap();
+            let size = || json!({ "how": "size" });
+            assert_eq!(engine.send_present(size(), turn).and_then(Answer::wait), Err(CraftError::gpu("no surface")), "{turn:?}");
+            let scripted = Scripted::new((16, 16), []);
+            assert_eq!(engine.send_attach_preview(scripted.clone().maker(), turn).and_then(Answer::wait), Ok(()), "{turn:?}");
+            assert_eq!(engine.send_has_preview_surface(turn).and_then(Answer::wait), Ok(true), "{turn:?}");
+            assert_eq!(engine.send_present(size(), turn).and_then(Answer::wait), Ok(()), "{turn:?}");
+            assert_eq!(engine.send_present_shown(size(), turn).and_then(Answer::wait), Ok(Presented::Skipped), "{turn:?}");
+            assert_eq!(engine.send_detach_preview(turn).and_then(Answer::wait), Ok(()), "{turn:?}");
+            assert_eq!(engine.send_has_preview_surface(turn).and_then(Answer::wait), Ok(false), "{turn:?}");
+            assert_eq!(scripted.holders(), 1, "the detach let the surface go ({turn:?})");
+            let drew = json!([r#"present {"how":"size"}"#, "surface (16, 16)", r#"present {"how":"size"}"#, "surface (16, 16)", "log null"]);
+            assert_eq!(call(&engine, "log"), Ok(drew), "{turn:?}");
+            engine.close().unwrap();
+        }
     }
 
     /// A panic inside the app's present is `Internal` with the session kept — §17: nothing a frame
@@ -1322,7 +1370,7 @@ mod tests {
         let engine = Engine::start(app, GpuChoice::Preferred).unwrap();
         let scripted = Scripted::new((8, 8), []);
         scripted.panic_when_dropped();
-        engine.attach_preview(Box::new(move |gpu| Surface::new(Box::new(scripted), gpu))).unwrap();
+        engine.attach_preview(scripted.maker()).unwrap();
         assert_eq!(engine.close(), Err(CraftError::Internal { message: "the scripted surface panicked as it was dropped".to_string() }));
         assert!(shared.dropped.load(Ordering::SeqCst), "the session was dropped after the surface");
     }

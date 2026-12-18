@@ -201,6 +201,34 @@ struct BoundarySmokeTests {
         await #expect(throws: CraftError.InvalidParams(detail: "that pointer names no layer")) {
             try await calls.made("attach_metal_layer") { try await attachMetalLayer(engine: engine, layer: 0) }
         }
+        // Each preview call that does not wait, with no job running, answers as the call that waits.
+        let holdsUnlessBusy = try await calls.made("Engine.has_preview_surface_with_turn") {
+            try await engine.hasPreviewSurfaceWithTurn(turn: .unlessBusy)
+        }
+        #expect(!holdsUnlessBusy, "a fresh engine answered that it previews")
+        try await calls.made("Engine.detach_preview_with_turn") {
+            try await engine.detachPreviewWithTurn(turn: .unlessBusy)
+        }
+        await #expect(throws: CraftError.Gpu(detail: "no surface")) {
+            try await calls.made("Engine.present_with_turn") {
+                try await engine.presentWithTurn(params: "{}", turn: .unlessBusy)
+            }
+        }
+        await #expect(throws: CraftError.Gpu(detail: "no surface")) {
+            _ = try await calls.made("Engine.present_shown_with_turn") {
+                try await engine.presentShownWithTurn(params: "{}", turn: .unlessBusy)
+            }
+        }
+        await #expect(throws: CraftError.Unsupported(detail: noWindow)) {
+            try await calls.made("Engine.attach_window_with_turn") {
+                try await engine.attachWindowWithTurn(id: 999_999, alpha: .opaque, turn: .unlessBusy)
+            }
+        }
+        await #expect(throws: CraftError.InvalidParams(detail: "that pointer names no layer")) {
+            try await calls.made("attach_metal_layer_with_turn") {
+                try await attachMetalLayerWithTurn(engine: engine, layer: 0, turn: .unlessBusy)
+            }
+        }
 
         // The GPU: an engine started for the CPU suspends and resumes, and the resume answers the
         // CPU's own reason, which is what the core says it answers when no device came.

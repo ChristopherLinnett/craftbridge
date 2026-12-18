@@ -737,7 +737,7 @@ mod tests {
         let mut lifecycle = GpuLifecycle::start(&mut app, GpuChoice::Preferred);
         let first = Scripted::new((8, 8), []);
         let watch = first.clone();
-        lifecycle.attach_preview(Box::new(move |gpu| Surface::new(Box::new(first), gpu))).expect("the first surface attaches");
+        lifecycle.attach_preview(first.maker()).expect("the first surface attaches");
         assert_eq!(watch.holders(), 2, "the lifecycle holds the first surface");
         let held_when_made = Arc::new(Mutex::new(None));
         let noted = held_when_made.clone();
