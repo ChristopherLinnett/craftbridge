@@ -1,11 +1,12 @@
 // The calls the guides show that Postcard Studio itself never makes: an engine with plug-ins or more fonts, a
-// preview ended, commands sent by their ids, the font listing, an engine ended, and the generic door a binding
-// to another language calls. Every Swift block of the guides is a run of a file this project compiles
-// (`cargo xtask guide-samples`), the app's own calls quoted from the app's own files; these few are compiled
-// into the Debug build alone, which the gate builds as it builds every configuration, so the Release build an
-// app ships holds none of them.
+// preview ended, a preview into a pixel buffer, commands sent by their ids, the font listing, an engine ended,
+// and the generic door a binding to another language calls. Every Swift block of the guides is a run of a file
+// this project compiles (`cargo xtask guide-samples`), the app's own calls quoted from the app's own files; these
+// few are compiled into the Debug build alone, which the gate builds as it builds every configuration, so the
+// Release build an app ships holds none of them.
 
 #if DEBUG
+    import CoreVideo
     import CraftBridge
     import CraftBridgeEffects
     import Foundation
@@ -27,6 +28,32 @@
     @MainActor
     func stopPreview(_ engine: EffectsEngine) async throws {
         try await engine.endPreview()
+    }
+
+    /// A pool of the buffers a preview draws into, each the size the app shows the preview at: 32BGRA, over an
+    /// IOSurface the GPU writes, and Metal-compatible.
+    func previewBuffers(width: Int, height: Int) -> CVPixelBufferPool? {
+        let attributes: [CFString: Any] = [
+            kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey: width,
+            kCVPixelBufferHeightKey: height,
+            kCVPixelBufferIOSurfacePropertiesKey: [String: Any](),
+            kCVPixelBufferMetalCompatibilityKey: true,
+        ]
+        var pool: CVPixelBufferPool?
+        CVPixelBufferPoolCreate(kCFAllocatorDefault, nil, attributes as CFDictionary, &pool)
+        return pool
+    }
+
+    /// Attaches a buffer of the pool as the target the engine's next present draws into: the pool hands out
+    /// only a buffer nobody holds, so never one the compositor is reading. Nothing when the pool has none to give.
+    @MainActor
+    func attachFreeBuffer(from pool: CVPixelBufferPool, to target: PreviewTarget) async throws -> CVPixelBuffer? {
+        var buffer: CVPixelBuffer?
+        CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &buffer)
+        guard let buffer else { return nil }
+        try await target.attach(buffer)
+        return buffer
     }
 
     /// Where EffectCraft's desktop would run a script, an app runs the engine's calls itself: one command

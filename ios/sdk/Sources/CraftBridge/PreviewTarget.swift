@@ -1,18 +1,25 @@
-// The layer an engine previews into, and whether the engine still draws on it.
+// The engine's one preview slot as an app previews into it, and whether the engine still draws there.
 
+import CoreVideo
 import CraftBridgeFFI
 import QuartzCore
 
-/// The layer an app previews an engine into, kept attached.
+/// The layer an app previews an engine into, kept attached, or a pixel buffer the app attached in its place:
+/// the owner of the engine's one preview slot.
 ///
 /// The engine reports whether it holds a preview surface (``Engine/hasPreviewSurface()``), and it
 /// drops that surface whenever it gives the GPU up (``Engine/suspendGpu()``) or loses the device,
 /// so a layer the app attached before the app went to the background draws nothing after
 /// ``Engine/resumeGpu()`` until it is attached again. The target remembers the last layer the app
-/// named and ``attach(_:)`` attaches it only when the engine is not previewing into it already —
+/// named and ``attach(_:)-(CAMetalLayer)`` attaches it only when the engine is not previewing into it already —
 /// because it holds no surface, or because the one it held was not this layer — and
 /// ``reattach()`` is how the controller asks for that after the GPU came back. An app that previews
 /// through a target never attaches a layer twice itself.
+///
+/// A pixel buffer attached through ``attach(_:)-(CVPixelBuffer)`` takes the slot from the layer, and the target
+/// forgets the layer, so its next layer attach attaches that layer again rather than draw into the buffer, and
+/// ``reattach()`` attaches nothing until the app names a layer again: nothing attaches a buffer again after the
+/// GPU came back, so the app attaches one itself.
 ///
 /// The target holds the layer weakly: the engine holds a retain of its own while attached, and an
 /// app's view is what decides how long its layer lives. Its attaches and its ending take turns, each
@@ -53,8 +60,21 @@ public final class PreviewTarget {
         }
     }
 
+    /// Attaches `buffer` in the layer's place, in the turn of the target's attaches and its ending: every later
+    /// `present` of the engine draws into the buffer, as ``Engine/attachPixelBuffer(_:)`` says. The target
+    /// forgets its layer before it asks, so whatever the attach answers, its next
+    /// ``attach(_:)-(CAMetalLayer)`` attaches that layer again rather than draw into the buffer.
+    ///
+    /// - Throws: what ``Engine/attachPixelBuffer(_:)`` throws.
+    public func attach(_ buffer: CVPixelBuffer) async throws {
+        try await inTurn {
+            self.layer = nil
+            try await self.engine.attachPixelBuffer(buffer)
+        }
+    }
+
     /// Attaches the last layer the app named again, unless the engine is previewing into it already.
-    /// Nothing to attach when no layer was shown or the app has let it go.
+    /// Nothing to attach when no layer was shown, the app has let it go, or a buffer was attached since.
     ///
     /// - Throws: what ``Engine/attachMetalLayer(_:)`` throws.
     public func reattach() async throws {
@@ -62,7 +82,8 @@ public final class PreviewTarget {
         try await attach(layer)
     }
 
-    /// Ends the preview: the engine gives its surface up, and the next ``attach(_:)`` attaches afresh.
+    /// Ends the preview: the engine gives its surface up, and the next ``attach(_:)-(CAMetalLayer)`` attaches
+    /// afresh.
     ///
     /// - Throws: what ``Engine/detachPreview()`` throws.
     public func detach() async throws {

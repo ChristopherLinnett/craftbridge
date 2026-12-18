@@ -114,6 +114,40 @@ By default the engine also lets its layer go when the app enters the background,
 
 An app that draws the frames into a texture or buffer of its own asks the engine how big to make it: `previewRequest(_:at:width:height:)` takes the box in pixels, the composition (the active one when left out) and the moment, and answers a `PreviewRequest`. Its `request` is the `frame` request that draws the composition with its own alpha, as large as fits the box and never above the composition's own pixels, which `frame(params:format:)` renders; `contentWidth` and `contentHeight` are the composition's pixel size, the size of the texture or buffer to draw it into; and `requestText` is `request` as the JSON text the engine wrote it in, which `frameJSON(params:format:)` takes, and so the same text Android answers for the same composition, moment and box. A box with a side below 1 throws `CraftError.InvalidParams` naming the side, and a composition that is not there throws as `frame` throws it.
 
+### Into a pixel buffer
+
+An app whose own compositor shows the frame, rather than Core Animation — as a binding to another language's interface does, whose texture is a pixel buffer — previews into a `CVPixelBuffer` it owns instead of a layer. This preview is the core engine's: a `PreviewTarget` of the core `Engine`, the owner of the engine's one preview slot, attaches the buffer with `attach(_:)`, and every `present(params:)` of the engine then draws the frame into the buffer's memory on the GPU, fitted and centred as on a layer, premultiplied, between transparent bars, and answers once the GPU has written it, which is when the app hands the buffer to its compositor. `EffectsEngine`'s own previews draw into a layer. Because the target attached the buffer, it knows the buffer holds the slot, and its next attach of a layer attaches that layer again rather than draw into the buffer.
+
+The buffer is `kCVPixelFormatType_32BGRA` over an IOSurface. Another format, a buffer with no IOSurface, and one the GPU cannot draw into are refused with `CraftError.InvalidParams` naming what each lacks, and an engine with no device refuses the attach with `CraftError.Gpu`, as it refuses a layer. The next present writes into the buffer, so attach one the compositor is not reading. A pool the app owns gives one, since it hands out only buffers nobody holds any more:
+
+```swift
+func previewBuffers(width: Int, height: Int) -> CVPixelBufferPool? {
+    let attributes: [CFString: Any] = [
+        kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
+        kCVPixelBufferWidthKey: width,
+        kCVPixelBufferHeightKey: height,
+        kCVPixelBufferIOSurfacePropertiesKey: [String: Any](),
+        kCVPixelBufferMetalCompatibilityKey: true,
+    ]
+    var pool: CVPixelBufferPool?
+    CVPixelBufferPoolCreate(kCFAllocatorDefault, nil, attributes as CFDictionary, &pool)
+    return pool
+}
+```
+
+```swift
+@MainActor
+func attachFreeBuffer(from pool: CVPixelBufferPool, to target: PreviewTarget) async throws -> CVPixelBuffer? {
+    var buffer: CVPixelBuffer?
+    CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &buffer)
+    guard let buffer else { return nil }
+    try await target.attach(buffer)
+    return buffer
+}
+```
+
+The engine holds the buffer it draws into until another is attached, and lets it go once the GPU has finished with it, so it goes back to the pool once the compositor lets go of it too. The engine lets the buffer go as well when it gives the GPU up for the background, as it lets a layer go, and the target attaches only a layer again when the app returns: attach a free buffer again then, before the next present.
+
 ## Export
 
 `export` starts a render of the composition to a movie file and answers an `ExportJob` at once — starting an export is never a wait. The sample's export, in `ExportRecipe.swift`, asks for the hardware video encoder where the phone has one through the `hardware` extra, and hands each progress report both to the system's background task and to the screen:
