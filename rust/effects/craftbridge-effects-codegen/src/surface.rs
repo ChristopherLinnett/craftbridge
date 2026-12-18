@@ -13,10 +13,11 @@
 //! a pure function of the pinned engine, the plugin and the pin, so a regeneration is byte for byte the
 //! file that was committed.
 //!
-//! The same registry is probed as the surface is built ([`build_and_probe`], [`crate::probe`]): each
-//! command is run on a confined headless session of two compositions to read whether it acts in the
-//! composition `comp` names, in the active one or in neither, and whether its steps fold under one
-//! `merge` key. The codegen reports the probe's verdicts with the surface, which lists none of them.
+//! The same registry is probed as the surface is built ([`build_and_probe`], [`crate::probe`]): in a
+//! child process of the codegen's own, each command is run on a confined headless session of two
+//! compositions to read whether it acts in the composition `comp` names, in the active one or in
+//! neither, and whether its steps fold under one `merge` key. The codegen reports the probe's verdicts
+//! with the surface, which lists none of them.
 
 use crate::model::{Command, Key, Surface, Tool};
 use crate::probe::Probe;
@@ -47,11 +48,12 @@ pub(crate) fn build(pin: &str) -> Result<Surface, String> {
     surface_of(pin, ENGINE_VERSION, command_specs(), tools::catalogue())
 }
 
-/// [`build`], and what the probe read of the same registry ([`crate::probe`]) as the surface was built.
+/// [`build`], and what the probe read of the same registry ([`crate::probe`]), in a child process of its
+/// own, as the surface was built.
 /// The verdicts are kept beside the surface, which lists none of them, so the surface is byte for byte
 /// what [`build`] makes.
 pub(crate) fn build_and_probe(pin: &str) -> Result<(Surface, Probe), String> {
-    Ok((build(pin)?, crate::probe::read(command_specs(), crate::probe::engine_door)?))
+    Ok((build(pin)?, crate::probe::contained(&mut crate::probe::child()?, &std::env::temp_dir())?))
 }
 
 /// Every command of the pinned engine, by id: the one reading of the registry that the surface file and

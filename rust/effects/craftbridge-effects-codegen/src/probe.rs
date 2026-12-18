@@ -40,12 +40,20 @@
 //!   where the confinement looks it up, fails in every send. The confinement checks the writes
 //!   EffectCraft lists (`crates/automation/src/confine.rs`:133-162), so a command that writes where it
 //!   names no path still writes there: Enable Logging opens its log in the system's temporary folder
-//!   (`crates/engine/src/cmd/app_more.rs`:384-395).
+//!   (`crates/engine/src/cmd/app_more.rs`:384-395), and a content-aware fill makes its output folder
+//!   there (`crates/engine/src/cmd/content_fill.rs`:139-153). So the codegen reads the registry in a
+//!   child process of its own ([`contained`]), whose temporary folder is a scratch folder removed when
+//!   the reading ends, and whatever a command writes past the confinement goes with it, which command
+//!   it is apart. The temporary folder is the one place outside its roots a run of the probe was
+//!   measured to write to.
 
 use effectcraft_automation::Backend;
 use effectcraft_engine::project::{ItemId, Project};
-use effectcraft_engine::{CommandSpec, EditorState, History, Session};
+use effectcraft_engine::{CommandSpec, EditorState, History, Session, command_specs};
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::Arc;
 
 /// The key the shared setup's last step is made under, which a send that reads its folding names.
@@ -58,7 +66,7 @@ const UNREPEATED: &str = "its sends read differently when sent again, so its rea
 pub(crate) const REFUSED: &str = "refused under confinement";
 
 /// Where a command acts, as the probe reads it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Verdict {
     /// In the composition `comp` names.
     Named,
@@ -73,7 +81,7 @@ pub(crate) enum Verdict {
 /// Whether a command folds its steps under one `merge` key, as the probe reads it. A step that stood
 /// apart shows only that it did for the probe's arguments — a command may fold for others — so the
 /// probe never reads that a command does not fold.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum Fold {
     /// Its step folds into the step before it that was made under the same key.
     Folds,
@@ -82,7 +90,7 @@ pub(crate) enum Fold {
 }
 
 /// What the probe read of one command.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Finding {
     pub(crate) id: String,
     pub(crate) verdict: Verdict,
@@ -90,7 +98,7 @@ pub(crate) struct Finding {
 }
 
 /// What the probe read of a registry, one finding for each command, by id.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Probe {
     pub(crate) findings: Vec<Finding>,
 }
@@ -152,6 +160,82 @@ pub(crate) type Door = fn(&mut Backend, &CommandSpec, Value) -> Result<Value, St
 /// The confined backend's door, the one an app's call goes through.
 pub(crate) fn engine_door(backend: &mut Backend, spec: &CommandSpec, params: Value) -> Result<Value, String> {
     backend.exec(spec.id, params).map_err(|error| error.to_string())
+}
+
+/// The codegen's command that is the child [`contained`] starts: it reads the pinned registry and writes
+/// what it read to the file [`FINDINGS`] names ([`write_findings`]).
+pub(crate) const COMMAND: &str = "probe";
+
+/// The variable through which [`contained`] names the file its child writes the findings to.
+const FINDINGS: &str = "CRAFTBRIDGE_PROBE_FINDINGS";
+
+/// What the probe reads of the pinned registry, read by the child process `child` starts, with its
+/// temporary folder (`TMPDIR`) a folder of its own inside a scratch folder made in `temp`. The scratch
+/// folder is removed when the reading ends, the child's failure included, so nothing a command wrote
+/// there outlives the reading (module docs). The child runs guarded, so it never outlives the codegen.
+pub(crate) fn contained(child: &mut Command, temp: &Path) -> Result<Probe, String> {
+    let scratch = scratch_in(temp)?;
+    let read = read_in_child(child, &scratch);
+    let removed = std::fs::remove_dir_all(&scratch).map_err(|error| format!("cannot remove the probe's scratch folder {}: {error}", scratch.display()));
+    match (read, removed) {
+        (Ok(probe), Ok(())) => Ok(probe),
+        (Err(error), Ok(())) | (Ok(_), Err(error)) => Err(error),
+        (Err(error), Err(left)) => Err(format!("{error}; and {left}")),
+    }
+}
+
+/// A new, empty scratch folder in `temp`, named for this process and its count of readings, so two
+/// readings at once never share one. A folder of that name can only be left by an ended process whose
+/// number this one now has, so it is removed first.
+fn scratch_in(temp: &Path) -> Result<PathBuf, String> {
+    static MADE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let count = MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let scratch = temp.join(format!("craftbridge-probe-{}-{count}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&scratch);
+    std::fs::create_dir(&scratch).map_err(|error| format!("cannot make the probe's scratch folder {}: {error}", scratch.display()))?;
+    Ok(scratch)
+}
+
+/// Run `child` with its temporary folder and its findings' file inside `scratch`, and read the findings.
+fn read_in_child(child: &mut Command, scratch: &Path) -> Result<Probe, String> {
+    let (temp, findings) = (scratch.join("temp"), scratch.join("findings.json"));
+    std::fs::create_dir(&temp).map_err(|error| format!("cannot make {}: {error}", temp.display()))?;
+    let output = craftbridge_process::guarded_output_of(child.env("TMPDIR", &temp).env(FINDINGS, &findings))?;
+    if !output.status.success() {
+        return Err(format!("the probe's child ended with {}: {}", output.status, String::from_utf8_lossy(&output.stderr).trim()));
+    }
+    let text = std::fs::read_to_string(&findings).map_err(|error| format!("cannot read the probe's findings {}: {error}", findings.display()))?;
+    serde_json::from_str(&text).map_err(|error| format!("the probe's findings {} do not read: {error}", findings.display()))
+}
+
+/// The child's side of [`contained`]: read the pinned registry and write what it read to the file
+/// [`FINDINGS`] names.
+pub(crate) fn write_findings() -> Result<String, String> {
+    let file = std::env::var_os(FINDINGS)
+        .map(PathBuf::from)
+        .ok_or_else(|| format!("`{COMMAND}` writes its findings to the file {FINDINGS} names, and none is named"))?;
+    let probe = read(command_specs(), engine_door)?;
+    let text = serde_json::to_string(&probe).map_err(|error| format!("the probe's findings do not serialize: {error}"))?;
+    std::fs::write(&file, text).map_err(|error| format!("cannot write {}: {error}", file.display()))?;
+    Ok(format!("{} holds what the probe read of {} commands", file.display(), probe.findings.len()))
+}
+
+/// The child the codegen starts to probe: the running codegen itself, with [`COMMAND`].
+#[cfg(not(test))]
+pub(crate) fn child() -> Result<Command, String> {
+    let program = std::env::current_exe().map_err(|error| format!("cannot find the running codegen to start the probe's child: {error}"))?;
+    let mut child = Command::new(program);
+    child.arg(COMMAND);
+    Ok(child)
+}
+
+/// In this crate's own tests the running program is the test binary, so the child is that binary
+/// running the one ignored test that is the probe's child.
+#[cfg(test)]
+pub(crate) fn child() -> Result<Command, String> {
+    let mut child = Command::new(std::env::current_exe().map_err(|error| error.to_string())?);
+    child.args(["--exact", "probe::tests::the_child_of_the_tests", "--ignored", "--test-threads=1"]);
+    Ok(child)
 }
 
 /// Read every command of `specs`, each sent through `door`.
@@ -666,6 +750,29 @@ mod tests {
         let item = |project: &Value, id: ItemId| project.pointer(&format!("/items/{}", id.0)).cloned().unwrap();
         assert_eq!(item(&sends.named.project, snapshot.target), item(&snapshot.before, snapshot.target), "the named composition changed");
         assert_ne!(item(&sends.named.project, snapshot.other), item(&snapshot.before, snapshot.other), "the active composition did not change");
+    }
+
+    /// The probe's child as this crate's tests start it ([`child`]).
+    #[test]
+    #[ignore = "the child the tests' probe starts, with the variables it sets"]
+    fn the_child_of_the_tests() {
+        write_findings().unwrap();
+    }
+
+    /// The scratch folder goes when a reading ends, with what the child wrote in its temporary folder,
+    /// whether the child succeeds or fails, and the child's temporary folder is inside it.
+    #[test]
+    fn the_scratch_folder_goes_with_what_the_child_wrote_however_the_child_ends() {
+        let temp = std::env::temp_dir().join(format!("craftbridge-probe-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&temp);
+        std::fs::create_dir_all(&temp).unwrap();
+        let script = |end: &str| format!("case \"$TMPDIR\" in \"{}\"/*) ;; *) exit 9 ;; esac; mkdir \"$TMPDIR/Logs\"; {end}", temp.display());
+        let succeeding = script(&format!("printf '{{\"findings\":[]}}' > \"${FINDINGS}\""));
+        assert_eq!(contained(Command::new("sh").args(["-c", &succeeding]), &temp), Ok(Probe { findings: vec![] }));
+        let failing = contained(Command::new("sh").args(["-c", &script("echo gone >&2; exit 3")]), &temp).unwrap_err();
+        assert!(failing.starts_with("the probe's child ended with exit status: 3: gone"), "{failing}");
+        assert_eq!(std::fs::read_dir(&temp).unwrap().count(), 0, "a scratch folder was left");
+        std::fs::remove_dir(&temp).unwrap();
     }
 
     /// The report says what the probe read in these words: the counts, the two lists of where commands

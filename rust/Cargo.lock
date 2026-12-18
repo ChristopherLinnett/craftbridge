@@ -1557,6 +1557,7 @@ name = "craftbridge-effects-codegen"
 version = "0.1.0"
 dependencies = [
  "craftbridge-effects",
+ "craftbridge-process",
  "effectcraft-automation",
  "effectcraft-engine",
  "serde",

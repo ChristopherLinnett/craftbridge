@@ -10,12 +10,14 @@
 //! craftbridge-effects-codegen docs <surface-file> <out-dir>
 //! craftbridge-effects-codegen version --pin <commit> <out-dir>
 //! craftbridge-effects-codegen diff <old> <new>
+//! craftbridge-effects-codegen probe
 //! ```
 //!
 //! `surface` writes `api-surface.json` into `<out-dir>` and reports, with what the file holds, what the
-//! probe read of the same registry ([`probe::Probe::report`]); `facade-model` the facade model — the
-//! surface as [`facade::plan`] decides its facades, for a generator in a language this crate holds no
-//! emitter of, from a surface file — `swift` one Swift file for each command namespace,
+//! probe read of the same registry ([`probe::Probe::report`]) in a child process of its own, which runs
+//! `probe` ([`probe::contained`]); `facade-model` the facade model — the surface as [`facade::plan`]
+//! decides its facades, for a generator in a language this crate holds no emitter of, from a surface
+//! file — `swift` one Swift file for each command namespace,
 //! `kotlin` one Kotlin file for each, in the package the `:effects` module declares, `docs` the Markdown
 //! command reference from a surface file — the one reader the file has, so reference and facades cannot
 //! disagree — and `version` the plugin's Rust file of the engine's version and pin.
@@ -66,10 +68,11 @@ fn run(args: &[OsString]) -> ExitCode {
             report(pin_text(pin).and_then(|pin| write_version(pin, Path::new(out_dir))))
         }
         [command, old, new] if command == "diff" => diff_files(Path::new(old), Path::new(new)),
+        [command] if command == probe::COMMAND => report(probe::write_findings()),
         _ => {
             say(
                 std::io::stderr(),
-                "usage: craftbridge-effects-codegen surface --pin <commit> <out-dir>\n       craftbridge-effects-codegen facade-model <surface-file> <out-dir>\n       craftbridge-effects-codegen swift <out-dir>\n       craftbridge-effects-codegen kotlin <out-dir>\n       craftbridge-effects-codegen docs <surface-file> <out-dir>\n       craftbridge-effects-codegen version --pin <commit> <out-dir>\n       craftbridge-effects-codegen diff <old> <new>",
+                "usage: craftbridge-effects-codegen surface --pin <commit> <out-dir>\n       craftbridge-effects-codegen facade-model <surface-file> <out-dir>\n       craftbridge-effects-codegen swift <out-dir>\n       craftbridge-effects-codegen kotlin <out-dir>\n       craftbridge-effects-codegen docs <surface-file> <out-dir>\n       craftbridge-effects-codegen version --pin <commit> <out-dir>\n       craftbridge-effects-codegen diff <old> <new>\n       craftbridge-effects-codegen probe",
             );
             ExitCode::FAILURE
         }
@@ -270,7 +273,7 @@ mod tests {
         assert!(text.contains("engine version `9.9.9`") && text.contains("### `text.fonts` — List fonts"), "{text}");
         assert_eq!(write_reference(&temp("no-surface-here"), &out), ExitCode::FAILURE);
         let _ = std::fs::remove_dir_all(&out);
-        let _ = std::fs::remove_dir_all(&from);
+        let _ = std::fs::remove_file(&from);
     }
 
     #[test]
@@ -285,7 +288,7 @@ mod tests {
         assert!(text.contains("\"id\": \"text.fonts\"") && text.contains("\"journal\": false") && text.contains("List fonts"), "{text}");
         assert_eq!(write_model(&temp("no-model-surface"), &out), ExitCode::FAILURE);
         let _ = std::fs::remove_dir_all(&out);
-        let _ = std::fs::remove_dir_all(&from);
+        let _ = std::fs::remove_file(&from);
     }
 
     #[test]
