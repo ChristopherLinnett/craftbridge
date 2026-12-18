@@ -370,7 +370,8 @@ pub(crate) fn refuse_unfinished(root: &Path) -> Result<(), String> {
 }
 
 /// The commit `HEAD` names, where every one of `paths` stands as it holds it: no change in the work tree or
-/// in the index, no file git does not track, an ignored one included, and each file it holds there byte for
+/// in the index, no file git does not track, an ignored one and Finder's `.DS_Store` included, since the
+/// put-back's `git clean` removes every such file as the update's own, and each file it holds there byte for
 /// byte as a checkout of it writes the file, since git reads a change its filters undo, as of line endings
 /// alone under `text=auto`, as no change. That commit then holds every byte a put-back brings back, and what
 /// git does not track there is the update's own to remove. Anything else is refused by name before anything
@@ -380,7 +381,7 @@ fn as_head_holds(root: &Path, paths: &[&str]) -> Result<String, String> {
     let named = |question: &[&str]| crate::git::listed(root, &[question, &["--"][..], paths].concat());
     let mut changed = named(&["diff", "--name-only", "-z", "HEAD"])?;
     changed.extend(named(&["diff", "--name-only", "-z", "--cached", "HEAD"])?);
-    changed.extend(crate::generate::untracked(root, paths, &[])?);
+    changed.extend(named(&["ls-files", "-z", "--others"])?);
     for file in named(&["ls-tree", "-r", "-z", "--name-only", "HEAD"])? {
         let checked_out = crate::git::output(root, &["cat-file", "--filters", &format!("HEAD:{file}")])?;
         if std::fs::read(root.join(&file)).ok() != Some(checked_out) {
@@ -2159,8 +2160,8 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
 
     /// The update starts only where everything steps 1 to 4 write stands as `HEAD` holds it, which is what it
     /// puts back from: a change in the work tree, one staged in the index alone, a file git does not track in a
-    /// generator's folder and one git ignores there are each refused by name, before any step or write, and no
-    /// marker is left.
+    /// generator's folder, one git ignores there and Finder's `.DS_Store`, which the put-back's `git clean` would
+    /// remove too, are each refused by name, before any step or write, and no marker is left.
     #[test]
     fn what_steps_1_to_4_write_must_stand_as_head_holds_it() {
         let registry = crate::generate::generators();
@@ -2173,8 +2174,10 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
         fake.tree.write(&format!("{first}/stray.txt"), "no commit holds it\n");
         fake.tree.write(".gitignore", "ignored.txt\n");
         fake.tree.write(&format!("{second}/ignored.txt"), "git ignores it\n");
+        fake.tree.write(&format!("{second}/.DS_Store"), [0_u8, 1]);
         let before = fake.changed();
-        let mut named = vec![format!("{first}/stray.txt"), format!("{second}/ignored.txt"), LOCK.to_string(), MANIFEST.to_string()];
+        let mut named =
+            vec![format!("{first}/stray.txt"), format!("{second}/ignored.txt"), format!("{second}/.DS_Store"), LOCK.to_string(), MANIFEST.to_string()];
         named.sort();
         assert_eq!(
             update(&fake, "2").unwrap_err(),

@@ -245,7 +245,7 @@ pub(crate) fn uncommitted(root: &Path, output_dir: &str) -> Result<Vec<String>, 
 
 /// The files under `folders` that `git ls-files --others` with `options` lists, bar the names no rule
 /// counts, as [`uncommitted`] says.
-pub(crate) fn untracked(root: &Path, folders: &[&str], options: &[&str]) -> Result<Vec<String>, String> {
+fn untracked(root: &Path, folders: &[&str], options: &[&str]) -> Result<Vec<String>, String> {
     if !crate::git::is_checkout(root) {
         return Ok(Vec::new());
     }
