@@ -95,14 +95,76 @@ public struct Corpus: Decodable, Sendable {
 
     /// The corpus `text` holds, parsed as TOML.
     public init(toml text: String) throws {
-        let json = try JSONValue(toml: text).jsonText()
-        self = try JSONDecoder().decode(Corpus.self, from: Data(json.utf8))
+        self = try decoded(Corpus.self, toml: text, of: "the corpus")
     }
 
     /// The corpus in `file`.
     public init(file: URL) throws {
         try self.init(toml: try String(contentsOf: file, encoding: .utf8))
     }
+}
+
+/// The cases of what a request takes from the answer of the request before it (`from_answer`), the file
+/// `from-answer.toml` beside the corpus: every runner's tests make each case through their runner's own carry and
+/// must give its outcome word for word, so the runners read a pointer and word a failure alike.
+public struct AnswerCases: Decodable, Sendable {
+    /// The cases, in the order the file has them.
+    public let cases: [AnswerCase]
+
+    private enum CodingKeys: String, CodingKey, CaseIterable { case cases = "case" }
+
+    /// The file the cases are in.
+    public static let file = conformanceFile("from-answer.toml")
+
+    /// Reads the file's one table, refusing a key the runner does not read.
+    public init(from decoder: any Decoder) throws {
+        let table = try decoder.table(CodingKeys.self, allowing: names(CodingKeys.self))
+        cases = try table.decode([AnswerCase].self, forKey: .cases)
+    }
+
+    /// The cases in `file`.
+    public init(file: URL) throws {
+        self = try decoded(AnswerCases.self, toml: try String(contentsOf: file, encoding: .utf8), of: "the cases")
+    }
+}
+
+/// One case: a request, the answer of the request before it, and what the request comes to.
+public struct AnswerCase: Decodable, Sendable {
+    /// What the case shows, which a failure names.
+    public let name: String
+    /// The request, as the corpus writes one.
+    public let call: Call
+    /// What the request before the call answered, or nil when no request came before it.
+    public let answer: JSONValue?
+    /// The parameters the request is then sent with, or the runner's failure, word for word.
+    public let outcome: Result<JSONValue, RunnerFailure>
+
+    private enum CodingKeys: String, CodingKey, CaseIterable { case name, call, answer, sent, fails }
+
+    /// Reads one case's table, refusing a key the runner does not read and a case that names neither or both of
+    /// `sent` and `fails`.
+    public init(from decoder: any Decoder) throws {
+        let table = try decoder.table(CodingKeys.self, allowing: names(CodingKeys.self))
+        name = try table.decode(String.self, forKey: .name)
+        call = try table.decode(Call.self, forKey: .call)
+        answer = try table.decodeIfPresent(JSONValue.self, forKey: .answer)
+        let sent = try table.decodeIfPresent(JSONValue.self, forKey: .sent)
+        let fails = try table.decodeIfPresent(String.self, forKey: .fails)
+        switch (sent, fails) {
+        case (let sent?, nil): outcome = .success(sent)
+        case (nil, let fails?): outcome = .failure(RunnerFailure(description: fails))
+        default:
+            let why = "the case `\(name)` names neither or both of `sent` and `fails`"
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: why))
+        }
+    }
+}
+
+/// The model `text` holds, a TOML document read through the JSON it holds, as every file of the corpus's folder
+/// is read, its refusals naming it as `file`.
+private func decoded<Model: Decodable>(_ model: Model.Type, toml text: String, of file: String) throws -> Model {
+    let json = try JSONValue(toml: text, of: file).jsonText()
+    return try JSONDecoder().decode(model, from: Data(json.utf8))
 }
 
 extension JSONValue {

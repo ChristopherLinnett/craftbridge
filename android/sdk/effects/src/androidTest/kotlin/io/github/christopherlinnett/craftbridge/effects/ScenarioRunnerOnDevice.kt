@@ -290,10 +290,9 @@ private val answerChecks =
         val taken = outcomeOf(context, scenarioWith(made + info("/0/result"), named))
         require(taken.failures.isEmpty() && taken.checks == 1) { "${taken.failures}" }
         val missing = outcomeOf(context, scenarioWith(made + info("/nope")))
-        val said = missing.failures.firstOrNull() ?: "none"
-        require(missing.failures.size == 1 && said.startsWith("step 0: the answer before the call holds nothing at \"/nope\": [{")) { said }
+        agreed(missing.failures, listOf("step 0: the answer before the call holds nothing at \"/nope\""), "a missing value's failures")
         val first = outcomeOf(context, scenarioWith(info("")))
-        agreed(first.failures, listOf("step 0: the answer before the call holds nothing at \"\": none"), "the first call's failures")
+        agreed(first.failures, listOf("step 0: there is no answer before the call to take \"\" from"), "the first call's failures")
         val listed = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"exec\"\nparams = [1]\nfrom_answer = { params = \"\" }\n"
         val refused = outcomeOf(context, scenarioWith(made + listed))
         agreed(refused.failures, listOf("step 0: `exec`: parameters that take from an answer must be a table"), "a listed call's failures")

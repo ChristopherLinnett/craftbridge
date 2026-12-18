@@ -48,6 +48,12 @@ private fun refusal(text: String): String? =
         refused.description
     }
 
+/**
+ * The cases of what a request takes from the answer before it, beside the corpus in the test APK's assets, which
+ * every runner's tests read.
+ */
+private const val ANSWER_CASES = "from-answer.toml"
+
 /** The one scenario of a corpus that holds one. */
 internal fun scenarioOf(text: String): Scenario = corpusOf(text).scenarios.single()
 
@@ -217,23 +223,25 @@ internal val corpusModelChecks: List<Case> =
                 date?.contains("the corpus holds a TOML value JSON has none for") == true,
             ) { "a date was answered ${date ?: "with no refusal"}" }
         },
-        Case("a pointer names a value by RFC 6901 and a missing one is null") {
-            val document =
-                obj(
-                    "a" to obj("b" to JSONValue.Array(listOf(num(1.0), obj("c" to str("x"))))),
-                    "k/l" to num(1.0),
-                    "m~n" to num(2.0),
-                    "" to num(3.0),
-                )
-            agreed(document.valueAt(""), document, "the pointer to the whole document")
-            agreed(document.valueAt("/a/b/1/c"), str("x"), "/a/b/1/c")
-            agreed(document.valueAt("/a/b/0"), num(1.0), "/a/b/0")
-            agreed(document.valueAt("/k~1l"), num(1.0), "/k~1l")
-            agreed(document.valueAt("/m~0n"), num(2.0), "/m~0n")
-            agreed(document.valueAt("/"), num(3.0), "an empty key is a key")
-            for (missing in listOf("/a/b/2", "/a/b/-1", "/a/b/x", "/z", "/a/b/0/c", "a")) {
-                agreed(document.valueAt(missing), null, "the value at $missing")
-            }
+        Case("every case of what a call takes from the answer before it comes out as $ANSWER_CASES says") { context ->
+            val cases = answerCasesOf(assetText(context, ANSWER_CASES))
+            require(cases.isNotEmpty()) { "$ANSWER_CASES holds no case" }
+            val wrong =
+                cases.mapNotNull { case ->
+                    val made =
+                        try {
+                            taking(case.call, case.call.params, case.answer) to null
+                        } catch (failure: RunnerFailure) {
+                            null to failure.description
+                        }
+                    if (made == (case.sent to case.fails)) {
+                        null
+                    } else {
+                        "${case.name}: sent ${made.first?.shown}, failed ${made.second}; " +
+                            "the table says sent ${case.sent?.shown}, failed ${case.fails}"
+                    }
+                }
+            require(wrong.isEmpty()) { wrong.joinToString("\n") }
         },
         Case("a call is stopped at the fraction of its frames and never before it has said how many it has") {
             require(!stopOf("{}").stops(100uL, 100uL)) { "a call with no fraction is stopped" }

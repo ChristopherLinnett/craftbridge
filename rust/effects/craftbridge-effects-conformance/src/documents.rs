@@ -52,8 +52,13 @@ pub(crate) fn set_aside(document: &mut Value, omit: &[String], entries: &[Entrie
     }
 }
 
-/// Removes the value at `pointer`, if there is one: the parent is found by the pointer's own rules.
+/// Removes the value at `pointer`, if there is one: `serde_json`'s own reader says whether there is, so an item
+/// of an array is named as RFC 6901 names one, which a number's own reading of the last key is not (it takes
+/// `01` and `+1`), and the parent is found by the pointer's own rules.
 fn remove(document: &mut Value, pointer: &str) {
+    if document.pointer(pointer).is_none() {
+        return;
+    }
     let Some((parent, key)) = pointer.rsplit_once('/') else { return };
     let key = key.replace("~1", "/").replace("~0", "~");
     match document.pointer_mut(parent) {
@@ -191,6 +196,9 @@ mod tests {
         let mut escaped = json!({"a/b": 1, "c~d": 2, "keep": 3});
         set_aside(&mut escaped, &["/a~1b".into(), "/c~0d".into()], &[], &[]);
         assert_eq!(escaped, json!({"keep": 3}));
+        let mut listed = json!({"list": [10, 11, 12]});
+        set_aside(&mut listed, &["/list/01".into(), "/list/+1".into(), "/list/2".into()], &[], &[]);
+        assert_eq!(listed, json!({"list": [10, 11]}), "an index is RFC 6901's, so `01` and `+1` name no item");
         // A reply that carries a document as text: the value inside it goes, the rest of the text stays.
         let mut reply = json!({"text": "{\"renderer\":{\"why\":\"y\",\"on\":true},\"n\":1}", "plain": "not json"});
         let within = [

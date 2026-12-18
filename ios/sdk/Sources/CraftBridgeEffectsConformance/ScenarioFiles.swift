@@ -66,12 +66,23 @@ extension JSONValue {
                 guard let next = fields[key] else { return nil }
                 found = next
             case .array(let items):
-                guard let at = Int(key), items.indices.contains(at) else { return nil }
+                guard let at = Self.arrayIndex(key), items.indices.contains(at) else { return nil }
                 found = items[at]
             default: return nil
             }
         }
         return found
+    }
+
+    /// The index into an array `token` names (RFC 6901): `0`, or ASCII digits with no leading zero, never with a
+    /// sign; nil for any other token. Swift's own reading of a number takes a sign and leading zeros, neither of
+    /// which names an item to the desktop runner's `serde_json`.
+    public static func arrayIndex(_ token: String) -> Int? {
+        let digits = UInt8(ascii: "0")...UInt8(ascii: "9")
+        guard !token.isEmpty, token.utf8.allSatisfy(digits.contains), token == "0" || !token.hasPrefix("0") else {
+            return nil
+        }
+        return Int(token)
     }
 
     /// The keys and indexes a pointer (RFC 6901) names, in order, each with its escapes read: none for the
@@ -91,7 +102,9 @@ extension Call {
     /// the folder's path written wherever they say `<container>`, under each key of `files` the text `read`
     /// answers for the file that key names, which is the file's own unless the caller reads another way, and
     /// under each key of `fromAnswer` the value at its pointer (RFC 6901) of `answer`, the answer of the
-    /// request just before it in its step, so a call names what that request answered as it answered it.
+    /// request just before it in its step, so a call names what that request answered as it answered it. What a
+    /// call takes from an answer is as `from-answer.toml` beside the corpus says, which every runner's tests hold
+    /// it to: the parameters must be a table before any pointer is read, and the keys are taken in their order.
     ///
     /// - Throws: ``CraftError/InvalidParams(detail:)`` for parameters that take a file and are no object,
     ///   ``CraftError/Io(detail:)`` for a file that does not read, and ``RunnerFailure`` for parameters that
@@ -122,13 +135,24 @@ extension Call {
         guard case .object(var fields) = sent else {
             throw RunnerFailure(description: "`\(method)`: parameters that take from an answer must be a table")
         }
-        for (name, pointer) in fromAnswer {
-            guard let taken = answer?.value(at: pointer) else {
-                let held = (try? answer?.jsonText()) ?? "none"
-                throw RunnerFailure(description: "the answer before the call holds nothing at \"\(pointer)\": \(held)")
+        for (name, pointer) in fromAnswer.sorted(by: { $0.key < $1.key }) {
+            let written = try literal(pointer)
+            guard let answer else {
+                throw RunnerFailure(description: "there is no answer before the call to take \(written) from")
+            }
+            guard let taken = answer.value(at: pointer) else {
+                throw RunnerFailure(description: "the answer before the call holds nothing at \(written)")
             }
             fields[name] = taken
         }
         return .object(fields)
     }
+}
+
+/// `text` as a JSON string literal, the one way every runner writes a pointer in a failure: as the desktop
+/// runner's `serde_json` writes one, which `JSONEncoder` writes too once it is told to leave a slash as it is.
+private func literal(_ text: String) throws -> String {
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .withoutEscapingSlashes
+    return String(decoding: try encoder.encode(text), as: UTF8.self)
 }

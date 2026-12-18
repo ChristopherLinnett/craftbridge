@@ -13,6 +13,7 @@ use craftbridge_core::{CraftApp, CraftError, PixelFormat};
 use craftbridge_effects::EffectCraftApp;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -119,12 +120,7 @@ fn make(app: &mut EffectCraftApp, call: &Call, before: &str, stdin: &str, contai
                     None => return Err(CraftError::invalid_params(format!("`{method}`: parameters that take a file must be an object")).into()),
                 };
             }
-            for (name, pointer) in from_answer {
-                let taken = answered(before, pointer).map_err(Unanswered::Runner)?;
-                let object =
-                    params.as_object_mut().ok_or_else(|| Unanswered::Runner(format!("`{method}`: parameters that take from an answer must be a table")))?;
-                object.insert(name.clone(), taken);
-            }
+            let params = taking(method, params, from_answer, before).map_err(Unanswered::Runner)?;
             match progress {
                 None => Ok(app.request(method, params)?.to_string()),
                 Some(progress) => with_progress(app, method, params, progress, hold).map(|answer| answer.to_string()),
@@ -147,16 +143,26 @@ fn make(app: &mut EffectCraftApp, call: &Call, before: &str, stdin: &str, contai
     }
 }
 
-/// The value at `pointer` (RFC 6901) of the answer the request before a call printed, `before`. An answer
-/// that holds nothing there fails the step as the runner's failure: the plug-in answered what it answered,
-/// and the corpus named a value it does not hold.
-fn answered(before: &str, pointer: &str) -> Result<Value, String> {
+/// `params`, the parameters of the request `method`, with each parameter `from_answer` names given the value at
+/// its pointer in the answer the request before the call printed, `before`, as `conformance/effects/from-answer.toml`
+/// says, which every runner's tests hold it to: the parameters must be a table before any pointer is read, and the
+/// names are taken in their order. The pointer is read by `serde_json`'s own RFC 6901 reader. A failure is the
+/// runner's, never the plug-in's: the plug-in answered what it answered, and the corpus named a value it does not
+/// hold.
+fn taking(method: &str, mut params: Value, from_answer: &BTreeMap<String, String>, before: &str) -> Result<Value, String> {
+    if from_answer.is_empty() {
+        return Ok(params);
+    }
+    let object = params.as_object_mut().ok_or_else(|| format!("`{method}`: parameters that take from an answer must be a table"))?;
     let answer = crate::documents::stream(before)?.into_iter().next();
-    answer
-        .as_ref()
-        .and_then(|answer| answer.pointer(pointer))
-        .cloned()
-        .ok_or_else(|| format!("the answer before the call holds nothing at {pointer:?}: {before}"))
+    for (name, pointer) in from_answer {
+        // `Value`'s own text of a string is a JSON string literal, the one way every runner writes a pointer.
+        let written = Value::from(pointer.as_str());
+        let held = answer.as_ref().ok_or_else(|| format!("there is no answer before the call to take {written} from"))?;
+        let taken = held.pointer(pointer).ok_or_else(|| format!("the answer before the call holds nothing at {written}"))?;
+        object.insert(name.clone(), taken.clone());
+    }
+    Ok(params)
 }
 
 /// A call that runs long: its answer, with the listener of the call told to stop once `progress` says so,
@@ -251,11 +257,50 @@ mod tests {
         let described: Value = serde_json::from_str(&answer.expect("runs")).expect("JSON");
         assert_eq!((described["id"].as_u64(), described["name"].as_str()), (Some(1), Some("First")), "{described}");
         let (_scratch, missing) = printed("", &format!("{made}{}", info("/nope")), "");
-        let why = missing.expect_err("the runner's failure");
-        assert!(why.starts_with("the answer before the call holds nothing at \"/nope\": [{"), "{why}");
+        assert_eq!(missing, Err("the answer before the call holds nothing at \"/nope\"".to_string()));
         let listed = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"exec\"\nparams = [1]\nfrom_answer = { params = \"\" }\n";
         let (_scratch, refused) = printed("", &format!("{made}{listed}"), "");
         assert_eq!(refused, Err("`exec`: parameters that take from an answer must be a table".to_string()));
+    }
+
+    /// Every case of `conformance/effects/from-answer.toml` comes out as it says, word for word, through the carry
+    /// this runner makes: the table the Swift and Kotlin runners' tests hold theirs to as well. The answer goes in
+    /// as the text the request before the call printed, none when no request came before it.
+    #[test]
+    fn every_case_of_what_a_call_takes_from_the_answer_before_it_comes_out_as_the_table_says() {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Cases {
+            case: Vec<Case>,
+        }
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Case {
+            name: String,
+            call: Call,
+            answer: Option<Value>,
+            sent: Option<Value>,
+            fails: Option<String>,
+        }
+        let file = crate::default_corpus().with_file_name("from-answer.toml");
+        let cases: Cases = toml::from_str(&std::fs::read_to_string(&file).expect("the table reads")).expect("the table parses");
+        assert!(!cases.case.is_empty(), "{} holds no case", file.display());
+        let wrong: Vec<String> = cases
+            .case
+            .iter()
+            .filter_map(|case| {
+                let Call::Request { method, params, from_answer, .. } = &case.call else { return Some(format!("{}: the call is no request", case.name)) };
+                let outcome = match (&case.sent, &case.fails) {
+                    (Some(sent), None) => Ok(sent.clone()),
+                    (None, Some(fails)) => Err(fails.clone()),
+                    _ => return Some(format!("{}: the case names neither or both of `sent` and `fails`", case.name)),
+                };
+                let before = case.answer.as_ref().map(Value::to_string).unwrap_or_default();
+                let made = taking(method, params.clone(), from_answer, &before);
+                (made != outcome).then(|| format!("{}: {made:?}, where the table says {outcome:?}", case.name))
+            })
+            .collect();
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 
     #[test]

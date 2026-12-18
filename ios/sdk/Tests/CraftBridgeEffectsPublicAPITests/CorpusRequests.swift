@@ -52,7 +52,7 @@ extension JSONValue {
             }
             return .object(fields)
         case .array(var items):
-            guard let at = Int(token), items.indices.contains(at) else { return self }
+            guard let at = Self.arrayIndex(token), items.indices.contains(at) else { return self }
             items[at] = rest.isEmpty ? .null : items[at].omitting(rest)
             return .array(items)
         default:

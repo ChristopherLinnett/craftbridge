@@ -483,12 +483,48 @@ internal fun JSONValue.valueAt(pointer: String): JSONValue? {
         found =
             when (val here = found) {
                 is JSONValue.Object -> here.entries[key]
-                is JSONValue.Array -> key.toIntOrNull()?.let { here.values.getOrNull(it) }
+                is JSONValue.Array -> arrayIndex(key)?.let { here.values.getOrNull(it) }
                 else -> null
             } ?: return null
     }
     return found
 }
+
+/**
+ * The index into an array [token] names (RFC 6901): `0`, or ASCII digits with no leading zero, never with a sign;
+ * null for any other token. Kotlin's own reading of a number takes a sign, leading zeros and the digits of every
+ * script, none of which names an item to the desktop runner's `serde_json`.
+ */
+private fun arrayIndex(token: String): Int? =
+    token.takeIf { it.isNotEmpty() && it.all { digit -> digit in '0'..'9' } && (it == "0" || !it.startsWith('0')) }?.toIntOrNull()
+
+/**
+ * One case of what a request takes from the answer of the request before it, as `from-answer.toml` beside the
+ * corpus holds it: the request, that answer (null when no request came before it), and either the parameters the
+ * request is then sent with or the runner's failure, word for word.
+ */
+internal data class AnswerCase(
+    /** What the case shows, which a failure names. */
+    val name: String,
+    val call: Call.Request,
+    val answer: JSONValue?,
+    val sent: JSONValue?,
+    val fails: String?,
+)
+
+/** The cases [text] holds, read as strictly as the corpus is: each names exactly one of `sent` and `fails`. */
+internal fun answerCasesOf(text: String): List<AnswerCase> =
+    Table(tomlDocument(text, "the cases"), setOf("case")).tables("case") { value ->
+        val table = Table(value, setOf("name", "call", "answer", "sent", "fails"))
+        val name = table.text("name")
+        val call = decodeCall(table.required("call")) as? Call.Request ?: throw RunnerFailure("the case `$name` makes no request")
+        val sent = table.value("sent")
+        val fails = table.textOrNull("fails")
+        if ((sent == null) == (fails == null)) {
+            throw RunnerFailure("the case `$name` names neither or both of `sent` and `fails`")
+        }
+        AnswerCase(name, call, table.value("answer"), sent, fails)
+    }
 
 /** The corpus's own scenario ids the plug-in runs, counted from the TOML document and not through the model or its filter. */
 internal fun pluginScenarioIds(text: String): List<String> =

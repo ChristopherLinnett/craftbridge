@@ -1,0 +1,165 @@
+# What a request of the corpus takes from the answer of the request before it (`from_answer`, which the
+# header of corpus.toml describes), held as data so that every runner takes it alike: the desktop runner's
+# tests (`host.rs`), the Swift tests (`CorpusModelTests`) and the Kotlin device checks
+# (`CorpusModelOnDevice.kt`) each make every case below through their runner's own carry, and must give its
+# outcome word for word.
+#
+# [[case]]   name, call (a request, as corpus.toml writes one), answer (what the request before the call
+#            answered; no key when no request came before it), and one of sent (the parameters the call is
+#            then sent with) or fails (the runner's failure, which ends the step)
+#
+# A pointer is read as RFC 6901 reads it: in each key, `~1` is a slash and then `~0` a tilde; a key of an
+# object is any text, digits with a leading zero among them; and an index into an array is `0` or ASCII
+# digits with no leading zero, never with a sign. Once a call takes anything from an answer its parameters
+# must be a table, which is checked before any pointer is read; the parameters are then taken in the order
+# of their names, and the first whose pointer finds nothing fails the step. A failure writes the pointer as
+# a JSON string literal, as serde_json writes one: Swift's JSONEncoder writes the same once it is told to
+# leave a slash as it is, and kotlinx.serialization writes it so.
+
+[[case]]
+name = "the empty pointer names the whole answer"
+call = { kind = "request", method = "exec", from_answer = { params = "" } }
+answer = { comp = 1 }
+sent = { params = { comp = 1 } }
+
+[[case]]
+name = "a key names a member of an object, and an index an item of an array"
+call = { kind = "request", method = "exec", from_answer = { at = "/a/b/1/c" } }
+answer = { a = { b = [1, { c = "x" }] } }
+sent = { at = "x" }
+
+[[case]]
+name = "0 is an index"
+call = { kind = "request", method = "exec", from_answer = { at = "/list/0" } }
+answer = { list = [10, 11] }
+sent = { at = 10 }
+
+[[case]]
+name = "digits with no leading zero are an index"
+call = { kind = "request", method = "exec", from_answer = { at = "/list/10" } }
+answer = { list = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }
+sent = { at = 10 }
+
+[[case]]
+name = "digits with a leading zero are no index"
+call = { kind = "request", method = "exec", from_answer = { at = "/list/01" } }
+answer = { list = [10, 11] }
+fails = 'the answer before the call holds nothing at "/list/01"'
+
+[[case]]
+name = "00 is no index"
+call = { kind = "request", method = "exec", from_answer = { at = "/list/00" } }
+answer = { list = [10, 11] }
+fails = 'the answer before the call holds nothing at "/list/00"'
+
+[[case]]
+name = "a plus sign is no index"
+call = { kind = "request", method = "exec", from_answer = { at = "/list/+1" } }
+answer = { list = [10, 11] }
+fails = 'the answer before the call holds nothing at "/list/+1"'
+
+[[case]]
+name = "a minus sign is no index, not even before 0"
+call = { kind = "request", method = "exec", from_answer = { at = "/list/-0" } }
+answer = { list = [10, 11] }
+fails = 'the answer before the call holds nothing at "/list/-0"'
+
+[[case]]
+name = "a digit outside ASCII is no index"
+call = { kind = "request", method = "exec", from_answer = { at = "/list/１" } }
+answer = { list = [10, 11] }
+fails = 'the answer before the call holds nothing at "/list/１"'
+
+[[case]]
+name = "the place after the last item, -, names no item"
+call = { kind = "request", method = "exec", from_answer = { at = "/list/-" } }
+answer = { list = [10, 11] }
+fails = 'the answer before the call holds nothing at "/list/-"'
+
+[[case]]
+name = "an index past the last item names nothing"
+call = { kind = "request", method = "exec", from_answer = { at = "/list/2" } }
+answer = { list = [10, 11] }
+fails = 'the answer before the call holds nothing at "/list/2"'
+
+[[case]]
+name = "digits with a leading zero are a key of an object"
+call = { kind = "request", method = "exec", from_answer = { at = "/00", other = "/0" } }
+answer = { "00" = "zero zero", "0" = "zero" }
+sent = { at = "zero zero", other = "zero" }
+
+[[case]]
+name = "~1 is a slash in a key, and ~0 a tilde"
+call = { kind = "request", method = "exec", from_answer = { slash = "/k~1l", tilde = "/m~0n" } }
+answer = { "k/l" = 1, "m~n" = 2 }
+sent = { slash = 1, tilde = 2 }
+
+[[case]]
+name = "~01 is the key ~1, since ~1 is read before ~0"
+call = { kind = "request", method = "exec", from_answer = { at = "/~01" } }
+answer = { "~1" = 6, "/" = 7 }
+sent = { at = 6 }
+
+[[case]]
+name = "an empty key is a key"
+call = { kind = "request", method = "exec", from_answer = { at = "/" } }
+answer = { "" = 3 }
+sent = { at = 3 }
+
+[[case]]
+name = "a key the answer does not hold names nothing"
+call = { kind = "request", method = "exec", from_answer = { at = "/z" } }
+answer = { a = 1 }
+fails = 'the answer before the call holds nothing at "/z"'
+
+[[case]]
+name = "nothing is inside a value that is neither a table nor an array"
+call = { kind = "request", method = "exec", from_answer = { at = "/a/0" } }
+answer = { a = 1 }
+fails = 'the answer before the call holds nothing at "/a/0"'
+
+[[case]]
+name = "a text that does not start with a slash is no pointer"
+call = { kind = "request", method = "exec", from_answer = { at = "a" } }
+answer = { a = 1 }
+fails = 'the answer before the call holds nothing at "a"'
+
+[[case]]
+name = "a value taken from the answer replaces the parameter written under its name"
+call = { kind = "request", method = "exec", params = { layer = 1, keep = true }, from_answer = { layer = "/instance" } }
+answer = { instance = 53 }
+sent = { layer = 53, keep = true }
+
+[[case]]
+name = "the parameters are taken in the order of their names, and the first that finds nothing fails"
+call = { kind = "request", method = "exec", from_answer = { b = "/nope", a = "/gone" } }
+answer = { x = 1 }
+fails = 'the answer before the call holds nothing at "/gone"'
+
+[[case]]
+name = "parameters that are no table are refused before any pointer is read"
+call = { kind = "request", method = "exec", params = [1], from_answer = { params = "/missing" } }
+answer = { x = 1 }
+fails = '`exec`: parameters that take from an answer must be a table'
+
+[[case]]
+name = "parameters that are no table are refused before the answer is looked for"
+call = { kind = "request", method = "exec", params = [1], from_answer = { params = "" } }
+fails = '`exec`: parameters that take from an answer must be a table'
+
+[[case]]
+name = "parameters that take nothing from an answer are sent as written, whatever their shape"
+call = { kind = "request", method = "exec", params = [1] }
+answer = { x = 1 }
+sent = [1]
+
+[[case]]
+name = "a call that takes from an answer needs a request before it"
+call = { kind = "request", method = "exec", from_answer = { at = "" } }
+fails = 'there is no answer before the call to take "" from'
+
+[[case]]
+name = "a failure writes the pointer as a JSON string literal"
+call = { kind = "request", method = "exec", from_answer = { at = "/a\"b\\c\nd\te\u0001f/é" } }
+answer = { x = 1 }
+fails = 'the answer before the call holds nothing at "/a\"b\\c\nd\te\u0001f/é"'

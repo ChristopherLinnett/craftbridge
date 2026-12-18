@@ -165,15 +165,26 @@ import Testing
         #expect(date?.contains("the corpus holds a TOML value JSON has none for") == true, "\(date ?? "")")
     }
 
-    @Test func aPointerNamesAValueByRFC6901AndAMissingOneIsNil() {
-        let document: JSONValue = ["a": ["b": [1, ["c": "x"]]], "k/l": 1, "m~n": 2, "": 3]
-        #expect(document.value(at: "") == document)
-        #expect(document.value(at: "/a/b/1/c") == "x")
-        #expect(document.value(at: "/a/b/0") == 1)
-        #expect(document.value(at: "/k~1l") == 1 && document.value(at: "/m~0n") == 2)
-        #expect(document.value(at: "/") == 3, "an empty key is a key")
-        for missing in ["/a/b/2", "/a/b/-1", "/a/b/x", "/z", "/a/b/0/c", "a"] {
-            #expect(document.value(at: missing) == nil, "\(missing)")
+    /// Every case of `from-answer.toml` comes out as it says, word for word, through the carry both Swift runners
+    /// make: the table the desktop and Kotlin runners' tests hold theirs to as well.
+    @Test func everyCaseOfWhatACallTakesFromTheAnswerBeforeItComesOutAsTheTableSays() throws {
+        let cases = try AnswerCases(file: AnswerCases.file).cases
+        #expect(!cases.isEmpty, "\(AnswerCases.file.lastPathComponent) holds no case")
+        for one in cases {
+            guard case .request(let method, let params, let files, _, let fromAnswer) = one.call else {
+                Issue.record("\(one.name): the call is no request")
+                continue
+            }
+            let made: Result<JSONValue, RunnerFailure>
+            let folder = FileManager.default.temporaryDirectory
+            do {
+                made = .success(
+                    try Call.parameters(
+                        of: method, params, files: files, in: folder, taking: fromAnswer, from: one.answer))
+            } catch let failure as RunnerFailure {
+                made = .failure(failure)
+            }
+            #expect(made == one.outcome, "\(one.name)")
         }
     }
 

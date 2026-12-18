@@ -376,12 +376,9 @@ private let scenarioFolders = runFolder(scenarioFoldersName)
             try scenario(calls: made + info("/0/result"), named))
         #expect(taken.failures.isEmpty && taken.checks == 1, "\(taken.failures)")
         let missing = await ScenarioRunner(root: scenarioFolders).run(try scenario(calls: made + info("/nope")))
-        let said = missing.failures.first ?? "none"
-        #expect(
-            missing.failures.count == 1
-                && said.hasPrefix(#"step 0: the answer before the call holds nothing at "/nope": [{"#), "\(said)")
+        #expect(missing.failures == [#"step 0: the answer before the call holds nothing at "/nope""#])
         let first = await ScenarioRunner(root: scenarioFolders).run(try scenario(calls: info("")))
-        #expect(first.failures == [#"step 0: the answer before the call holds nothing at "": none"#])
+        #expect(first.failures == [#"step 0: there is no answer before the call to take "" from"#])
         let listed =
             "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"exec\"\nparams = [1]\n"
             + "from_answer = { params = \"\" }\n"
