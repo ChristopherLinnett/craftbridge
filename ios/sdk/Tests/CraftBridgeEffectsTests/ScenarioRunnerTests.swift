@@ -377,8 +377,9 @@ private let scenarioFolders = runFolder(scenarioFoldersName)
         #expect(taken.failures.isEmpty && taken.checks == 1, "\(taken.failures)")
         let missing = await ScenarioRunner(root: scenarioFolders).run(try scenario(calls: made + info("/nope")))
         #expect(missing.failures == [#"step 0: the answer before the call holds nothing at "/nope""#])
-        let first = await ScenarioRunner(root: scenarioFolders).run(try scenario(calls: info("")))
-        #expect(first.failures == [#"step 0: there is no answer before the call to take "" from"#])
+        // A call that takes from an answer first in its step never runs: the corpus is refused as it is read.
+        let first = RunnerFailure(description: "`exec`: a call takes from an answer only straight after a request")
+        #expect(throws: first) { try scenario(calls: info("")) }
         let listed =
             "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"exec\"\nparams = [1]\n"
             + "from_answer = { params = \"\" }\n"

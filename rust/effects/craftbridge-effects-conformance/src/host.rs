@@ -282,6 +282,7 @@ mod tests {
             name: String,
             call: Call,
             answer: Option<Value>,
+            before: Option<String>,
             sent: Option<Value>,
             fails: Option<String>,
         }
@@ -298,9 +299,14 @@ mod tests {
                     (None, Some(fails)) => Err(fails.clone()),
                     _ => return Some(format!("{}: the case names neither or both of `sent` and `fails`", case.name)),
                 };
+                if case.before.as_deref().is_some_and(|kind| kind != "frame" && kind != "mcp") {
+                    return Some(format!("{}: the call before it is a frame or an mcp line, or a request when `before` is not given", case.name));
+                }
                 let before = case.answer.as_ref().map(Value::to_string).unwrap_or_default();
-                // The corpus is refused before any call is made, so a name it refuses is the case's outcome.
-                let made = crate::corpus::refused_name(&case.call).map_or_else(|| taking(method, params.clone(), from_answer, &before), Err);
+                // The corpus is refused before any call is made, so what its reader refuses is the case's outcome.
+                let after_request = case.answer.is_some() && case.before.is_none();
+                let refused = crate::corpus::refused_carry(&case.call, after_request).or_else(|| crate::corpus::refused_name(&case.call));
+                let made = refused.map_or_else(|| taking(method, params.clone(), from_answer, &before), Err);
                 (made != outcome).then(|| format!("{}: {made:?}, where the table says {outcome:?}", case.name))
             })
             .collect();

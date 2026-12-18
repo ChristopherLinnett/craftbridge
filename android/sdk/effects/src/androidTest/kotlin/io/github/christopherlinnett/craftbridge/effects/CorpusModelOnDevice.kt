@@ -92,7 +92,12 @@ private fun refusedCorpora(): List<Pair<String, String>> =
             "the key `files` holds [\"a.jsonl\"], not a table",
         corpusOfOneStep().replace("method = \"info\"", "method = \"info\"\nfrom_answer = { comp = 1 }") to
             "the parameter `comp` holds 1, not a pointer",
-        corpusOfOneStep("params = { run = { \"\\u00E9\" = 1 } }") to "`info`: the parameter name \"\u00e9\" is not ASCII",
+        corpusOfOneStep("params = { \"\\u00E9\" = 1 }") to "`info`: the parameter name \"\u00e9\" is not ASCII",
+        corpusOfOneStep("from_answer = { at = \"\" }") to "`info`: a call takes from an answer only straight after a request",
+        corpusOfOneStep("from_answer = { at = \"\" }").replace(
+            "[[scenario.step.call]]\nkind = \"request\"",
+            "[[scenario.step.call]]\nkind = \"mcp\"\n[[scenario.step.call]]\nkind = \"request\"",
+        ) to "`info`: a call takes from an answer only straight after a request",
         corpusOfOneStep().replace(
             "kind = \"request\"\nmethod = \"info\"",
             "kind = \"frame\"\nformat = \"png\"\nout = \"a.png\"\nparams = { \"\\u00E9\" = 1 }",
@@ -112,7 +117,8 @@ private fun refusedCorpora(): List<Pair<String, String>> =
 private val everyKey =
     corpusOfOneStep(
         "progress = { cancel_at = 0.5 }\nfiles = { script = \"a.jsonl\" }\nfrom_answer = { comp = \"/comp\" }",
-        step = "args = [\"x\"]\nfails = true\nstdin = [\"l\"]",
+        // The call that takes from an answer comes straight after a request, as the reader asks.
+        step = "args = [\"x\"]\nfails = true\nstdin = [\"l\"]\n[[scenario.step.call]]\nkind = \"request\"\nmethod = \"info\"",
     ) +
         """
         [[scenario.expect]]
@@ -182,7 +188,7 @@ internal val corpusModelChecks: List<Case> =
             val scenario = scenarioOf(everyKey)
             val step = scenario.steps.single()
             agreed(step.stdin, listOf("l"), "the step's input")
-            val call = step.calls.single() as Call.Request
+            val call = step.calls.last() as Call.Request
             agreed(call.files, mapOf("script" to "a.jsonl"), "the call's files")
             agreed(call.progress, Stop(0.5), "the call's stop")
             agreed(call.fromAnswer, mapOf("comp" to "/comp"), "what the call takes from the answer before it")

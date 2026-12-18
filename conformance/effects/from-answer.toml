@@ -4,9 +4,10 @@
 # (`CorpusModelOnDevice.kt`) each read every case's call as their runner reads the corpus and make it through
 # its own carry, and must give its outcome word for word.
 #
-# [[case]]   name, call (a request, as corpus.toml writes one), answer (what the request before the call
-#            answered; no key when no request came before it), and one of sent (the parameters the call is
-#            then sent with) or fails (the runner's failure, which ends the step)
+# [[case]]   name, call (a request, as corpus.toml writes one), answer (what the call just before it in its
+#            step printed; no key when it is the step's first call), before (the kind of that call when it is
+#            no request: "frame" or "mcp"), and one of sent (the parameters the call is then sent with) or
+#            fails (the runner's failure, which ends the step)
 #
 # A pointer is read as RFC 6901 reads it: in each key, `~1` is a slash and then `~0` a tilde; a key of an
 # object is any text, digits with a leading zero among them; and an index into an array is `0` or ASCII
@@ -16,17 +17,21 @@
 # a JSON string literal, as serde_json writes one: Swift's JSONEncoder writes the same once it is told to
 # leave a slash as it is, and kotlinx.serialization writes it so.
 #
-# A parameter's name, a key of the call's params at any depth, of its from_answer or of its files, is
-# ASCII, as the engine's own names are: two ASCII names are one name only when they are the same text, so
-# no platform's map can take two of them for one, which one that compares text by canonical equivalence
-# does with two spellings of an accent. A runner refuses a call that names one outside ASCII when it reads
-# the corpus, before the call is made: `<method>`: the parameter name "<name>" is not ASCII (`frame` for a
-# frame's parameters), the name being the first outside ASCII in the order of its Unicode scalars (UTF-8
-# byte order) and written as a JSON string literal, as a pointer is. An answer's keys are the engine's data
-# and may be any text: a pointer is read as its Unicode scalars, as serde_json reads it, so a slash or `~1`
-# before a combining mark is still one, and a token names the member whose key has the same scalars, so a
-# composed and a decomposed accent are two keys. A case that turns on which scalars a text holds writes them
-# with TOML's escapes.
+# A runner refuses two things when it reads the corpus, before any call is made, the first of them first.
+# A call that takes from an answer and is not straight after a request in its step, as the corpus writes the
+# step (first in it, or after a frame or a line of MCP): `<method>`: a call takes from an answer only straight
+# after a request. So no runner tells at run time which call answered last, and one that leaves a frame or a
+# line of MCP out of a step cannot reach back past it. And an argument's name outside ASCII, a top key of the
+# call's params, of its from_answer or of its files, whose keys name the parameters the files' texts are
+# given as: `<method>`: the parameter name "<name>" is not ASCII (`frame` for a frame's parameters), the name
+# being the first outside ASCII in the order of its Unicode scalars (UTF-8 byte order) and written as a JSON
+# string literal, as a pointer is. Two ASCII names are one name only when they are the same text, so no
+# platform's map can take two of them for one, which one that compares text by canonical equivalence does
+# with two spellings of an accent. A key inside an argument's value is data, such as a template's control
+# names, and is sent as written. An answer's keys are the engine's data too and may be any text: a pointer is
+# read as its Unicode scalars, as serde_json reads it, so a slash or `~1` before a combining mark is still
+# one, and a token names the member whose key has the same scalars, so a composed and a decomposed accent are
+# two keys. A case that turns on which scalars a text holds writes them with TOML's escapes.
 
 [[case]]
 name = "the empty pointer names the whole answer"
@@ -209,10 +214,16 @@ answer = { comp = 1 }
 fails = "`exec`: the parameter name \"e\u0301\" is not ASCII"
 
 [[case]]
-name = "a name outside ASCII inside a parameter's value is refused too"
-call = { kind = "request", method = "exec", params = { command = "comp.new", params = { "\u00E9" = 1 } } }
+name = "a key outside ASCII inside an argument's value is data, a template's control name, and is sent as written"
+call = { kind = "request", method = "template.open", params = { template = "card.ectemplate", values = { "Caf\u00E9" = "x" } } }
 answer = { x = 1 }
-fails = "`exec`: the parameter name \"\u00E9\" is not ASCII"
+sent = { template = "card.ectemplate", values = { "Caf\u00E9" = "x" } }
+
+[[case]]
+name = "only the arguments' names are read: the Kelvin sign is refused, and the accent inside its value is data"
+call = { kind = "request", method = "exec", params = { K = {}, "\u212A" = { "\u00E9" = 1 } } }
+answer = { x = 1 }
+fails = "`exec`: the parameter name \"\u212A\" is not ASCII"
 
 [[case]]
 name = "the name of a parameter a file gives is a name too"
@@ -233,9 +244,9 @@ answer = { x = 1 }
 fails = '`exec`: parameters that take from an answer must be a table'
 
 [[case]]
-name = "parameters that are no table are refused before the answer is looked for"
+name = "a call first in its step is refused when the corpus is read, before its parameters' shape is looked at"
 call = { kind = "request", method = "exec", params = [1], from_answer = { params = "" } }
-fails = '`exec`: parameters that take from an answer must be a table'
+fails = "`exec`: a call takes from an answer only straight after a request"
 
 [[case]]
 name = "parameters that take nothing from an answer are sent as written, whatever their shape"
@@ -244,9 +255,23 @@ answer = { x = 1 }
 sent = [1]
 
 [[case]]
-name = "a call that takes from an answer needs a request before it"
+name = "a call that takes from an answer is refused first in its step"
 call = { kind = "request", method = "exec", from_answer = { at = "" } }
-fails = 'there is no answer before the call to take "" from'
+fails = "`exec`: a call takes from an answer only straight after a request"
+
+[[case]]
+name = "a call that takes from an answer is refused after a frame, which printed its size"
+call = { kind = "request", method = "exec", params = { command = "comp.new" }, from_answer = { params = "" } }
+answer = { width = 8, height = 6 }
+before = "frame"
+fails = "`exec`: a call takes from an answer only straight after a request"
+
+[[case]]
+name = "a call that takes from an answer is refused after a line of MCP, whatever it replied"
+call = { kind = "request", method = "info", from_answer = { at = "/result" } }
+answer = { jsonrpc = "2.0", id = 1, result = { protocolVersion = "x" } }
+before = "mcp"
+fails = "`info`: a call takes from an answer only straight after a request"
 
 [[case]]
 name = "a failure writes the pointer as a JSON string literal"

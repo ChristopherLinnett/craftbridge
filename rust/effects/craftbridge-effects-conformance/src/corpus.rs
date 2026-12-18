@@ -408,14 +408,9 @@ fn scenario_errors(scenario: &Scenario) -> Vec<String> {
             {
                 errors.push(format!("{id}: step {index} cancels at {at}, which must be a fraction of the frames above 0 and up to 1"));
             }
-            // Every runner keeps the answer of the request before a call, and a line of MCP or a frame is no
-            // request: a phone's runner that leaves one out would take from another answer than this one does.
             let before = place.checked_sub(1).and_then(|before| step.calls.get(before));
-            if let Call::Request { from_answer, .. } = call
-                && !from_answer.is_empty()
-                && !matches!(before, Some(Call::Request { .. }))
-            {
-                errors.push(format!("{id}: step {index}, call {place} takes from the answer of the request before it, and none is before it"));
+            if let Some(refusal) = refused_carry(call, matches!(before, Some(Call::Request { .. }))) {
+                errors.push(format!("{id}: step {index}, call {place}: {refusal}"));
             }
             if let Some(refusal) = refused_name(call) {
                 errors.push(format!("{id}: step {index}, call {place}: {refusal}"));
@@ -458,34 +453,36 @@ fn scenario_errors(scenario: &Scenario) -> Vec<String> {
     errors
 }
 
-/// Why every runner refuses `call` when it reads the corpus, if it does: a name of its parameters that is not
-/// ASCII, the first in the order of its Unicode scalars, which is a `String`'s own order. The names are the keys
-/// of its `params` at any depth, of its `from_answer` and of its `files`. Two ASCII names are one name only when
-/// they are the same text, so no runner's map can take two of them for one, which a platform that compares text
-/// by canonical equivalence would do with two spellings of one accent. `conformance/effects/from-answer.toml`
+/// Why every runner refuses `call` when it reads the corpus, if it does, where `after_request` says whether the
+/// call just before it in its step, as the corpus writes the step, is a request: a call takes from an answer only
+/// there. So no runner has to tell at run time which call answered last, and a runner that leaves a frame or a
+/// line of MCP out of a step cannot reach back past it to an older answer. `conformance/effects/from-answer.toml`
 /// holds the refusal word for word.
+pub(crate) fn refused_carry(call: &Call, after_request: bool) -> Option<String> {
+    match call {
+        Call::Request { method, from_answer, .. } if !from_answer.is_empty() && !after_request => {
+            Some(format!("`{method}`: a call takes from an answer only straight after a request"))
+        }
+        _ => None,
+    }
+}
+
+/// Why every runner refuses `call` when it reads the corpus, if it does: an argument's name that is not ASCII,
+/// the first in the order of its Unicode scalars, which is a `String`'s own order. The arguments' names are the
+/// top keys of its `params`, of its `from_answer` and of its `files`, whose keys name the parameters the files'
+/// texts are given as. Two ASCII names are one name only when they are the same text, so no runner's map can take
+/// two of them for one, which a platform that compares text by canonical equivalence would do with two spellings
+/// of one accent. A key inside an argument's value is data, such as a template's control names, and is passed as
+/// written. `conformance/effects/from-answer.toml` holds the refusal word for word.
 pub(crate) fn refused_name(call: &Call) -> Option<String> {
     let (said, params, named) = match call {
         Call::Request { method, params, files, from_answer, .. } => (method.as_str(), params, from_answer.keys().chain(files.keys()).collect()),
         Call::Frame { params, .. } => ("frame", params, Vec::new()),
         Call::Mcp {} => return None,
     };
-    let mut names: Vec<&String> = named;
-    keys_of(params, &mut names);
-    let name = names.into_iter().filter(|name| !name.is_ascii()).min()?;
+    let argued = params.as_object().into_iter().flat_map(serde_json::Map::keys);
+    let name = argued.chain::<Vec<&String>>(named).filter(|name| !name.is_ascii()).min()?;
     Some(format!("`{said}`: the parameter name {} is not ASCII", Value::from(name.as_str())))
-}
-
-/// Every key of `value`, at any depth, added to `keys`.
-fn keys_of<'a>(value: &'a Value, keys: &mut Vec<&'a String>) {
-    match value {
-        Value::Object(fields) => fields.iter().for_each(|(key, inner)| {
-            keys.push(key);
-            keys_of(inner, keys);
-        }),
-        Value::Array(items) => items.iter().for_each(|item| keys_of(item, keys)),
-        _ => {}
-    }
 }
 
 /// The paths of a call inside the scenario's folder.
@@ -652,20 +649,24 @@ reference_frame = 0
                 if none.is_empty() && taken.get("params").map(String::as_str) == Some("")),
             "{calls:?}"
         );
-        let refused = "step 0, call 1 takes from the answer of the request before it, and none is before it";
+        let refused = "step 0, call 1: `exec`: a call takes from an answer only straight after a request";
         assert!(errors(&after("[[scenario.step.call]]\nkind = \"mcp\"\n")).contains(&refused.replace("call 1", "call 2")));
+        let frame = "[[scenario.step.call]]\nkind = \"frame\"\nformat = \"png\"\nout = \"a.png\"\n";
+        assert!(errors(&after(frame)).contains(&refused.replace("call 1", "call 2")), "{}", errors(&after(frame)));
         let first = GOOD.replace("method = \"info\"\n", "method = \"info\"\nfrom_answer = { params = \"\" }\n");
-        assert!(errors(&first).contains(&refused.replace("call 1", "call 0")), "{}", errors(&first));
+        assert!(errors(&first).contains(&refused.replace("call 1", "call 0").replace("`exec`", "`info`")), "{}", errors(&first));
         assert!(errors(&after("").replace("from_answer = { params = \"\" }", "from_answer = { params = 1 }")).contains("does not parse"));
     }
 
-    /// The corpus is refused when it reads a call whose parameters name anything outside ASCII, whether a key of
-    /// its parameters, of what it takes from an answer or of its files, or a frame's; the line is the table's.
+    /// The corpus is refused when it reads a call whose arguments are named outside ASCII, whether a top key of its
+    /// parameters, of what it takes from an answer or of its files, or a frame's; the line is the table's. A key
+    /// inside an argument's value is data, and is no name.
     #[test]
     fn a_parameter_name_outside_ascii_is_refused_when_the_corpus_is_read() {
         let named = |key: &str| GOOD.replace("method = \"info\"\n", &format!("method = \"info\"\n{key}\n"));
         let refused = |name: &str| format!("T5: step 0, call 0: `info`: the parameter name \"{name}\" is not ASCII");
-        assert!(errors(&named("params = { run = { \"\\u00E9\" = 1 } }")).contains(&refused("\u{e9}")));
+        assert!(errors(&named("params = { \"\\u00E9\" = 1 }")).contains(&refused("\u{e9}")));
+        assert!(!errors(&named("params = { run = { \"\\u00E9\" = 1 } }")).contains("not ASCII"), "a key inside a value is data");
         assert!(errors(&named("from_answer = { \"\\u212A\" = \"/k\", Z = \"/z\" }")).contains(&refused("\u{212a}")));
         assert!(errors(&named("files = { \"\\uE000\" = \"a.jsonl\", \"\\U00010000\" = \"b.jsonl\" }")).contains(&refused("\u{e000}")));
         let frame =

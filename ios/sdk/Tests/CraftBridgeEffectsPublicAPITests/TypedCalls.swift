@@ -20,7 +20,7 @@ private func needed<Value>(_ value: Value?) throws -> Value {
 /// A request's keys, taken one at a time by the arguments of a typed call, each as the argument's own type.
 /// A key whose value is of another type is one the typed call cannot spell. A key an answer gives the request
 /// is one the corpus names while its value exists only once that answer does: it stands for a value of the
-/// type its argument takes, and an argument that reads inside the value finds nothing there.
+/// type its argument takes, an object of the shape the argument reads among them.
 private struct Keys {
     private var fields: [String: JSONValue]
     /// The keys an answer gives, not yet taken.
@@ -60,8 +60,9 @@ private struct Keys {
         return flag
     }
 
-    mutating func object(_ key: String) throws -> [String: JSONValue]? {
-        guard let value = value(key, standing: [:]) else { return nil }
+    /// The object under `key`; `standing`, for a key an answer gives, is an object of the shape the argument reads.
+    mutating func object(_ key: String, standing: JSONValue = [:]) throws -> [String: JSONValue]? {
+        guard let value = value(key, standing: standing) else { return nil }
         guard case .object(let fields) = value else { throw Unspelt() }
         return fields
     }
@@ -213,7 +214,8 @@ func typedJob(_ method: String, _ params: JSONValue, carrying carried: Set<Strin
         case "template.render":
             let template = URL(filePath: try needed(keys.string("template")))
             let values = try keys.object("values") ?? [:]
-            var inner = try Keys(.object(try needed(keys.object("output"))))
+            // A carried output stands for an output of the typed call's own shape: a file and what else it says.
+            var inner = try Keys(.object(try needed(keys.object("output", standing: ["output": ""]))))
             let (to, format, extra) = try output(of: &inner)
             try keys.taken()
             return {

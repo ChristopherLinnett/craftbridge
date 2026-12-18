@@ -100,12 +100,18 @@ public struct Corpus: Decodable, Sendable {
         scenarios = try table.decode([Scenario].self, forKey: .scenario)
     }
 
-    /// The corpus `text` holds, parsed as TOML, refused for its first call that names a parameter outside ASCII.
+    /// The corpus `text` holds, parsed as TOML, refused for its first call that the reader refuses (see
+    /// `refusal(ofCall:afterRequest:)`).
     public init(toml text: String) throws {
         let scenarios = (try? TOMLTable(source: text).array(forKey: "scenario"))?.tables ?? []
-        let steps = scenarios.flatMap { (try? $0.array(forKey: "step"))?.tables ?? [] }
-        for call in steps.flatMap({ (try? $0.array(forKey: "call"))?.tables ?? [] }) {
-            if let refusal = try refusedName(ofCall: call) { throw RunnerFailure(description: refusal) }
+        for step in scenarios.flatMap({ (try? $0.array(forKey: "step"))?.tables ?? [] }) {
+            let calls = (try? step.array(forKey: "call"))?.tables ?? []
+            for (place, call) in calls.enumerated() {
+                let afterRequest = place > 0 && (try? calls[place - 1].string(forKey: "kind")) == "request"
+                if let line = try refusal(ofCall: call, afterRequest: afterRequest) {
+                    throw RunnerFailure(description: line)
+                }
+            }
         }
         self = try decoded(Corpus.self, toml: text, of: "the corpus")
     }
@@ -134,7 +140,8 @@ public struct AnswerCases: Decodable, Sendable {
         cases = try table.decode([AnswerCase].self, forKey: .cases)
     }
 
-    /// The cases in `file`, each call refused as the corpus's reader refuses one.
+    /// The cases in `file`, each call refused as the corpus's reader refuses one: straight after a request when the
+    /// case gives an answer and no `before`.
     public init(file: URL) throws {
         let text = try String(contentsOf: file, encoding: .utf8)
         let read = try decoded(AnswerCases.self, toml: text, of: "the cases")
@@ -142,8 +149,9 @@ public struct AnswerCases: Decodable, Sendable {
             try? $0.table(forKey: "call")
         }
         cases = try zip(read.cases, calls).map { one, call in
-            guard let call, let refusal = try refusedName(ofCall: call) else { return one }
-            return one.refused(RunnerFailure(description: refusal))
+            let afterRequest = one.answer != nil && one.before == nil
+            guard let call, let line = try refusal(ofCall: call, afterRequest: afterRequest) else { return one }
+            return one.refused(RunnerFailure(description: line))
         }
     }
 }
@@ -159,7 +167,10 @@ public struct AnswerCase: Decodable, Sendable {
     /// The parameters the request is then sent with, or the runner's failure, word for word.
     public let outcome: Result<JSONValue, RunnerFailure>
 
-    private enum CodingKeys: String, CodingKey, CaseIterable { case name, call, answer, sent, fails }
+    /// The kind of the call just before it when that is no request, `frame` or `mcp`, or nil.
+    public let before: String?
+
+    private enum CodingKeys: String, CodingKey, CaseIterable { case name, call, answer, before, sent, fails }
 
     /// Reads one case's table, refusing a key the runner does not read and a case that names neither or both of
     /// `sent` and `fails`.
@@ -168,6 +179,11 @@ public struct AnswerCase: Decodable, Sendable {
         name = try table.decode(String.self, forKey: .name)
         call = .success(try table.decode(Call.self, forKey: .call))
         answer = try table.decodeIfPresent(JSONValue.self, forKey: .answer)
+        before = try table.decodeIfPresent(String.self, forKey: .before)
+        if let before, before != "frame", before != "mcp" {
+            let why = "the case `\(name)` says the call before it is \(before), where a frame or an mcp line is meant"
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: why))
+        }
         let sent = try table.decodeIfPresent(JSONValue.self, forKey: .sent)
         let fails = try table.decodeIfPresent(String.self, forKey: .fails)
         switch (sent, fails) {
@@ -187,43 +203,32 @@ public struct AnswerCase: Decodable, Sendable {
     }
 }
 
-/// Why every runner refuses the call `table` holds when it reads the corpus, if it does: a name of its parameters
-/// that is not ASCII, the first in the order of its Unicode scalars. The names are the keys of its `params` at any
-/// depth, of its `from_answer` and of its `files`, read as the file writes them, before anything compares them:
-/// TOMLDecoder keeps two keys apart by their bytes, where a `String`-keyed dictionary, and so the model read from
-/// it, takes two canonically equal names for one, the Kelvin sign and `K` among them. Two ASCII names are one name
-/// only when they are the same text, so no map can merge two of them: `from-answer.toml` beside the corpus holds
-/// the refusal word for word.
-private func refusedName(ofCall table: TOMLTable) throws -> String? {
+/// Why every runner refuses the call `table` holds when it reads the corpus, if it does, where `afterRequest` says
+/// whether the call just before it in its step, as the corpus writes the step, is a request.
+/// - A call takes from an answer only there. So no runner tells at run time which call answered last, and one
+///   that leaves a frame or a line of MCP out of a step cannot reach back past it.
+/// - An argument's name is ASCII: a top key of its `params`, of its `from_answer` and of its `files`, whose keys
+///   name the parameters the files' texts are given as. The first outside ASCII in the order of its Unicode
+///   scalars is named. The names are read as the file writes them, before anything compares them: TOMLDecoder
+///   keeps two keys apart by their bytes, where a `String`-keyed dictionary takes two canonically equal names for
+///   one, the Kelvin sign and `K` among them. A key inside an argument's value is data, and is read as written.
+///
+/// `from-answer.toml` beside the corpus holds both refusals word for word, the first first.
+private func refusal(ofCall table: TOMLTable, afterRequest: Bool) throws -> String? {
     let said = (try? table.string(forKey: "kind")) == "frame" ? "frame" : (try? table.string(forKey: "method")) ?? ""
-    let params =
-        (try? table.table(forKey: "params"))?.keysAtAnyDepth ?? (try? table.array(forKey: "params"))?
-        .keysAtAnyDepth ?? []
-    let named = ["from_answer", "files"].flatMap { (try? table.table(forKey: $0))?.keys ?? [] }
-    let outside = (params + named).filter { !$0.unicodeScalars.allSatisfy(\.isASCII) }
-    guard let name = outside.min(by: inScalarOrder) else { return nil }
-    return "`\(said)`: the parameter name \(try literal(name)) is not ASCII"
-}
-
-extension TOMLTable {
-    /// Every key of the table, at any depth, as the file writes it.
-    fileprivate var keysAtAnyDepth: [String] {
-        keys.flatMap { key in
-            [key] + ((try? table(forKey: key))?.keysAtAnyDepth ?? (try? array(forKey: key))?.keysAtAnyDepth ?? [])
-        }
+    if !afterRequest, let taking = try? table.table(forKey: "from_answer"), !taking.keys.isEmpty {
+        return "`\(said)`: a call takes from an answer only straight after a request"
     }
+    let names = ["params", "from_answer", "files"].flatMap { (try? table.table(forKey: $0))?.keys ?? [] }
+    guard let name = names.filter({ !$0.unicodeScalars.allSatisfy(\.isASCII) }).min(by: inScalarOrder) else {
+        return nil
+    }
+    return "`\(said)`: the parameter name \(try literal(name)) is not ASCII"
 }
 
 extension TOMLArray {
     /// The tables the array holds, in order.
     fileprivate var tables: [TOMLTable] { (0..<count).compactMap { try? table(atIndex: $0) } }
-
-    /// Every key of the tables the array holds, at any depth, as the file writes it.
-    fileprivate var keysAtAnyDepth: [String] {
-        (0..<count).flatMap { index in
-            (try? table(atIndex: index))?.keysAtAnyDepth ?? (try? array(atIndex: index))?.keysAtAnyDepth ?? []
-        }
-    }
 }
 
 /// The model `text` holds, a TOML document read through the JSON it holds, as every file of the corpus's folder

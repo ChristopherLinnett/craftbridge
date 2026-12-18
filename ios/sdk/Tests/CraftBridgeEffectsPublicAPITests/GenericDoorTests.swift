@@ -522,4 +522,37 @@ private func whyTheDoorAlone(makes call: Call) -> String? {
         let judged = try #require(scenario.steps.first).doorCalls.map(misjudged)
         #expect(judged == [nil, nil, nil, "a typed call does not spell a `props` request"], "\(judged)")
     }
+
+    /// An argument an answer gives stands for a value of its own type when the corpus is judged: the output a
+    /// `template.render` takes from the export before it is an object holding its file, as the typed render reads
+    /// it, so a typed call spells the render. A key no typed argument takes is still no spelling.
+    @Test func aCarriedOutputStandsForAnOutputOfItsOwnShape() throws {
+        let text = """
+            [[scenario]]
+            id = "carried-output"
+            title = "a render's output taken from the export before it"
+            sides = "plugin"
+            [[scenario.step]]
+            [[scenario.step.call]]
+            kind = "request"
+            method = "export"
+            params = { output = "a.mp4" }
+            progress = {}
+            [[scenario.step.call]]
+            kind = "request"
+            method = "template.render"
+            params = { template = "card.ectemplate" }
+            progress = {}
+            from_answer = { output = "/rendered/0" }
+            [[scenario.step.call]]
+            kind = "request"
+            method = "template.render"
+            params = { template = "card.ectemplate", colour = "red" }
+            progress = {}
+            from_answer = { output = "/rendered/0" }
+            """
+        let scenario = try #require(try Corpus(toml: text).scenarios.first)
+        let judged = try #require(scenario.steps.first).doorCalls.map(misjudged)
+        #expect(judged == [nil, nil, "a typed call does not spell a `template.render` request"], "\(judged)")
+    }
 }

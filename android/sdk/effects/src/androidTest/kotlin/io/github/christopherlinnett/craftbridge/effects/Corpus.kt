@@ -305,11 +305,8 @@ private fun decodeHost(value: JSONValue): Host {
 
 private fun decodeStop(value: JSONValue): Stop = Stop(Table(value, setOf("cancel_at")).number("cancel_at"))
 
-/** The call [value] holds, refused as every runner refuses it when it reads the corpus (see [refusedName]). */
-private fun decodeCall(value: JSONValue): Call = readCall(value).also { call -> refusedName(call)?.let { throw RunnerFailure(it) } }
-
-/** The call [value] holds, as the model reads it, before the corpus's refusal of a name. */
-private fun readCall(value: JSONValue): Call {
+/** The call [value] holds, as the model reads it: the step that holds it refuses it as [refusal] says. */
+private fun decodeCall(value: JSONValue): Call {
     val (kind, table) =
         tableOf(
             value,
@@ -355,7 +352,12 @@ private fun decodeStep(value: JSONValue): Step {
     return Step(
         stdin = table.texts("stdin").orEmpty(),
         host = table.value("host")?.let(::decodeHost),
-        calls = table.tables("call", ::decodeCall),
+        calls =
+            table.tables("call", ::decodeCall).also { calls ->
+                calls.forEachIndexed { place, call ->
+                    refusal(call, afterRequest = calls.getOrNull(place - 1) is Call.Request)?.let { throw RunnerFailure(it) }
+                }
+            },
     )
 }
 
@@ -503,30 +505,33 @@ private fun arrayIndex(token: String): Int? =
     token.takeIf { it.isNotEmpty() && it.all { digit -> digit in '0'..'9' } && (it == "0" || !it.startsWith('0')) }?.toIntOrNull()
 
 /**
- * Why every runner refuses [call] when it reads the corpus, if it does: a name of its parameters that is not ASCII,
- * the first in the order of its Unicode scalars. The names are the keys of its `params` at any depth, of its
- * `from_answer` and of its `files`. Two ASCII names are one name only when they are the same text, so no runner's
- * map can take two of them for one, which a platform that compares text by canonical equivalence does with two
- * spellings of an accent: `from-answer.toml` beside the corpus holds the refusal word for word.
+ * Why every runner refuses [call] when it reads the corpus, if it does, where [afterRequest] says whether the call just
+ * before it in its step, as the corpus writes the step, is a request. A call takes from an answer only there, so no
+ * runner tells at run time which call answered last, and one that leaves a frame or a line of MCP out of a step
+ * cannot reach back past it. And an argument's name is ASCII: a top key of its `params`, of its `from_answer` and of
+ * its `files`, whose keys name the parameters the files' texts are given as, the first outside ASCII in the order of
+ * its Unicode scalars named. Two ASCII names are one name only when they are the same text, so no runner's map can
+ * take two of them for one, which a platform that compares text by canonical equivalence does with two spellings of
+ * an accent; a key inside an argument's value is data, and is passed as written. `from-answer.toml` beside the corpus
+ * holds both refusals word for word, the first first.
  */
-private fun refusedName(call: Call): String? {
+private fun refusal(
+    call: Call,
+    afterRequest: Boolean,
+): String? {
     val (said, params, named) =
         when (call) {
             is Call.Request -> Triple(call.method, call.params, call.fromAnswer.keys + call.files.keys)
             is Call.Frame -> Triple("frame", call.params, emptySet())
             else -> return null
         }
-    val name = (named + params.keysAtAnyDepth()).filter { name -> name.any { it.code > 0x7F } }.minWithOrNull(scalarOrder)
+    if (call is Call.Request && call.fromAnswer.isNotEmpty() && !afterRequest) {
+        return "`$said`: a call takes from an answer only straight after a request"
+    }
+    val argued = (params as? JSONValue.Object)?.entries?.keys.orEmpty()
+    val name = (named + argued).filter { name -> name.any { it.code > 0x7F } }.minWithOrNull(scalarOrder)
     return name?.let { "`$said`: the parameter name ${jsonText(JSONValue.Text(it))} is not ASCII" }
 }
-
-/** Every key of the value, at any depth. */
-private fun JSONValue.keysAtAnyDepth(): List<String> =
-    when (this) {
-        is JSONValue.Object -> entries.flatMap { (key, value) -> listOf(key) + value.keysAtAnyDepth() }
-        is JSONValue.Array -> values.flatMap { it.keysAtAnyDepth() }
-        else -> emptyList()
-    }
 
 /**
  * Orders texts by their Unicode scalars, which is the order of their UTF-8 bytes and the order every runner takes
@@ -559,18 +564,26 @@ internal data class AnswerCase(
     val fails: String?,
 )
 
+/** The kinds a case names in `before`: the call just before it, when that is no request. */
+private val NOT_A_REQUEST = setOf("frame", "mcp")
+
 /** The cases [text] holds, read as strictly as the corpus is: each names exactly one of `sent` and `fails`. */
 internal fun answerCasesOf(text: String): List<AnswerCase> =
     Table(tomlDocument(text, "the cases"), setOf("case")).tables("case") { value ->
-        val table = Table(value, setOf("name", "call", "answer", "sent", "fails"))
+        val table = Table(value, setOf("name", "call", "answer", "before", "sent", "fails"))
         val name = table.text("name")
-        val call = readCall(table.required("call")) as? Call.Request ?: throw RunnerFailure("the case `$name` makes no request")
+        val call = decodeCall(table.required("call")) as? Call.Request ?: throw RunnerFailure("the case `$name` makes no request")
+        val before = table.textOrNull("before")
+        if (before != null && before !in NOT_A_REQUEST) {
+            throw RunnerFailure("the case `$name` says the call before it is $before, where a frame or an mcp line is meant")
+        }
         val sent = table.value("sent")
         val fails = table.textOrNull("fails")
         if ((sent == null) == (fails == null)) {
             throw RunnerFailure("the case `$name` names neither or both of `sent` and `fails`")
         }
-        AnswerCase(name, call, refusedName(call), table.value("answer"), sent, fails)
+        val answer = table.value("answer")
+        AnswerCase(name, call, refusal(call, afterRequest = answer != null && before == null), answer, sent, fails)
     }
 
 /** The corpus's own scenario ids the plug-in runs, counted from the TOML document and not through the model or its filter. */

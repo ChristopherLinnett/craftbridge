@@ -78,8 +78,19 @@ import Testing
             (corpus().replacingOccurrences(of: "kind = \"request\"", with: "kind = \"launch\""), "launch"),
             (corpus() + "[[scenario.compare]]\nkind = \"similar\"\nactual = \"a\"\nreference = \"b\"\n", "similar"),
             ("surplus = 1\n" + corpus(), "\(unread) `surplus`"),
-            // A name outside ASCII, a key of the parameters at any depth or of a frame's, as the table words it.
-            (corpus(#"params = { run = { "\u00E9" = 1 } }"#), "`info`: the parameter name \"\u{e9}\" is not ASCII"),
+            // An argument's name outside ASCII, a top key of the parameters or of a frame's, and a call that takes
+            // from an answer first in its step or after a line of MCP, each as the table words it.
+            (corpus(#"params = { "\u00E9" = 1 }"#), "`info`: the parameter name \"\u{e9}\" is not ASCII"),
+            (
+                corpus(#"from_answer = { at = "" }"#),
+                "`info`: a call takes from an answer only straight after a request"
+            ),
+            (
+                corpus(#"from_answer = { at = "" }"#).replacingOccurrences(
+                    of: "[[scenario.step.call]]\nkind = \"request\"",
+                    with: "[[scenario.step.call]]\nkind = \"mcp\"\n[[scenario.step.call]]\nkind = \"request\""),
+                "`info`: a call takes from an answer only straight after a request"
+            ),
             (
                 corpus().replacingOccurrences(
                     of: "kind = \"request\"\nmethod = \"info\"",
@@ -98,7 +109,10 @@ import Testing
         let text =
             corpus(
                 "progress = { cancel_at = 0.5 }\nfiles = { script = \"a.jsonl\" }\nfrom_answer = { comp = \"/comp\" }",
-                step: "args = [\"x\"]\nfails = true\nstdin = [\"l\"]")
+                // The call that takes from an answer comes straight after a request, as the reader asks.
+                step:
+                    "args = [\"x\"]\nfails = true\nstdin = [\"l\"]\n[[scenario.step.call]]\nkind = \"request\"\nmethod = \"info\""
+            )
                 + """
                 [[scenario.expect]]
                 step = 0
@@ -135,7 +149,7 @@ import Testing
         let scenario = try #require(try Corpus(toml: text).scenarios.first)
         let step = try #require(scenario.steps.first)
         #expect(step.stdin == ["l"])
-        guard case .request(_, _, let files, let stop, let fromAnswer)? = step.calls.first else {
+        guard case .request(_, _, let files, let stop, let fromAnswer)? = step.calls.last else {
             Issue.record("no request: \(step.calls)")
             return
         }
