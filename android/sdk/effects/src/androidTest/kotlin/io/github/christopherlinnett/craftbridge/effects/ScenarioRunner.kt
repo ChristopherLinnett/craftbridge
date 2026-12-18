@@ -402,8 +402,8 @@ internal class ScenarioRunner(
  * [sent], the parameters of [call], with each parameter its `from_answer` names given the value at its pointer
  * (RFC 6901) of [before], the answer of the request just before it in its step, as `from-answer.toml` beside the
  * corpus says, which every runner's tests hold it to: the parameters must be a table before any pointer is read,
- * and the names are taken in their order. A failure is the runner's own, never the plug-in's: the corpus names a
- * value the plug-in did not answer.
+ * and the names are taken in the order of their Unicode scalars. A failure is the runner's own, never the
+ * plug-in's: the corpus names a value the plug-in did not answer.
  */
 internal fun taking(
     call: Call.Request,
@@ -415,7 +415,7 @@ internal fun taking(
         (sent as? JSONValue.Object)?.entries
             ?: throw RunnerFailure("`${call.method}`: parameters that take from an answer must be a table")
     val taken =
-        call.fromAnswer.toSortedMap().mapValues { (_, pointer) ->
+        call.fromAnswer.toSortedMap(scalarOrder).mapValues { (_, pointer) ->
             // kotlinx writes a string as a JSON string literal, the one way every runner writes a pointer.
             val written = jsonText(JSONValue.Text(pointer))
             val answer = before ?: throw RunnerFailure("there is no answer before the call to take $written from")
@@ -423,3 +423,18 @@ internal fun taking(
         }
     return JSONValue.Object(fields + taken)
 }
+
+/**
+ * Orders texts by their Unicode scalars, which is the order of their UTF-8 bytes and the other runners' order.
+ * Kotlin's own order compares UTF-16 units, which write a scalar past U+FFFF from U+D800 on, and so put it before
+ * one from U+E000 to U+FFFF.
+ */
+private val scalarOrder =
+    Comparator<String> { left, right ->
+        val scalars = left.codePoints().toArray() to right.codePoints().toArray()
+        scalars.first
+            .zip(scalars.second)
+            .firstOrNull { (one, other) -> one != other }
+            ?.let { (one, other) -> one.compareTo(other) }
+            ?: scalars.first.size.compareTo(scalars.second.size)
+    }

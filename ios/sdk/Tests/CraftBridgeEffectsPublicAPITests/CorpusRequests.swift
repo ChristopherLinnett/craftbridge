@@ -45,10 +45,13 @@ extension JSONValue {
         let rest = tokens.dropFirst()
         switch self {
         case .object(var fields):
+            // The member is found by its key's scalars, as the pointer's token names it. The key found is the
+            // dictionary's own, so the subscript then reaches that member and no other.
+            guard let (key, inner) = Self.member(of: fields, named: token) else { return self }
             if rest.isEmpty {
-                fields[token] = nil
-            } else if let inner = fields[token] {
-                fields[token] = inner.omitting(rest)
+                fields.removeValue(forKey: key)
+            } else {
+                fields[key] = inner.omitting(rest)
             }
             return .object(fields)
         case .array(var items):

@@ -14,8 +14,11 @@ pub(crate) const FLAG: &str = "--plugin-step";
 pub(crate) struct Plugin(pub(crate) Cli);
 
 impl Side for Plugin {
+    /// The folder is written into each call before the plan is serialized, and the plan's text is handed on as
+    /// it is: a rewrite of that text would reach a name or a pointer a call takes from an answer, and would
+    /// write a folder's quote or backslash into JSON unescaped.
     fn run(&self, folder: &Path, step: &Step) -> Result<Outcome, String> {
-        let plan = Plan { host: step.host.clone(), calls: step.calls.clone() };
+        let plan = Plan { host: step.host.clone(), calls: step.calls.iter().map(|call| call.in_folder(folder)).collect() };
         let text = serde_json::to_string(&plan).map_err(|error| format!("cannot write the step's calls: {error}"))?;
         self.0.invoke(folder, &[FLAG.to_string(), text], &step.stdin)
     }
@@ -33,19 +36,24 @@ mod tests {
         Plugin(Cli { binary: crate::testing::executable(folder, "runner.sh", body), timeout: crate::STEP_TIMEOUT })
     }
 
+    /// A request of `info` with `params`, taking from the answer before it what `from_answer` names.
+    fn info(params: serde_json::Value, from_answer: &[(&str, &str)]) -> Call {
+        Call::Request {
+            method: "info".to_string(),
+            params,
+            files: Default::default(),
+            progress: None,
+            from_answer: from_answer.iter().map(|(name, pointer)| (name.to_string(), pointer.to_string())).collect(),
+        }
+    }
+
     fn step(plugins: Option<&str>) -> Step {
         Step {
             args: Vec::new(),
             stdin: vec!["a line in <container>".to_string()],
             fails: false,
             host: Host { plugins: plugins.map(str::to_string), gpu: true },
-            calls: vec![Call::Request {
-                method: "info".to_string(),
-                params: serde_json::json!({"path": "<container>/x"}),
-                files: Default::default(),
-                progress: None,
-                from_answer: Default::default(),
-            }],
+            calls: vec![info(serde_json::json!({"path": "<container>/x"}), &[])],
         }
     }
 
@@ -75,5 +83,28 @@ mod tests {
             matches!(plan.calls.as_slice(), [Call::Request { method, params, .. }] if method == "info" && params["path"] == format!("{}/x", dir.display())),
             "{plan:?}"
         );
+    }
+
+    /// The folder reaches the runner in the calls' parameters and nowhere else: a call that takes from an answer
+    /// under a name and at a pointer that both say `<container>` reaches it as the corpus wrote it, and the
+    /// runner's failure for that pointer names it unchanged. The folder's name holds a quote and a backslash,
+    /// which the plan's JSON escapes.
+    #[test]
+    fn the_folder_is_written_into_the_parameters_and_never_into_what_a_call_takes_from_an_answer() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let dir = scratch.path().join("a \"quoted\" \\ folder");
+        std::fs::create_dir(&dir).expect("the folder");
+        let calls = vec![info(serde_json::json!({}), &[]), info(serde_json::json!({"path": "<container>/y"}), &[("at <container>", "/<container>")])];
+        let step = Step { host: Host::default(), calls, ..step(None) };
+        let outcome = side(&dir, "printf '%s' \"$2\"").run(&dir, &step).expect("runs");
+        let handed = outcome.stdout.as_str();
+        let plan: Plan = serde_json::from_str(handed).expect("the plan is JSON");
+        assert!(
+            matches!(plan.calls.as_slice(), [_, Call::Request { params, from_answer, .. }]
+                if params["path"] == format!("{}/y", dir.display()) && from_answer.iter().eq([(&"at <container>".to_string(), &"/<container>".to_string())])),
+            "{plan:?}"
+        );
+        let made = crate::host::run(handed, "", &dir, crate::oracle::config_folder(&dir));
+        assert_eq!(made, Err("the answer before the call holds nothing at \"/<container>\"".to_string()));
     }
 }

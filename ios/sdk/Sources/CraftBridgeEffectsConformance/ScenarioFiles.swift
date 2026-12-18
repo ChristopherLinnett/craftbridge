@@ -37,7 +37,7 @@ extension Fixture {
             at: placed.deletingLastPathComponent(), withIntermediateDirectories: true)
         if namesContainer {
             let text = try String(contentsOf: source, encoding: .utf8)
-            try text.replacingOccurrences(of: containerMarker, with: folder.path(percentEncoded: false))
+            try text.replacingScalars(of: containerMarker, with: folder.path(percentEncoded: false))
                 .write(to: placed, atomically: true, encoding: .utf8)
         } else {
             try FileManager.default.copyItem(at: source, to: placed)
@@ -45,15 +45,34 @@ extension Fixture {
     }
 }
 
+extension String {
+    /// The text with `replacement` written wherever its Unicode scalars hold those of `target`, as the desktop
+    /// runner and Kotlin write it. Foundation's search otherwise reads whole characters, so it passes over a
+    /// `target` whose last character a combining mark follows, which the other runners replace.
+    public func replacingScalars(of target: String, with replacement: String) -> String {
+        replacingOccurrences(of: target, with: replacement, options: .literal)
+    }
+}
+
 extension JSONValue {
     /// This value with `text` written wherever a string holds `target`.
     public func replacing(_ target: String, with text: String) -> JSONValue {
         switch self {
-        case .string(let value): .string(value.replacingOccurrences(of: target, with: text))
+        case .string(let value): .string(value.replacingScalars(of: target, with: text))
         case .array(let items): .array(items.map { $0.replacing(target, with: text) })
         case .object(let fields): .object(fields.mapValues { $0.replacing(target, with: text) })
         default: self
         }
+    }
+
+    /// The member of `fields` whose key is `token` scalar for scalar, as the desktop runner's `serde_json`
+    /// and Kotlin name a member, or nil when there is none. Swift's own `String` equality, which a
+    /// `String`-keyed subscript uses, takes canonically equivalent spellings for one key, a composed and a
+    /// decomposed accent alike.
+    public static func member(of fields: [String: JSONValue], named token: String) -> (
+        key: String, value: JSONValue
+    )? {
+        fields.first { $0.key.unicodeScalars.elementsEqual(token.unicodeScalars) }
     }
 
     /// The value at `pointer` (RFC 6901), if the document holds one.
@@ -63,7 +82,7 @@ extension JSONValue {
         for key in keys {
             switch found {
             case .object(let fields):
-                guard let next = fields[key] else { return nil }
+                guard let next = Self.member(of: fields, named: key)?.value else { return nil }
                 found = next
             case .array(let items):
                 guard let at = Self.arrayIndex(key), items.indices.contains(at) else { return nil }
@@ -87,12 +106,15 @@ extension JSONValue {
 
     /// The keys and indexes a pointer (RFC 6901) names, in order, each with its escapes read: none for the
     /// empty pointer, which names the whole document, and nil for a text that is no pointer, since every
-    /// other pointer starts with a slash.
+    /// other pointer starts with a slash. The pointer is read scalar by scalar, as the other runners read it:
+    /// read as characters, a slash or an escape that a combining mark follows is part of another character.
     public static func pointerTokens(_ pointer: String) -> [String]? {
-        if pointer.isEmpty { return [] }
-        guard pointer.hasPrefix("/") else { return nil }
-        return pointer.dropFirst().split(separator: "/", omittingEmptySubsequences: false).map {
-            $0.replacingOccurrences(of: "~1", with: "/").replacingOccurrences(of: "~0", with: "~")
+        let scalars = pointer.unicodeScalars
+        guard let first = scalars.first else { return [] }
+        guard first == "/" else { return nil }
+        return scalars.dropFirst().split(separator: "/", omittingEmptySubsequences: false).map {
+            String(String.UnicodeScalarView($0)).replacingScalars(of: "~1", with: "/")
+                .replacingScalars(of: "~0", with: "~")
         }
     }
 }
@@ -104,7 +126,8 @@ extension Call {
     /// under each key of `fromAnswer` the value at its pointer (RFC 6901) of `answer`, the answer of the
     /// request just before it in its step, so a call names what that request answered as it answered it. What a
     /// call takes from an answer is as `from-answer.toml` beside the corpus says, which every runner's tests hold
-    /// it to: the parameters must be a table before any pointer is read, and the keys are taken in their order.
+    /// it to: the parameters must be a table before any pointer is read, and the keys are taken in the order of
+    /// their Unicode scalars.
     ///
     /// - Throws: ``CraftError/InvalidParams(detail:)`` for parameters that take a file and are no object,
     ///   ``CraftError/Io(detail:)`` for a file that does not read, and ``RunnerFailure`` for parameters that
@@ -135,7 +158,10 @@ extension Call {
         guard case .object(var fields) = sent else {
             throw RunnerFailure(description: "`\(method)`: parameters that take from an answer must be a table")
         }
-        for (name, pointer) in fromAnswer.sorted(by: { $0.key < $1.key }) {
+        // By the names' Unicode scalars, as the other runners order them: Swift's own `<` orders canonically
+        // equivalent spellings as one, the Kelvin sign as a K.
+        let names = fromAnswer.sorted { $0.key.unicodeScalars.lexicographicallyPrecedes($1.key.unicodeScalars) }
+        for (name, pointer) in names {
             let written = try literal(pointer)
             guard let answer else {
                 throw RunnerFailure(description: "there is no answer before the call to take \(written) from")

@@ -146,7 +146,8 @@ fn make(app: &mut EffectCraftApp, call: &Call, before: &str, stdin: &str, contai
 /// `params`, the parameters of the request `method`, with each parameter `from_answer` names given the value at
 /// its pointer in the answer the request before the call printed, `before`, as `conformance/effects/from-answer.toml`
 /// says, which every runner's tests hold it to: the parameters must be a table before any pointer is read, and the
-/// names are taken in their order. The pointer is read by `serde_json`'s own RFC 6901 reader. A failure is the
+/// names are taken in the order of their Unicode scalars, which is a `String`'s own order, its UTF-8 bytes'. The
+/// pointer is read by `serde_json`'s own RFC 6901 reader, which names a key by its bytes. A failure is the
 /// runner's, never the plug-in's: the plug-in answered what it answered, and the corpus named a value it does not
 /// hold.
 fn taking(method: &str, mut params: Value, from_answer: &BTreeMap<String, String>, before: &str) -> Result<Value, String> {

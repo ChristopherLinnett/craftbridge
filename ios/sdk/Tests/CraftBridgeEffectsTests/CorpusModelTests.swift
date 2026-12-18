@@ -188,6 +188,14 @@ import Testing
         }
     }
 
+    /// The folder goes where a text's Unicode scalars say `<container>`, as the desktop runner and Kotlin write
+    /// it, one that a combining mark follows included, in every string of the parameters and in a line.
+    @Test func theFolderGoesWhereTheScalarsOfTheMarkerAre() {
+        let params: JSONValue = ["path": "<container>\u{301}/a", "paths": ["<container>/b"]]
+        #expect(params.replacing(containerMarker, with: "/c") == ["path": "/c\u{301}/a", "paths": ["/c/b"]])
+        #expect("x <container>\u{301}".replacingScalars(of: containerMarker, with: "/c") == "x /c\u{301}")
+    }
+
     @Test func aCallIsStoppedAtTheFractionOfItsFramesAndNeverBeforeItHasSaidHowManyItHas() throws {
         func stop(_ fraction: String) throws -> Stop {
             let scenario = try #require(try Corpus(toml: corpus("progress = \(fraction)")).scenarios.first)

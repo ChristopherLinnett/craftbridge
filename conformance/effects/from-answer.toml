@@ -15,6 +15,13 @@
 # of their names, and the first whose pointer finds nothing fails the step. A failure writes the pointer as
 # a JSON string literal, as serde_json writes one: Swift's JSONEncoder writes the same once it is told to
 # leave a slash as it is, and kotlinx.serialization writes it so.
+#
+# A name, a key and a pointer are their Unicode scalars, as serde_json reads them, whatever the platform's
+# own text rules say: names are ordered by their scalars, which is the order of their UTF-8 bytes (not by
+# UTF-16 units, nor by canonical equivalence); a pointer's slashes and escapes are its scalars `/`, `~1` and
+# `~0`, even before a combining mark; and a key is the member whose key has the token's scalars, so a
+# composed and a decomposed accent are two keys. The escapes below are TOML's, so each case says which
+# scalars it holds.
 
 [[case]]
 name = "the empty pointer names the whole answer"
@@ -107,6 +114,30 @@ answer = { "" = 3 }
 sent = { at = 3 }
 
 [[case]]
+name = "a key outside ASCII is named by a token of its own scalars"
+call = { kind = "request", method = "exec", from_answer = { at = "/é" } }
+answer = { "é" = 1 }
+sent = { at = 1 }
+
+[[case]]
+name = "a decomposed accent names no key spelt with the composed one"
+call = { kind = "request", method = "exec", from_answer = { at = "/é" } }
+answer = { "é" = 1 }
+fails = "the answer before the call holds nothing at \"/é\""
+
+[[case]]
+name = "a slash before a combining mark starts the pointer and parts its keys"
+call = { kind = "request", method = "exec", from_answer = { at = "/́/́" } }
+answer = { "́" = { "́" = 4 } }
+sent = { at = 4 }
+
+[[case]]
+name = "~1 before a combining mark is a slash"
+call = { kind = "request", method = "exec", from_answer = { at = "/~1́" } }
+answer = { "/́" = 5 }
+sent = { at = 5 }
+
+[[case]]
 name = "a key the answer does not hold names nothing"
 call = { kind = "request", method = "exec", from_answer = { at = "/z" } }
 answer = { a = 1 }
@@ -135,6 +166,18 @@ name = "the parameters are taken in the order of their names, and the first that
 call = { kind = "request", method = "exec", from_answer = { b = "/nope", a = "/gone" } }
 answer = { x = 1 }
 fails = 'the answer before the call holds nothing at "/gone"'
+
+[[case]]
+name = "names are ordered by their scalars: U+E000 before U+10000, which UTF-16 writes from U+D800"
+call = { kind = "request", method = "exec", from_answer = { "" = "/bmp", "\U00010000" = "/astral" } }
+answer = { x = 1 }
+fails = 'the answer before the call holds nothing at "/bmp"'
+
+[[case]]
+name = "names are ordered by their scalars: Z before the Kelvin sign, which is canonically K"
+call = { kind = "request", method = "exec", from_answer = { "K" = "/kelvin", "Z" = "/zed" } }
+answer = { x = 1 }
+fails = 'the answer before the call holds nothing at "/zed"'
 
 [[case]]
 name = "parameters that are no table are refused before any pointer is read"

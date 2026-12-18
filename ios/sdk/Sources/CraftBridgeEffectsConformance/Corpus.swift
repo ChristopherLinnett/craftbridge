@@ -17,6 +17,13 @@ public struct RunnerFailure: Error, Equatable, CustomStringConvertible {
     public init(description: String) {
         self.description = description
     }
+
+    /// Whether the two failures say the same words scalar for scalar, as every runner's are held to: `String`'s
+    /// own equality takes a composed and a decomposed accent as one, so it would pass a failure that wrote a
+    /// pointer in another spelling than the corpus's.
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.description.unicodeScalars.elementsEqual(rhs.description.unicodeScalars)
+    }
 }
 
 /// A key of any table, so the table's own keys can be listed.

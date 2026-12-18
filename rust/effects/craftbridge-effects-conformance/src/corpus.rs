@@ -184,14 +184,44 @@ impl Progress {
     }
 }
 
-/// What a step's arguments, calls and input say where the side's own folder goes: the plug-in takes
-/// absolute paths, and the scenario's folder is not known until it runs. Both sides are given the folder
-/// the same way, so a path the command line prints back is the one the plug-in prints.
+/// What a step's arguments and input, and the texts of its calls' parameters, say where the side's own folder
+/// goes: the plug-in takes absolute paths, and the scenario's folder is not known until it runs. Both sides are
+/// given the folder the same way, so a path the command line prints back is the one the plug-in prints.
 pub(crate) const CONTAINER: &str = "<container>";
 
 /// `text` with the side's folder written where it says [`CONTAINER`].
 pub(crate) fn in_folder(text: &str, folder: &Path) -> String {
     text.replace(CONTAINER, &folder.display().to_string())
+}
+
+/// `value` with the side's folder written where each text it holds says [`CONTAINER`], as every runner writes
+/// it into a call's parameters: in the values, never the keys.
+fn value_in_folder(value: &Value, folder: &Path) -> Value {
+    match value {
+        Value::String(text) => Value::String(in_folder(text, folder)),
+        Value::Array(items) => Value::Array(items.iter().map(|item| value_in_folder(item, folder)).collect()),
+        Value::Object(fields) => Value::Object(fields.iter().map(|(key, item)| (key.clone(), value_in_folder(item, folder))).collect()),
+        other => other.clone(),
+    }
+}
+
+impl Call {
+    /// The call with the side's folder written into its parameters, where the corpus names a path in the folder,
+    /// and nowhere else: a file's path and a frame's `out` are relative to the folder, and what the call takes
+    /// from an answer is a name and a pointer, which reach the plug-in's side as the corpus wrote them.
+    pub(crate) fn in_folder(&self, folder: &Path) -> Call {
+        match self {
+            Call::Request { method, params, files, progress, from_answer } => Call::Request {
+                method: method.clone(),
+                params: value_in_folder(params, folder),
+                files: files.clone(),
+                progress: progress.clone(),
+                from_answer: from_answer.clone(),
+            },
+            Call::Frame { params, format, out } => Call::Frame { params: value_in_folder(params, folder), format: *format, out: out.clone() },
+            Call::Mcp {} => Call::Mcp {},
+        }
+    }
 }
 
 fn no_params() -> Value {

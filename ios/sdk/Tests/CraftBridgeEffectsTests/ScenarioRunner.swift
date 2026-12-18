@@ -217,7 +217,7 @@ struct ScenarioRunner: Sendable {
         case .mcp:
             var replies: [JSONValue] = []
             for line in input {
-                if let reply = try await engine.mcp(line.replacingOccurrences(of: containerMarker, with: at)) {
+                if let reply = try await engine.mcp(line.replacingScalars(of: containerMarker, with: at)) {
                     replies.append(try JSONValue(jsonText: reply))
                 }
             }

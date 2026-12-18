@@ -4,8 +4,8 @@
 # plug-in (`[[scenario.step.call]]`), run in order in one scratch folder per side (a relative path is
 # relative to that folder), and the checks made afterwards. Every step starts its side afresh, so what one
 # step leaves for the next is in files, as it is for the command line. The text <container> in an argument,
-# a line of stdin or a call is the side's own folder: the plug-in takes absolute paths, and both sides are
-# given the folder the same way.
+# a line of stdin or a text of a call's parameters is the side's own folder: the plug-in takes absolute paths,
+# and both sides are given the folder the same way.
 #
 #   sides = "both" | "oracle" | "plugin"   which sides run it; both by default
 #   [[scenario.fixture]]     from (relative to this file), to (in each side's folder): a file it starts with;
