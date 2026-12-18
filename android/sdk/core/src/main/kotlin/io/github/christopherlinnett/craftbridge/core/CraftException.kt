@@ -91,6 +91,17 @@ public class InternalErrorException(
 ) : CraftException(message)
 
 /**
+ * A preview call that asked not to wait behind a long job — the boundary's preview calls that take a
+ * `PreviewTurn`, given `UNLESS_BUSY` — was made while the engine ran one: the call ran nothing and waits
+ * nowhere, and its caller asks again.
+ */
+public class BusyException(
+    /** The job the engine is running, in the engine's words. */
+    public val detail: String,
+    message: String,
+) : CraftException(message)
+
+/**
  * The project a value holding ids was opened in has been replaced, so those ids now name another
  * project's items, or nothing: the SDK's own guard answers with this before it sends anything,
  * because after a replacement an id can stand for a different item than the one it named. No row of
@@ -122,6 +133,7 @@ internal fun BoundaryException.asCoreException(words: String): CraftException =
         is BoundaryException.Io -> IoException(detail, words)
         is BoundaryException.Gpu -> GpuException(detail, words)
         is BoundaryException.Internal -> InternalErrorException(detail, words)
+        is BoundaryException.Busy -> BusyException(detail, words)
     }
 
 /**

@@ -40,6 +40,9 @@ pub enum CraftError {
     /// A panic caught at the actor's boundary, after which the engine thread keeps the document, or a
     /// call the engine itself can no longer answer, such as one made after `close` (plan §16).
     Internal { message: String },
+    /// A preview call that asked not to wait behind a long job, made while one runs: it ran nothing and
+    /// waits nowhere ([`crate::engine::PreviewTurn::UnlessBusy`]).
+    Busy { message: String },
 }
 
 impl CraftError {
@@ -81,6 +84,12 @@ impl CraftError {
         Self::Gpu { message: message.into() }
     }
 
+    /// The row for a preview call that asked not to wait behind the long job the engine is running.
+    #[must_use]
+    pub fn busy(message: impl Into<String>) -> Self {
+        Self::Busy { message: message.into() }
+    }
+
     /// The row for a failure of the engine itself, in the core's own words, such as a call after
     /// `close` (plan §16); a caught panic goes through [`CraftError::from_panic`] instead.
     #[must_use]
@@ -104,6 +113,7 @@ impl CraftError {
             Self::Io { message } => Self::Io { message: said(message) },
             Self::Gpu { message } => Self::Gpu { message: said(message) },
             Self::Internal { message } => Self::Internal { message: said(message) },
+            Self::Busy { message } => Self::Busy { message: said(message) },
             Self::Cancelled => Self::Io { message: format!("the export was cancelled but {note}") },
         }
     }
@@ -150,9 +160,12 @@ impl fmt::Display for CraftError {
                 Some(step) => write!(out, "{command}: {message} (step {step})"),
                 None => write!(out, "{command}: {message}"),
             },
-            Self::NotFound { message } | Self::Unsupported { message } | Self::Io { message } | Self::Gpu { message } | Self::Internal { message } => {
-                out.write_str(message)
-            }
+            Self::NotFound { message }
+            | Self::Unsupported { message }
+            | Self::Io { message }
+            | Self::Gpu { message }
+            | Self::Internal { message }
+            | Self::Busy { message } => out.write_str(message),
             Self::Cancelled => out.write_str("cancelled"),
         }
     }
@@ -226,6 +239,7 @@ mod tests {
         assert_eq!(CraftError::io("e").and_left(&left), CraftError::io(said("e")));
         assert_eq!(CraftError::gpu("f").and_left(&left), CraftError::gpu(said("f")));
         assert_eq!(CraftError::internal("g").and_left(&left), CraftError::internal(said("g")));
+        assert_eq!(CraftError::busy("h").and_left(&left), CraftError::busy(said("h")));
         // `Cancelled` has no words to follow, so the clean-up's own answer takes its place.
         assert_eq!(CraftError::Cancelled.and_left(&left), CraftError::io("the export was cancelled but card.mp4 could not be removed"));
     }
