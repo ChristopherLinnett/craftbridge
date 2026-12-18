@@ -85,6 +85,20 @@ pub(crate) fn said(mut git: Command, args: &[&str]) -> String {
     format!("`git {}` failed: {said}", args.join(" "))
 }
 
+/// Commit every file `dir` holds, as git would add it: for a test's tree that must stand as `HEAD` holds it.
+#[cfg(test)]
+pub(crate) fn commit_all(dir: &Path, message: &str) {
+    output(dir, &["add", "-A"]).unwrap();
+    output(dir, &["-c", "user.name=xtask", "-c", "user.email=xtask@example.invalid", "commit", "-q", "-m", message]).unwrap();
+}
+
+/// Make `dir` a checkout of its own whose one commit holds every file it holds.
+#[cfg(test)]
+pub(crate) fn committed(dir: &Path) {
+    output(dir, &["init", "-q"]).unwrap();
+    commit_all(dir, "the tree as it stands");
+}
+
 /// The paths a `-z` listing printed, one per entry. The NUL separator leaves every name as stored, with no
 /// quoting of the bytes git would otherwise escape.
 pub(crate) fn listed(dir: &Path, args: &[&str]) -> Result<Vec<String>, String> {

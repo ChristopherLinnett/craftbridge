@@ -14,27 +14,41 @@
 //! A run on the revision the tree already holds stops after step 2: it fetches only what the cache lacks
 //! for steps 1 and 2, and looks up no release. It changes nothing in a tree the script wrote, and its last
 //! line names whatever steps 1 and 2 did write, read from their own record ([`crate::upstream::Written`]),
-//! so a generated table edited by hand and put back is never passed over. A run that stops in steps 1 to 4
-//! puts back everything they write, kept before step 1 in an entry of the swap's (`crate::swap::Kept`),
-//! which the next run's turn puts back where this one stopped first; from step 5 on it keeps the new pin.
-//! Steps 1 to 4, and any putting back, run under the checkout's turn to publish ([`update`] says why).
-//! Every step sits behind [`Steps`], so the order, the states and the exit codes are tested with steps that
-//! only record what was asked of them.
+//! so a generated table edited by hand and put back is never passed over. Git holds what a run that stops in
+//! steps 1 to 4 puts back: the run starts only where everything those steps write stands as `HEAD` holds it,
+//! and marks in the checkout's git folder ([`MARKER`]) the window from step 1 to the end of the regeneration,
+//! so a step that fails, and a run stopped on the way, are put back from that commit by one script that needs
+//! no Cargo ([`PUT_BACK`]); from step 5 on the run keeps the new pin. One update runs at a time in a checkout,
+//! gate included, and steps 1 to 4 run under the checkout's turn to publish ([`update`] says why). Every step
+//! sits behind [`Steps`], so the order, the states and the exit codes are tested with steps that only record
+//! what was asked of them.
 
 use crate::adaptations::{Adaptation, Comparison, Repository, Revisions};
 use crate::effects_api::SurfaceDiff;
-use crate::swap::{Kept, Turn};
+use crate::swap::Turn;
 use crate::upstream::Written;
 use crate::versions::Newer;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode, Stdio};
-use std::time::Duration;
+use std::process::{Command, ExitCode};
 
 /// Where the record of updates is kept.
 const RECORD: &str = "docs/upstream-updates.md";
+
+/// The marker of an update from before its step 1 until its regeneration has ended well, in the checkout's git
+/// folder: the commit it started from, then each path steps 1 to 4 may write, a line each, all [`PUT_BACK`] reads.
+const MARKER: &str = "craftbridge-update-window";
+
+/// The file in the checkout's git folder whose lock one update holds from its start to its end.
+const UPDATE_LOCK: &str = "craftbridge-update-lock";
+
+/// The one put-back of what steps 1 to 4 wrote, from [`MARKER`]: for a step that fails, and, run by
+/// `tools/update-upstream.sh` before it builds anything, for a run stopped on the way.
+const PUT_BACK: &str = "tools/update-put-back.sh";
+
+/// What an update says before it waits for another's lock, as [`PUT_BACK`] says it before it waits too.
+const WAITING: &str = "another update in this checkout runs until its gate has ended: waiting for it";
 
 /// The two revisions a pin names: EffectCraft's, in full, and the FilmCraft revision EffectCraft names.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -105,8 +119,7 @@ impl Outcome {
 
 /// What each step of the update does, so the order and the endings can be tested without a gate.
 pub(crate) trait Steps {
-    /// The repository the steps write in, where what steps 1 to 4 may write is kept before step 1 and put
-    /// back.
+    /// The checkout the steps write in, whose git holds what steps 1 to 4 put back.
     fn root(&self) -> &Path;
     /// Say a line of the run as it happens, such as the turn's: that it waits for another run's, or what a
     /// stopped run left that it put back. A line it cannot say is an error, which in steps 1 to 4 puts the
@@ -119,10 +132,10 @@ pub(crate) trait Steps {
     fn pin(&self, rev: &str) -> Result<(Revs, Written), String>;
     /// Step 3.
     fn adaptations(&self, old: &Revs, new: &Revs) -> Result<Comparison, String>;
-    /// Step 4: regenerate under `turn`, the update's own, and diff the surface against `kept`, the one the
-    /// tree held before step 1, where the update kept it.
-    fn surface(&self, turn: &Turn, kept: &Path) -> Result<SurfaceDiff, String>;
-    /// Step 5: one run of the gate over `stages`, and what it said of each.
+    /// Step 4: regenerate under `turn`, the update's own, and diff the surface against `baseline`, a file
+    /// holding the surface of the commit the update started from.
+    fn surface(&self, turn: &Turn, baseline: &Path) -> Result<SurfaceDiff, String>;
+    /// Step 5: one run of the gate over `stages`: what it recorded of each, and how it ended.
     fn gate(&self, stages: &[&'static str]) -> Gate;
     /// Step 6.
     fn record(&self, section: &str) -> Result<(), String>;
@@ -151,31 +164,57 @@ fn gate_command() -> String {
     format!("tools/ci.sh {}", GATE_STAGES.join(" "))
 }
 
-/// What the gate's one run of `tools/ci.sh` said.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Gate {
-    /// Each stage that ended, by name, with whether it passed, in the order they ended.
-    Ran(Vec<(String, bool)>),
-    /// No stage ended: why, in `tools/ci.sh`'s own words, or the system's where it could not start.
-    NoVerdict(String),
+/// What the gate's one run of `tools/ci.sh` said: the verdict of each stage it recorded, and how the run
+/// itself ended. It passes only when both say so ([`Gate::passed`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Gate {
+    /// Each stage whose verdict the run recorded, by name, with whether it passed, in the order they ended.
+    ended: Vec<(String, bool)>,
+    /// How the run ended, where it did not exit 0: `tools/ci.sh exited 1`, or why it could not start.
+    exit: Option<String>,
+    /// Why the recorded verdicts are not all there were, where they are not: a line cut short or that is no
+    /// verdict, or a record that could not be read. The verdicts read whole stand beside it.
+    unrecorded: Option<String>,
+}
+
+impl Gate {
+    /// Whether `tools/ci.sh` exited 0, recorded its verdicts whole, and passed every stage of [`GATE_STAGES`].
+    fn passed(&self) -> bool {
+        self.exit.is_none() && self.unrecorded.is_none() && Judged::of(self).passed.len() == GATE_STAGES.len()
+    }
+
+    /// What the gate said, `failed: a; not run: b; tools/ci.sh exited 1`: each kind of verdict some stage has,
+    /// the passed ones too when `with_passed`, or that no stage ended; then why the verdicts are not whole and
+    /// how the run ended, where either went wrong.
+    fn said(&self, with_passed: bool) -> String {
+        let stages = if self.ended.is_empty() { "no stage ended".to_string() } else { Judged::of(self).named(with_passed) };
+        let unrecorded = self.unrecorded.as_ref().map(|why| format!("its verdicts are not all recorded: {why}"));
+        [Some(stages).filter(|stages| !stages.is_empty()), unrecorded, self.exit.clone()].into_iter().flatten().collect::<Vec<_>>().join("; ")
+    }
 }
 
 /// The stages of [`GATE_STAGES`] by what the gate's run said of each.
 #[derive(Default)]
 struct Judged {
     failed: Vec<&'static str>,
+    no_verdict: Vec<&'static str>,
     not_run: Vec<&'static str>,
     passed: Vec<&'static str>,
 }
 
 impl Judged {
-    /// Each stage as `ended` names it, and as not run where it names none.
-    fn of(ended: &[(String, bool)]) -> Self {
+    /// Each stage as `gate` recorded it. One it recorded nothing for ran with no verdict where a later stage
+    /// has one, since the stages run in turn, or where the record is not whole; otherwise it never ran to its
+    /// end.
+    fn of(gate: &Gate) -> Self {
+        let verdict = |stage: &str| gate.ended.iter().find(|(name, _)| name == stage).map(|(_, passed)| *passed);
+        let last = GATE_STAGES.iter().rposition(|stage| verdict(stage).is_some());
         let mut judged = Self::default();
-        for stage in GATE_STAGES {
-            match ended.iter().find(|(name, _)| name == stage) {
-                Some((_, true)) => judged.passed.push(stage),
-                Some((_, false)) => judged.failed.push(stage),
+        for (at, stage) in GATE_STAGES.into_iter().enumerate() {
+            match verdict(stage) {
+                Some(true) => judged.passed.push(stage),
+                Some(false) => judged.failed.push(stage),
+                None if gate.unrecorded.is_some() || last.is_some_and(|last| at < last) => judged.no_verdict.push(stage),
                 None => judged.not_run.push(stage),
             }
         }
@@ -184,7 +223,8 @@ impl Judged {
 
     /// Each kind of verdict some stage has, `failed: a, b; not run: c`, the passed ones too when `with_passed`.
     fn named(&self, with_passed: bool) -> String {
-        let kinds = [("failed", &self.failed, true), ("not run", &self.not_run, true), ("passed", &self.passed, with_passed)];
+        let kinds =
+            [("failed", &self.failed, true), ("no verdict", &self.no_verdict, true), ("not run", &self.not_run, true), ("passed", &self.passed, with_passed)];
         let named: Vec<String> =
             kinds.iter().filter(|(_, stages, shown)| *shown && !stages.is_empty()).map(|(kind, stages, _)| format!("{kind}: {}", stages.join(", "))).collect();
         named.join("; ")
@@ -193,35 +233,30 @@ impl Judged {
 
 /// What the report says of a gate that did not pass, none for one that did.
 fn gate_failure(gate: &Gate) -> Option<String> {
-    match gate {
-        Gate::Ran(ended) => {
-            let judged = Judged::of(ended);
-            (!judged.failed.is_empty() || !judged.not_run.is_empty())
-                .then(|| format!("GATE FAILED ({}), as its output above says; the tree holds the new pin", judged.named(false)))
-        }
-        Gate::NoVerdict(why) => Some(format!("GATE GAVE NO VERDICT, so the tree holds the new pin unchecked: {why}")),
+    match (gate.passed(), gate.ended.is_empty()) {
+        (true, _) => None,
+        (false, true) => Some(format!("GATE GAVE NO VERDICT, so the tree holds the new pin unchecked: {}, as its output above says", gate.said(false))),
+        (false, false) => Some(format!("GATE FAILED ({}), as its output above says; the tree holds the new pin", gate.said(false))),
     }
 }
 
 /// The section of `docs/upstream-updates.md` for one update. How each adaptation was resolved is the
-/// recheck's to write, and the section says where. Its gate line names each stage as failed, not run or
-/// passed, or says it passed whole, or that no stage ran to its end, with why below; and it gives the
-/// command of the stages the gate ran, so it says what "passed" covers.
+/// recheck's to write, and the section says where. Its gate line says the gate passed whole, or names each
+/// stage as failed, with no verdict, not run or passed, or that no stage ended, with how `tools/ci.sh` ended;
+/// and it gives the command of the stages the gate ran, so it says what "passed" covers.
 fn section(old: &Revs, new: &Revs, comparison: &Comparison, surface: &SurfaceDiff, gate: &Gate) -> String {
     let mut text = format!("## {} to {}\n\n", short(&old.effectcraft), short(&new.effectcraft));
     text.push_str(&format!(
         "- From: EffectCraft `{}`, FilmCraft `{}`\n- To: EffectCraft `{}`, FilmCraft `{}`\n",
         old.effectcraft, old.filmcraft, new.effectcraft, new.filmcraft
     ));
-    match (gate, gate_failure(gate)) {
-        (_, None) => text.push_str(&format!("- Gate: passed (`{}`)\n", gate_command())),
-        (Gate::Ran(ended), Some(_)) => text.push_str(&format!("- Gate: failed (`{}`): {}\n", gate_command(), Judged::of(ended).named(true))),
-        (Gate::NoVerdict(_), Some(_)) => text.push_str(&format!("- Gate: no verdict (`{}`): no stage ran to its end, as below\n", gate_command())),
-    }
+    let command = gate_command();
+    text.push_str(&match (gate.passed(), gate.ended.is_empty()) {
+        (true, _) => format!("- Gate: passed (`{command}`)\n"),
+        (false, true) => format!("- Gate: no verdict (`{command}`): {}\n", gate.said(true)),
+        (false, false) => format!("- Gate: failed (`{command}`): {}\n", gate.said(true)),
+    });
     text.push_str(&format!("- API: {}\n\n", if surface.breaking { "breaking change: the next release is a major version" } else { "compatible" }));
-    if let Gate::NoVerdict(why) = gate {
-        text.push_str(&format!("The gate gave no verdict:\n\n```text\n{why}\n```\n\n"));
-    }
     text.push_str("### Adaptations\n\n");
     if comparison.recheck.is_empty() {
         text.push_str("None named.\n\n");
@@ -314,43 +349,108 @@ fn spoken<T: AsRef<str>>(items: &[T]) -> String {
     }
 }
 
-/// What a run that stopped in steps 1 to 4 says once what was kept before step 1 is put back: the paths
-/// written back, or that none needed it; and each that could not be written back, with where all that was
-/// kept stays, which the next run that takes the checkout's turn puts back before anything else.
-fn put_back(turn: &Turn, kept: &Kept) -> String {
-    let afresh = "the tree holds the old pin, so a run again takes the revision afresh";
-    match turn.restore(kept) {
-        (put, failed) if failed.is_empty() && put.is_empty() => {
-            format!("nothing to put back, since what steps 1 to 4 write is as it was before step 1: {afresh}")
-        }
-        (put, failed) if failed.is_empty() => format!("put back {} from what was kept before step 1: {afresh}", spoken(&put)),
-        (put, failed) => format!(
-            "{}could not put back {}: what was kept before step 1 stays in {}, and the next run that takes this checkout's turn to publish, an update or a `cargo xtask generate`, puts it back before anything else",
-            if put.is_empty() { String::new() } else { format!("put back {}; ", spoken(&put)) },
-            spoken(&failed),
-            kept.entry().display()
+/// The checkout's git folder, where the update keeps its [`MARKER`] and its [`UPDATE_LOCK`].
+fn git_dir(root: &Path) -> Result<PathBuf, String> {
+    let said = crate::git::output(root, &["rev-parse", "--absolute-git-dir"])?;
+    String::from_utf8(said)
+        .map(|folder| PathBuf::from(folder.trim_end_matches('\n')))
+        .map_err(|_| format!("the git folder of {} is no UTF-8 path", root.display()))
+}
+
+/// Refuse while an update stopped in its steps 1 to 4 left its [`MARKER`] in `root`: what it wrote stands half
+/// done, and what builds or publishes on it would take it for the tree's own. A running update holds the
+/// checkout's turn to publish for as long as its marker stands, so `crate::swap::Turn::take` asks this once it
+/// holds the turn. A tree that is no checkout holds no marker.
+pub(crate) fn refuse_unfinished(root: &Path) -> Result<(), String> {
+    if !crate::git::is_checkout(root) {
+        return Ok(());
+    }
+    let marker = git_dir(root)?.join(MARKER);
+    if !marker.try_exists().map_err(|error| format!("could not read {}: {error}", marker.display()))? {
+        return Ok(());
+    }
+    Err(format!(
+        "an update stopped before its regeneration had ended, leaving {}: run tools/update-upstream.sh, which puts back what it wrote before it builds anything, or {PUT_BACK} to put it back alone",
+        marker.display()
+    ))
+}
+
+/// The commit `HEAD` names, where every one of `paths` stands as it holds it: no change in the work tree or
+/// in the index, and no file git does not track, an ignored one included. That commit then holds every byte a
+/// put-back brings back, and what git does not track there is the update's own to remove. Anything else is
+/// refused by name before anything is written.
+fn as_head_holds(root: &Path, paths: &[&str]) -> Result<String, String> {
+    let head = crate::git::output(root, &["rev-parse", "--verify", "HEAD^{commit}"])?;
+    let named = |question: &[&str]| crate::git::listed(root, &[question, &["--"][..], paths].concat());
+    let mut changed = named(&["diff", "--name-only", "-z", "HEAD"])?;
+    changed.extend(named(&["diff", "--name-only", "-z", "--cached", "HEAD"])?);
+    changed.extend(crate::generate::untracked(root, paths, &[])?);
+    changed.sort();
+    changed.dedup();
+    if !changed.is_empty() {
+        return Err(format!(
+            "the update writes the pin's files and every generator's folder, and puts them back as HEAD holds them should it stop before its gate, so it starts only where they stand so: commit or put back {} first",
+            spoken(&changed)
+        ));
+    }
+    Ok(String::from_utf8_lossy(&head).trim_end().to_string())
+}
+
+/// Write the [`MARKER`] at `marker` for an update from `base` that may write `paths`, whole or not at all: a
+/// marker cut short would name no commit to put back from.
+fn mark_window(marker: &Path, base: &str, paths: &[&str]) -> Result<(), String> {
+    let written = marker.with_extension("new");
+    std::fs::write(&written, format!("{base}\n{}\n", paths.join("\n"))).map_err(|error| format!("could not write {}: {error}", written.display()))?;
+    std::fs::rename(&written, marker).map_err(|error| format!("could not move {} to {}: {error}", written.display(), marker.display()))
+}
+
+/// Put back what steps 1 to 4 wrote, through [`PUT_BACK`], the one put-back a stopped run's is too, told that
+/// this run holds the update's lock already. What it said; or why it could not, with what stays.
+fn put_back(root: &Path) -> String {
+    match Command::new(root.join(PUT_BACK)).arg("--held").current_dir(root).output() {
+        Ok(output) if output.status.success() => String::from_utf8_lossy(&output.stdout).trim_end().to_string(),
+        Ok(output) => format!(
+            "upstream: {PUT_BACK} could not put back what steps 1 to 4 wrote ({}): {}\nupstream: its marker stays, and tools/update-upstream.sh puts back from it before it builds anything",
+            output.status,
+            String::from_utf8_lossy(&output.stderr).trim()
         ),
+        Err(error) => {
+            format!("upstream: could not start {PUT_BACK}: {error}; the marker stays, and tools/update-upstream.sh puts back from it before it builds anything")
+        }
     }
 }
 
-/// Take `rev`, step by step, and say how it ended. Everything steps 1 to 4 write is kept before step 1 in an
-/// entry of the swap's own, the one record of it, which stays until the regeneration has ended well or all is
-/// put back: a step that fails puts back from it, and a run stopped on the way, by a signal or a panic, leaves
-/// it for the next run's turn to put back before anything else.
+/// Take `rev`, step by step, and say how it ended.
 ///
-/// The update holds the checkout's turn to publish (`crate::swap`), the one every writer of the generated
-/// outputs takes, from before it reads the tree until its regeneration has ended or what it kept is back,
-/// and its regeneration and its putting back publish under it. Taking it first puts back what a stopped
-/// run left, so what is kept is the tree as the next run finds it; and no other run publishes between the
-/// keeping and the putting back, so no update puts back what another wrote, and a second update waits. It
-/// is let go before the gate, whose Swift stages take it to build the XCFramework.
+/// One update runs at a time in a checkout: each holds [`UPDATE_LOCK`] from its start to its end, its gate
+/// included, so a second waits, saying so, and no gate reads a tree another update moved under it. Within that,
+/// it holds the checkout's turn to publish (`crate::swap`), the one every writer of the generated outputs takes, from
+/// before it reads the tree until its regeneration has ended or all is put back, and lets it go before the
+/// gate, whose Swift stages take it to build the XCFramework. Taking it first puts back what a stopped publish
+/// left, so the tree it checks is the one the next run finds.
+///
+/// It starts only where what steps 1 to 4 write stands as `HEAD` holds it, and marks the window in the git
+/// folder ([`MARKER`]) from before step 1 until the regeneration has ended well: a step that fails puts back
+/// from that commit, and a run stopped on the way, by a signal or a panic, leaves the marker, so
+/// `tools/update-upstream.sh` puts it back before it builds anything, and every run that takes the turn refuses
+/// until then ([`refuse_unfinished`]).
 pub(crate) fn update(steps: &dyn Steps, rev: &str) -> Result<Outcome, String> {
-    let turn = Turn::take(steps.root(), &|line| steps.say(line))?;
+    let root = steps.root();
+    let git_dir = git_dir(root)?;
+    let lock = git_dir.join(UPDATE_LOCK);
+    if crate::filelock::held(&lock)? {
+        steps.say(WAITING)?;
+    }
+    let _one_update = crate::filelock::hold(&lock)?;
+    let turn = Turn::take(root, &|line| steps.say(line))?;
+    let paths = written_before_the_gate();
+    let base = as_head_holds(root, &paths)?;
     let old = steps.before()?;
-    let kept = turn.keep(&written_before_the_gate()).map_err(|error| format!("{error}, so the pin does not move"))?;
-    let regenerated = through_the_regeneration(steps, &turn, &kept, rev, &old)
-        .and_then(|regenerated| turn.release(&kept).map(|()| regenerated))
-        .map_err(|error| format!("{error}\nupstream: {}", put_back(&turn, &kept)))?;
+    let marker = git_dir.join(MARKER);
+    mark_window(&marker, &base, &paths).map_err(|error| format!("{error}, so the pin does not move"))?;
+    let regenerated = through_the_regeneration(steps, &turn, &base, rev, &old)
+        .and_then(|regenerated| std::fs::remove_file(&marker).map(|()| regenerated).map_err(|error| format!("could not remove {}: {error}", marker.display())))
+        .map_err(|error| format!("{error}\n{}", put_back(root)))?;
     drop(turn);
     match regenerated {
         Regenerated::UpToDate(outcome) => Ok(outcome),
@@ -368,24 +468,37 @@ enum Regenerated {
     Moved { new: Revs, comparison: Comparison, surface: SurfaceDiff },
 }
 
-/// Steps 1 to 4: the pin, the adaptations and the regeneration under `turn`, diffed against the surface in
-/// `kept`. A file the regeneration wrote that git does not track yet is then marked for git
-/// (`crate::generate::mark`), since the gate's `generated` stage fails on a generated file git does not
-/// track, which a new revision's generators may well add; it is named first, so a line that cannot be said
-/// marks nothing.
-fn through_the_regeneration(steps: &dyn Steps, turn: &Turn, kept: &Kept, rev: &str, old: &Revs) -> Result<Regenerated, String> {
+/// Steps 1 to 4: the pin, the adaptations and the regeneration under `turn`, diffed against the surface of
+/// `base`, the commit the update started from. A file the regeneration wrote that git does not track yet is
+/// then marked for git (`crate::generate::mark`), since the gate's `generated` stage fails on a generated file
+/// git does not track, which a new revision's generators may well add; it is named first, so a line that
+/// cannot be said marks nothing.
+fn through_the_regeneration(steps: &dyn Steps, turn: &Turn, base: &str, rev: &str, old: &Revs) -> Result<Regenerated, String> {
     let (new, written) = steps.pin(rev)?;
     if old.same_as(&new) {
         return Ok(Regenerated::UpToDate(Outcome { state: State::UpToDate, report: up_to_date(&new.effectcraft, &written), unchecked: None }));
     }
     let comparison = steps.adaptations(old, &new)?;
-    let surface = steps.surface(turn, &kept.copy_of(crate::effects_api::SURFACE_FILE))?;
+    let surface = surface_against(steps, turn, base)?;
     let unmarked = crate::generate::unmarked(steps.root())?;
     if !unmarked.is_empty() {
         steps.say(&format!("marking for git (git add --intent-to-add), as files the regeneration wrote to commit with the update: {}", spoken(&unmarked)))?;
         crate::generate::mark(steps.root(), &unmarked)?;
     }
     Ok(Regenerated::Moved { new, comparison, surface })
+}
+
+/// Step 4 against the surface `base` holds, which git gives and the diff reads from a scratch file.
+fn surface_against(steps: &dyn Steps, turn: &Turn, base: &str) -> Result<SurfaceDiff, String> {
+    let held = crate::git::output(steps.root(), &["show", &format!("{base}:{}", crate::effects_api::SURFACE_FILE)])?;
+    let folder = crate::scratch::create("update-surface")?;
+    let baseline = folder.join(crate::effects_api::SURFACE_FILE_NAME);
+    let diffed = std::fs::write(&baseline, held)
+        .map_err(|error| format!("could not write {}: {error}", baseline.display()))
+        .and_then(|()| steps.surface(turn, &baseline));
+    // A leftover scratch folder costs nothing but space.
+    let _ = std::fs::remove_dir_all(folder);
+    diffed
 }
 
 /// Steps 5 to 7, on the tree the regeneration left.
@@ -634,13 +747,6 @@ const LEFT_OUT: [(&[&str], &str); 4] = [
     (&["swift_test"], "it runs the Swift suite on an iOS Simulator, a device, which the hosted macOS job boots for itself"),
 ];
 
-/// How much of the end of the gate's error output the update keeps, to say why no stage ended.
-const LAST_WORDS: usize = 4096;
-
-/// How long the update waits, once `tools/ci.sh` has ended, for the last of its error output: a process a
-/// stage left running may hold the pipe open, and the verdicts are in their file by then.
-const LAST_WORDS_WAIT: Duration = Duration::from_secs(10);
-
 /// The steps as a real run does them, in the repository at `root`.
 struct Live {
     root: PathBuf,
@@ -661,69 +767,42 @@ impl Live {
     }
 
     /// One run of `tools/ci.sh` over `stages`, which appends each stage's verdict to `results` as the stage
-    /// ends. Its error output is passed on as it comes, and its end kept, which says why when no stage ended.
+    /// ends, its output the update's own.
     fn gated(&self, stages: &[&str], results: &Path) -> Gate {
-        let started =
-            Command::new(self.root.join("tools/ci.sh")).arg("--results").arg(results).args(stages).current_dir(&self.root).stderr(Stdio::piped()).spawn();
-        let mut child = match started {
-            Ok(child) => child,
-            Err(error) => return Gate::NoVerdict(format!("tools/ci.sh could not start: {error}")),
+        let ran = Command::new(self.root.join("tools/ci.sh")).arg("--results").arg(results).args(stages).current_dir(&self.root).status();
+        let exit = match ran {
+            Ok(status) if status.success() => None,
+            Ok(status) => Some(status.code().map_or_else(|| format!("tools/ci.sh ended ({status})"), |code| format!("tools/ci.sh exited {code}"))),
+            Err(error) => Some(format!("tools/ci.sh could not start: {error}")),
         };
-        let (tell, told) = std::sync::mpsc::channel();
-        if let Some(stderr) = child.stderr.take() {
-            std::thread::spawn(move || tell.send(last_words(stderr)));
-        }
-        let ended = child.wait();
-        let words = told.recv_timeout(LAST_WORDS_WAIT).unwrap_or_default();
-        let verdicts = match verdicts(results) {
-            Ok(verdicts) => verdicts,
-            Err(why) => return Gate::NoVerdict(why),
-        };
-        match ended {
-            _ if !verdicts.is_empty() => Gate::Ran(verdicts),
-            Ok(status) => Gate::NoVerdict(format!(
-                "tools/ci.sh ended ({status}) before any stage did, saying{}",
-                if words.is_empty() { " nothing".to_string() } else { format!(":\n{words}") }
-            )),
-            Err(error) => Gate::NoVerdict(format!("could not wait for tools/ci.sh to end: {error}")),
-        }
+        let (ended, unrecorded) = verdicts(results);
+        Gate { ended, exit, unrecorded }
     }
 }
 
-/// Pass `from`, the gate's error output, on to the update's own as it comes, and answer the lines of its end.
-fn last_words(mut from: impl Read) -> String {
-    let (mut buffer, mut tail) = ([0_u8; 8192], Vec::new());
-    loop {
-        let read = match from.read(&mut buffer) {
-            Ok(read) => read,
-            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(_) => break,
-        };
-        let Some(chunk) = buffer.get(..read).filter(|chunk| !chunk.is_empty()) else { break };
-        // A copy the update's own error output cannot take loses only that copy: the verdicts are in their
-        // file, and the end is kept here.
-        let _ = std::io::stderr().write_all(chunk);
-        tail.extend_from_slice(chunk);
-        tail.drain(..tail.len().saturating_sub(LAST_WORDS));
-    }
-    String::from_utf8_lossy(&tail).lines().filter(|line| !line.trim().is_empty()).collect::<Vec<_>>().join("\n")
-}
-
-/// The verdicts `tools/ci.sh` wrote into `results`, a line `<stage> passed` or `<stage> failed` as each
-/// stage ended, none where no stage did; a line of any other shape makes them unreadable.
-fn verdicts(results: &Path) -> Result<Vec<(String, bool)>, String> {
-    let text = match std::fs::read_to_string(results) {
+/// The verdicts `tools/ci.sh` wrote into `results`, a line `<stage> passed` or `<stage> failed` as each stage
+/// ended, read a line at a time: each whole line that is a verdict, and, where a line is cut short or is no
+/// verdict, or the file cannot be read, why the record is not whole. No file is a run in which no stage ended.
+fn verdicts(results: &Path) -> (Vec<(String, bool)>, Option<String>) {
+    let text = match std::fs::read(results) {
         Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => String::new(),
-        Err(error) => return Err(format!("could not read the verdicts of tools/ci.sh in {}: {error}", results.display())),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return (Vec::new(), None),
+        Err(error) => return (Vec::new(), Some(format!("could not read {}: {error}", results.display()))),
     };
-    text.lines()
-        .map(|line| match line.split_once(' ') {
-            Some((stage, "passed")) => Ok((stage.to_string(), true)),
-            Some((stage, "failed")) => Ok((stage.to_string(), false)),
-            _ => Err(format!("tools/ci.sh wrote {line:?} among its verdicts in {}, which is no stage's verdict", results.display())),
-        })
-        .collect()
+    let (mut ended, mut unread) = (Vec::new(), Vec::new());
+    for line in text.split_inclusive(|byte| *byte == b'\n') {
+        let verdict = line.strip_suffix(b"\n").and_then(|line| std::str::from_utf8(line).ok()).and_then(|line| match line.split_once(' ') {
+            Some((stage, "passed")) => Some((stage.to_string(), true)),
+            Some((stage, "failed")) => Some((stage.to_string(), false)),
+            _ => None,
+        });
+        match verdict {
+            Some(verdict) => ended.push(verdict),
+            None => unread.push(format!("{:?}", String::from_utf8_lossy(line.strip_suffix(b"\n").unwrap_or(line)))),
+        }
+    }
+    let unrecorded = (!unread.is_empty()).then(|| format!("{} is no whole verdict", unread.join(", ")));
+    (ended, unrecorded)
 }
 
 impl Steps for Live {
@@ -791,17 +870,17 @@ impl Steps for Live {
         crate::adaptations::compare(&list, &revisions)
     }
 
-    fn surface(&self, turn: &Turn, kept: &Path) -> Result<SurfaceDiff, String> {
+    fn surface(&self, turn: &Turn, baseline: &Path) -> Result<SurfaceDiff, String> {
         if crate::generate::write_under(turn) != ExitCode::SUCCESS {
             return Err("cargo xtask generate failed on the new revision: the API surface and the facades are not regenerated".to_string());
         }
-        crate::effects_api::diff(&self.root, kept, &self.root.join(crate::effects_api::SURFACE_FILE))
+        crate::effects_api::diff(&self.root, baseline, &self.root.join(crate::effects_api::SURFACE_FILE))
     }
 
     fn gate(&self, stages: &[&'static str]) -> Gate {
         let folder = match crate::scratch::create("update-gate") {
             Ok(folder) => folder,
-            Err(why) => return Gate::NoVerdict(why),
+            Err(why) => return Gate { exit: Some(format!("tools/ci.sh could not start: {why}")), ..Gate::default() },
         };
         let gate = self.gated(stages, &folder.join("results"));
         // A leftover scratch folder costs nothing but space.
@@ -860,6 +939,7 @@ pub(crate) fn run(root: &Path, rev: &str) -> ExitCode {
 mod tests {
     use super::*;
     use crate::adaptations::{Moved, Recheck, Retired, Touched};
+    use crate::upstream::{LOCK, MANIFEST};
     use std::sync::{Arc, mpsc};
     use std::time::Duration;
 
@@ -952,8 +1032,21 @@ mod tests {
         format!("the new pin's {file}\n")
     }
 
-    /// What a run that stopped in steps 1 to 4 says of the tree once it is put back.
-    const AFRESH: &str = "the tree holds the old pin, so a run again takes the revision afresh";
+    /// The surface the fake's tree holds, and its commit, before the run.
+    const OLD_SURFACE: &str = "the old pin's surface\n";
+
+    /// What [`PUT_BACK`] says once it has put back, from `base`, what git listed as `changed`, each a line of
+    /// `git status --porcelain` in the order git lists them: what it tracks by path, then what it does not.
+    fn put_back_said(base: &str, changed: &[String]) -> String {
+        let mut changed = changed.to_vec();
+        changed.sort_by_key(|line| (line.starts_with("??"), line.get(3..).map(str::to_string)));
+        format!("upstream: put back what steps 1 to 4 of an update wrote, as commit {} holds it:\n{}", short(base), changed.join("\n"))
+    }
+
+    /// The pin's files as git lists them once the fake's pin step has written both.
+    fn both_pin_files() -> Vec<String> {
+        crate::upstream::PIN_FILES.iter().map(|file| format!(" M {file}")).collect()
+    }
 
     /// Write the new pin's text of `file` into the fake's tree.
     fn new_pin(tree: &Path, file: &str) {
@@ -965,9 +1058,9 @@ mod tests {
         format!("the old pin's {folder}\n")
     }
 
-    /// A fake regeneration that writes the folders of the first two generators, as `generate` publishes
-    /// each generator as it succeeds: each folder's files replaced by a new one in a new folder.
-    fn writes_two_folders(tree: &Path) {
+    /// A fake regeneration that writes the folders of the first two generators, as `generate` publishes each
+    /// generator as it succeeds: each folder's files replaced by a new one in a new folder.
+    fn writes_two_folders(tree: &Path, _: &Turn) {
         for generator in crate::generate::generators().iter().take(2) {
             let folder = tree.join(generator.output_dir);
             if folder.exists() {
@@ -991,8 +1084,8 @@ mod tests {
         }
     }
 
-    /// Steps that record what they were asked and answer from fixtures, in a scratch tree that holds the
-    /// old pin's files.
+    /// Steps that record what they were asked and answer from fixtures, in a scratch checkout whose one commit
+    /// holds the old pin's files, a folder of each generator's, and [`PUT_BACK`] with the environment it sources.
     struct Fake {
         /// Shared, so a second update can run in the same tree.
         tree: Arc<crate::scratch::Scratch>,
@@ -1001,17 +1094,19 @@ mod tests {
         written: Written,
         /// What the pin step does to the tree before it answers, or fails.
         pin_writes: fn(&Path),
-        /// What the regeneration does to the tree before it answers, or fails.
-        surface_writes: fn(&Path),
+        /// What the regeneration does to the tree, under the update's turn, before it answers, or fails.
+        surface_writes: fn(&Path, &Turn),
         recheck: Vec<Recheck>,
         moved: Vec<Moved>,
         retired: Vec<Retired>,
         breaking: bool,
         /// The gate's stages that fail.
         failing: Vec<&'static str>,
+        /// How the gate's run ends where every stage passed, when not with 0.
+        gate_exit: Option<&'static str>,
         versions: Result<Vec<Newer>, String>,
         /// The step that fails when one does: a gate's stage there is where its run stops, and `gate` is a run
-        /// that gives no verdict.
+        /// in which no stage ends.
         fails: Option<&'static str>,
         /// The start of a line the run cannot say, when there is one.
         unsaid: Option<&'static str>,
@@ -1021,6 +1116,9 @@ mod tests {
         compared_with: RefCell<Option<String>>,
         /// Where each line the run says goes, when the test listens.
         told: Option<mpsc::Sender<String>>,
+        /// Where each step it is asked, and each line it says, goes as `<name>: <step or line>`, when a test
+        /// watches two runs in turn.
+        log: Option<(&'static str, mpsc::Sender<String>)>,
         /// The step at which the fake says it is there and waits for the test to let it go, when one is.
         held_at: Option<(&'static str, mpsc::Sender<()>, mpsc::Receiver<()>)>,
     }
@@ -1034,6 +1132,11 @@ mod tests {
             for generator in crate::generate::generators() {
                 tree.write(&format!("{}/old.txt", generator.output_dir), old_generated_text(generator.output_dir));
             }
+            tree.write(crate::effects_api::SURFACE_FILE, OLD_SURFACE);
+            for script in ["tools/env.sh", PUT_BACK] {
+                crate::scratch::script_in(&tree, script, &[]);
+            }
+            crate::git::committed(&tree.0);
             Self::in_tree(Arc::new(tree))
         }
         /// Steps in `tree`, as it stands.
@@ -1044,12 +1147,13 @@ mod tests {
                 taken: revs("2"),
                 written: Written::default(),
                 pin_writes: writes_both,
-                surface_writes: |_| {},
+                surface_writes: |_, _| {},
                 recheck: Vec::new(),
                 moved: Vec::new(),
                 retired: Vec::new(),
                 breaking: false,
                 failing: Vec::new(),
+                gate_exit: None,
                 versions: Ok(Vec::new()),
                 fails: None,
                 unsaid: None,
@@ -1057,11 +1161,18 @@ mod tests {
                 recorded: RefCell::default(),
                 compared_with: RefCell::default(),
                 told: None,
+                log: None,
                 held_at: None,
+            }
+        }
+        fn logged(&self, entry: &str) {
+            if let Some((name, log)) = &self.log {
+                log.send(format!("{name}: {entry}")).unwrap();
             }
         }
         fn called(&self, step: &'static str) -> Result<(), String> {
             self.calls.borrow_mut().push(step);
+            self.logged(step);
             if let Some((at, there, go)) = &self.held_at
                 && *at == step
             {
@@ -1070,15 +1181,18 @@ mod tests {
             }
             if self.fails == Some(step) { Err(format!("the {step} step failed")) } else { Ok(()) }
         }
-        /// The tree as it stands, copied, to compare with after a run.
-        fn snapshot(&self) -> crate::scratch::Scratch {
-            let copy = crate::scratch::Scratch::new("update-fake-before");
-            crate::scratch::copy_tree(&self.tree.0, &copy.0);
-            copy
+        /// The commit the tree's `HEAD` names.
+        fn head(&self) -> String {
+            String::from_utf8(crate::git::output(&self.tree.0, &["rev-parse", "HEAD"]).unwrap()).unwrap().trim_end().to_string()
         }
-        /// What differs between the tree and `snapshot`, none when the two are byte for byte the same.
-        fn differences_from(&self, snapshot: &crate::scratch::Scratch) -> Vec<String> {
-            crate::generate::tree_differences(&snapshot.0, &self.tree.0, "the tree before the run", "the tree after it").unwrap()
+        /// What the tree, or its index, holds that `HEAD` does not, each a line of `git status --porcelain`:
+        /// nothing where both stand byte for byte as the commit holds them.
+        fn changed(&self) -> Vec<String> {
+            crate::git::listed(&self.tree.0, &["status", "--porcelain", "-z", "--untracked-files=all", "--ignored"]).unwrap()
+        }
+        /// Whether an update's marker stands in the tree's git folder.
+        fn marked(&self) -> bool {
+            git_dir(&self.tree.0).unwrap().join(MARKER).exists()
         }
         /// What the tree holds at `file`.
         fn holds(&self, file: &str) -> String {
@@ -1087,6 +1201,12 @@ mod tests {
         /// Whether the tree holds every file of the pin's as the fake's pin step writes it.
         fn holds_the_new_pin(&self) -> bool {
             crate::upstream::PIN_FILES.into_iter().all(|file| self.holds(file) == new_pin_text(file))
+        }
+        /// [`PUT_BACK`] as `tools/update-upstream.sh` runs it, waiting for the update's lock: its exit and what it
+        /// said.
+        fn put_back(&self) -> (Option<i32>, String) {
+            let output = std::process::Command::new(self.tree.0.join(PUT_BACK)).output().unwrap();
+            (output.status.code(), String::from_utf8_lossy(&output.stdout).trim_end().to_string())
         }
     }
 
@@ -1101,6 +1221,7 @@ mod tests {
             if let Some(told) = &self.told {
                 told.send(line.to_string()).unwrap();
             }
+            self.logged(line);
             Ok(())
         }
         fn before(&self) -> Result<Revs, String> {
@@ -1118,19 +1239,20 @@ mod tests {
             self.called("adaptations")?;
             Ok(Comparison { recheck: self.recheck.clone(), moved: self.moved.clone(), retired: self.retired.clone() })
         }
-        fn surface(&self, _: &Turn, kept: &Path) -> Result<SurfaceDiff, String> {
-            (self.surface_writes)(&self.tree.0);
+        fn surface(&self, turn: &Turn, baseline: &Path) -> Result<SurfaceDiff, String> {
+            (self.surface_writes)(&self.tree.0, turn);
             self.called("surface")?;
-            *self.compared_with.borrow_mut() = std::fs::read_to_string(kept).ok();
+            *self.compared_with.borrow_mut() = std::fs::read_to_string(baseline).ok();
             Ok(SurfaceDiff { breaking: self.breaking, report: if self.breaking { "removed command anim.addKeyframe".to_string() } else { String::new() } })
         }
-        /// Each stage in turn, until the one the run stops in. The `generated` stage asks, too, the stage's own
-        /// question of a tree that is a checkout: whether git tracks every file of each generator's folder. And
-        /// by `swift_build` the update's turn is free: that stage builds the XCFramework in a process of its
-        /// own, which takes the turn and would wait for it.
+        /// Each stage in turn, until the one the run stops in, ending as `tools/ci.sh` does: 1 unless every
+        /// stage passed. The `generated` stage asks, too, the stage's own question of the checkout: whether git
+        /// tracks every file of each generator's folder. And by `swift_build` the update's turn is free: that
+        /// stage builds the XCFramework in a process of its own, which takes the turn and would wait for it.
         fn gate(&self, stages: &[&'static str]) -> Gate {
+            let failed = Some("tools/ci.sh exited 1".to_string());
             if self.fails == Some("gate") {
-                return Gate::NoVerdict("the gate step failed".to_string());
+                return Gate { exit: failed, ..Gate::default() };
             }
             let tracked =
                 || crate::generate::generators().iter().all(|generator| crate::generate::uncommitted(self.root(), generator.output_dir).unwrap().is_empty());
@@ -1143,7 +1265,8 @@ mod tests {
                 }
                 ended.push((stage.to_string(), !self.failing.contains(&stage) && (stage != "generated" || tracked())));
             }
-            Gate::Ran(ended)
+            let all_passed = ended.len() == stages.len() && ended.iter().all(|(_, passed)| *passed);
+            Gate { ended, exit: if all_passed { self.gate_exit.map(str::to_string) } else { failed }, unrecorded: None }
         }
         fn record(&self, section: &str) -> Result<(), String> {
             self.called("record")?;
@@ -1243,6 +1366,7 @@ mod tests {
         let fixture = crate::upstream::hand_edited_patch("update-live-hand-edit");
         fixture.tree.write(crate::adaptations::LIST, "[[adaptation]]\nid = \"AD1\"\nretired = \"0d1e2f3a4b5c\"\n");
         fixture.tree.write(crate::effects_api::SURFACE_FILE, "{}\n");
+        crate::git::committed(&fixture.tree.0);
         craftbridge_process::rerun(
             "update::tests::child_takes_the_revision_the_tree_holds_live",
             &[
@@ -1351,19 +1475,49 @@ mod tests {
         assert_eq!((outcome.state, outcome.code()), (State::GateFailed, 1), "a failing gate outranks a breaking change");
         assert_eq!(*fake.calls.borrow(), in_order(&["record"]), "every stage runs, the ones after the failing one too, and no version is looked up");
         assert!(
-            outcome.report.ends_with("upstream: GATE FAILED (failed: rust_test), as its output above says; the tree holds the new pin\n"),
+            outcome.report.ends_with("upstream: GATE FAILED (failed: rust_test; tools/ci.sh exited 1), as its output above says; the tree holds the new pin\n"),
             "{}",
             outcome.report
         );
         let recorded = fake.recorded.borrow().join("");
-        let line = format!("\n- Gate: failed (`{}`): failed: rust_test; passed: {}\n", gate_command(), stages_but(&["rust_test"]));
+        let line = format!("\n- Gate: failed (`{}`): failed: rust_test; passed: {}; tools/ci.sh exited 1\n", gate_command(), stages_but(&["rust_test"]));
         assert!(recorded.contains(&line), "{recorded}");
         assert!(fake.holds_the_new_pin(), "a gate that failed after the regeneration keeps the new pin");
         let mut two = Fake::new();
         two.failing = vec!["generated", "rust_test"];
         let outcome = update(&two, "2").unwrap();
-        assert!(outcome.report.contains("upstream: GATE FAILED (failed: rust_test, generated), as"), "in the gate's order: {}", outcome.report);
+        assert!(
+            outcome.report.contains("upstream: GATE FAILED (failed: rust_test, generated; tools/ci.sh exited 1), as"),
+            "in the gate's order: {}",
+            outcome.report
+        );
         assert!(two.recorded.borrow().join("").contains("`): failed: rust_test, generated; passed: doctor, "), "{:?}", two.recorded.borrow());
+    }
+
+    /// A gate whose every stage passed while `tools/ci.sh` exited 1, as when its own cleanup fails at the end,
+    /// fails: the report names no stage, only how the run ended, the record names every stage as passed and
+    /// the exit beside them, and the run ends with exit 1 holding the new pin. The tree's own gate, with its
+    /// stages planted to pass and its end to exit 1, is read so.
+    #[test]
+    fn a_gate_that_exits_1_with_every_stage_passed_fails_and_names_no_stage() {
+        let mut fake = Fake::new();
+        fake.gate_exit = Some("tools/ci.sh exited 1");
+        let outcome = update(&fake, "2").unwrap();
+        assert_eq!((outcome.state, outcome.code()), (State::GateFailed, 1));
+        assert!(
+            outcome.report.ends_with("upstream: GATE FAILED (tools/ci.sh exited 1), as its output above says; the tree holds the new pin\n"),
+            "{}",
+            outcome.report
+        );
+        let line = format!("\n- Gate: failed (`{}`): passed: {}; tools/ci.sh exited 1\n", gate_command(), stages_but(&[]));
+        assert!(fake.recorded.borrow().join("").contains(&line), "{:?}", fake.recorded.borrow());
+        assert_eq!(fake.calls.borrow().last(), Some(&"record"), "no version is looked up");
+        assert!(fake.holds_the_new_pin());
+        let end = "  echo \"ci: ok (${selected[*]})\"\n";
+        let ended = format!("{end}  exit 1\n");
+        let gate = planted_gate("true", "", &[(end, ended.as_str())]);
+        let all_passed = GATE_STAGES.iter().map(|stage| (stage.to_string(), true)).collect();
+        assert_eq!(Live::new(&gate.0).gate(&GATE_STAGES), Gate { ended: all_passed, exit: Some("tools/ci.sh exited 1".to_string()), unrecorded: None });
     }
 
     /// A gate whose run stops in a stage, `conformance` here, after another failed, keeps the verdict of each
@@ -1378,12 +1532,15 @@ mod tests {
         assert_eq!((outcome.state, outcome.code()), (State::GateFailed, 1));
         let not_run = stages_but(&["doctor", "rules", "rust_fmt", "rust_clippy", "rust_test"]);
         let recorded = fake.recorded.borrow().join("");
-        let line = format!("\n- Gate: failed (`{}`): failed: rust_test; not run: {not_run}; passed: doctor, rules, rust_fmt, rust_clippy\n", gate_command());
+        let line = format!(
+            "\n- Gate: failed (`{}`): failed: rust_test; not run: {not_run}; passed: doctor, rules, rust_fmt, rust_clippy; tools/ci.sh exited 1\n",
+            gate_command()
+        );
         assert!(recorded.contains(&line), "{recorded}");
         assert!(
-            outcome
-                .report
-                .ends_with(&format!("upstream: GATE FAILED (failed: rust_test; not run: {not_run}), as its output above says; the tree holds the new pin\n")),
+            outcome.report.ends_with(&format!(
+                "upstream: GATE FAILED (failed: rust_test; not run: {not_run}; tools/ci.sh exited 1), as its output above says; the tree holds the new pin\n"
+            )),
             "{}",
             outcome.report
         );
@@ -1391,8 +1548,9 @@ mod tests {
         assert!(fake.holds_the_new_pin());
     }
 
-    /// A gate that gives no verdict, as one whose start fails before any stage, is recorded as such with why
-    /// and names no stage as failed: the run ends with exit 1, holding the new pin, and looks up no version.
+    /// A gate in which no stage ended, as one whose start fails before any stage, is recorded as such with how
+    /// the run ended and names no stage as failed: the run ends with exit 1, holding the new pin, and looks up
+    /// no version.
     #[test]
     fn a_gate_that_gives_no_verdict_is_recorded_as_such_and_fails_no_stage() {
         let mut fake = Fake::new();
@@ -1400,11 +1558,13 @@ mod tests {
         let outcome = update(&fake, "2").unwrap();
         assert_eq!((outcome.state, outcome.code()), (State::GateFailed, 1));
         let recorded = fake.recorded.borrow().join("");
-        let line = format!("\n- Gate: no verdict (`{}`): no stage ran to its end, as below\n", gate_command());
-        assert!(recorded.contains(&line) && recorded.contains("The gate gave no verdict:\n\n```text\nthe gate step failed\n```\n"), "{recorded}");
+        let line = format!("\n- Gate: no verdict (`{}`): no stage ended; tools/ci.sh exited 1\n", gate_command());
+        assert!(recorded.contains(&line), "{recorded}");
         assert!(!recorded.contains("failed:") && !recorded.contains("passed:"), "no stage is named: {recorded}");
         assert!(
-            outcome.report.ends_with("upstream: GATE GAVE NO VERDICT, so the tree holds the new pin unchecked: the gate step failed\n"),
+            outcome.report.ends_with(
+                "upstream: GATE GAVE NO VERDICT, so the tree holds the new pin unchecked: no stage ended; tools/ci.sh exited 1, as its output above says\n"
+            ),
             "{}",
             outcome.report
         );
@@ -1412,34 +1572,75 @@ mod tests {
         assert!(fake.holds_the_new_pin());
     }
 
-    /// The tree's own gate, with what runs before its first stage and the first stages planted: it starts each
-    /// run by writing to `starts`, and `start` decides whether it goes on. Its stages' lines go nowhere, so the
-    /// planted verdicts never read as a real stage's in a test run's output.
-    fn planted_gate(start: &str) -> crate::scratch::Scratch {
+    /// The tree's own gate, with what runs before its first stage planted, every stage of [`GATE_STAGES`] planted
+    /// to pass but those `stages` plants after them, and `ends` planted: it starts each run by writing to
+    /// `starts`, and `start` decides whether it goes on. Its stages' lines go nowhere, so no planted verdict reads
+    /// as a real stage's in a test run's output.
+    fn planted_gate(start: &str, stages: &str, ends: &[(&str, &str)]) -> crate::scratch::Scratch {
+        let passing: String = GATE_STAGES.iter().map(|stage| format!("stage_{stage}() {{ :; }}\n")).collect();
         let planted = format!(
-            "exec >/dev/null\npinned_toolchain() {{ :; }}\ncraftbridge_refuse_switches() {{ echo started >>\"$CRAFTBRIDGE_ROOT/starts\"; {start}; }}\nxtask() {{ :; }}\ncraftbridge_load_pins() {{ :; }}\nstage_doctor() {{ :; }}\nstage_rules() {{ false; }}\nstage_rust_fmt() {{ exit 7; }}\n"
+            "exec >/dev/null 2>&1\npinned_toolchain() {{ :; }}\ncraftbridge_refuse_switches() {{ echo started >>\"$CRAFTBRIDGE_ROOT/starts\"; {start}; }}\nxtask() {{ :; }}\ncraftbridge_load_pins() {{ :; }}\n{passing}{stages}"
         );
         let anchor = "pinned_toolchain \"$CRAFTBRIDGE_ROOT/rust\"\n";
-        crate::scratch::planted_gate("update-gate", &[(anchor, &format!("{planted}{anchor}"))])
+        let first = format!("{planted}{anchor}");
+        crate::scratch::planted_gate("update-gate", &[[(anchor, first.as_str())].as_slice(), ends].concat())
     }
 
-    /// The update runs the tree's own `tools/ci.sh` once over every stage and reads each verdict it writes:
-    /// with the doctor passing, `rules` failing and the run stopping in `rust_fmt`, it hears those two and
-    /// no more, from one start; with the start refused before any stage, no verdict and the gate's own words;
-    /// and with no gate to start, no verdict and the system's.
+    /// The update runs the tree's own `tools/ci.sh` once over every stage and reads each verdict it writes, with
+    /// how the run ended: with `rules` failing and the run stopping in `rust_fmt`, it hears the doctor's pass
+    /// and `rules`' failure and no more, from one start, and the exit; with the start refused before any stage,
+    /// no stage and the exit; and with no gate to start, no stage and the system's error.
     #[test]
     fn the_update_runs_the_gate_once_and_reads_each_verdict_it_writes() {
-        let gate = planted_gate("true");
-        assert_eq!(Live::new(&gate.0).gate(&GATE_STAGES), Gate::Ran(vec![("doctor".to_string(), true), ("rules".to_string(), false)]));
+        let gate = planted_gate("true", "stage_rules() { false; }\nstage_rust_fmt() { exit 7; }\n", &[]);
+        let ended = vec![("doctor".to_string(), true), ("rules".to_string(), false)];
+        assert_eq!(Live::new(&gate.0).gate(&GATE_STAGES), Gate { ended, exit: Some("tools/ci.sh exited 7".to_string()), unrecorded: None });
         assert_eq!(std::fs::read_to_string(gate.0.join("starts")).unwrap(), "started\n", "one start for every stage");
-        let refused = planted_gate("echo 'ci: a planted refusal' >&2; false");
-        assert_eq!(
-            Live::new(&refused.0).gate(&GATE_STAGES),
-            Gate::NoVerdict("tools/ci.sh ended (exit status: 1) before any stage did, saying:\nci: a planted refusal".to_string())
-        );
+        let refused = planted_gate("false", "", &[]);
+        assert_eq!(Live::new(&refused.0).gate(&GATE_STAGES), Gate { exit: Some("tools/ci.sh exited 1".to_string()), ..Gate::default() });
         let none = crate::scratch::Scratch::new("update-no-gate");
         let unstarted = Live::new(&none.0).gate(&GATE_STAGES);
-        assert!(matches!(&unstarted, Gate::NoVerdict(why) if why.starts_with("tools/ci.sh could not start: ")), "{unstarted:?}");
+        assert!(unstarted.ended.is_empty() && unstarted.exit.as_ref().is_some_and(|why| why.starts_with("tools/ci.sh could not start: ")), "{unstarted:?}");
+    }
+
+    /// A verdict `tools/ci.sh` cannot write, here `rules`', as on a full disk, ends nothing: every later stage
+    /// still runs and writes its verdict, and the run exits 1, so the update reads `rules` as a stage with no
+    /// verdict, since a later stage ended, and every other as passed, and the gate fails.
+    #[test]
+    fn the_gate_goes_on_past_a_verdict_it_cannot_write() {
+        let gate = planted_gate("true", "stage_rules() { chmod 444 \"$results\"; }\nstage_rust_fmt() { chmod 644 \"$results\"; }\n", &[]);
+        let read = Live::new(&gate.0).gate(&GATE_STAGES);
+        let ended: Vec<(String, bool)> = GATE_STAGES.iter().filter(|stage| **stage != "rules").map(|stage| (stage.to_string(), true)).collect();
+        assert_eq!(read, Gate { ended, exit: Some("tools/ci.sh exited 1".to_string()), unrecorded: None });
+        assert_eq!(read.said(false), "no verdict: rules; tools/ci.sh exited 1");
+    }
+
+    /// The verdicts are read a line at a time: a last line cut short, as a file that took part of it leaves,
+    /// keeps every whole verdict before it, and the record says that its verdicts are not all recorded, every
+    /// stage with none as having no verdict, since any may have ended; a line that is no verdict, among others,
+    /// is named the same way, and the stages around it keep theirs. No file at all is a run in which no stage
+    /// ended.
+    #[test]
+    fn a_line_cut_short_keeps_the_verdicts_before_it() {
+        let folder = crate::scratch::Scratch::new("update-verdicts");
+        let results = folder.0.join("results");
+        std::fs::write(&results, "doctor passed\nrules f").unwrap();
+        let (ended, unrecorded) = verdicts(&results);
+        assert_eq!((ended.clone(), unrecorded.clone()), (vec![("doctor".to_string(), true)], Some("\"rules f\" is no whole verdict".to_string())));
+        let gate = Gate { ended, exit: Some("tools/ci.sh exited 1".to_string()), unrecorded };
+        assert_eq!(
+            gate.said(true),
+            format!(
+                "no verdict: {}; passed: doctor; its verdicts are not all recorded: \"rules f\" is no whole verdict; tools/ci.sh exited 1",
+                stages_but(&["doctor"])
+            )
+        );
+        std::fs::write(&results, "doctor passed\nrules maybe\nrust_fmt failed\n").unwrap();
+        assert_eq!(
+            verdicts(&results),
+            (vec![("doctor".to_string(), true), ("rust_fmt".to_string(), false)], Some("\"rules maybe\" is no whole verdict".to_string()))
+        );
+        assert_eq!(verdicts(&folder.0.join("none")), (Vec::new(), None));
     }
 
     #[test]
@@ -1901,172 +2102,219 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
         assert!(cut.is_empty(), "command-line places that are not whole code at the pin: {cut:#?}");
     }
 
-    /// A regeneration that fails after the pin moved, which a run on the same revision would otherwise
-    /// never compare again, puts back every file steps 1 and 2 wrote: the tree is byte for byte as it was
-    /// before the run, and the error names what was put back.
+    /// A step from 1 to 4 that fails puts back what steps 1 to 4 wrote as the commit the run started from holds
+    /// it, and names each path in git's words: the tree and its index stand as `HEAD` holds them, no marker
+    /// stays and nothing is recorded, so a run again takes the revision afresh. So for a regeneration that
+    /// fails, one that wrote some generators' folders first, one the commit held none of among them, and one
+    /// after a pin that wrote a lock the commit did not hold; a comparison of the adaptations that fails; and a
+    /// pin that fails itself, having written the manifest alone, or nothing.
     #[test]
-    fn a_regeneration_that_fails_puts_back_every_file_the_pin_wrote() {
-        let mut fake = Fake::new();
-        fake.fails = Some("surface");
-        let before = fake.snapshot();
-        let failed = update(&fake, "2");
-        assert_eq!(code_of(&failed), 1);
-        assert_eq!(
-            failed.unwrap_err(),
-            format!("the surface step failed\nupstream: put back rust/Cargo.toml and rust/Cargo.lock from what was kept before step 1: {AFRESH}"),
-            "the error names what was put back and leaves nothing to put back by hand"
-        );
-        assert_eq!(fake.differences_from(&before), Vec::<String>::new(), "the tree is byte for byte as it was before the run");
-        assert_eq!(*fake.calls.borrow(), ["before", "pin", "adaptations", "surface"]);
-        assert!(fake.recorded.borrow().is_empty(), "nothing is recorded for a run that did not finish");
+    fn a_step_from_1_to_4_that_fails_puts_back_what_it_wrote_as_the_commit_holds_it() {
+        let registry = crate::generate::generators();
+        let (first, second) = (registry[0].output_dir, registry[1].output_dir);
+        let none: fn(&Path, &Turn) = |_, _| {};
+        let mut folders = both_pin_files();
+        folders.extend([
+            format!(" D {}", crate::effects_api::SURFACE_FILE),
+            format!(" D {first}/old.txt"),
+            format!("?? {first}/nested/new.txt"),
+            format!("?? {second}/nested/new.txt"),
+        ]);
+        let cases: [(&str, fn(&Path), fn(&Path, &Turn), Option<&str>, Vec<String>); 6] = [
+            ("surface", writes_both, none, None, both_pin_files()),
+            ("surface", writes_both, writes_two_folders, Some(second), folders),
+            ("surface", writes_both, none, Some(LOCK), vec![format!("?? {LOCK}"), format!(" M {MANIFEST}")]),
+            ("adaptations", writes_both, none, None, both_pin_files()),
+            ("pin", |tree| new_pin(tree, MANIFEST), none, None, vec![format!(" M {MANIFEST}")]),
+            ("pin", |_| {}, none, None, Vec::new()),
+        ];
+        for (failing, pin_writes, surface_writes, lacks, changed) in cases {
+            let mut fake = Fake::new();
+            (fake.fails, fake.pin_writes, fake.surface_writes) = (Some(failing), pin_writes, surface_writes);
+            if let Some(lacks) = lacks.map(|lacks| fake.tree.0.join(lacks)) {
+                if lacks.is_dir() { std::fs::remove_dir_all(lacks) } else { std::fs::remove_file(lacks) }.unwrap();
+                crate::git::commit_all(&fake.tree.0, "the tree lacks it");
+            }
+            let nothing = format!("upstream: nothing to put back: what steps 1 to 4 of an update write stands as commit {} holds it", short(&fake.head()));
+            let said = if changed.is_empty() { nothing } else { put_back_said(&fake.head(), &changed) };
+            let failed = update(&fake, "2");
+            assert_eq!(code_of(&failed), 1);
+            assert_eq!(failed.unwrap_err(), format!("the {failing} step failed\n{said}"), "{changed:?}");
+            assert_eq!(fake.changed(), Vec::<String>::new(), "{failing} {lacks:?}: the tree and its index stand as HEAD holds them");
+            assert!(!fake.marked() && fake.recorded.borrow().is_empty() && fake.calls.borrow().last() == Some(&failing));
+        }
         assert_eq!(code_of(&update(&Fake::new(), "2")), 0);
     }
 
-    /// The same for a comparison of the adaptations that fails after the pin moved, and for a pin step that
-    /// fails itself, after writing the manifest alone or before writing anything: each file it wrote is put
-    /// back and named, and the tree is byte for byte as it was.
+    /// The update starts only where everything steps 1 to 4 write stands as `HEAD` holds it, which is what it
+    /// puts back from: a change in the work tree, one staged in the index alone, a file git does not track in a
+    /// generator's folder and one git ignores there are each refused by name, before any step or write, and no
+    /// marker is left.
     #[test]
-    fn a_comparison_or_a_pin_that_fails_puts_back_what_the_pin_wrote() {
-        let cases: [(&'static str, fn(&Path), String); 3] = [
-            ("adaptations", writes_both, format!("put back rust/Cargo.toml and rust/Cargo.lock from what was kept before step 1: {AFRESH}")),
-            ("pin", |tree| new_pin(tree, crate::upstream::MANIFEST), format!("put back rust/Cargo.toml from what was kept before step 1: {AFRESH}")),
-            ("pin", |_| {}, format!("nothing to put back, since what steps 1 to 4 write is as it was before step 1: {AFRESH}")),
-        ];
-        for (failing, pin_writes, said) in cases {
-            let mut fake = Fake::new();
-            fake.fails = Some(failing);
-            fake.pin_writes = pin_writes;
-            let before = fake.snapshot();
-            assert_eq!(update(&fake, "2").unwrap_err(), format!("the {failing} step failed\nupstream: {said}"));
-            assert_eq!(fake.differences_from(&before), Vec::<String>::new(), "{failing}: the tree is byte for byte as it was");
-            assert!(fake.recorded.borrow().is_empty());
-        }
-    }
-
-    /// A file of the pin's the tree did not hold before the run is removed again, so the tree is as it was.
-    #[test]
-    fn a_file_the_tree_lacked_before_the_pin_is_removed_again() {
-        let mut fake = Fake::new();
-        fake.fails = Some("surface");
-        std::fs::remove_file(fake.tree.0.join(crate::upstream::LOCK)).unwrap();
-        let before = fake.snapshot();
-        assert_eq!(
-            update(&fake, "2").unwrap_err(),
-            format!("the surface step failed\nupstream: put back rust/Cargo.toml and rust/Cargo.lock from what was kept before step 1: {AFRESH}")
-        );
-        assert_eq!(fake.differences_from(&before), Vec::<String>::new());
-    }
-
-    /// A regeneration that wrote some generators' folders before it failed, as `generate` publishes each
-    /// generator as it succeeds, has each put back with the pin's files: one rewritten, and one the tree
-    /// held none of, which goes again; a folder the run left alone needs nothing.
-    #[test]
-    fn a_regeneration_that_wrote_some_folders_before_it_failed_has_them_put_back_too() {
+    fn what_steps_1_to_4_write_must_stand_as_head_holds_it() {
         let registry = crate::generate::generators();
         let (first, second) = (registry[0].output_dir, registry[1].output_dir);
-        let mut fake = Fake::new();
-        fake.fails = Some("surface");
-        fake.surface_writes = writes_two_folders;
-        std::fs::remove_dir_all(fake.tree.0.join(second)).unwrap();
-        let before = fake.snapshot();
+        let fake = Fake::new();
+        fake.tree.write(LOCK, "staged\n");
+        crate::git::output(&fake.tree.0, &["add", LOCK]).unwrap();
+        fake.tree.write(LOCK, old_pin_text(LOCK));
+        fake.tree.write(MANIFEST, "edited by hand\n");
+        fake.tree.write(&format!("{first}/stray.txt"), "no commit holds it\n");
+        fake.tree.write(".gitignore", "ignored.txt\n");
+        fake.tree.write(&format!("{second}/ignored.txt"), "git ignores it\n");
+        let before = fake.changed();
+        let mut named = vec![format!("{first}/stray.txt"), format!("{second}/ignored.txt"), LOCK.to_string(), MANIFEST.to_string()];
+        named.sort();
         assert_eq!(
             update(&fake, "2").unwrap_err(),
             format!(
-                "the surface step failed\nupstream: put back rust/Cargo.toml, rust/Cargo.lock, {first} and {second} from what was kept before step 1: {AFRESH}"
+                "the update writes the pin's files and every generator's folder, and puts them back as HEAD holds them should it stop before its gate, so it starts only where they stand so: commit or put back {} first",
+                spoken(&named)
             )
         );
-        assert_eq!(fake.differences_from(&before), Vec::<String>::new(), "the tree is byte for byte as it was before the run");
-        assert!(!fake.tree.0.join(first).join("nested").exists() && !fake.tree.0.join(second).exists(), "no folder the run made stays");
+        assert!(fake.calls.borrow().is_empty(), "no step ran");
+        assert_eq!((fake.changed(), fake.holds(MANIFEST)), (before, "edited by hand\n".to_string()), "nothing was written");
+        assert!(!fake.marked());
     }
 
-    /// A path that cannot be written back, here a file of the pin's in a `rust` folder that takes no new
-    /// name, is named with the system's reason, beside the paths that were, and what was kept stays in its
-    /// entry, which the error names: once the folder takes names again, the next turn puts it back and the
-    /// tree is byte for byte as before the run. A path that cannot be read before the pin moves stops the run
-    /// there, since it could not be put back.
+    /// A put-back that cannot finish, here because the `rust` folder takes no new name, says so and leaves the
+    /// marker; every run that takes the checkout's turn to publish, an update, a `generate` or the XCFramework's
+    /// build, then refuses, naming what puts it back, and the put-back `tools/update-upstream.sh` runs puts the
+    /// tree back once it can, which ends the refusal.
     #[test]
-    fn a_path_that_cannot_be_put_back_stays_kept_and_the_next_turn_puts_it_back() {
-        use crate::scratch::Withheld;
+    fn a_put_back_that_cannot_finish_leaves_the_marker_and_every_turn_refuses_until_it_is_put_back() {
         let mut fake = Fake::new();
         fake.fails = Some("surface");
-        fake.surface_writes = |tree| std::fs::write(tree.join(outside_rust()).join("old.txt"), "regenerated for the new pin\n").unwrap();
-        let before = fake.snapshot();
+        fake.surface_writes = |tree, _| std::fs::write(tree.join(outside_rust()).join("old.txt"), "regenerated for the new pin\n").unwrap();
         drop(Turn::take(&fake.tree.0, &|_| Ok(())).unwrap());
-        let closed = Withheld::new(fake.tree.0.join("rust"), 0o500);
+        let closed = crate::scratch::Withheld::new(fake.tree.0.join("rust"), 0o500);
         let error = update(&fake, "2").unwrap_err();
         drop(closed);
-        let outside = outside_rust();
-        assert!(error.starts_with(&format!("the surface step failed\nupstream: put back {outside}; could not put back rust/Cargo.toml (")), "{error}");
-        assert!(error.contains(") and rust/Cargo.lock ("), "{error}");
-        let entry =
-            error.split_once("): what was kept before step 1 stays in ").and_then(|(_, rest)| rest.split_once(", and the next run")).map(|(entry, _)| entry);
-        assert!(entry.is_some_and(|entry| Path::new(entry).starts_with(fake.tree.0.join(crate::swap::FOLDER)) && Path::new(entry).exists()), "{error}");
-        assert_eq!(next_turn_says(&fake.tree.0), [kept_back(crate::upstream::MANIFEST), kept_back(crate::upstream::LOCK)]);
-        assert_eq!(fake.differences_from(&before), Vec::<String>::new(), "the tree is byte for byte as before the run");
-        assert!(entry.is_some_and(|entry| !Path::new(entry).exists()), "the entry goes once all is back");
-        let unreadable = Fake::new();
-        let hidden = Withheld::new(unreadable.tree.0.join(crate::upstream::MANIFEST), 0o000);
-        let ended = update(&unreadable, "2");
-        drop(hidden);
-        assert_eq!(*unreadable.calls.borrow(), ["before"], "the pin never moves");
         assert!(
-            ended.as_ref().is_err_and(|error| error.starts_with("could not keep rust/Cargo.toml: ") && error.ends_with(", so the pin does not move")),
-            "{ended:?}"
+            error.starts_with(&format!("the surface step failed\nupstream: {PUT_BACK} could not put back what steps 1 to 4 wrote (exit status: ")),
+            "{error}"
         );
+        assert!(error.ends_with("\nupstream: its marker stays, and tools/update-upstream.sh puts back from it before it builds anything"), "{error}");
+        let marker = git_dir(&fake.tree.0).unwrap().join(MARKER);
+        assert_eq!(
+            Turn::take(&fake.tree.0, &|_| Ok(())).err(),
+            Some(format!(
+                "an update stopped before its regeneration had ended, leaving {}: run tools/update-upstream.sh, which puts back what it wrote before it builds anything, or {PUT_BACK} to put it back alone",
+                marker.display()
+            ))
+        );
+        let (code, said) = fake.put_back();
+        assert_eq!(code, Some(0), "{said}");
+        assert!(said.starts_with(&format!("upstream: put back what steps 1 to 4 of an update wrote, as commit {} holds it:\n", short(&fake.head()))), "{said}");
+        assert_eq!(fake.changed(), Vec::<String>::new());
+        assert!(!fake.marked());
+        assert!(Turn::take(&fake.tree.0, &|_| Ok(())).is_ok());
     }
 
-    /// A run stopped while it puts back, here once the pin's files are back and before the regenerated
-    /// folders are, leaves the old pin beside the new surface; the next turn puts the folders back from what
-    /// the run kept, so the pin and the surface are back together, and a run again compares its new surface
-    /// with the old one, as that run kept it before its regeneration replaced it.
+    /// A fake regeneration that publishes the first generator's folder through the swap and stops between the
+    /// publish's two moves, as a run killed there does: the old folder whole in an entry of the swap's, its path
+    /// empty, and the new one staged.
+    fn stops_mid_publish(tree: &Path, turn: &Turn) {
+        let first = Path::new(crate::generate::generators()[0].output_dir);
+        let staged = turn.stage(first).unwrap();
+        std::fs::create_dir_all(staged.tree()).unwrap();
+        std::fs::write(staged.tree().join("new.txt"), "regenerated for the new pin\n").unwrap();
+        crate::swap::left_aside(turn, first);
+        assert!(!tree.join(first).exists());
+        std::mem::forget(staged);
+        panic!("the run stops between the publish's two moves")
+    }
+
+    /// A run stopped in steps 1 to 4, here between the two moves of a publish, leaves its marker; the put-back
+    /// `tools/update-upstream.sh` runs makes the tree as the commit holds it, and the turn after it reads the
+    /// stopped publish's own entries without undoing that: the folder stands as the commit holds it, byte for
+    /// byte, and no entry is left. A run again then compares its new surface with the commit's.
     #[test]
-    fn a_run_stopped_midway_through_its_put_back_is_finished_by_the_next_turn() {
-        let mut first = Fake::new();
-        first.tree.write(crate::effects_api::SURFACE_FILE, "the old pin's surface\n");
-        first.surface_writes = |tree| {
-            writes_two_folders(tree);
-            panic!("the run stops here")
-        };
-        let before = first.snapshot();
-        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| update(&first, "2"))).is_err());
-        for file in crate::upstream::PIN_FILES {
-            std::fs::write(first.tree.0.join(file), old_pin_text(file)).unwrap();
-        }
-        let registry = crate::generate::generators();
-        assert_eq!(next_turn_says(&first.tree.0), [kept_back(registry[0].output_dir), kept_back(registry[1].output_dir)]);
-        assert_eq!(first.differences_from(&before), Vec::<String>::new(), "the pin and the surface are back together");
-        let mut again = Fake::in_tree(Arc::clone(&first.tree));
+    fn a_run_stopped_between_the_moves_of_a_publish_is_put_back_as_the_commit_holds_it() {
+        let first = crate::generate::generators()[0].output_dir;
+        let mut stopped = Fake::new();
+        stopped.surface_writes = stops_mid_publish;
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| update(&stopped, "2"))).is_err());
+        assert!(stopped.marked(), "the run left its marker");
+        let mut changed = both_pin_files();
+        changed.extend([format!(" D {}", crate::effects_api::SURFACE_FILE), format!(" D {first}/old.txt")]);
+        assert_eq!(stopped.put_back(), (Some(0), put_back_said(&stopped.head(), &changed)));
+        assert_eq!(stopped.holds(&format!("{first}/old.txt")), old_generated_text(first), "the folder stands as the commit holds it");
+        assert_eq!(next_turn_says(&stopped.tree.0), Vec::<String>::new(), "the folder stands, so the entry it was moved aside into goes unread");
+        assert_eq!(stopped.changed(), Vec::<String>::new(), "byte for byte as HEAD holds it, with no entry of the swap's left");
+        let mut again = Fake::in_tree(Arc::clone(&stopped.tree));
         again.surface_writes = writes_two_folders;
         assert_eq!(update(&again, "2").map(|outcome| outcome.state), Ok(State::Clean));
-        assert_eq!(again.compared_with.borrow().as_deref(), Some("the old pin's surface\n"), "the run again compares with the old surface");
+        assert_eq!(again.compared_with.borrow().as_deref(), Some(OLD_SURFACE), "the run again compares with the commit's surface");
     }
 
-    /// A line the run cannot say, as when its output is gone, is an error that puts the tree back, byte for
-    /// byte, never a panic that leaves the new pin: the pin's line, and the update's own line naming the files
-    /// it marks for git, which it says before it marks any.
+    /// A run stopped in step 1, having left a manifest Cargo cannot read, is put back by
+    /// `tools/update-upstream.sh` before it builds anything: its build, planted to keep the manifest it finds
+    /// and stop, finds the one the commit holds, and the script says what it put back.
+    #[test]
+    fn a_stopped_run_s_manifest_cargo_cannot_read_is_put_back_before_the_wrapper_builds() {
+        let mut fake = Fake::new();
+        fake.pin_writes = |tree| {
+            std::fs::write(tree.join(MANIFEST), "[workspace]\nmembers = [\n  \"core/craftbridge-").unwrap();
+            panic!("the run stops in step 1")
+        };
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| update(&fake, "2"))).is_err());
+        assert!(fake.marked());
+        let build = "craftbridge_xtask_build \"$xtask_run\" || exit 1\n";
+        crate::scratch::script_in(&fake.tree, "tools/update-upstream.sh", &[(build, "cp rust/Cargo.toml built-from\nexit 3\n")]);
+        let output = std::process::Command::new(fake.tree.0.join("tools/update-upstream.sh")).arg("2").current_dir(&fake.tree.0).output().unwrap();
+        assert_eq!(output.status.code(), Some(3), "{}", String::from_utf8_lossy(&output.stderr));
+        assert_eq!(String::from_utf8_lossy(&output.stdout).trim_end(), put_back_said(&fake.head(), &[format!(" M {MANIFEST}")]));
+        assert_eq!(fake.holds("built-from"), old_pin_text(MANIFEST), "the build finds the manifest the commit holds");
+        assert!(!fake.marked());
+    }
+
+    /// A run stopped once its regeneration's new file is marked for git, here by the marking the update
+    /// makes, has the mark taken back with the file: git's index lists it no more, and the tree and the index
+    /// stand as `HEAD` holds them.
+    #[test]
+    fn the_marks_for_git_of_a_stopped_run_are_taken_back() {
+        let added = format!("{}/added.txt", crate::generate::generators()[0].output_dir);
+        let mut fake = Fake::new();
+        fake.surface_writes = |tree, turn| {
+            adds_a_file(tree, turn);
+            crate::generate::mark(tree, &crate::generate::unmarked(tree).unwrap()).unwrap();
+            panic!("the run stops once the new file is marked")
+        };
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| update(&fake, "2"))).is_err());
+        let listed = || crate::git::listed(&fake.tree.0, &["ls-files", "-z", "--", &added]).unwrap();
+        assert_eq!(listed(), std::slice::from_ref(&added), "the stopped run marked its new file");
+        assert_eq!(fake.put_back().0, Some(0));
+        assert_eq!(listed(), Vec::<String>::new(), "the mark is taken back");
+        assert_eq!(fake.changed(), Vec::<String>::new());
+    }
+
+    /// A line the run cannot say, as when its output is gone, is an error that puts the tree back, its index
+    /// included, never a panic that leaves the new pin: the pin's line, and the update's own line naming the
+    /// files it marks for git, which it says before it marks any.
     #[test]
     fn a_line_the_run_cannot_say_puts_the_tree_back() {
         let first = crate::generate::generators()[0].output_dir;
-        let put = |paths: &str| format!("put back {paths} from what was kept before step 1: {AFRESH}");
-        for (unsaid, put_back) in
-            [(PINNED, put("rust/Cargo.toml and rust/Cargo.lock")), ("marking for git", put(&format!("rust/Cargo.toml, rust/Cargo.lock and {first}")))]
-        {
+        let mut marking = both_pin_files();
+        marking.push(format!("?? {first}/added.txt"));
+        for (unsaid, changed) in [(PINNED, both_pin_files()), ("marking for git", marking)] {
             let mut fake = Fake::new();
             fake.unsaid = Some(unsaid);
             fake.surface_writes = adds_a_file;
-            tracked_in_git(&fake);
-            let before = fake.snapshot();
             let error = update(&fake, "2").unwrap_err();
-            assert!(error.starts_with(&format!("could not say \"{unsaid}")) && error.ends_with(&format!("\nupstream: {put_back}")), "{error}");
-            assert_eq!(fake.differences_from(&before), Vec::<String>::new(), "{unsaid}: the tree and its index are as before the run");
+            assert!(
+                error.starts_with(&format!("could not say \"{unsaid}")) && error.ends_with(&format!("\n{}", put_back_said(&fake.head(), &changed))),
+                "{error}"
+            );
+            assert_eq!(fake.changed(), Vec::<String>::new(), "{unsaid}: the tree and its index stand as HEAD holds them");
         }
     }
 
-    /// Every line a run said, but that it waits for another run's turn: a child another test starts in the
-    /// instant a turn is let go holds a copy of its lock until the child's own program replaces this one, so
-    /// a turn may truly find it held for that instant.
+    /// Every line a run said, but that it waits for another run's turn or another update: a child another test
+    /// starts in the instant a lock is let go holds a copy of it until the child's own program replaces this
+    /// one, so a run may truly find it held for that instant.
     fn said(hears: &mpsc::Receiver<String>) -> Vec<String> {
-        hears.try_iter().filter(|line| line != crate::swap::WAITING).collect()
+        hears.try_iter().filter(|line| line != crate::swap::WAITING && line != WAITING).collect()
     }
 
     /// What the next turn in `tree` says as it puts back what a stopped run left ([`said`]).
@@ -2080,107 +2328,65 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
         said(&hears)
     }
 
-    /// What a turn says of `output`, put back from what a stopped update kept.
-    fn kept_back(output: &str) -> String {
-        format!("put back {output}, which a stopped update had kept before it moved the pin")
-    }
-
     /// A fake regeneration that adds a file to the first generator's folder, as a new revision's may.
-    fn adds_a_file(tree: &Path) {
+    fn adds_a_file(tree: &Path, _: &Turn) {
         std::fs::write(tree.join(crate::generate::generators()[0].output_dir).join("added.txt"), "a new revision's\n").unwrap();
     }
 
-    /// Make the fake's tree a git checkout that tracks every file it holds.
-    fn tracked_in_git(fake: &Fake) {
-        let git = |args: &[&str]| crate::git::output(&fake.tree.0, args).unwrap();
-        git(&["init", "-q"]);
-        git(&["add", "-A"]);
-    }
-
-    /// The update takes the checkout's turn before it keeps the tree, so the turn first puts back a
-    /// generator's folder a stopped publish had moved aside, the update keeps it as the tree's own, and a
-    /// regeneration that then fails leaves it in place, byte for byte, with nothing of the swap's left.
+    /// The update takes the checkout's turn before it reads the tree, so the turn first puts back a generator's
+    /// folder a stopped publish had moved aside, which would otherwise read as deleted; a regeneration that then
+    /// fails leaves it in place, as `HEAD` holds it, with nothing of the swap's left.
     #[test]
-    fn a_folder_a_stopped_publish_moved_aside_is_back_before_the_tree_is_kept_and_stays() {
+    fn a_folder_a_stopped_publish_moved_aside_is_back_before_the_tree_is_read_and_stays() {
         let facade = crate::generate::generators()[1].output_dir;
         let (told, hears) = mpsc::channel();
         let mut fake = Fake::new();
         fake.fails = Some("surface");
         fake.told = Some(told);
-        let before = fake.snapshot();
         crate::swap::left_aside(&Turn::take(&fake.tree.0, &|_| Ok(())).unwrap(), Path::new(facade));
-        assert_eq!(
-            update(&fake, "2").unwrap_err(),
-            format!("the surface step failed\nupstream: put back rust/Cargo.toml and rust/Cargo.lock from what was kept before step 1: {AFRESH}")
-        );
+        assert_eq!(update(&fake, "2").unwrap_err(), format!("the surface step failed\n{}", put_back_said(&fake.head(), &both_pin_files())));
         assert_eq!(said(&hears), [format!("put back {facade}, which a stopped run had moved aside"), PINNED.to_string()]);
-        assert_eq!(fake.differences_from(&before), Vec::<String>::new(), "the facade stands as it was, and no entry of the swap is left");
+        assert_eq!(fake.changed(), Vec::<String>::new(), "the facade stands as HEAD holds it, and no entry of the swap is left");
     }
 
-    /// A second update in the checkout says it waits for the first's turn, which the first holds from before
-    /// it keeps the tree until it has put it back, so neither puts back what the other wrote: the first, which
-    /// stops after its pin, puts the old pin back, and only then does the second keep the tree, so the second
-    /// puts that old pin back when it fails too, and keeps its own update when it ends.
+    /// One update runs at a time in a checkout, gate included: a second, started while the first is in its
+    /// gate, says it waits, and so does the put-back `tools/update-upstream.sh` runs first, and the second goes on
+    /// only once the first has ended, its record and its versions included. It then finds the first's new pin,
+    /// which nobody has committed, and refuses it by name.
     #[test]
-    fn a_second_update_waits_for_the_first_s_turn() {
-        let put = format!("put back rust/Cargo.toml and rust/Cargo.lock from what was kept before step 1: {AFRESH}");
-        for second_fails in [Some("surface"), None] {
-            let ((there, reached), (let_go, go), (told, hears)) = (mpsc::channel(), mpsc::channel(), mpsc::channel());
-            let mut first = Fake::new();
-            first.fails = Some("adaptations");
-            first.held_at = Some(("adaptations", there, go));
-            let before = first.snapshot();
-            let mut second = Fake::in_tree(Arc::clone(&first.tree));
-            second.fails = second_fails;
-            second.told = Some(told);
-            let first = std::thread::spawn(move || update(&first, "2"));
-            reached.recv_timeout(Duration::from_secs(60)).unwrap();
-            let second = std::thread::spawn(move || {
-                let ended = update(&second, "2");
-                (second, ended)
-            });
-            assert_eq!(hears.recv_timeout(Duration::from_secs(60)).as_deref(), Ok(crate::swap::WAITING), "{second_fails:?}: the second says it waits");
-            let_go.send(()).unwrap();
-            assert_eq!(first.join().unwrap().unwrap_err(), format!("the adaptations step failed\nupstream: {put}"));
-            let (second, ended) = second.join().unwrap();
-            match second_fails {
-                Some(failing) => {
-                    assert_eq!(ended.unwrap_err(), format!("the {failing} step failed\nupstream: {put}"));
-                    assert_eq!(second.differences_from(&before), Vec::<String>::new(), "the second kept the tree the first put back");
-                }
-                None => {
-                    assert_eq!(ended.map(|outcome| outcome.state), Ok(State::Clean));
-                    assert!(second.holds_the_new_pin(), "the first put back nothing of the second's update");
-                }
-            }
+    fn a_second_update_waits_through_the_first_s_gate() {
+        let ((there, reached), (let_go, go), (log, logged)) = (mpsc::channel(), mpsc::channel(), mpsc::channel());
+        let mut first = Fake::new();
+        first.held_at = Some(("rust_test", there, go));
+        first.log = Some(("first", log.clone()));
+        let mut second = Fake::in_tree(Arc::clone(&first.tree));
+        second.log = Some(("second", log.clone()));
+        let tree = Arc::clone(&first.tree);
+        let first = std::thread::spawn(move || update(&first, "2").map(|outcome| outcome.state));
+        reached.recv_timeout(Duration::from_secs(60)).unwrap();
+        let second = std::thread::spawn(move || {
+            let ended = update(&second, "2");
+            log.send("second: ended".to_string()).unwrap();
+            ended
+        });
+        let waits = format!("second: {WAITING}");
+        let mut entries = Vec::new();
+        while entries.last() != Some(&waits) {
+            entries.push(logged.recv_timeout(Duration::from_secs(60)).unwrap());
         }
-    }
-
-    /// Putting a path back goes through the swap: one whose writing fails midway, here a kept folder whose
-    /// second file cannot be read, leaves the output whole as it stood, never half written, and the kept
-    /// entry stays for the next turn, which puts the folder back once it can.
-    #[test]
-    fn a_put_back_that_fails_midway_leaves_the_output_whole() {
-        let folder = crate::generate::generators()[0].output_dir;
-        let fake = Fake::new();
-        fake.tree.write(&format!("{folder}/second.txt"), "the old pin's second\n");
-        let before = fake.snapshot();
-        let turn = Turn::take(&fake.tree.0, &|_| Ok(())).unwrap();
-        let kept = turn.keep(&[folder]).unwrap();
-        std::fs::remove_dir_all(fake.tree.0.join(folder)).unwrap();
-        fake.tree.write(&format!("{folder}/nested/new.txt"), "regenerated for the new pin\n");
-        let unreadable = crate::scratch::Withheld::new(kept.copy_of(&format!("{folder}/second.txt")), 0o000);
-        let (put, failed) = turn.restore(&kept);
-        drop(unreadable);
-        assert!(put.is_empty() && failed.len() == 1 && failed[0].starts_with(&format!("{folder} (could not copy ")), "{failed:?}");
-        assert!(
-            fake.tree.0.join(folder).join("nested/new.txt").exists() && !fake.tree.0.join(folder).join("old.txt").exists(),
-            "the output stands as it stood"
-        );
-        drop(turn);
-        drop(Turn::take(&fake.tree.0, &|_| Ok(())).unwrap());
-        assert_eq!(fake.differences_from(&before), Vec::<String>::new());
-        assert!(!kept.entry().exists(), "the entry goes once all is back");
+        let mut put_back = Command::new(tree.0.join(PUT_BACK)).stdout(std::process::Stdio::piped()).spawn().unwrap();
+        let mut line = String::new();
+        std::io::BufRead::read_line(&mut std::io::BufReader::new(put_back.stdout.take().unwrap()), &mut line).unwrap();
+        assert_eq!(line, format!("upstream: {WAITING}\n"), "the put-back waits for the update's lock too");
+        let_go.send(()).unwrap();
+        assert_eq!(first.join().unwrap(), Ok(State::Clean));
+        let refused = second.join().unwrap().unwrap_err();
+        assert!(refused.ends_with(&format!("commit or put back {LOCK} and {MANIFEST} first")), "{refused}");
+        assert!(put_back.wait().unwrap().success());
+        entries.extend(logged.try_iter());
+        let at = |entry: &str| entries.iter().position(|logged| logged == entry).unwrap_or_else(|| panic!("{entry} is not in {entries:#?}"));
+        assert!(at("first: rust_test") < at(&waits) && at(&waits) < at("first: record"), "the second waits inside the first's gate: {entries:#?}");
+        assert!(at("first: versions") < at("second: ended"), "and goes on only once the first has ended: {entries:#?}");
     }
 
     /// A move whose regeneration adds a file to a generator's folder marks it for git before the gate, so the
@@ -2197,7 +2403,7 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
             fake.told = Some(told);
             fake.surface_writes = adds_a_file;
             fake.tree.write(".gitignore", ignores);
-            tracked_in_git(&fake);
+            crate::git::commit_all(&fake.tree.0, "the ignore rules");
             fake.tree.write("rust/stray/generated/stray.txt", "no generator's\n");
             assert_eq!(update(&fake, "2").unwrap().state, state, "{ignores:?}");
             let marked = format!("marking for git (git add --intent-to-add), as files the regeneration wrote to commit with the update: {added}");

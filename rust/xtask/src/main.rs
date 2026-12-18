@@ -2105,8 +2105,7 @@ mod repository {
         std::fs::create_dir_all(&nested).unwrap();
         assert_eq!(git_top_level(&nested).unwrap(), resolved(&checkout.0).unwrap());
         assert_eq!(git_top_level(&Scratch::new("root-nogit").0), None);
-        crate::git::output(&checkout.0, &["add", "-A"]).unwrap();
-        crate::git::output(&checkout.0, &["-c", "user.name=xtask", "-c", "user.email=xtask@example.invalid", "commit", "-q", "-m", "base"]).unwrap();
+        crate::git::commit_all(&checkout.0, "base");
         let worktree = checkout.0.join("wt");
         crate::git::output(&checkout.0, &["worktree", "add", "-q", worktree.to_str().unwrap(), "-b", "wt"]).unwrap();
         assert_eq!(git_top_level(&worktree).unwrap(), resolved(&worktree).unwrap());

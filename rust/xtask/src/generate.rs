@@ -69,8 +69,8 @@ pub(crate) fn run(root: &Path, check: bool) -> ExitCode {
 }
 
 /// Write every generator's folder under `turn`, the checkout's turn its caller holds: an update holds its
-/// own from before it keeps the tree until its regeneration has ended or what it kept is back, and a second
-/// take of the turn in one process would wait on itself.
+/// own from before it reads the tree until its regeneration has ended or all is put back, and a second take
+/// of the turn in one process would wait on itself.
 pub(crate) fn write_under(turn: &crate::swap::Turn) -> ExitCode {
     registered().map_or(ExitCode::from(1), |registry| write_registry(turn, &registry, &say))
 }
@@ -245,7 +245,7 @@ pub(crate) fn uncommitted(root: &Path, output_dir: &str) -> Result<Vec<String>, 
 
 /// The files under `folders` that `git ls-files --others` with `options` lists, bar the names no rule
 /// counts, as [`uncommitted`] says.
-fn untracked(root: &Path, folders: &[&str], options: &[&str]) -> Result<Vec<String>, String> {
+pub(crate) fn untracked(root: &Path, folders: &[&str], options: &[&str]) -> Result<Vec<String>, String> {
     if !crate::git::is_checkout(root) {
         return Ok(Vec::new());
     }

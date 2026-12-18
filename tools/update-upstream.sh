@@ -23,8 +23,9 @@
 # — every stage but those that need a device or a Linux runner, its conformance stage comparing the new
 # revision's command line with the corpus; hosted CI runs the rest on the update's pull request, each
 # left out for a reason rust/xtask/src/update.rs gives; 6, the record appended to
-# docs/upstream-updates.md, whose gate line names each stage as failed, not run or passed, or that the
-# gate gave no verdict, and whose recheck lines the person completes; 7, every version of
+# docs/upstream-updates.md, whose gate line names each stage as failed, with no verdict, not run or passed,
+# and how tools/ci.sh ended where it did not exit 0, or that the gate gave no verdict, and whose recheck lines
+# the person completes; 7, every version of
 # android/sdk/gradle/libs.versions.toml and of the Gradle wrapper
 # that has a newer release, for a change of its own. A run on the revision the tree already holds stops
 # after step 2: it fetches only what the cache lacks, and looks up no release. Its last line names what
@@ -33,10 +34,14 @@
 #
 # Exit codes: 0 for an update that stands, up to date, clean or with adaptations to recheck; 2 for a
 # breaking API change, which makes the next release a major version; 1 for a failed gate, which the
-# run's output names, and for a step that could not finish; 64 for a misused script. A step from 1 to 4
-# that cannot finish first puts rust/Cargo.toml, rust/Cargo.lock and every generator's folder back as
-# they were before step 1 and names what it put back, so the tree holds the old pin again and a run on
-# the same revision takes the revision afresh; from the gate on, the tree keeps the new pin.
+# run's output names, and for a step that could not finish; 64 for a misused script. The update starts only
+# where rust/Cargo.toml, rust/Cargo.lock and every generator's folder stand as HEAD holds them, and refuses,
+# naming each that does not. A step from 1 to 4 that cannot finish puts them back as that commit holds them
+# and names what it put back, so the tree holds the old pin again and a run on the same revision takes the
+# revision afresh; from the gate on, the tree keeps the new pin. One update runs at a time in a checkout,
+# gate included: a second waits, saying so. A run stopped in steps 1 to 4, by a signal or a crash, is put
+# back before this script builds anything (tools/update-put-back.sh), since it may have left a manifest
+# Cargo cannot read.
 #
 # Running the script again on the revision the tree already holds changes nothing byte for byte in a tree
 # the script wrote; where it does write, its last line names what it wrote back. On a machine without the
@@ -68,6 +73,9 @@ if [ "$#" -ne 1 ]; then
   echo "usage: tools/update-upstream.sh <effectcraft-rev> — the id of the official storytold/effectcraft commit to build against" >&2
   exit 64
 fi
+
+# What a run stopped in steps 1 to 4 wrote goes back first, with git alone, and only once no update runs.
+tools/update-put-back.sh
 
 # The writer of the tables builds from the workspace's own lock, `--locked`, so the build itself never
 # rewrites the lock and a rerun on the same revision changes nothing; the pin itself then runs the resolve.

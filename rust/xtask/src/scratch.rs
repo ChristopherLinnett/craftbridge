@@ -91,22 +91,28 @@ impl Drop for Withheld {
     }
 }
 
-/// The tree's own gate in a scratch root of its own, `tools/ci.sh` with each `(from, to)` of `plants` made in
-/// turn and `tools/env.sh` beside it, so a test runs the gate's own code with a part of it planted. Each `from`
-/// must be there, so no plant is lost to a moved line.
+/// The tree's own `script`, a path from the root, written into `scratch` where the tree holds it, runnable, with
+/// each `(from, to)` of `plants` made in turn, so a test runs the script's own code with a part of it planted.
+/// Each `from` must be there, so no plant is lost to a moved line.
+#[cfg(test)]
+pub(crate) fn script_in(scratch: &Scratch, script: &str, plants: &[(&str, &str)]) {
+    use std::os::unix::fs::PermissionsExt;
+    let mut text = std::fs::read_to_string(crate::repo_root().join(script)).unwrap();
+    for (from, to) in plants {
+        assert!(text.contains(from), "the plant's anchor {from:?} is in {script}");
+        text = text.replacen(from, to, 1);
+    }
+    scratch.write(script, text);
+    std::fs::set_permissions(scratch.0.join(script), std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// The tree's own gate in a scratch root of its own, `tools/ci.sh` with `plants` made ([`script_in`]) and
+/// `tools/env.sh` beside it.
 #[cfg(test)]
 pub(crate) fn planted_gate(tag: &str, plants: &[(&str, &str)]) -> Scratch {
-    use std::os::unix::fs::PermissionsExt;
-    let root = crate::repo_root();
-    let mut gate = std::fs::read_to_string(root.join("tools/ci.sh")).unwrap();
-    for (from, to) in plants {
-        assert!(gate.contains(from), "the plant's anchor {from:?} is in tools/ci.sh");
-        gate = gate.replacen(from, to, 1);
-    }
     let scratch = Scratch::new(tag);
-    scratch.write("tools/env.sh", std::fs::read(root.join("tools/env.sh")).unwrap());
-    scratch.write("tools/ci.sh", gate);
-    std::fs::set_permissions(scratch.0.join("tools/ci.sh"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    script_in(&scratch, "tools/env.sh", &[]);
+    script_in(&scratch, "tools/ci.sh", plants);
     scratch
 }
 

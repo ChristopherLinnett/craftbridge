@@ -11,7 +11,8 @@
 #   tools/ci.sh --list <selection>  prints the stages a selection above runs, one line, and runs none
 #   tools/ci.sh --results <file> <selection>
 #                                   runs a selection above and appends each stage's verdict to <file> as the
-#                                   stage ends, a line `<stage> passed` or `<stage> failed`
+#                                   stage ends, a line `<stage> passed` or `<stage> failed`; a verdict it cannot
+#                                   append is named at the end and fails the run, and the stages go on
 #
 # Every stage runs even when an earlier one fails, so one run reports everything that is broken. Every
 # name is checked before the first stage runs, so a misspelt one costs nothing. `--except` lets a job run
@@ -887,17 +888,21 @@ else
 fi
 
 failed=()
+unrecorded=()
 for name in "${selected[@]}"; do
   printf '\n== %s\n' "$name"
   if "stage_$name"; then verdict=passed; echo "ci: $name ok"; else verdict=failed; failed+=("$name"); echo "ci: $name FAILED"; fi
-  if [ -n "$results" ]; then echo "$name $verdict" >>"$results"; fi
+  # A verdict the file does not take, as on a full disk, fails the run at its end rather than here, so the
+  # stages after it still run and their verdicts are still written.
+  if [ -n "$results" ] && ! echo "$name $verdict" >>"$results"; then unrecorded+=("$name"); fi
 done
 
 echo
-if [ ${#failed[@]} -eq 0 ]; then
+if [ ${#unrecorded[@]} -gt 0 ]; then echo "ci: could not write the verdict of ${unrecorded[*]} in $results"; fi
+if [ ${#failed[@]} -eq 0 ] && [ ${#unrecorded[@]} -eq 0 ]; then
   echo "ci: ok (${selected[*]})"
   craftbridge_passed=1
 else
-  echo "ci: failed: ${failed[*]}"
+  if [ ${#failed[@]} -gt 0 ]; then echo "ci: failed: ${failed[*]}"; fi
   exit 1
 fi

@@ -1169,9 +1169,9 @@ pub(crate) const MANIFEST: &str = "rust/Cargo.toml";
 /// The lock steps 1 and 2 start again from upstream's and have Cargo resolve, as a path from the root.
 pub(crate) const LOCK: &str = "rust/Cargo.lock";
 
-/// Every file steps 1 and 2 may write, the files their [`Written`] record names: what the update keeps of
-/// them before step 1 (`crate::swap::Turn::keep`), so a file they wrote that this list left out would not be
-/// put back.
+/// Every file steps 1 and 2 may write, the files their [`Written`] record names: among what the update holds
+/// to `HEAD` before step 1 and puts back from there (`crate::update`), so a file they wrote that this list
+/// left out would not be put back.
 pub(crate) const PIN_FILES: [&str; 2] = [MANIFEST, LOCK];
 
 /// What steps 1 and 2 wrote into the tree, as the rewrite recorded it. The pin's own line and the update's
@@ -1724,24 +1724,16 @@ mod tests {
     }
 
     /// Every file steps 1 and 2 write, Cargo's resolve included, is one of [`PIN_FILES`]: after a run that
-    /// rewrote the manifest and started the lock again, putting back what was kept before it leaves the
-    /// tree byte for byte as it was, and names both files.
+    /// rewrote the manifest and started the lock again, git finds those two changed and nothing else.
     #[test]
-    fn what_was_kept_before_the_pin_puts_back_everything_it_wrote() {
-        let fixture = hand_edited_patch("upstream-kept");
-        let before = Scratch::new("upstream-kept-before");
-        crate::scratch::copy_tree(&fixture.tree.0, &before.0);
-        let turn = crate::swap::Turn::take(&fixture.tree.0, &|_| Ok(())).unwrap();
-        let kept = turn.keep(&PIN_FILES).unwrap();
+    fn every_file_the_pin_writes_is_one_of_the_pin_files() {
+        let fixture = hand_edited_patch("upstream-written");
+        crate::git::committed(&fixture.tree.0);
         let cache = Cache::at(fixture.cache.0.clone()).unwrap();
         let (_, written) = pin_from(&fixture.tree.0, &cache, fixture.full.get(..8).unwrap(), &fixture.full).unwrap();
         assert_eq!(written, Written { parts: vec![Part::Patch], seeded: true }, "the run wrote the manifest and resolved a new lock");
-        assert_eq!(turn.restore(&kept), (vec![MANIFEST.to_string(), LOCK.to_string()], Vec::new()));
-        assert_eq!(
-            crate::generate::tree_differences(&before.0, &fixture.tree.0, "the tree before the pin", "the tree put back").unwrap(),
-            Vec::<String>::new()
-        );
-        assert_eq!(turn.restore(&turn.keep(&PIN_FILES).unwrap()), (Vec::new(), Vec::new()), "a tree as it was kept has nothing to put back");
+        let changed = crate::git::listed(&fixture.tree.0, &["status", "--porcelain", "-z", "--untracked-files=all", "--ignored"]).unwrap();
+        assert_eq!(changed, [format!(" M {LOCK}"), format!(" M {MANIFEST}")]);
     }
 
     /// The lock stays only while nothing Cargo's resolution reads moves: a profile alone, or the way a
