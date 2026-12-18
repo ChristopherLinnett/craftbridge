@@ -129,15 +129,35 @@ fn root_of_run(built: &Path, here: &Path, named: Option<&Path>) -> Result<PathBu
     ))
 }
 
-/// Write `line` to `out` as `<tool>: <line>`, answering a write that fails, where `println!` would panic: a
-/// run that holds work to put back, as an update does until its gate, then still puts it back.
+/// Write `text` whole to `out`, answering a write that fails, where `print!` and `println!` would panic: a
+/// run that holds work to put back, as an update does until its gate, then still puts it back. The one way
+/// such a run writes what a person reads.
+pub(crate) fn written(out: &mut dyn std::io::Write, text: &str) -> Result<(), String> {
+    out.write_all(text.as_bytes()).map_err(|error| format!("could not write {:?}: {error}", text.trim_end()))
+}
+
+/// The line `<tool>: <line>`, as [`written`] writes it to `out`.
 fn said(out: &mut dyn std::io::Write, tool: &str, line: &str) -> Result<(), String> {
-    writeln!(out, "{tool}: {line}").map_err(|error| format!("could not write \"{tool}: {line}\": {error}"))
+    written(out, &format!("{tool}: {line}\n"))
 }
 
 /// [`said`] on the standard output, where a command says what it does.
 pub(crate) fn say(tool: &str, line: &str) -> Result<(), String> {
     said(&mut std::io::stdout(), tool, line)
+}
+
+/// An output that takes nothing, as a pipe whose reader has gone: for the tests of what cannot be written.
+#[cfg(test)]
+struct Refuses;
+
+#[cfg(test)]
+impl std::io::Write for Refuses {
+    fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+        Err(std::io::ErrorKind::BrokenPipe.into())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
 }
 
 /// This crate's own tests read their repository through the same definition: a stale test binary,
@@ -465,16 +485,7 @@ mod tests {
     /// it takes is written whole.
     #[test]
     fn a_line_the_output_cannot_take_is_an_error_and_never_a_panic() {
-        struct Refuses;
-        impl std::io::Write for Refuses {
-            fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
-                Err(std::io::ErrorKind::BrokenPipe.into())
-            }
-            fn flush(&mut self) -> std::io::Result<()> {
-                Ok(())
-            }
-        }
-        let refused = super::said(&mut Refuses, "upstream", "pinned").unwrap_err();
+        let refused = super::said(&mut super::Refuses, "upstream", "pinned").unwrap_err();
         assert!(refused.starts_with("could not write \"upstream: pinned\": "), "{refused}");
         let mut taken = Vec::new();
         super::said(&mut taken, "upstream", "pinned").unwrap();

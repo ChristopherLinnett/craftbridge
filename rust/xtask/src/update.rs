@@ -1413,10 +1413,11 @@ mod tests {
     }
 
     /// The tree's own gate, with what runs before its first stage and the first stages planted: it starts each
-    /// run by writing to `starts`, and `start` decides whether it goes on.
+    /// run by writing to `starts`, and `start` decides whether it goes on. Its stages' lines go nowhere, so the
+    /// planted verdicts never read as a real stage's in a test run's output.
     fn planted_gate(start: &str) -> crate::scratch::Scratch {
         let planted = format!(
-            "pinned_toolchain() {{ :; }}\ncraftbridge_refuse_switches() {{ echo started >>\"$CRAFTBRIDGE_ROOT/starts\"; {start}; }}\nxtask() {{ :; }}\ncraftbridge_load_pins() {{ :; }}\nstage_doctor() {{ :; }}\nstage_rules() {{ false; }}\nstage_rust_fmt() {{ exit 7; }}\n"
+            "exec >/dev/null\npinned_toolchain() {{ :; }}\ncraftbridge_refuse_switches() {{ echo started >>\"$CRAFTBRIDGE_ROOT/starts\"; {start}; }}\nxtask() {{ :; }}\ncraftbridge_load_pins() {{ :; }}\nstage_doctor() {{ :; }}\nstage_rules() {{ false; }}\nstage_rust_fmt() {{ exit 7; }}\n"
         );
         let anchor = "pinned_toolchain \"$CRAFTBRIDGE_ROOT/rust\"\n";
         crate::scratch::planted_gate("update-gate", &[(anchor, &format!("{planted}{anchor}"))])
