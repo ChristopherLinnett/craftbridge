@@ -32,16 +32,18 @@ enum BufferPreview: Sendable, CaseIterable {
     /// answers once the call that draws it has.
     @MainActor
     func draw(_ engine: Engine, into buffer: CVPixelBuffer, through target: PreviewTarget) async throws {
-        let effects = EffectsEngine(engine: engine, host: FakeHost(), previewTarget: target)
         switch self {
         case .attachedAndPresented:
             try await target.attach(buffer)
             try await engine.present(params: "{}")
-        case .preview:
-            try await effects.preview(into: buffer)
-        case .previewShown:
-            let answer = try await effects.previewShown(into: buffer)
-            #expect(answer == .shown, "the frame the buffer holds was answered as not shown")
+        case .preview, .previewShown:
+            let effects = EffectsEngine(engine: engine, host: FakeHost(), previewTarget: target)
+            if self == .preview {
+                try await effects.preview(into: buffer)
+            } else {
+                let answer = try await effects.previewShown(into: buffer)
+                #expect(answer == .shown, "the frame the buffer holds was answered as not shown")
+            }
         }
     }
 }

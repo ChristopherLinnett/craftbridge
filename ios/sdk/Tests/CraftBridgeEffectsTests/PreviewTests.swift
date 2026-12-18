@@ -27,14 +27,16 @@ private actor Held {
     func presented(into drawn: ObjectIdentifier?) { presentedInto.append(drawn) }
 }
 
-/// A preview target for `fake`, a stand-in no layer or buffer can be attached to, that gives way once before
-/// each attach, so another call has its chance to come between, and then records what it attached in `held`.
+/// An engine over a stand-in no layer or buffer can be attached to, whose preview target gives way once before each
+/// attach, so another call has its chance to come between, and then records what it attached in `held`.
 @MainActor
-private func recordingAttaches(of fake: FakeEngine, into held: Held) -> PreviewTarget {
-    PreviewTarget(engine: fake) { attached in
+private func recordingAttaches() -> (held: Held, fake: FakeEngine, engine: EffectsEngine) {
+    let (held, fake) = (Held(), FakeEngine())
+    let target = PreviewTarget(engine: fake) { attached in
         await Task.yield()
         await held.attach(attached.object)
     }
+    return (held, fake, EffectsEngine(engine: fake, host: FakeHost(), previewTarget: target))
 }
 
 /// What a preview of these tests draws into.
@@ -391,10 +393,7 @@ private func words(_ call: () async throws -> Void) async -> String {
     func twoPreviewsIntoTwoTargetsAtOnceEachDrawIntoTheirOwnTarget(
         _ firstKind: TargetKind, _ secondKind: TargetKind, _ secondAsks: Bool
     ) async throws {
-        let held = Held()
-        let fake = FakeEngine()
-        let engine = EffectsEngine(
-            engine: fake, host: FakeHost(), previewTarget: recordingAttaches(of: fake, into: held))
+        let (held, fake, engine) = recordingAttaches()
         let (first, second) = (try newTarget(firstKind), try newTarget(secondKind))
         let firstTarget = first.object
         fake.presentedAnswer = {
@@ -425,11 +424,8 @@ private func words(_ call: () async throws -> Void) async -> String {
     /// preview into a layer the engine holds attaches nothing: the engine says it holds a surface throughout. The
     /// layer previewed after the buffer is attached again, since the buffer took the slot from it.
     @Test func aBufferIsAttachedOnEveryPreviewWhereALayerTheEngineHoldsIsNot() async throws {
-        let held = Held()
-        let fake = FakeEngine()
+        let (held, fake, engine) = recordingAttaches()
         fake.holdsPreview = true
-        let engine = EffectsEngine(
-            engine: fake, host: FakeHost(), previewTarget: recordingAttaches(of: fake, into: held))
         let (shown, drawn) = (try newTarget(.layer), try newTarget(.buffer))
         try await shown.preview(by: engine)
         _ = try await shown.previewShown(by: engine)
