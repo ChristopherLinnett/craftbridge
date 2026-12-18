@@ -9,7 +9,7 @@ use crate::export::{self, ExportCall};
 use crate::folders::Folders;
 use crate::frames::{FrameBytes, PixelFormat};
 use crate::gpu::GpuChoice;
-use crate::gpu_lifecycle::GpuLifecycle;
+use crate::gpu_lifecycle::{GpuLifecycle, Slot};
 use crate::journal::{Journal, Recovery};
 use crate::platform::cpu;
 use crate::preview::SurfaceMaker;
@@ -17,6 +17,7 @@ use crate::surface::Presented;
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::panic::{self, AssertUnwindSafe};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::thread::{self, JoinHandle, ThreadId};
@@ -36,6 +37,12 @@ const REENTERED: &str = "engine called from inside one of its own calls";
 /// The answer when a panic's payload panics again as it is dropped, so its message cannot be read.
 const PAYLOAD_PANICKED: &str = "a caught panic's payload panicked as it was dropped";
 
+/// The reason a handled preview call naming another engine's slot is refused.
+const FOREIGN_HANDLE: &str = "the preview handle names a slot of another engine";
+
+/// The number the next engine of the process takes, which its preview handles carry.
+static NEXT_ENGINE: AtomicU64 = AtomicU64::new(0);
+
 /// A call to the engine thread and where to answer it. Each call carries its own answer channel,
 /// used once: the channel a call is answered on is that call's alone, so an answer cannot reach a
 /// waiting caller by mistake. An export carries its payload as one `ExportCall`, so everything the
@@ -47,10 +54,11 @@ pub(crate) enum Message {
     SuspendGpu { answer: Answering<()> },
     ResumeGpu { answer: Answering<Option<String>> },
     PreviewAttach { make: SurfaceMaker, turn: PreviewTurn, answer: Answering<()> },
-    PreviewPresent { params: Value, turn: PreviewTurn, answer: Answering<()> },
-    PreviewPresentShown { params: Value, turn: PreviewTurn, answer: Answering<Presented> },
-    PreviewDetach { turn: PreviewTurn, answer: Answering<()> },
-    PreviewHolds { turn: PreviewTurn, answer: Answering<bool> },
+    PreviewAttachSlot { make: SurfaceMaker, turn: PreviewTurn, answer: Answering<PreviewHandle> },
+    PreviewPresent { slot: Slot, params: Value, turn: PreviewTurn, answer: Answering<()> },
+    PreviewPresentShown { slot: Slot, params: Value, turn: PreviewTurn, answer: Answering<Presented> },
+    PreviewDetach { slot: Slot, turn: PreviewTurn, answer: Answering<()> },
+    PreviewHolds { slot: Slot, turn: PreviewTurn, answer: Answering<bool> },
     Export { call: ExportCall },
     Close,
 }
@@ -70,6 +78,31 @@ pub enum PreviewTurn {
     /// naming the job. The busy call ran nothing and leaves nothing queued: a surface attached stays
     /// attached, and its caller asks again. With no job running it answers as [`PreviewTurn::InOrder`].
     UnlessBusy,
+}
+
+/// One preview slot of an engine beside its default slot: what [`Engine::send_attach_preview_slot`]
+/// answers, and what the handled calls name to act on that slot alone.
+///
+/// Each slot holds one surface, made and let go as the default slot's is: made on the engine's one
+/// device, and dropped by the slot's own detach ([`Engine::send_detach_preview_slot`]), and with every
+/// other slot's by [`Engine::suspend_gpu`], a device lost and the engine's end. A resume brings none
+/// back. Every call that names no handle acts on the default slot alone, and
+/// [`Engine::has_preview_surface`] answers for it alone.
+///
+/// A handle whose surface was let go names an empty slot for good: its detach answers `Ok`, its holding
+/// check `false`, and its present the refusal the empty default slot's present answers
+/// ([`crate::gpu_refusal`]). No later attach takes its slot, since each answers a slot no earlier one
+/// had. Every handled call refuses a handle of another engine as [`CraftError::InvalidParams`], after
+/// the refusals every call meets: one after close, and one from inside the engine's own calls.
+///
+/// A handle is a value, its two numbers, so it is copied, compared and handed across a boundary as they
+/// are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct PreviewHandle {
+    /// The engine whose slot it is: a number no other engine of the process has.
+    pub engine: u64,
+    /// The slot's number within that engine.
+    pub slot: u64,
 }
 
 /// Where the engine thread sends one call's answer: a oneshot channel, whose receiving end a caller
@@ -135,34 +168,61 @@ impl Message {
         |answer| Message::ResumeGpu { answer }
     }
 
-    /// Attaching the preview surface, built once the engine gives it the channel its answer goes
-    /// back on: the platform's call to make its surface, run on the engine thread where the
-    /// device is (§20).
+    /// Attaching the preview surface in the default slot, built once the engine gives it the channel
+    /// its answer goes back on: the platform's call to make its surface, run on the engine thread where
+    /// the device is (§20).
     pub(crate) fn preview_attach(make: SurfaceMaker, turn: PreviewTurn) -> impl FnOnce(Answering<()>) -> Message {
         move |answer| Message::PreviewAttach { make, turn, answer }
     }
 
-    /// One `present` call, built once the engine gives it the channel its answer goes back on.
+    /// Attaching the preview surface in a new slot, built as [`Message::preview_attach`] is.
+    pub(crate) fn preview_attach_slot(make: SurfaceMaker, turn: PreviewTurn) -> impl FnOnce(Answering<PreviewHandle>) -> Message {
+        move |answer| Message::PreviewAttachSlot { make, turn, answer }
+    }
+
+    /// One `present` call on the default slot, built once the engine gives it the channel its answer
+    /// goes back on.
     pub(crate) fn preview_present(params: Value, turn: PreviewTurn) -> impl FnOnce(Answering<()>) -> Message {
-        move |answer| Message::PreviewPresent { params, turn, answer }
+        Self::preview_present_in(Slot::Default, params, turn)
+    }
+
+    /// [`Message::preview_present`] on `slot`.
+    pub(crate) fn preview_present_in(slot: Slot, params: Value, turn: PreviewTurn) -> impl FnOnce(Answering<()>) -> Message {
+        move |answer| Message::PreviewPresent { slot, params, turn, answer }
     }
 
     /// The same call as [`Message::PreviewPresent`] answered with what the surface did with the frame,
-    /// instead of answering nothing at all (§16, §17), built once the engine gives it the channel its
-    /// answer goes back on.
+    /// instead of answering nothing at all (§16, §17), on the default slot, built once the engine gives
+    /// it the channel its answer goes back on.
     pub(crate) fn preview_present_shown(params: Value, turn: PreviewTurn) -> impl FnOnce(Answering<Presented>) -> Message {
-        move |answer| Message::PreviewPresentShown { params, turn, answer }
+        Self::preview_present_shown_in(Slot::Default, params, turn)
     }
 
-    /// Emptying the preview slot, built once the engine gives it the channel its answer goes back on.
+    /// [`Message::preview_present_shown`] on `slot`.
+    pub(crate) fn preview_present_shown_in(slot: Slot, params: Value, turn: PreviewTurn) -> impl FnOnce(Answering<Presented>) -> Message {
+        move |answer| Message::PreviewPresentShown { slot, params, turn, answer }
+    }
+
+    /// Emptying the default preview slot, built once the engine gives it the channel its answer goes
+    /// back on.
     pub(crate) fn preview_detach(turn: PreviewTurn) -> impl FnOnce(Answering<()>) -> Message {
-        move |answer| Message::PreviewDetach { turn, answer }
+        Self::preview_detach_in(Slot::Default, turn)
     }
 
-    /// Asking whether the engine holds a preview surface, built once the engine gives it the
-    /// channel its answer goes back on.
+    /// [`Message::preview_detach`] on `slot`.
+    pub(crate) fn preview_detach_in(slot: Slot, turn: PreviewTurn) -> impl FnOnce(Answering<()>) -> Message {
+        move |answer| Message::PreviewDetach { slot, turn, answer }
+    }
+
+    /// Asking whether the engine holds a preview surface in the default slot, built once the engine
+    /// gives it the channel its answer goes back on.
     pub(crate) fn preview_holds(turn: PreviewTurn) -> impl FnOnce(Answering<bool>) -> Message {
-        move |answer| Message::PreviewHolds { turn, answer }
+        Self::preview_holds_in(Slot::Default, turn)
+    }
+
+    /// [`Message::preview_holds`] on `slot`.
+    pub(crate) fn preview_holds_in(slot: Slot, turn: PreviewTurn) -> impl FnOnce(Answering<bool>) -> Message {
+        move |answer| Message::PreviewHolds { slot, turn, answer }
     }
 }
 
@@ -189,6 +249,9 @@ pub struct Engine {
     closing: CancelToken,
     /// The engine thread's id, so a call from inside one of the engine's own calls is told apart.
     id: ThreadId,
+    /// The engine's number among the process's engines, which every [`PreviewHandle`] it answers
+    /// carries, so a handle of another engine is told apart.
+    number: u64,
     /// What the start did about the pending-export journal it found (empty for an engine started
     /// without folders, which keeps no journal).
     recovery: Recovery,
@@ -281,14 +344,16 @@ impl Engine {
     fn spawn<A: CraftApp + 'static>(app: A, journal: Option<Journal>, recovery: Recovery, gpu: GpuChoice) -> Result<Engine> {
         let (inbox, incoming) = mpsc::channel();
         let closing = CancelToken::new();
+        // Wraps only after 2^64 engines of one process, which no app starts.
+        let number = NEXT_ENGINE.fetch_add(1, Ordering::Relaxed);
         let thread = thread::Builder::new()
             .name(THREAD_NAME.to_string())
             .spawn({
                 let closing = closing.clone();
-                move || run(Box::new(app), incoming, closing, journal, gpu)
+                move || run(Box::new(app), incoming, closing, journal, gpu, number)
             })
             .map_err(|error| CraftError::internal(format!("cannot start the engine thread: {error}")))?;
-        Ok(Engine { id: thread.thread().id(), inbox: Mutex::new(Some(inbox)), thread: Mutex::new(Some(thread)), closing, recovery })
+        Ok(Engine { id: thread.thread().id(), number, inbox: Mutex::new(Some(inbox)), thread: Mutex::new(Some(thread)), closing, recovery })
     }
 
     /// Make one call and wait for the engine's answer.
@@ -399,7 +464,7 @@ impl Engine {
     }
 
     /// Give the GPU up and wait for the engine to have done it (plan §14, §17, L7): the app's device,
-    /// the engine's own handle to it and the preview surface made on it, so nothing of the engine can
+    /// the engine's own handle to it and every preview surface made on it, so nothing of the engine can
     /// submit GPU work while the app is in the background, which iOS ends an app for. Every render
     /// answers on the CPU until [`Engine::resume_gpu`], and a preview comes back only when the app
     /// attaches its surface again ([`Engine::attach_preview`]). It waits its turn as any call does, so
@@ -449,10 +514,10 @@ impl Engine {
         self.send(Message::resume_gpu())
     }
 
-    /// Attach the surface `make` builds as this engine's preview, and wait for the engine's answer
-    /// (plan §16, §20). `make` — a platform's call, holding the app's layer, window or texture — runs on the
-    /// engine thread on the device the engine holds, the one device the preview and every frame it
-    /// shows are made on: an engine on the CPU, whether it chose so, found no device or gave its
+    /// Attach the surface `make` builds as this engine's preview in its default slot, and wait for the
+    /// engine's answer (plan §16, §20); [`PreviewHandle`] says what other slots there are. `make` — a
+    /// platform's call, holding the app's layer, window or texture — runs on the engine thread on the
+    /// device the engine holds, the one device the preview and every frame it shows are made on: an engine on the CPU, whether it chose so, found no device or gave its
     /// device up for the background, answers `Gpu` saying there is nothing to preview on, as a
     /// surface whose handle the platform cannot use answers at this call rather than at the first
     /// frame. Attaching again replaces the surface attached, which is given up before the new one is
@@ -477,7 +542,7 @@ impl Engine {
     }
 
     /// Draw one preview frame and wait for the engine's answer (plan §14, §16, §17). The call runs
-    /// on the app's [`CraftApp::present`] with the attached surface, so it waits behind an export
+    /// on the app's [`CraftApp::present`] with the default slot's surface, so it waits behind an export
     /// in the order it was made, as every other call (plan §13, L3). With no device — the engine on
     /// the CPU, or the GPU dropped, and its surface with it — it is refused as an attach is, and with a
     /// device and no surface attached — never attached, after an attach that failed or after
@@ -541,10 +606,10 @@ impl Engine {
         self.send(Message::preview_detach(turn))
     }
 
-    /// Ask the engine whether it holds a preview surface right now, and wait for its answer: from
-    /// the moment a surface is attached ([`Engine::attach_preview`]) until one is given up
-    /// ([`Engine::detach_preview`]), or the GPU goes with it — on [`Engine::suspend_gpu`] or on a
-    /// device lost. A preview call asks this and skips its attach only while the answer is yes and
+    /// Ask the engine whether it holds a preview surface in its default slot right now, and wait for
+    /// its answer: from the moment a surface is attached ([`Engine::attach_preview`]) until one is
+    /// given up ([`Engine::detach_preview`]), or the GPU goes with it — on [`Engine::suspend_gpu`] or
+    /// on a device lost. A preview call asks this and skips its attach only while the answer is yes and
     /// the surface held is its own, so an attach runs on the engine's own hold, not on a copy of the
     /// fact kept by the caller (plan §16, §17, §22, §23). The query runs on the engine thread as
     /// every call does, behind the settling of a device that failed since the last call, so it
@@ -564,21 +629,91 @@ impl Engine {
         self.send(Message::preview_holds(turn))
     }
 
+    /// Hand an attach of the surface `make` builds in a new preview slot to the engine, to take its turn
+    /// as `turn` says, and answer with its [`Answer`]: the [`PreviewHandle`] of the slot, which says what
+    /// a slot is. The surface is made as [`Engine::attach_preview`] makes the default slot's, with every
+    /// refusal of it, and an attach that is refused makes no slot; every other slot keeps its surface.
+    ///
+    /// # Errors
+    ///
+    /// What [`Engine::send_request`] refuses.
+    pub fn send_attach_preview_slot(&self, make: SurfaceMaker, turn: PreviewTurn) -> Result<Answer<PreviewHandle>> {
+        self.send(Message::preview_attach_slot(make, turn))
+    }
+
+    /// Hand [`Engine::send_present`]'s call to the engine on the slot `handle` names, as
+    /// [`PreviewHandle`] says, in place of the default slot.
+    ///
+    /// # Errors
+    ///
+    /// What [`Engine::send_request`] refuses, and a handle of another engine ([`PreviewHandle`]).
+    pub fn send_present_slot(&self, handle: PreviewHandle, params: Value, turn: PreviewTurn) -> Result<Answer<()>> {
+        self.send_slot_call(handle, |slot| Message::preview_present_in(slot, params, turn))
+    }
+
+    /// Hand [`Engine::send_present_shown`]'s call to the engine on the slot `handle` names, as
+    /// [`PreviewHandle`] says, in place of the default slot.
+    ///
+    /// # Errors
+    ///
+    /// What [`Engine::send_request`] refuses, and a handle of another engine ([`PreviewHandle`]).
+    pub fn send_present_shown_slot(&self, handle: PreviewHandle, params: Value, turn: PreviewTurn) -> Result<Answer<Presented>> {
+        self.send_slot_call(handle, |slot| Message::preview_present_shown_in(slot, params, turn))
+    }
+
+    /// Hand [`Engine::send_detach_preview`]'s call to the engine on the slot `handle` names, as
+    /// [`PreviewHandle`] says, in place of the default slot.
+    ///
+    /// # Errors
+    ///
+    /// What [`Engine::send_request`] refuses, and a handle of another engine ([`PreviewHandle`]).
+    pub fn send_detach_preview_slot(&self, handle: PreviewHandle, turn: PreviewTurn) -> Result<Answer<()>> {
+        self.send_slot_call(handle, |slot| Message::preview_detach_in(slot, turn))
+    }
+
+    /// Hand [`Engine::send_has_preview_surface`]'s query to the engine on the slot `handle` names, as
+    /// [`PreviewHandle`] says, in place of the default slot.
+    ///
+    /// # Errors
+    ///
+    /// What [`Engine::send_request`] refuses, and a handle of another engine ([`PreviewHandle`]).
+    pub fn send_has_preview_surface_slot(&self, handle: PreviewHandle, turn: PreviewTurn) -> Result<Answer<bool>> {
+        self.send_slot_call(handle, |slot| Message::preview_holds_in(slot, turn))
+    }
+
     /// Hand one call to the engine thread and answer with what its caller waits on.
     fn send<T>(&self, message: impl FnOnce(Answering<T>) -> Message) -> Result<Answer<T>> {
         Ok(Answer { waiting: self.submit(message)? })
     }
 
+    /// Hand one call on the slot `handle` names to the engine thread, as [`Engine::send`] does, and
+    /// answer with what its caller waits on. A handle of another engine is refused only once the call
+    /// has met every refusal a call meets, so a call after close is refused as every call after close is.
+    fn send_slot_call<T, M>(&self, handle: PreviewHandle, message: impl FnOnce(Slot) -> M) -> Result<Answer<T>>
+    where
+        M: FnOnce(Answering<T>) -> Message,
+    {
+        let inbox = self.sender()?;
+        if handle.engine != self.number {
+            return Err(CraftError::invalid_params(FOREIGN_HANDLE));
+        }
+        Ok(Answer { waiting: hand_over(&inbox, message(Slot::Handled(handle.slot)))? })
+    }
+
     /// Hand one call to the engine thread and take the channel its answer comes back on: the one
-    /// way every call reaches the engine. A call from inside one of this engine's own calls is
-    /// refused with `Internal` at once rather than waiting for itself, and one after close is
-    /// refused without waiting for the engine.
+    /// way every call reaches the engine.
     pub(crate) fn submit<T>(&self, message: impl FnOnce(Answering<T>) -> Message) -> Result<oneshot::Receiver<Result<T>>> {
+        hand_over(&self.sender()?, message)
+    }
+
+    /// The sender a call is handed to the inbox through. A call from inside one of this engine's own
+    /// calls is refused with `Internal` at once rather than waiting for itself, and one after close is
+    /// refused without waiting for the engine.
+    fn sender(&self) -> Result<Sender<Message>> {
         if self.on_engine_thread() {
             return Err(CraftError::internal(REENTERED));
         }
-        let Some(inbox) = lock(&self.inbox).clone() else { return Err(closed()) };
-        hand_over(&inbox, message)
+        lock(&self.inbox).clone().ok_or_else(closed)
     }
 
     /// Stop the engine: stop the thread after the calls already accepted, end the session, and join
@@ -692,8 +827,9 @@ fn answer_of<T>(waiting: oneshot::Receiver<Result<T>>) -> Result<T> {
 /// loop ends at `Close` or when every handle has dropped the inbox. While an export runs, calls
 /// that arrive are taken into `pending` at the export's beats, in order, and run from there before
 /// anything made after them (plan §13, L3); `pending` is why the loop takes its next message from
-/// it before it waits on the inbox.
-fn run(mut app: Box<dyn CraftApp>, incoming: Receiver<Message>, closing: CancelToken, journal: Option<Journal>, choice: GpuChoice) -> Result<()> {
+/// it before it waits on the inbox. `number` is the engine's, which every [`PreviewHandle`] it answers
+/// carries.
+fn run(mut app: Box<dyn CraftApp>, incoming: Receiver<Message>, closing: CancelToken, journal: Option<Journal>, choice: GpuChoice, number: u64) -> Result<()> {
     let mut pending: VecDeque<Message> = VecDeque::new();
     let mut gpu = GpuLifecycle::start(&mut *app, choice);
     while let Some(message) = next_message(&mut pending, &incoming) {
@@ -713,13 +849,14 @@ fn run(mut app: Box<dyn CraftApp>, incoming: Receiver<Message>, closing: CancelT
             Message::Frame { params, format, answer } => answer_call(answer, || app.frame(params, format)),
             Message::Mcp { line, answer } => answer_call(answer, || Ok(app.mcp(&line))),
             Message::PreviewAttach { make, answer, .. } => answer_call(answer, || gpu.attach_preview(make)),
-            Message::PreviewPresent { params, answer, .. } => answer_call(answer, || gpu.present_preview(&mut *app, params)),
-            Message::PreviewPresentShown { params, answer, .. } => answer_call(answer, || gpu.present_shown(&mut *app, params)),
-            Message::PreviewDetach { answer, .. } => answer_call(answer, || {
-                gpu.detach_preview();
+            Message::PreviewAttachSlot { make, answer, .. } => answer_call(answer, || gpu.attach_slot(make).map(|slot| PreviewHandle { engine: number, slot })),
+            Message::PreviewPresent { slot, params, answer, .. } => answer_call(answer, || gpu.present_preview(slot, &mut *app, params)),
+            Message::PreviewPresentShown { slot, params, answer, .. } => answer_call(answer, || gpu.present_shown(slot, &mut *app, params)),
+            Message::PreviewDetach { slot, answer, .. } => answer_call(answer, || {
+                gpu.detach(slot);
                 Ok(())
             }),
-            Message::PreviewHolds { answer, .. } => answer_call(answer, || Ok(gpu.holds_preview())),
+            Message::PreviewHolds { slot, answer, .. } => answer_call(answer, || Ok(gpu.holds(slot))),
             Message::Export { call } => export::run_export(
                 &mut *app,
                 call,

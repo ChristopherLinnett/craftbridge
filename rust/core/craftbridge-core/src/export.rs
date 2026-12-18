@@ -36,6 +36,7 @@ use crate::cancel::CancelToken;
 use crate::engine::{Answering, Message, PreviewTurn, answer_call, guarded};
 use crate::error::CraftError;
 use crate::journal::{Claim, Journal, Pending};
+use crate::preview::SurfaceMaker;
 use serde_json::Value;
 use std::cell::Cell;
 use std::collections::VecDeque;
@@ -239,20 +240,26 @@ fn answer_queued(inbox: &Receiver<Message>, pending: &mut VecDeque<Message>, inf
             Message::Request { method: ref name, answer, .. } if name.as_str() == INFO_METHOD => {
                 let _ = answer.send(info.clone());
             }
-            // The maker is the caller's code: dropped inside its call's guard, a panic as it goes is the
-            // attach's answer, where dropped here it would unwind the export this beat runs inside.
-            Message::PreviewAttach { make, turn: PreviewTurn::UnlessBusy, answer } => answer_call(answer, move || {
-                drop(make);
-                busy(method)
-            }),
-            Message::PreviewPresent { turn: PreviewTurn::UnlessBusy, answer, .. } | Message::PreviewDetach { turn: PreviewTurn::UnlessBusy, answer } => {
+            Message::PreviewAttach { make, turn: PreviewTurn::UnlessBusy, answer } => busy_attach(answer, make, method),
+            Message::PreviewAttachSlot { make, turn: PreviewTurn::UnlessBusy, answer } => busy_attach(answer, make, method),
+            Message::PreviewPresent { turn: PreviewTurn::UnlessBusy, answer, .. } | Message::PreviewDetach { turn: PreviewTurn::UnlessBusy, answer, .. } => {
                 answer_call(answer, || busy(method));
             }
             Message::PreviewPresentShown { turn: PreviewTurn::UnlessBusy, answer, .. } => answer_call(answer, || busy(method)),
-            Message::PreviewHolds { turn: PreviewTurn::UnlessBusy, answer } => answer_call(answer, || busy(method)),
+            Message::PreviewHolds { turn: PreviewTurn::UnlessBusy, answer, .. } => answer_call(answer, || busy(method)),
             other => pending.push_back(other),
         }
     }
+}
+
+/// Answer an attach that asked not to wait busy, into whichever slot it was for. The maker is the
+/// caller's code: dropped inside its call's guard, a panic as it goes is the attach's answer, where
+/// dropped here it would unwind the export this beat runs inside.
+fn busy_attach<T>(answer: Answering<T>, make: SurfaceMaker, method: &str) {
+    answer_call(answer, move || {
+        drop(make);
+        busy(method)
+    });
 }
 
 /// The answer of a preview call that asked not to wait, made while the engine runs the job `method`.
@@ -263,9 +270,10 @@ fn busy<T>(method: &str) -> Result<T> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::{Engine, Message, THREAD_NAME, lock};
+    use crate::engine::{Answer, Engine, Message, THREAD_NAME, lock};
     use crate::frames::{FrameBytes, PixelFormat};
     use crate::gpu::GpuChoice;
+    use crate::gpu_lifecycle::Slot;
     use crate::testing::{DEADLINE, Gate, Scripted, close_begun, eventually, queue_call, recv};
     use serde_json::json;
     use std::path::PathBuf;
@@ -710,6 +718,47 @@ mod tests {
         assert_eq!(recv(&answers), Ok(json!({ "done": POLLS })));
         assert_eq!(engine.has_preview_surface(), Ok(true), "a busy detach gave the surface up");
         assert_eq!((held.holders(), other.holders()), (2, 1), "the engine holds another surface than the one it held");
+        engine.close().unwrap();
+    }
+
+    /// The error `answer` holds by now: none while its call is unanswered, or was answered with no error.
+    fn refused_by_now<T>(answer: &oneshot::Receiver<Result<T>>) -> Option<CraftError> {
+        answer.try_recv().ok().and_then(Result::err)
+    }
+
+    /// A handled attach, present, present answered with its fate, detach and holding check that ask not
+    /// to wait are each answered busy at the export's next beat, and change nothing: the surface held by
+    /// handle before the export is held after it, no present ran, and the busy attach's surface was never
+    /// made.
+    #[test]
+    fn handled_preview_calls_that_do_not_wait_are_answered_busy_and_change_nothing() {
+        let held = Scripted::new((8, 8), []);
+        let mut attached = None;
+        let (engine, shared, _cancel, progress, answers) = started_export_on(GpuChoice::Preferred, |engine| {
+            attached = engine.send_attach_preview_slot(held.clone().maker(), PreviewTurn::InOrder).and_then(Answer::wait).ok();
+        });
+        let handle = attached.expect("a scripted surface attaches by handle to the host's device");
+        let (slot, turn) = (Slot::Handled(handle.slot), PreviewTurn::UnlessBusy);
+        let other = Scripted::new((4, 4), []);
+        let attach = engine.submit(Message::preview_attach_slot(other.clone().maker(), turn)).unwrap();
+        let present = engine.submit(Message::preview_present_in(slot, Value::Null, turn)).unwrap();
+        let shown = engine.submit(Message::preview_present_shown_in(slot, Value::Null, turn)).unwrap();
+        let detach = engine.submit(Message::preview_detach_in(slot, turn)).unwrap();
+        let holds = engine.submit(Message::preview_holds_in(slot, turn)).unwrap();
+        shared.open(1);
+        assert_eq!(progress.next(), Some((1, POLLS, Some(1.0))), "the export never polled again");
+        // A beat answers what it takes out of the inbox before it relays its report, so each is answered by now.
+        let refused = [refused_by_now(&attach), refused_by_now(&present), refused_by_now(&shown), refused_by_now(&detach), refused_by_now(&holds)];
+        let busy = busy_in_export::<()>().err();
+        assert_eq!(refused, [(); 5].map(|()| busy.clone()), "the attach, the present, the present with its fate, the detach and the holding check");
+        assert!(answers.try_recv().is_err(), "the export ended before the busy answers");
+        assert_eq!(other.holders(), 1, "the busy attach made its surface, or keeps its maker to make it");
+        shared.open(POLLS - 1);
+        assert_eq!(recv(&answers), Ok(json!({ "done": POLLS })));
+        let still = engine.send_has_preview_surface_slot(handle, PreviewTurn::InOrder).and_then(Answer::wait);
+        assert_eq!((still, held.holders()), (Ok(true), 2), "a busy detach let the handled surface go");
+        assert_eq!(other.holders(), 1, "the busy attach ran after the export");
+        assert_eq!(ran(&shared.log), ["export export null"], "a busy present ran after all");
         engine.close().unwrap();
     }
 
