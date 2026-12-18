@@ -3,11 +3,13 @@
 //! It is a plain library: an app's distribution crate links it into the one native library.
 //!
 //! Every call of an [`Engine`] — `request`, `request_to_native`, `request_with_progress`, `frame`, `mcp`,
-//! `suspend_gpu`, `resume_gpu`, `present`, `present_shown`, `detach_preview`, `attach_window`,
-//! `attach_window_with_alpha` and `shut_down` — and `attach_metal_layer` and `attach_pixel_buffer`, which
-//! take the engine, is an `async` function that fails by throwing [`CraftError`], never by answering with
-//! one: a closed engine and a panic the engine caught throw as `request` does, so a reply the app never
-//! wrote is never read as one, and an `mcp` line that needs no reply answers `None`.
+//! `suspend_gpu`, `resume_gpu`, `present`, `present_shown`, `detach_preview`, `has_preview_surface`, the
+//! `_with_turn` form of each of those four, `attach_window`, `attach_window_with_alpha`,
+//! `attach_window_with_turn` and `shut_down` — and `attach_metal_layer`, `attach_pixel_buffer` and the
+//! `_with_turn` form of each, which take the engine, is an `async` function that fails by throwing
+//! [`CraftError`], never by answering with one: a closed engine and a panic the engine caught throw as
+//! `request` does, so a reply the app never wrote is never read as one, and an `mcp` line that needs no
+//! reply answers `None`.
 //!
 //! `recovery` answers at once with what the start cleaned up after an export the system killed, and
 //! [`craft_error_message`] with the words a [`CraftError`] shows the app's user.
@@ -46,7 +48,7 @@ mod surface_tests;
 pub use cancel::CancelToken;
 pub use codecs::{CodecInfo, set_device_codecs};
 pub use crossing::{MAX_ANSWER_BYTES, MAX_FRAME_BYTES, MAX_MCP_LINE_BYTES};
-pub use engine::{Engine, Presented};
+pub use engine::{Engine, Presented, PreviewTurn};
 pub use error::{CraftError, craft_error_message};
 pub use folders::Folders;
 pub use frames::{FrameBytes, PixelFormat};

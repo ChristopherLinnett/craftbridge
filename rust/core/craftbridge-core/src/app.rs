@@ -34,9 +34,9 @@ pub trait CraftApp: Send {
     /// * calls `on_progress(done, total, seconds_left)` from the start of the work to its end, once
     ///   every [`crate::PROGRESS_INTERVAL`] (the CLI's interval, waited between one report and the
     ///   next), in the work's own units, with `seconds_left` `None` while it has no estimate. The
-    ///   engine answers progress, cancel and `info` only inside these calls and reaches the
-    ///   session through no other call until this one returns (plan §13, L3), so their spacing is
-    ///   how late a cancel is seen;
+    ///   engine answers progress, cancel, `info` and a preview call that asked not to wait only inside
+    ///   these calls and reaches the session through no other call until this one returns (plan §13,
+    ///   L3), so their spacing is how late a cancel, or that call's answer, is seen;
     /// * on the first `false`, stops the work straight away, winding it off as the app's own cancel
     ///   does — for an export, stopping the render so the exporter removes the files it opened for
     ///   that output (L4) — and returns. A `false` means the caller's `CancelToken` was set or the

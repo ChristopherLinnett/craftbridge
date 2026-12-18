@@ -75,14 +75,6 @@ public final class PreviewTarget {
     /// Runs `step` once the target's attaches and ending asked for before it have ended, and throws what
     /// it threw.
     private func inTurn(_ step: @escaping @MainActor () async throws -> Void) async throws {
-        let outcome = await turns.run { () async -> Result<Void, any Error> in
-            do {
-                try await step()
-                return .success(())
-            } catch {
-                return .failure(error)
-            }
-        }
-        try outcome.get()
+        try await turns.attempt(step)
     }
 }

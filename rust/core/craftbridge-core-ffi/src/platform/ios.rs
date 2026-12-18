@@ -11,7 +11,7 @@
 //! device and handed to the core's texture target, which holds the buffer as what keeps the texture's
 //! memory alive.
 
-use crate::engine::Engine;
+use crate::engine::{Engine, PreviewTurn};
 use crate::error::CraftError;
 use crate::platform::{Held, OnSurface};
 use craftbridge_core::gpu::validated;
@@ -69,9 +69,10 @@ fn preview(gpu: &GpuDevice, layer: AppLayer) -> craftbridge_core::Result<OnSurfa
     Ok(OnSurface { surface, holder: layer })
 }
 
-/// The attach `attach_metal_layer` makes on a platform with Core Animation: retain the layer the pointer
-/// names, and hand the engine the call that makes its surface on the engine's device.
-pub(super) async fn attach(engine: &Engine, layer: u64) -> Result<(), CraftError> {
+/// The attach `attach_metal_layer_with_turn` makes on a platform with Core Animation: retain the layer the
+/// pointer names, and hand the engine the call that makes its surface on the engine's device, on the turn
+/// `turn` takes.
+pub(super) async fn attach(engine: &Engine, layer: u64, turn: PreviewTurn) -> Result<(), CraftError> {
     let pointer = layer as *mut CAMetalLayer;
     // SAFETY: `retain` asks for a pointer that is null or names a live object of the type it is read as.
     // The app made this one with `passUnretained` from the `CAMetalLayer` it passes, and keeps that layer
@@ -81,7 +82,7 @@ pub(super) async fn attach(engine: &Engine, layer: u64) -> Result<(), CraftError
     let layer = unsafe { Retained::retain(pointer) }.ok_or_else(|| CraftError::invalid_params("that pointer names no layer"))?;
     let layer = AppLayer(layer);
     let make: SurfaceMaker = Box::new(move |gpu: &GpuDevice| Surface::new(Box::new(preview(gpu, layer)?), gpu));
-    engine.attach_surface(make).await
+    engine.attach_surface(make, turn).await
 }
 
 /// The app's pixel buffer and the IOSurface behind it, retained once each: checked on the caller's
@@ -202,12 +203,13 @@ fn texture_over(device: &wgpu::Device, surface: &IOSurfaceRef) -> craftbridge_co
     })
 }
 
-/// The attach `attach_pixel_buffer` makes on a platform with Core Video: retain and check the buffer the
-/// pointer names, and hand the engine the call that makes its target on the engine's device.
-pub(super) async fn attach_buffer(engine: &Engine, buffer: u64) -> Result<(), CraftError> {
+/// The attach `attach_pixel_buffer_with_turn` makes on a platform with Core Video: retain and check the
+/// buffer the pointer names, and hand the engine the call that makes its target on the engine's device,
+/// on the turn `turn` takes.
+pub(super) async fn attach_buffer(engine: &Engine, buffer: u64, turn: PreviewTurn) -> Result<(), CraftError> {
     let buffer = AppPixelBuffer::retained(buffer)?;
     let make: SurfaceMaker = Box::new(move |gpu: &GpuDevice| on_buffer(gpu, buffer));
-    engine.attach_surface(make).await
+    engine.attach_surface(make, turn).await
 }
 
 #[cfg(test)]

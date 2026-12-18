@@ -791,6 +791,11 @@ public protocol EngineProtocol: AnyObject, Sendable {
     func detachPreview() async throws
 
     /**
+     * [`Engine::detach_preview`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+     */
+    func detachPreviewWithTurn(turn: PreviewTurn) async throws
+
+    /**
      * Render one frame as `format`. The bytes are copied as they cross, and a frame the boundary
      * cannot carry is refused (see [`crate::MAX_FRAME_BYTES`]).
      */
@@ -804,6 +809,11 @@ public protocol EngineProtocol: AnyObject, Sendable {
      * both bindings; neither keeps a copy of the fact of its own.
      */
     func hasPreviewSurface() async throws -> Bool
+
+    /**
+     * [`Engine::has_preview_surface`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+     */
+    func hasPreviewSurfaceWithTurn(turn: PreviewTurn) async throws -> Bool
 
     /**
      * Answer one line of the app's MCP transport with the one line it replies with, or `None` for a
@@ -830,6 +840,16 @@ public protocol EngineProtocol: AnyObject, Sendable {
      * keeps the empty answer it has always had.
      */
     func presentShown(params: String) async throws -> Presented
+
+    /**
+     * [`Engine::present_shown`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+     */
+    func presentShownWithTurn(params: String, turn: PreviewTurn) async throws -> Presented
+
+    /**
+     * [`Engine::present`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+     */
+    func presentWithTurn(params: String, turn: PreviewTurn) async throws
 
     /**
      * What the start did about the files an export killed mid-way left behind: the files it deleted,
@@ -921,6 +941,12 @@ public protocol EngineProtocol: AnyObject, Sendable {
      */
     func attachWindowWithAlpha(id: Int64, alpha: PreviewAlpha) async throws
 
+    /**
+     * [`Self::attach_window_with_alpha`], taking its turn behind a long job as `turn` says
+     * ([`PreviewTurn`]). A busy refusal leaves the window under its `id`, as every failed attach does.
+     */
+    func attachWindowWithTurn(id: Int64, alpha: PreviewAlpha, turn: PreviewTurn) async throws
+
 }
 /// A handle to one engine. Every call but `recovery` is `async`, and every call throws [`CraftError`].
 /// A call reaches the engine as it is first polled, which the foreign caller does as it makes the call,
@@ -999,6 +1025,25 @@ open class Engine: EngineProtocol, @unchecked Sendable {
     }
 
     /**
+     * [`Engine::detach_preview`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+     */
+    open func detachPreviewWithTurn(turn: PreviewTurn) async throws {
+        return
+            try await uniffiRustCallAsync(
+                rustFutureFunc: {
+                    uniffi_craftbridge_core_ffi_fn_method_engine_detach_preview_with_turn(
+                        self.uniffiCloneHandle(), FfiConverterTypePreviewTurn_lower(turn)
+                    )
+                },
+                pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_void,
+                completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_void,
+                freeFunc: ffi_craftbridge_core_ffi_rust_future_free_void,
+                liftFunc: { $0 },
+                errorHandler: FfiConverterTypeCraftError_lift
+            )
+    }
+
+    /**
      * Render one frame as `format`. The bytes are copied as they cross, and a frame the boundary
      * cannot carry is refused (see [`crate::MAX_FRAME_BYTES`]).
      */
@@ -1032,6 +1077,25 @@ open class Engine: EngineProtocol, @unchecked Sendable {
                 rustFutureFunc: {
                     uniffi_craftbridge_core_ffi_fn_method_engine_has_preview_surface(
                         self.uniffiCloneHandle()
+                    )
+                },
+                pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_i8,
+                completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_i8,
+                freeFunc: ffi_craftbridge_core_ffi_rust_future_free_i8,
+                liftFunc: FfiConverterBool.lift,
+                errorHandler: FfiConverterTypeCraftError_lift
+            )
+    }
+
+    /**
+     * [`Engine::has_preview_surface`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+     */
+    open func hasPreviewSurfaceWithTurn(turn: PreviewTurn) async throws -> Bool {
+        return
+            try await uniffiRustCallAsync(
+                rustFutureFunc: {
+                    uniffi_craftbridge_core_ffi_fn_method_engine_has_preview_surface_with_turn(
+                        self.uniffiCloneHandle(), FfiConverterTypePreviewTurn_lower(turn)
                     )
                 },
                 pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_i8,
@@ -1106,6 +1170,46 @@ open class Engine: EngineProtocol, @unchecked Sendable {
                 completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_rust_buffer,
                 freeFunc: ffi_craftbridge_core_ffi_rust_future_free_rust_buffer,
                 liftFunc: FfiConverterTypePresented_lift,
+                errorHandler: FfiConverterTypeCraftError_lift
+            )
+    }
+
+    /**
+     * [`Engine::present_shown`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+     */
+    open func presentShownWithTurn(params: String, turn: PreviewTurn) async throws -> Presented {
+        return
+            try await uniffiRustCallAsync(
+                rustFutureFunc: {
+                    uniffi_craftbridge_core_ffi_fn_method_engine_present_shown_with_turn(
+                        self.uniffiCloneHandle(), FfiConverterString.lower(params),
+                        FfiConverterTypePreviewTurn_lower(turn)
+                    )
+                },
+                pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_rust_buffer,
+                completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_rust_buffer,
+                freeFunc: ffi_craftbridge_core_ffi_rust_future_free_rust_buffer,
+                liftFunc: FfiConverterTypePresented_lift,
+                errorHandler: FfiConverterTypeCraftError_lift
+            )
+    }
+
+    /**
+     * [`Engine::present`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+     */
+    open func presentWithTurn(params: String, turn: PreviewTurn) async throws {
+        return
+            try await uniffiRustCallAsync(
+                rustFutureFunc: {
+                    uniffi_craftbridge_core_ffi_fn_method_engine_present_with_turn(
+                        self.uniffiCloneHandle(), FfiConverterString.lower(params),
+                        FfiConverterTypePreviewTurn_lower(turn)
+                    )
+                },
+                pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_void,
+                completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_void,
+                freeFunc: ffi_craftbridge_core_ffi_rust_future_free_void,
+                liftFunc: { $0 },
                 errorHandler: FfiConverterTypeCraftError_lift
             )
     }
@@ -1313,6 +1417,27 @@ open class Engine: EngineProtocol, @unchecked Sendable {
                 rustFutureFunc: {
                     uniffi_craftbridge_core_ffi_fn_method_engine_attach_window_with_alpha(
                         self.uniffiCloneHandle(), FfiConverterInt64.lower(id), FfiConverterTypePreviewAlpha_lower(alpha)
+                    )
+                },
+                pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_void,
+                completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_void,
+                freeFunc: ffi_craftbridge_core_ffi_rust_future_free_void,
+                liftFunc: { $0 },
+                errorHandler: FfiConverterTypeCraftError_lift
+            )
+    }
+
+    /**
+     * [`Self::attach_window_with_alpha`], taking its turn behind a long job as `turn` says
+     * ([`PreviewTurn`]). A busy refusal leaves the window under its `id`, as every failed attach does.
+     */
+    open func attachWindowWithTurn(id: Int64, alpha: PreviewAlpha, turn: PreviewTurn) async throws {
+        return
+            try await uniffiRustCallAsync(
+                rustFutureFunc: {
+                    uniffi_craftbridge_core_ffi_fn_method_engine_attach_window_with_turn(
+                        self.uniffiCloneHandle(), FfiConverterInt64.lower(id),
+                        FfiConverterTypePreviewAlpha_lower(alpha), FfiConverterTypePreviewTurn_lower(turn)
                     )
                 },
                 pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_void,
@@ -2170,6 +2295,9 @@ public
     case Internal(
         detail: String
     )
+    case Busy(
+        detail: String
+    )
 
 }
 
@@ -2218,6 +2346,10 @@ public struct FfiConverterTypeCraftError: FfiConverterRustBuffer {
             return .Internal(
                 detail: try FfiConverterString.read(from: &buf)
             )
+        case 9:
+            return .Busy(
+                detail: try FfiConverterString.read(from: &buf)
+            )
 
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -2257,6 +2389,10 @@ public struct FfiConverterTypeCraftError: FfiConverterRustBuffer {
 
         case .Internal(let detail):
             writeInt(&buf, Int32(8))
+            FfiConverterString.write(detail, into: &buf)
+
+        case .Busy(let detail):
+            writeInt(&buf, Int32(9))
             FfiConverterString.write(detail, into: &buf)
 
         }
@@ -2505,6 +2641,62 @@ public func FfiConverterTypePreviewAlpha_lift(_ buf: RustBuffer) throws -> Previ
 #endif
 public func FfiConverterTypePreviewAlpha_lower(_ value: PreviewAlpha) -> RustBuffer {
     return FfiConverterTypePreviewAlpha.lower(value)
+}
+
+public enum PreviewTurn: Equatable, Hashable {
+
+    case inOrder
+    case unlessBusy
+
+}
+
+#if compiler(>=6)
+    extension PreviewTurn: Sendable {}
+#endif
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePreviewTurn: FfiConverterRustBuffer {
+    typealias SwiftType = PreviewTurn
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PreviewTurn {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        case 1: return .inOrder
+
+        case 2: return .unlessBusy
+
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PreviewTurn, into buf: inout [UInt8]) {
+        switch value {
+
+        case .inOrder:
+            writeInt(&buf, Int32(1))
+
+        case .unlessBusy:
+            writeInt(&buf, Int32(2))
+
+        }
+    }
+}
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+public func FfiConverterTypePreviewTurn_lift(_ buf: RustBuffer) throws -> PreviewTurn {
+    return try FfiConverterTypePreviewTurn.lift(buf)
+}
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+public func FfiConverterTypePreviewTurn_lower(_ value: PreviewTurn) -> RustBuffer {
+    return FfiConverterTypePreviewTurn.lower(value)
 }
 
 #if swift(>=5.8)
@@ -2756,6 +2948,23 @@ public func attachMetalLayer(engine: Engine, layer: UInt64) async throws {
             errorHandler: FfiConverterTypeCraftError_lift
         )
 }
+/// [`attach_metal_layer`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+public func attachMetalLayerWithTurn(engine: Engine, layer: UInt64, turn: PreviewTurn) async throws {
+    return
+        try await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_craftbridge_core_ffi_fn_func_attach_metal_layer_with_turn(
+                    FfiConverterTypeEngine_lower(engine), FfiConverterUInt64.lower(layer),
+                    FfiConverterTypePreviewTurn_lower(turn)
+                )
+            },
+            pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_void,
+            completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_void,
+            freeFunc: ffi_craftbridge_core_ffi_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeCraftError_lift
+        )
+}
 /// Attach the app's `CVPixelBuffer` as the engine's preview target: Swift passes
 /// `Unmanaged.passUnretained(buffer).toOpaque()` as an integer, this takes one retain of its own, and
 /// every later present draws the frame into the buffer's memory through a Metal texture over its
@@ -2785,6 +2994,23 @@ public func attachPixelBuffer(engine: Engine, buffer: UInt64) async throws {
             rustFutureFunc: {
                 uniffi_craftbridge_core_ffi_fn_func_attach_pixel_buffer(
                     FfiConverterTypeEngine_lower(engine), FfiConverterUInt64.lower(buffer)
+                )
+            },
+            pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_void,
+            completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_void,
+            freeFunc: ffi_craftbridge_core_ffi_rust_future_free_void,
+            liftFunc: { $0 },
+            errorHandler: FfiConverterTypeCraftError_lift
+        )
+}
+/// [`attach_pixel_buffer`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+public func attachPixelBufferWithTurn(engine: Engine, buffer: UInt64, turn: PreviewTurn) async throws {
+    return
+        try await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_craftbridge_core_ffi_fn_func_attach_pixel_buffer_with_turn(
+                    FfiConverterTypeEngine_lower(engine), FfiConverterUInt64.lower(buffer),
+                    FfiConverterTypePreviewTurn_lower(turn)
                 )
             },
             pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_void,
@@ -2834,7 +3060,13 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer() != 10935 {
         return InitializationResult.apiChecksumMismatch
     }
+    if uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer_with_turn() != 11034 {
+        return InitializationResult.apiChecksumMismatch
+    }
     if uniffi_craftbridge_core_ffi_checksum_func_attach_pixel_buffer() != 19321 {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if uniffi_craftbridge_core_ffi_checksum_func_attach_pixel_buffer_with_turn() != 43528 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_func_window_address() != 45084 {
@@ -2849,10 +3081,16 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_method_engine_detach_preview() != 24857 {
         return InitializationResult.apiChecksumMismatch
     }
+    if uniffi_craftbridge_core_ffi_checksum_method_engine_detach_preview_with_turn() != 41628 {
+        return InitializationResult.apiChecksumMismatch
+    }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_frame() != 23683 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_has_preview_surface() != 29847 {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if uniffi_craftbridge_core_ffi_checksum_method_engine_has_preview_surface_with_turn() != 45653 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_mcp() != 14783 {
@@ -2862,6 +3100,12 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_present_shown() != 58229 {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if uniffi_craftbridge_core_ffi_checksum_method_engine_present_shown_with_turn() != 28842 {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if uniffi_craftbridge_core_ffi_checksum_method_engine_present_with_turn() != 40502 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_recovery() != 41161 {
@@ -2889,6 +3133,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_attach_window_with_alpha() != 2435 {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if uniffi_craftbridge_core_ffi_checksum_method_engine_attach_window_with_turn() != 33802 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_method_nativereply_address() != 60310 {

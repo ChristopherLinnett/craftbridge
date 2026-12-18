@@ -12,13 +12,20 @@ use craftbridge_core::SurfaceMaker;
 use serde_json::Value;
 use std::sync::Arc;
 
-pub use craftbridge_core::Presented;
+pub use craftbridge_core::{Presented, PreviewTurn};
 
 // Exported as the core defines it, as the error is (see `error.rs`).
 #[uniffi::remote(Enum)]
 pub enum Presented {
     Shown,
     Skipped,
+}
+
+// Exported as the core defines it, as the error is (see `error.rs`).
+#[uniffi::remote(Enum)]
+pub enum PreviewTurn {
+    InOrder,
+    UnlessBusy,
 }
 
 /// A handle to one engine. Every call but `recovery` is `async`, and every call throws [`CraftError`].
@@ -41,11 +48,11 @@ impl Engine {
         Arc::new(Self { core: Arc::new(core), limits: Limits::BOUNDARY })
     }
 
-    /// Hand the surface the platform modules made to the engine thread to attach (plan §20): the surface
-    /// is the platform's own kind, but the call it crosses on is this one, and it is made there, where the
-    /// engine's device lives.
-    pub(crate) async fn attach_surface(&self, make: SurfaceMaker) -> Result<(), CraftError> {
-        self.core.send_attach_preview(make)?.answered().await
+    /// Hand the surface the platform modules made to the engine thread to attach (plan §20), to take its
+    /// turn as `turn` says: the surface is the platform's own kind, but the call it crosses on is this one,
+    /// and it is made there, where the engine's device lives.
+    pub(crate) async fn attach_surface(&self, make: SurfaceMaker, turn: PreviewTurn) -> Result<(), CraftError> {
+        self.core.send_attach_preview(make, turn)?.answered().await
     }
 
     /// A request's answer as the JSON text that crosses, refused when the boundary cannot carry it.
@@ -134,7 +141,12 @@ impl Engine {
     /// `Gpu` too — the session is kept either way, and the next `present` draws once the surface answers
     /// again or a new one is attached.
     pub async fn present(&self, params: String) -> Result<(), CraftError> {
-        self.core.send_present(parse(&params)?)?.answered().await
+        self.present_with_turn(params, PreviewTurn::default()).await
+    }
+
+    /// [`Engine::present`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+    pub async fn present_with_turn(&self, params: String, turn: PreviewTurn) -> Result<(), CraftError> {
+        self.core.send_present(parse(&params)?, turn)?.answered().await
     }
 
     /// Draw one frame as [`Engine::present`] does, and answer what the surface did with it: `Shown` when the
@@ -145,14 +157,24 @@ impl Engine {
     /// [`Engine::present`] answers, it answers here too, and a caller that does not ask what became of its frame
     /// keeps the empty answer it has always had.
     pub async fn present_shown(&self, params: String) -> Result<Presented, CraftError> {
-        self.core.send_present_shown(parse(&params)?)?.answered().await
+        self.present_shown_with_turn(params, PreviewTurn::default()).await
+    }
+
+    /// [`Engine::present_shown`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+    pub async fn present_shown_with_turn(&self, params: String, turn: PreviewTurn) -> Result<Presented, CraftError> {
+        self.core.send_present_shown(parse(&params)?, turn)?.answered().await
     }
 
     /// Give up the preview surface the app attached, if one is: after this the `present` is the same empty
     /// answer it was before the attach, and detaching nothing answers `Ok`. Like every call it waits its
     /// turn, so ending a preview waits behind a running export.
     pub async fn detach_preview(&self) -> Result<(), CraftError> {
-        self.core.send_detach_preview()?.answered().await
+        self.detach_preview_with_turn(PreviewTurn::default()).await
+    }
+
+    /// [`Engine::detach_preview`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+    pub async fn detach_preview_with_turn(&self, turn: PreviewTurn) -> Result<(), CraftError> {
+        self.core.send_detach_preview(turn)?.answered().await
     }
 
     /// Answer whether the engine holds a preview surface: from an `attach` of the app's layer or
@@ -161,7 +183,12 @@ impl Engine {
     /// surface held is its own, so one question, asked of the engine that holds the answer, serves
     /// both bindings; neither keeps a copy of the fact of its own.
     pub async fn has_preview_surface(&self) -> Result<bool, CraftError> {
-        self.core.send_has_preview_surface()?.answered().await
+        self.has_preview_surface_with_turn(PreviewTurn::default()).await
+    }
+
+    /// [`Engine::has_preview_surface`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+    pub async fn has_preview_surface_with_turn(&self, turn: PreviewTurn) -> Result<bool, CraftError> {
+        self.core.send_has_preview_surface(turn)?.answered().await
     }
 
     /// Stop the engine after the calls it has accepted. Stopping twice is not an error.
