@@ -517,6 +517,34 @@ private func words(_ call: () async throws -> Void) async -> String {
         #expect(await held.attached == [shown.object] + restored, "the restoration attached another target")
     }
 
+    /// The app's entry into the background, arriving while a buffer attach is being refused, gives the GPU up only
+    /// once the attach's turn has ended: the target asks the engine what it holds before the surface goes, keeps
+    /// the layer the engine still held, and the return to the foreground attaches it again. The stand-in hands the
+    /// entry to the controller as it refuses the buffer, and gives the suspension every chance to land before
+    /// the target asks.
+    @Test func anEntryIntoTheBackgroundDuringARefusedBufferAttachLeavesTheLayerToComeBack() async throws {
+        let (held, fake, host) = (Held(), FakeEngine(), FakeHost())
+        let (shown, refused) = (try newTarget(.layer), try newTarget(.buffer))
+        let refusedBuffer = refused.object
+        let target = PreviewTarget(engine: fake) { attached in
+            if attached.object == refusedBuffer {
+                host.post(UIApplication.didEnterBackgroundNotification)
+                for _ in 0..<200 { await Task.yield() }
+                throw CraftError.InvalidParams(detail: "the stand-in refuses this buffer")
+            }
+            try await held.attach(attached.object)
+        }
+        let engine = EffectsEngine(engine: fake, host: host, previewTarget: target)
+        try await shown.attach(through: target)
+        fake.holdsPreview = true
+        await #expect(throws: CraftError.self) { try await refused.attach(through: target) }
+        #expect(await eventually { await fake.asked.all.map(\.method) == ["suspendGpu"] }, "the GPU was not given up")
+        await engine.background.settled()
+        await engine.background.returnedToForeground()
+        #expect(engine.background.lastFailure == nil)
+        #expect(await held.attached == [shown.object, shown.object], "the layer was not attached again")
+    }
+
     /// A buffer the engine refuses before it lets go of the layer it draws into, here one in another format,
     /// leaves that layer attached and remembered, so the controller attaches it again once the GPU comes back
     /// from the background, and the layer's own surface draws.

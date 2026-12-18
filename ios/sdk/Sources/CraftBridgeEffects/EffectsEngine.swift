@@ -33,7 +33,7 @@ public final class EffectsEngine: Sendable {
         handle = engine
         let target = previewTarget ?? PreviewTarget(engine: engine)
         self.previewTarget = target
-        background = BackgroundController(engine: engine, policy: policy, preview: target, host: host)
+        background = BackgroundController(policy: policy, preview: target, host: host)
     }
 
     /// Sends one request of the engine's method table, such as `"exec"`, and returns its reply: the generic

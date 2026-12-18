@@ -127,6 +127,8 @@ final class FakeEngine: Engine, @unchecked Sendable {
     override func suspendGpu() async throws {
         await asked.record("suspendGpu", .null)
         if let refusal = gpuRefusal { throw refusal }
+        // The engine's surface goes with its device.
+        holdsPreview = false
     }
 
     override func resumeGpu() async throws -> String? {
