@@ -112,6 +112,19 @@ func stopPreview(_ engine: EffectsEngine) async throws {
 
 By default the engine also lets its layer go when the app enters the background, and the next `preview` attaches it again (see [background-exports.md](background-exports.md)).
 
+Every `CraftError.Gpu` a preview's attach or draw throws carries a reason, its `gpuRefusal`, so the app decides what to do next from it alone, never from the words and never by attaching another layer to find out:
+
+| `gpuRefusal` | What happened | What the app does next |
+|---|---|---|
+| `.surfaceChanged` | The layer changed size, and the engine configured its surface again. | Draw again: the next draw goes to the new configuration, though it may be skipped, as any draw may, while the layer is covered or has no size (`previewShown` answers `.skipped`). |
+| `.surfaceLost` | The surface is gone. Metal never reports a layer lost, and the engine keeps its own retain of the layer it draws into, so a layer the app lets go of is still drawn on, unseen, until the preview ends: an iOS preview does not answer this reason. | Attach a new layer. |
+| `.noSurface` | The engine has a device and no layer on it: none was attached, the preview ended, or its attach was refused. | Call `preview` again: it attaches the layer whenever the engine holds none. |
+| `.noDevice` | The engine renders on the CPU: it was started `.cpuOnly`, found no GPU, or gave its GPU up for the background or lost it, the layer going with it. A device is the first thing an attach and a draw need, so both answer this, whether or not a layer was attached before. | Draw frames instead (`frame(params:format:)`). Under the default `BackgroundPolicy.cpuWhenBackgrounded` the engine asks for the GPU again each time the app returns to the foreground, and attaches the layer of the last preview again; nothing asks for it again while the app stays in the foreground. |
+| `.surfaceRefused` | The layer cannot be previewed on: no surface can be made of it, or it offers no format, present mode or alpha mode the attach needs. | Attach another layer, or draw frames instead. |
+| `.deviceError` | The device reported an error while the surface was set up or a frame was acquired, drawn or shown. | Try again: the session is kept. A device that was lost is given up before the engine's next call, and the refusals after it say so. |
+
+Where the next step is to try again, make again the call that was refused: an attach that was refused leaves no surface attached, so attach again before drawing, and a draw that was refused draws again. `preview` does both, since it attaches the layer whenever the engine holds none.
+
 An app that draws the frames into a texture or buffer of its own asks the engine how big to make it: `previewRequest(_:at:width:height:)` takes the box in pixels, the composition (the active one when left out) and the moment, and answers a `PreviewRequest`. Its `request` is the `frame` request that draws the composition with its own alpha, as large as fits the box and never above the composition's own pixels, which `frame(params:format:)` renders; `contentWidth` and `contentHeight` are the composition's pixel size, the size of the texture or buffer to draw it into; and `requestText` is `request` as the JSON text the engine wrote it in, which `frameJSON(params:format:)` takes, and so the same text Android answers for the same composition, moment and box. A box with a side below 1 throws `CraftError.InvalidParams` naming the side, and a composition that is not there throws as `frame` throws it.
 
 ### Into a pixel buffer
@@ -146,7 +159,7 @@ func attachFreeBuffer(from pool: CVPixelBufferPool, to target: PreviewTarget) as
 }
 ```
 
-The engine holds the buffer it draws into until another is attached, and lets it go once the GPU has finished with it, so it goes back to the pool once the compositor lets go of it too. The engine lets the buffer go as well when it gives the GPU up for the background, as it lets a layer go, and the target attaches only a layer again when the app returns: attach a free buffer again then, before the next present.
+The engine holds the buffer it draws into until another is attached, and lets it go once the GPU has finished with it, so it goes back to the pool once the compositor lets go of it too. The engine lets the buffer go as well when it gives the GPU up for the background, as it lets a layer go, and the target attaches only a layer again when the app returns: attach a free buffer again then, before the next present. A buffer's attach and presents are refused with the reasons of the table above: with no device, both answer `.noDevice`; with a device and no buffer attached, a present answers `.noSurface`, and the app attaches a buffer.
 
 ## Export
 
