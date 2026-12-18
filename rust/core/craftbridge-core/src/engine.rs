@@ -433,7 +433,7 @@ impl Engine {
     }
 
     /// Attach the surface `make` builds as this engine's preview, and wait for the engine's answer
-    /// (plan §16, §20). `make` — a platform's call, holding the app's layer or window — runs on the
+    /// (plan §16, §20). `make` — a platform's call, holding the app's layer, window or texture — runs on the
     /// engine thread on the device the engine holds, the one device the preview and every frame it
     /// shows are made on: an engine on the CPU, whether it chose so, found no device or gave its
     /// device up for the background, answers `Gpu` saying there is nothing to preview on, as a
@@ -711,7 +711,7 @@ fn run(mut app: Box<dyn CraftApp>, incoming: Receiver<Message>, closing: CancelT
     drop(incoming);
     drop(pending);
     // The surface and the device go with the engine (plan §16 behaviour 4), the surface first, behind
-    // the same guard as a call: letting go of the surface is the platform's code (its layer or window)
+    // the same guard as a call: letting go of the surface is the platform's code (its layer, window or texture)
     // and wgpu's, and a panic there is the close's answer rather than a thread that died outside its
     // guard. The session's drop is app code too, guarded the same way, and runs whatever the surface's did.
     let gpu = guarded(move || drop(gpu));

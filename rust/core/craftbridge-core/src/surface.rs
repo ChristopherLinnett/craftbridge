@@ -10,11 +10,16 @@
 //! the texture it hands over for a frame through `Taken`, which `wgpu::SurfaceTexture` implements,
 //! so the rules here — what is configured on a resize, what each way a frame can fail to be
 //! acquired answers, how a frame is drawn and shown — run on the desktop without a window.
+//!
+//! An app whose own compositor reads the frame from memory it holds hands a texture over that memory
+//! instead, which no swapchain can stand for: [`PreviewTexture`] draws into it through the same pass
+//! and answers once the GPU has written it.
 
 use crate::Result;
 use crate::blit::{Blit, Output};
 use crate::error::CraftError;
 use crate::gpu::{Platform, validated};
+use std::time::Duration;
 
 /// The formats a platform's surface is configured with, best first: the layer's native one, never
 /// sRGB, because the frame's bytes are already the display's colour and an sRGB target would encode
@@ -287,11 +292,13 @@ impl Taken for wgpu::SurfaceTexture {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Presented {
     /// The surface took the frame: it was drawn and queued for display. Nothing waits behind this
-    /// answer for the panel to say it lit.
+    /// answer for the panel to say it lit. A texture the app owns ([`PreviewTexture`]) answers it
+    /// only once the GPU has finished writing the frame into it.
     Shown,
     /// The surface took no frame and the platform keeps showing its last one: the surface has no
     /// size, is covered, or its wait for a free buffer ran out the engine's bound — a second — and
-    /// gave up. An app that drew no frame answers so too, having shown nothing either.
+    /// gave up. An app that drew no frame answers so too, having shown nothing either, and that is
+    /// the one way a texture the app owns answers it.
     Skipped,
 }
 
@@ -435,6 +442,79 @@ impl<S: Swapchain> PreviewSurface<S> {
         }
         Ok(Presented::Shown)
     }
+}
+
+/// How long a present waits for the GPU to finish writing an app's texture. The draw runs behind
+/// everything the queue held before it, the composition's own render among them, so the bound is far
+/// above any one frame's work: it is there only so that a device that has stopped answering hands the
+/// engine's thread back, with an error the app can act on, rather than holding it for ever.
+const WRITE_BOUND: Duration = Duration::from_secs(5);
+
+/// A texture the app owns, made over memory its own compositor reads, which every present draws into
+/// on the GPU (§17). Only a surface makes a [`wgpu::SurfaceTexture`], so no [`Swapchain`] can stand for
+/// such a texture: it is a target of its own beside [`PreviewSurface`], drawn through the same
+/// [`Blit`]. The frame is drawn as an Android attach that asked to carry the composition's alpha draws
+/// it: aspect-fit, in its own premultiplied colour and alpha, between transparent bars. A present
+/// answers only once the GPU has finished writing the texture, so the app may hand the memory to its
+/// compositor as soon as it hears the answer.
+///
+/// The texture never changes size: an app that wants another size attaches another texture.
+pub struct PreviewTexture {
+    /// Declared before `_holder`, so the texture is let go before what keeps its memory alive.
+    texture: wgpu::Texture,
+    blit: Blit,
+    /// What the platform hands in to keep the texture's memory alive — the app's own object behind it
+    /// — held, never read, for as long as the target lives and dropped with it.
+    _holder: Box<dyn Send>,
+}
+
+impl PreviewTexture {
+    /// The one format the target is drawn in: a 32BGRA pixel buffer's, as Metal reads one, and the
+    /// format iOS's layer preview draws in.
+    pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Bgra8Unorm;
+
+    /// What the target is drawn with, as [`PreviewSurface::choice`] names a surface's: its format, the
+    /// premultiplied alpha whatever reads the texture takes it in, and the pass that writes the frame so.
+    pub const CHOICE: Choice = Choice { format: Self::FORMAT, alpha_mode: wgpu::CompositeAlphaMode::PreMultiplied, output: Output::Premultiplied };
+
+    /// Take `texture`, made on `device`, as the target every later present draws into, and keep
+    /// `holder` until the target is dropped. A texture in another format than [`Self::FORMAT`], or made
+    /// without `RENDER_ATTACHMENT`, is refused as [`CraftError::InvalidParams`] naming what it lacks,
+    /// before anything is made on the device: the app made it, and only the app can make one the pass
+    /// draws into.
+    pub fn attach(texture: wgpu::Texture, holder: Box<dyn Send>, device: &wgpu::Device) -> Result<Self> {
+        if texture.format() != Self::FORMAT {
+            return Err(CraftError::invalid_params(format!("the preview texture is {:?}; only {:?} is drawn into", texture.format(), Self::FORMAT)));
+        }
+        if !texture.usage().contains(wgpu::TextureUsages::RENDER_ATTACHMENT) {
+            return Err(CraftError::invalid_params("the preview texture was made without RENDER_ATTACHMENT, so it cannot be drawn into"));
+        }
+        let blit = Blit::new_with_alpha(device, Self::FORMAT, Self::CHOICE.output, PreviewAlpha::Premultiplied)?;
+        Ok(Self { texture, blit, _holder: holder })
+    }
+
+    /// The texture's size in pixels.
+    #[must_use]
+    pub fn size(&self) -> (u32, u32) {
+        (self.texture.width(), self.texture.height())
+    }
+
+    /// Draw `frame` into the texture, aspect-fit, and answer [`Presented::Shown`] once the GPU has
+    /// finished the draw's own submission, and so everything the queue held before it. A frame the pass
+    /// cannot draw answers [`CraftError::Gpu`] as [`Blit::draw`] says, and so does a wait that runs out
+    /// its bound or that wgpu refuses, in wgpu's words. Neither leaves the target unusable: the next
+    /// present draws again.
+    pub fn present(&self, device: &wgpu::Device, queue: &wgpu::Queue, frame: &wgpu::Texture) -> Result<Presented> {
+        let view = self.texture.create_view(&wgpu::TextureViewDescriptor::default());
+        let submission = self.blit.draw(device, queue, frame, &view, self.size())?;
+        written(device.poll(wgpu::PollType::Wait { submission_index: Some(submission), timeout: Some(WRITE_BOUND) }))
+    }
+}
+
+/// What a present into an app's texture answers once its wait for the GPU has ended: shown when the
+/// wait was met, and otherwise [`CraftError::Gpu`] in wgpu's own words.
+fn written(waited: std::result::Result<wgpu::PollStatus, wgpu::PollError>) -> Result<Presented> {
+    waited.map(|_| Presented::Shown).map_err(|failure| CraftError::gpu(format!("waiting for the GPU to write the preview texture: {failure}")))
 }
 
 #[cfg(test)]
@@ -900,5 +980,54 @@ pub(crate) mod tests {
         assert_eq!(preferred_formats(Platform::of("ios")), [wgpu::TextureFormat::Bgra8Unorm]);
         assert_eq!(preferred_formats(Platform::of("android")), [wgpu::TextureFormat::Rgba8Unorm]);
         assert_eq!(preferred_formats(Platform::of("macos")), [wgpu::TextureFormat::Bgra8Unorm, wgpu::TextureFormat::Rgba8Unorm]);
+    }
+
+    /// An app's texture the pass cannot draw into is refused at the attach, naming what it lacks: one in
+    /// another format, the sRGB spelling of the target's own among them, and one made without
+    /// `RENDER_ATTACHMENT`.
+    #[test]
+    fn a_texture_the_target_cannot_draw_into_is_refused_naming_what_it_lacks() {
+        let rig = rig();
+        let refusal = |format: wgpu::TextureFormat, usage: wgpu::TextureUsages| {
+            PreviewTexture::attach(texture(&rig.device, (4, 4), 1, format, usage), Box::new(()), &rig.device).err()
+        };
+        let drawable = wgpu::TextureUsages::RENDER_ATTACHMENT;
+        for (format, words) in [(wgpu::TextureFormat::Rgba8Unorm, "Rgba8Unorm"), (wgpu::TextureFormat::Bgra8UnormSrgb, "Bgra8UnormSrgb")] {
+            let wanted = CraftError::invalid_params(format!("the preview texture is {words}; only Bgra8Unorm is drawn into"));
+            assert_eq!(refusal(format, drawable), Some(wanted));
+        }
+        assert_eq!(
+            refusal(PreviewTexture::FORMAT, wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_SRC),
+            Some(CraftError::invalid_params("the preview texture was made without RENDER_ATTACHMENT, so it cannot be drawn into"))
+        );
+        assert_eq!(refusal(PreviewTexture::FORMAT, drawable), None, "the target's own format, drawable, attaches");
+    }
+
+    /// A present into an app's texture answers once the GPU has finished its draw: the device, polled
+    /// without waiting right after the answer, holds no submission in flight. The answer is the target's
+    /// wait and nothing else, since the test submits nothing after it and waits for nothing before the
+    /// poll; the target is large enough that a draw the present had not waited for would still be on
+    /// the GPU when the poll looks.
+    #[test]
+    fn a_present_into_a_texture_answers_once_the_gpu_has_written_it() {
+        let rig = rig();
+        let source = ramp_frame(&rig, 512, 256);
+        let preview =
+            PreviewTexture::attach(target(&rig, PreviewTexture::FORMAT, (1024, 1024)), Box::new(()), &rig.device).expect("a drawable texture attaches");
+        assert_eq!(preview.present(&rig.device, &rig.queue, &source), Ok(Presented::Shown));
+        let status = rig.device.poll(wgpu::PollType::Poll).expect("a poll that waits for nothing answers");
+        assert!(status.is_queue_empty(), "the present answered with its draw still on the GPU: {status:?}");
+    }
+
+    /// A wait for an app's texture that is met answers that the frame was shown, and one that ran out
+    /// its bound, or named a submission wgpu does not know, answers `Gpu` in wgpu's own words.
+    #[test]
+    fn a_wait_for_the_texture_that_fails_answers_gpu_in_wgpus_words() {
+        assert_eq!(written(Ok(wgpu::PollStatus::WaitSucceeded)), Ok(Presented::Shown));
+        assert_eq!(written(Ok(wgpu::PollStatus::QueueEmpty)), Ok(Presented::Shown));
+        for failure in [wgpu::PollError::Timeout, wgpu::PollError::WrongSubmissionIndex(3, 2)] {
+            let wanted = CraftError::gpu(format!("waiting for the GPU to write the preview texture: {failure}"));
+            assert_eq!(written(Err(failure)), Err(wanted));
+        }
     }
 }
