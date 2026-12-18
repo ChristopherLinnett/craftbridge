@@ -3,6 +3,10 @@
 //! answers `Gpu` with the session kept (plan §17, §20) — or its pixel buffer, made into the core's texture
 //! target.
 //!
+//! The engine has one preview slot, and each attach takes it over. It has one owner: an SDK's preview
+//! calls, which remember what they attached (Swift's `PreviewTarget`, Kotlin's `Engine`), or else a caller
+//! of these exports alone, never both on one engine; [`attach_pixel_buffer`] says what mixing them does.
+//!
 //! The boundary's hand-written `unsafe` lives here and nowhere else in the crate: the layer and pixel
 //! buffer pointers the app hands over, the JNI call that takes Android's window in, and the wgpu surfaces
 //! and textures made from them.
@@ -91,8 +95,9 @@ fn absent(object: &str) -> CraftError {
 /// show (see [`Engine::present`]). Attaching replaces whatever surface was previewed;
 /// [`Engine::detach_preview`] gives this one up.
 ///
-/// A pointer with no layer behind it is refused with `InvalidParams`, and on a platform with no
-/// Core Animation every call answers `Unsupported`.
+/// A null pointer is refused with `InvalidParams`. Any other address must name a live `CAMetalLayer`,
+/// which the caller keeps alive until the call answers: the address alone keeps nothing, and a stale one
+/// cannot be told from a live one. On a platform with no Core Animation every call answers `Unsupported`.
 ///
 /// [`Engine::present`]: crate::Engine::present
 #[uniffi::export]
@@ -108,11 +113,18 @@ pub async fn attach_metal_layer(engine: Arc<Engine>, layer: u64) -> Result<(), C
 /// go, as `PreviewTexture` says, once [`Engine::detach_preview`], another attach, `suspend_gpu` or a lost
 /// device has dropped it.
 ///
-/// A pointer with no buffer behind it, a buffer that is not `kCVPixelFormatType_32BGRA` and one with no
-/// IOSurface are refused with `InvalidParams` before the engine is asked, and so, once the engine's device
-/// is read, is one whose IOSurface Metal cannot draw into — a side longer than the device draws, or rows
-/// Metal cannot address — each naming what it lacks. An engine with no device answers `Gpu`, as every
-/// attach does, and on a platform with no Core Video every call answers `Unsupported`.
+/// A null pointer, a buffer that is not `kCVPixelFormatType_32BGRA` and one with no IOSurface are refused
+/// with `InvalidParams` before the engine is asked, and so, once the engine's device is read, is one whose
+/// IOSurface Metal cannot draw into — a side longer than the device draws, or rows Metal cannot address —
+/// each naming what it lacks. Any other address must name a live `CVPixelBuffer`, which the caller keeps
+/// alive until the call answers: the address alone keeps nothing, and a stale one cannot be told from a
+/// live one. An engine with no device answers `Gpu`, as every attach does, and on a platform with no Core
+/// Video every call answers `Unsupported`.
+///
+/// The engine's one preview slot has one owner. Where an app previews through the SDK's preview target,
+/// that target owns the slot and remembers what it attached, so this export is not called beside it on
+/// the same engine: the buffer would take the slot the target believes it holds, and the target's next
+/// preview of the layer it remembers would draw into this buffer instead.
 ///
 /// [`Engine::present`]: crate::Engine::present
 /// [`Engine::detach_preview`]: crate::Engine::detach_preview

@@ -2736,8 +2736,9 @@ public func craftErrorMessage(error: CraftError) -> String {
 /// show (see [`Engine::present`]). Attaching replaces whatever surface was previewed;
 /// [`Engine::detach_preview`] gives this one up.
 ///
-/// A pointer with no layer behind it is refused with `InvalidParams`, and on a platform with no
-/// Core Animation every call answers `Unsupported`.
+/// A null pointer is refused with `InvalidParams`. Any other address must name a live `CAMetalLayer`,
+/// which the caller keeps alive until the call answers: the address alone keeps nothing, and a stale one
+/// cannot be told from a live one. On a platform with no Core Animation every call answers `Unsupported`.
 ///
 /// [`Engine::present`]: crate::Engine::present
 public func attachMetalLayer(engine: Engine, layer: UInt64) async throws {
@@ -2763,11 +2764,18 @@ public func attachMetalLayer(engine: Engine, layer: UInt64) async throws {
 /// go, as `PreviewTexture` says, once [`Engine::detach_preview`], another attach, `suspend_gpu` or a lost
 /// device has dropped it.
 ///
-/// A pointer with no buffer behind it, a buffer that is not `kCVPixelFormatType_32BGRA` and one with no
-/// IOSurface are refused with `InvalidParams` before the engine is asked, and so, once the engine's device
-/// is read, is one whose IOSurface Metal cannot draw into — a side longer than the device draws, or rows
-/// Metal cannot address — each naming what it lacks. An engine with no device answers `Gpu`, as every
-/// attach does, and on a platform with no Core Video every call answers `Unsupported`.
+/// A null pointer, a buffer that is not `kCVPixelFormatType_32BGRA` and one with no IOSurface are refused
+/// with `InvalidParams` before the engine is asked, and so, once the engine's device is read, is one whose
+/// IOSurface Metal cannot draw into — a side longer than the device draws, or rows Metal cannot address —
+/// each naming what it lacks. Any other address must name a live `CVPixelBuffer`, which the caller keeps
+/// alive until the call answers: the address alone keeps nothing, and a stale one cannot be told from a
+/// live one. An engine with no device answers `Gpu`, as every attach does, and on a platform with no Core
+/// Video every call answers `Unsupported`.
+///
+/// The engine's one preview slot has one owner. Where an app previews through the SDK's preview target,
+/// that target owns the slot and remembers what it attached, so this export is not called beside it on
+/// the same engine: the buffer would take the slot the target believes it holds, and the target's next
+/// preview of the layer it remembers would draw into this buffer instead.
 ///
 /// [`Engine::present`]: crate::Engine::present
 /// [`Engine::detach_preview`]: crate::Engine::detach_preview
@@ -2823,10 +2831,10 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_func_craft_error_message() != 64800 {
         return InitializationResult.apiChecksumMismatch
     }
-    if uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer() != 10328 {
+    if uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer() != 10935 {
         return InitializationResult.apiChecksumMismatch
     }
-    if uniffi_craftbridge_core_ffi_checksum_func_attach_pixel_buffer() != 45178 {
+    if uniffi_craftbridge_core_ffi_checksum_func_attach_pixel_buffer() != 19321 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_func_window_address() != 45084 {

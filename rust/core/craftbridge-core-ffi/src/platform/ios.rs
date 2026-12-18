@@ -336,8 +336,8 @@ mod tests {
         assert_eq!(*noted.lock().unwrap(), Some(0), "no surface made from the layer was left when its holder let go");
     }
 
-    /// A pointer with nothing behind it is the caller's mistake, answered `InvalidParams` with the engine
-    /// answering on: a null layer is a call the app should not have made, not an engine in trouble.
+    /// A null pointer is the caller's mistake, answered `InvalidParams` with the engine answering on: a
+    /// null layer is a call the app should not have made, not an engine in trouble.
     #[test]
     fn a_layer_that_is_nothing_is_refused() {
         let engine = engine();
@@ -361,12 +361,12 @@ mod tests {
         unsafe { CFRetained::from_raw(NonNull::new(made).unwrap()) }
     }
 
-    /// A 32BGRA pixel buffer over an IOSurface one pixel down and `row / 4` across, whose rows are `row`
+    /// A 32BGRA pixel buffer `width` pixels across and one down, over an IOSurface whose rows are `row`
     /// bytes apart: Core Video takes any row length that holds the row, whether Metal can address it or not.
-    fn pixel_buffer_over_rows(row: usize) -> CFRetained<CVPixelBuffer> {
+    fn pixel_buffer_over_rows(width: usize, row: usize) -> CFRetained<CVPixelBuffer> {
         // SAFETY: reading framework constants, which are never written.
         let keys: [&CFString; 5] = unsafe { [kIOSurfaceWidth, kIOSurfaceHeight, kIOSurfaceBytesPerElement, kIOSurfaceBytesPerRow, kIOSurfacePixelFormat] };
-        let values = [row / 4, 1, 4, row, kCVPixelFormatType_32BGRA as usize].map(|value| CFNumber::new_i64(i64::try_from(value).unwrap()));
+        let values = [width, 1, 4, row, kCVPixelFormatType_32BGRA as usize].map(|value| CFNumber::new_i64(i64::try_from(value).unwrap()));
         let properties = CFDictionary::<CFString, CFNumber>::from_slices(&keys, &values.each_ref().map(|value| &**value));
         // SAFETY: the properties are numbers under IOSurface's own keys, as `IOSurfaceCreate` reads them.
         let surface = unsafe { IOSurfaceRef::new(properties.as_ref()) }.expect("the IOSurface is made");
@@ -498,7 +498,9 @@ mod tests {
     /// A surface Metal cannot draw into is refused as `InvalidParams` naming why, where Metal itself would
     /// stop the process: a side longer than the device draws, across or down, and rows a length Metal
     /// cannot address. The limits are the engine's device's own, read from the same request the engine
-    /// makes. Each refused buffer's retain goes back, and a drawable buffer attaches after them.
+    /// makes. Each refused buffer's retain goes back. After them, buffers whose rows are longer than the
+    /// row needs attach whenever the length is a multiple of the alignment, as Metal's own textures over
+    /// such a surface take them: the guard refuses only the rows Metal would stop on.
     #[test]
     fn a_pixel_buffer_metal_cannot_draw_into_is_refused_naming_why() {
         let engine = engine_on_a_device();
@@ -519,7 +521,7 @@ mod tests {
                 format!("the pixel buffer is 1 by {past} pixels, and the device draws into no side longer than {longest}"),
             ),
             (
-                pixel_buffer_over_rows(row),
+                pixel_buffer_over_rows(row / 4, row),
                 format!("the pixel buffer's rows are {row} bytes apart, and Metal draws only into rows a multiple of {alignment} bytes apart"),
             ),
         ];
@@ -528,6 +530,8 @@ mod tests {
             assert_eq!(attached(&engine, &buffer), Err(CraftError::invalid_params(&refusal)));
             assert_eq!(buffer.retain_count(), before, "{refusal}: the refused attach gave its retain back");
         }
-        assert_eq!(attached(&engine, &pixel_buffer(4, 6, kCVPixelFormatType_32BGRA, true)), Ok(()), "a drawable buffer attaches after them");
+        for padded in [alignment * 4, alignment * 16] {
+            assert_eq!(attached(&engine, &pixel_buffer_over_rows(4, padded)), Ok(()), "a buffer whose rows are {padded} bytes apart attaches");
+        }
     }
 }
