@@ -26,12 +26,14 @@
 //!   call is answered with that one answer whatever parameters it carries;
 //! * **a preview call that asked not to wait** ([`PreviewTurn::UnlessBusy`]): answered
 //!   [`CraftError::Busy`] at the beat that drains it, naming the export's method, and dropped unrun,
-//!   so nothing of it waits for the export and nothing it would have changed changes.
+//!   so nothing of it waits for the export and nothing it would have changed changes. What it brought,
+//!   an attach's maker, is let go of behind the call's own guard, as its answer is made: a panic there
+//!   is the call's answer, never the export's.
 
 use crate::Result;
 use crate::app::CraftApp;
 use crate::cancel::CancelToken;
-use crate::engine::{Answering, Message, PreviewTurn, guarded};
+use crate::engine::{Answering, Message, PreviewTurn, answer_call, guarded};
 use crate::error::CraftError;
 use crate::journal::{Claim, Journal, Pending};
 use serde_json::Value;
@@ -237,17 +239,17 @@ fn answer_queued(inbox: &Receiver<Message>, pending: &mut VecDeque<Message>, inf
             Message::Request { method: ref name, answer, .. } if name.as_str() == INFO_METHOD => {
                 let _ = answer.send(info.clone());
             }
-            Message::PreviewAttach { turn: PreviewTurn::UnlessBusy, answer, .. }
-            | Message::PreviewPresent { turn: PreviewTurn::UnlessBusy, answer, .. }
-            | Message::PreviewDetach { turn: PreviewTurn::UnlessBusy, answer } => {
-                let _ = answer.send(busy(method));
+            // The maker is the caller's code: dropped inside its call's guard, a panic as it goes is the
+            // attach's answer, where dropped here it would unwind the export this beat runs inside.
+            Message::PreviewAttach { make, turn: PreviewTurn::UnlessBusy, answer } => answer_call(answer, move || {
+                drop(make);
+                busy(method)
+            }),
+            Message::PreviewPresent { turn: PreviewTurn::UnlessBusy, answer, .. } | Message::PreviewDetach { turn: PreviewTurn::UnlessBusy, answer } => {
+                answer_call(answer, || busy(method));
             }
-            Message::PreviewPresentShown { turn: PreviewTurn::UnlessBusy, answer, .. } => {
-                let _ = answer.send(busy(method));
-            }
-            Message::PreviewHolds { turn: PreviewTurn::UnlessBusy, answer } => {
-                let _ = answer.send(busy(method));
-            }
+            Message::PreviewPresentShown { turn: PreviewTurn::UnlessBusy, answer, .. } => answer_call(answer, || busy(method)),
+            Message::PreviewHolds { turn: PreviewTurn::UnlessBusy, answer } => answer_call(answer, || busy(method)),
             other => pending.push_back(other),
         }
     }

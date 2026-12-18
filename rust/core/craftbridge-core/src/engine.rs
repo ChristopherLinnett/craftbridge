@@ -739,11 +739,12 @@ fn run(mut app: Box<dyn CraftApp>, incoming: Receiver<Message>, closing: CancelT
     gpu.and(session)
 }
 
-/// Run one call of the app behind the never-crash guard and send what it answered, or the panic it
-/// ended in, back to its caller. The caller may already have gone (a UI that stopped waiting);
-/// losing the answer is not an error for the engine — the call still ran, in order, and the next
-/// call is answered normally.
-fn answer_call<T>(answer: Answering<T>, call: impl FnOnce() -> Result<T>) {
+/// Run one call behind the never-crash guard and send what it answered, or the panic it ended in, back
+/// to its caller: a call of the app, or the refusal of a call an export's beat answers busy, which lets
+/// go of what the call brought there, so a panic as it goes is that call's answer and never the export's.
+/// The caller may already have gone (a UI that stopped waiting); losing the answer is not an error for
+/// the engine — the call still ran, in order, and the next call is answered normally.
+pub(crate) fn answer_call<T>(answer: Answering<T>, call: impl FnOnce() -> Result<T>) {
     let _ = answer.send(guarded(call).flatten());
 }
 
