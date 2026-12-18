@@ -152,6 +152,61 @@ private func words(_ call: () async throws -> Void) async -> String {
         try await raw.shutDown()
     }
 
+    /// A buffer attached through the target takes the slot from the target's layer, so the next preview of that
+    /// layer attaches it again and draws into it, never into the buffer. The buffer, which a present drew into
+    /// while it held the slot and which then holds 9 in every byte again, still does after the layer's preview,
+    /// and the layer's own surface is the one that draws, which shows as the present after a resize finding it
+    /// outdated.
+    @Test func aLayerPreviewAfterABufferAttachAttachesTheLayerAgainAndDrawsIntoIt() async throws {
+        let raw = try await started()
+        let target = PreviewTarget(engine: raw)
+        let engine = EffectsEngine(engine: raw, host: FakeHost(), previewTarget: target)
+        let shown = layer()
+        try await engine.preview(into: shown)
+        let buffer = try pixelBuffer(width: 64, height: 36)
+        let untouched = bytes(of: buffer)
+        try await target.attach(buffer)
+        try await raw.present(params: "{}")
+        try #require(bytes(of: buffer) != untouched, "the buffer held the slot, and a present drew into it")
+        fill(buffer, with: 9)
+        try await engine.preview(into: shown)
+        #expect(bytes(of: buffer) == untouched, "the layer's preview drew into the buffer")
+        try await drawsOn(shown) { try await engine.preview(into: shown) }
+        try await raw.shutDown()
+    }
+
+    /// The layer a restoration after the GPU came back attaches is read in the restoration's own turn, so a buffer
+    /// attached in a turn before it keeps the slot: by its turn the target has forgotten the layer, so it attaches
+    /// nothing, and the next present draws into the buffer. The layer's attach holds the turn open, through the
+    /// target's stand-in for the engine's attach, while the buffer's attach and then the restoration are asked for
+    /// behind it, in that order, since tasks the main actor starts run on it in the order they are made.
+    @Test func aRestorationAskedForBehindABufferAttachLeavesTheBufferAttached() async throws {
+        let raw = try await started()
+        let (attaching, attachingNow) = AsyncStream<Void>.makeStream()
+        let (held, release) = AsyncStream<Void>.makeStream()
+        let target = PreviewTarget(engine: raw) { layer in
+            attachingNow.yield()
+            for await _ in held {}
+            try await raw.attachMetalLayer(layer)
+        }
+        let shown = layer()
+        let first = Task { try await target.attach(shown) }
+        for await _ in attaching { break }
+        let buffer = try pixelBuffer(width: 64, height: 36)
+        let untouched = bytes(of: buffer)
+        let attachingBuffer = Task { try await target.attach(buffer) }
+        let restoring = Task { try await target.reattach() }
+        release.finish()
+        try await first.value
+        try await attachingBuffer.value
+        try await restoring.value
+        try await raw.present(params: "{}")
+        #expect(bytes(of: buffer) != untouched, "the restoration took the slot from the buffer attached before it")
+        // The app keeps its layer, so the target forgets it for the buffer's sake, not because it was freed.
+        withExtendedLifetime(shown) {}
+        try await raw.shutDown()
+    }
+
     /// The engine trusts the class of the object the address names, so the wrapper takes a `CAMetalLayer`
     /// and nothing wider: the type of the method is pinned, since no call site could show a wider one.
     @Test func theWrapperTakesACAMetalLayerAndNothingWider() {
