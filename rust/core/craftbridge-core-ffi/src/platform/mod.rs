@@ -1,9 +1,15 @@
 //! The surface the app gives the engine to preview on: its Metal layer or its Android window, each made
 //! into the core's preview surface and driven by the same rules there — a surface that is lost or outdated
-//! answers `Gpu` with the session kept (plan §17, §20).
+//! answers `Gpu` with the session kept (plan §17, §20) — or its pixel buffer, made into the core's texture
+//! target.
 //!
-//! The boundary's hand-written `unsafe` lives here and nowhere else in the crate: the layer pointer the
-//! app hands over, the JNI call that takes Android's window in, and the wgpu surfaces made from them.
+//! The engine has one preview slot, and each attach takes it over. It has one owner: an SDK's preview
+//! calls, which remember what they attached (Swift's `PreviewTarget`, Kotlin's `Engine`), or else a caller
+//! of these exports alone, never both on one engine; [`attach_pixel_buffer`] says what mixing them does.
+//!
+//! The boundary's hand-written `unsafe` lives here and nowhere else in the crate: the layer and pixel
+//! buffer pointers the app hands over, the JNI call that takes Android's window in, and the wgpu surfaces
+//! and textures made from them.
 //! The id table that carries a window between that call and `attach_window` is plain code. The tests
 //! that drive a call through UniFFI's own future, as the generated bindings do, are here too: its calls
 //! are `unsafe`.
@@ -40,7 +46,7 @@ mod foreign_futures;
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod ios;
 
-/// The layer's attach on a build with no Core Animation.
+/// The layer's and the pixel buffer's attaches on a build with no Core Animation and no Core Video.
 #[cfg(not(any(target_os = "ios", target_os = "macos")))]
 mod ios {
     use crate::engine::Engine;
@@ -48,6 +54,10 @@ mod ios {
 
     pub(super) async fn attach(_: &Engine, _: u64, _: super::PreviewTurn) -> Result<(), CraftError> {
         Err(super::absent("CAMetalLayer"))
+    }
+
+    pub(super) async fn attach_buffer(_: &Engine, _: u64, _: super::PreviewTurn) -> Result<(), CraftError> {
+        Err(super::absent("CVPixelBuffer"))
     }
 }
 
@@ -85,8 +95,9 @@ fn absent(object: &str) -> CraftError {
 /// show (see [`Engine::present`]). Attaching replaces whatever surface was previewed;
 /// [`Engine::detach_preview`] gives this one up.
 ///
-/// A pointer with no layer behind it is refused with `InvalidParams`, and on a platform with no
-/// Core Animation every call answers `Unsupported`.
+/// A null pointer is refused with `InvalidParams`. Any other address must name a live `CAMetalLayer`,
+/// which the caller keeps alive until the call answers: the address alone keeps nothing, and a stale one
+/// cannot be told from a live one. On a platform with no Core Animation every call answers `Unsupported`.
 ///
 /// [`Engine::present`]: crate::Engine::present
 #[uniffi::export]
@@ -98,6 +109,40 @@ pub async fn attach_metal_layer(engine: Arc<Engine>, layer: u64) -> Result<(), C
 #[uniffi::export]
 pub async fn attach_metal_layer_with_turn(engine: Arc<Engine>, layer: u64, turn: PreviewTurn) -> Result<(), CraftError> {
     ios::attach(&engine, layer, turn).await
+}
+
+/// Attach the app's `CVPixelBuffer` as the engine's preview target: Swift passes
+/// `Unmanaged.passUnretained(buffer).toOpaque()` as an integer, this takes one retain of its own, and
+/// every later present draws the frame into the buffer's memory through a Metal texture over its
+/// IOSurface, made on the engine's own device, as the core's `PreviewTexture` draws into a texture the
+/// app owns (see [`Engine::present`]). The retain goes back when the target lets the buffer's memory
+/// go, as `PreviewTexture` says, once [`Engine::detach_preview`], another attach, `suspend_gpu` or a lost
+/// device has dropped it.
+///
+/// A null pointer, a buffer that is not `kCVPixelFormatType_32BGRA` and one with no IOSurface are refused
+/// with `InvalidParams` before the engine is asked, and so, once the engine's device is read, is one whose
+/// IOSurface Metal cannot draw into — a side longer than the device draws, or rows Metal cannot address —
+/// each naming what it lacks. Any other address must name a live `CVPixelBuffer`, which the caller keeps
+/// alive until the call answers: the address alone keeps nothing, and a stale one cannot be told from a
+/// live one. An engine with no device answers `Gpu`, as every attach does, and on a platform with no Core
+/// Video every call answers `Unsupported`.
+///
+/// The engine's one preview slot has one owner. Where an app previews through the SDK's preview target,
+/// that target owns the slot and remembers what it attached, so this export is not called beside it on
+/// the same engine: the buffer would take the slot the target believes it holds, and the target's next
+/// preview of the layer it remembers would draw into this buffer instead.
+///
+/// [`Engine::present`]: crate::Engine::present
+/// [`Engine::detach_preview`]: crate::Engine::detach_preview
+#[uniffi::export]
+pub async fn attach_pixel_buffer(engine: Arc<Engine>, buffer: u64) -> Result<(), CraftError> {
+    attach_pixel_buffer_with_turn(engine, buffer, PreviewTurn::default()).await
+}
+
+/// [`attach_pixel_buffer`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
+#[uniffi::export]
+pub async fn attach_pixel_buffer_with_turn(engine: Arc<Engine>, buffer: u64, turn: PreviewTurn) -> Result<(), CraftError> {
+    ios::attach_buffer(&engine, buffer, turn).await
 }
 
 #[uniffi::export]
@@ -200,14 +245,17 @@ mod tests {
         assert_eq!(pollster::block_on(engine.request("echo".into(), "3".into())), Ok("3".to_string()));
     }
 
-    /// The layer's attach is in every build too, and a build with no Core Animation answers it
-    /// `Unsupported` with the engine answering on.
+    /// The layer's and the pixel buffer's attaches are in every build too, and a build with no Core
+    /// Animation and no Core Video answers each `Unsupported`, naming its object, with the engine
+    /// answering on.
     #[cfg(not(any(target_os = "ios", target_os = "macos")))]
     #[test]
-    fn a_layer_where_there_are_none_is_unsupported() {
+    fn a_layer_or_a_pixel_buffer_where_there_are_none_is_unsupported() {
         let engine = engine();
         let answer = pollster::block_on(super::attach_metal_layer(engine.clone(), 8));
         assert_eq!(answer, Err(CraftError::unsupported("this platform has no CAMetalLayer to preview on")));
+        let answer = pollster::block_on(super::attach_pixel_buffer(engine.clone(), 8));
+        assert_eq!(answer, Err(CraftError::unsupported("this platform has no CVPixelBuffer to preview on")));
         assert_eq!(pollster::block_on(engine.request("echo".into(), "3".into())), Ok("3".to_string()));
     }
 

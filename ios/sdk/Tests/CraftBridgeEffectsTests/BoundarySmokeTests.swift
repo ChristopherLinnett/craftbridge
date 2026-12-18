@@ -201,6 +201,10 @@ struct BoundarySmokeTests {
         await #expect(throws: CraftError.InvalidParams(detail: "that pointer names no layer")) {
             try await calls.made("attach_metal_layer") { try await attachMetalLayer(engine: engine, layer: 0) }
         }
+        // So is the pixel buffer's, refused the same way before the engine is asked.
+        await #expect(throws: CraftError.InvalidParams(detail: "that pointer names no pixel buffer")) {
+            try await calls.made("attach_pixel_buffer") { try await attachPixelBuffer(engine: engine, buffer: 0) }
+        }
         // Each preview call that does not wait, with no job running, answers as the call that waits.
         let holdsUnlessBusy = try await calls.made("Engine.has_preview_surface_with_turn") {
             try await engine.hasPreviewSurfaceWithTurn(turn: .unlessBusy)
@@ -227,6 +231,11 @@ struct BoundarySmokeTests {
         await #expect(throws: CraftError.InvalidParams(detail: "that pointer names no layer")) {
             try await calls.made("attach_metal_layer_with_turn") {
                 try await attachMetalLayerWithTurn(engine: engine, layer: 0, turn: .unlessBusy)
+            }
+        }
+        await #expect(throws: CraftError.InvalidParams(detail: "that pointer names no pixel buffer")) {
+            try await calls.made("attach_pixel_buffer_with_turn") {
+                try await attachPixelBufferWithTurn(engine: engine, buffer: 0, turn: .unlessBusy)
             }
         }
 
