@@ -2,6 +2,7 @@
 // engine's method table that answers it, made over the UniFFI bindings. A call whose name a generated
 // namespace already takes lives as an extension of that namespace instead: see `Templates.swift`.
 
+import CoreVideo
 import CraftBridge
 import CraftBridgeFFI
 import Foundation
@@ -141,41 +142,77 @@ extension EffectsEngine {
     ///   ``CraftError/gpuRefusal`` saying which, and the errors a `frame` of the same request throws.
     @MainActor
     public func preview(_ comp: ItemReference? = nil, into layer: CAMetalLayer, at time: Duration? = nil) async throws {
-        try await attachedAndPresented(comp, into: layer, at: time) { try await $0.present(params: $1) }
+        try await attachedAndPresented(
+            comp, at: time, attaching: { try await $0.attach(layer) }, present: { try await $0.present(params: $1) })
     }
 
-    /// Draws the frame ``preview(_:into:at:)`` draws, and answers what the layer did with it: ``Presented/shown``
-    /// when the layer took the frame and queued it for display, ``Presented/skipped`` when it took none — a layer
-    /// with no size, one covered, a wait that gave up after the engine's own second — or when the engine drew
-    /// no frame at all. The answer is what the layer did with the frame: no word from the display itself stands
-    /// behind ``Presented/shown``, and none is waited for. A caller that asks nothing of its frame calls
-    /// ``preview(_:into:at:)`` and hears what it has always heard.
+    /// Draws the frame ``preview(_:into:at:)-(_,CAMetalLayer,_)`` draws, and answers what the layer did with it:
+    /// ``Presented/shown`` when the layer took the frame and queued it for display, ``Presented/skipped`` when it
+    /// took none — a layer with no size, one covered, a wait that gave up after the engine's own second — or
+    /// when the engine drew no frame at all. The answer is what the layer did with the frame: no word from the
+    /// display itself stands behind ``Presented/shown``, and none is waited for. A caller that asks nothing of its
+    /// frame calls ``preview(_:into:at:)-(_,CAMetalLayer,_)`` and hears what it has always heard.
     ///
-    /// - Throws: what ``preview(_:into:at:)`` throws, for the same layer and engine.
+    /// - Throws: what ``preview(_:into:at:)-(_,CAMetalLayer,_)`` throws, for the same layer and engine.
     @MainActor
     public func previewShown(
         _ comp: ItemReference? = nil, into layer: CAMetalLayer, at time: Duration? = nil
     ) async throws -> Presented {
-        try await attachedAndPresented(comp, into: layer, at: time) { try await $0.presentShown(params: $1) }
+        try await attachedAndPresented(
+            comp, at: time, attaching: { try await $0.attach(layer) },
+            present: { try await $0.presentShown(params: $1) })
     }
 
-    /// Attaches `layer` unless the engine holds it already, and hands the engine the request a preview of `comp`
-    /// at `time` makes of its present, as one step that no other preview of this engine enters until it ends: a
-    /// preview of another layer attaching between the two would have this frame drawn into that layer, and the
-    /// answer of a present that asks what became of its frame would be that layer's.
+    /// Draws the frame of `comp` — the active composition when left out — at `time` — the current time when
+    /// left out — into `buffer`, a `CVPixelBuffer` the app owns, on the GPU, and answers once the GPU has written
+    /// it, which is when the app hands the buffer to its compositor: the preview ``Engine/attachPixelBuffer(_:)``
+    /// describes, with the buffer it takes and when the engine lets it go. The buffer is attached on every call,
+    /// through the engine's preview target as ``PreviewTarget/attach(_:)-(CVPixelBuffer)`` says, and takes the
+    /// engine's one preview slot from a layer, so the next preview into that layer attaches it again. The frame
+    /// waits its turn behind a running export, as every call does.
+    ///
+    /// - Throws: what ``Engine/attachPixelBuffer(_:)`` throws for the buffer, and for the frame what
+    ///   ``preview(_:into:at:)-(_,CAMetalLayer,_)`` throws, bar a change of size, since a buffer keeps its own.
+    @MainActor
+    public func preview(
+        _ comp: ItemReference? = nil, into buffer: CVPixelBuffer, at time: Duration? = nil
+    ) async throws {
+        try await attachedAndPresented(
+            comp, at: time, attaching: { try await $0.attach(buffer) }, present: { try await $0.present(params: $1) })
+    }
+
+    /// Draws the frame ``preview(_:into:at:)-(_,CVPixelBuffer,_)`` draws into `buffer`, and answers
+    /// ``Presented/shown`` once the frame is in the buffer, or ``Presented/skipped`` when the engine drew no frame
+    /// at all.
+    ///
+    /// - Throws: what ``preview(_:into:at:)-(_,CVPixelBuffer,_)`` throws, for the same buffer and engine.
+    @MainActor
+    public func previewShown(
+        _ comp: ItemReference? = nil, into buffer: CVPixelBuffer, at time: Duration? = nil
+    ) async throws -> Presented {
+        try await attachedAndPresented(
+            comp, at: time, attaching: { try await $0.attach(buffer) },
+            present: { try await $0.presentShown(params: $1) })
+    }
+
+    /// Attaches a preview's layer or buffer to the engine's preview target through `attach`, and hands the engine
+    /// the request a preview of `comp` at `time` makes of its present, as one step that no other preview of this
+    /// engine enters until it ends: another preview's layer or buffer attached between the two would have this
+    /// frame drawn into it, and the answer of a present that asks what became of its frame would be that one's.
     @MainActor
     private func attachedAndPresented<Answer: Sendable>(
-        _ comp: ItemReference?, into layer: CAMetalLayer, at time: Duration?,
+        _ comp: ItemReference?, at time: Duration?,
+        attaching attach: @escaping @MainActor (PreviewTarget) async throws -> Void,
         present: @escaping @MainActor (Engine, String) async throws -> Answer
     ) async throws -> Answer {
         try await previewTurns.attempt {
-            try await self.previewTarget.attach(layer)
+            try await attach(self.previewTarget)
             return try await present(self.handle, self.presentRequest(comp: comp, at: time).jsonText())
         }
     }
 
-    /// Ends the preview: the engine gives its surface up, and the next ``preview(_:into:at:)`` attaches the
-    /// layer afresh. Ending a preview nobody started is not an error.
+    /// Ends the preview: the engine gives its surface up, and the next preview attaches its layer or buffer
+    /// afresh. Ending a preview nobody started is not an error.
     ///
     /// - Throws: ``CraftError/Internal(detail:)`` when the engine has been shut down.
     @MainActor
@@ -422,7 +459,7 @@ extension EffectsEngine {
     /// on throws ``CraftError/Internal(detail:)``, whose words say the engine is closed, bar ``recovery()``,
     /// which answers as it did before. An export still running is stopped as ``ExportJob/cancel()`` stops
     /// one, at its next progress report, so its ``ExportJob/result`` throws ``CraftError/Cancelled``; the
-    /// preview's surface goes with the engine's GPU device, so a ``preview(_:into:at:)`` or an
+    /// preview's surface goes with the engine's GPU device, so a preview, into a layer or a buffer, or an
     /// ``endPreview()`` after it throws as the other calls do. The call answers once the engine's thread has
     /// stopped, so an engine started after it over the same folders finds nothing of this one still running.
     /// Shutting down twice is not an error. An app calls it when it is done with the engine.
