@@ -129,9 +129,9 @@ An app that draws the frames into a texture or buffer of its own asks the engine
 
 ### Into a pixel buffer
 
-An app whose own compositor shows the frame, rather than Core Animation — as a binding to another language's interface does, whose texture is a pixel buffer — previews into a `CVPixelBuffer` it owns instead of a layer. This section describes the core engine's attach, the one such a preview is built on, and not an app's path: the app-facing call, an `EffectsEngine` preview of a composition into a buffer as into a layer, is planned (issue #584) and is not in this release. On the core `Engine`, a `PreviewTarget`, the owner of the engine's one preview slot, attaches the buffer with `attach(_:)`, and every `present(params:)` of the engine then draws the frame into the buffer's memory on the GPU, fitted and centred as on a layer, premultiplied, between transparent bars, and answers once the GPU has written it, which is when the app hands the buffer to its compositor. Because the target attached the buffer, it knows the buffer holds the slot, and its next attach of a layer attaches that layer again rather than draw into the buffer.
+An app whose own compositor shows the frame, rather than Core Animation — as a binding to another language's interface does, whose texture is a pixel buffer — previews into a `CVPixelBuffer` it owns instead of a layer: `preview(_:into:at:turn:)` and `previewShown(_:into:at:turn:)` take a buffer as they take a layer. The call attaches the buffer and draws the frame into the buffer's memory on the GPU, fitted and centred as on a layer, premultiplied, between transparent bars, and answers once the GPU has written it, which is when the app hands the buffer to its compositor. `previewShown` answers `Presented.shown` once the frame is in the buffer, and `Presented.skipped` when the engine drew no frame at all. The buffer takes the engine's one preview slot from the layer, so the next preview into the layer attaches the layer again rather than draw into the buffer. Unlike a layer, the buffer is attached on every call, even one the engine holds already: the free buffer a pool hands out for the next frame is never the one the engine holds.
 
-The buffer is `kCVPixelFormatType_32BGRA` over an IOSurface. Another format, a buffer with no IOSurface, and one the GPU cannot draw into are refused with `CraftError.InvalidParams` naming what each lacks, and an engine with no device refuses the attach with `CraftError.Gpu`, as it refuses a layer. The next present writes into the buffer, so attach one the compositor is not reading. A pool the app owns gives one, since it hands out only buffers nobody holds any more:
+The buffer is `kCVPixelFormatType_32BGRA` over an IOSurface. Another format, a buffer with no IOSurface, and one the GPU cannot draw into are refused with `CraftError.InvalidParams` naming what each lacks, and an engine with no device refuses the buffer with `CraftError.Gpu`, as it refuses a layer. The call writes into the buffer, so name one the compositor is not reading. A pool the app owns gives one, since it hands out only buffers nobody holds any more:
 
 ```swift
 func previewBuffers(width: Int, height: Int) -> CVPixelBufferPool? {
@@ -150,16 +150,20 @@ func previewBuffers(width: Int, height: Int) -> CVPixelBufferPool? {
 
 ```swift
 @MainActor
-func attachFreeBuffer(from pool: CVPixelBufferPool, to target: PreviewTarget) async throws -> CVPixelBuffer? {
+func previewFrame(
+    _ engine: EffectsEngine, _ comp: ItemReference, at time: Duration, from pool: CVPixelBufferPool
+) async throws -> CVPixelBuffer? {
     var buffer: CVPixelBuffer?
     CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &buffer)
     guard let buffer else { return nil }
-    try await target.attach(buffer)
+    try await engine.preview(comp, into: buffer, at: time)
     return buffer
 }
 ```
 
-The engine holds the buffer it draws into until another is attached, and lets it go once the GPU has finished with it, so it goes back to the pool once the compositor lets go of it too. The engine lets the buffer go as well when it gives the GPU up for the background, as it lets a layer go, and the target attaches only a layer again when the app returns: attach a free buffer again then, before the next present. A buffer's attach and presents are refused with the reasons of the table above: with no device, both answer `.noDevice`; with a device and no buffer attached, a present answers `.noSurface`, and the app attaches a buffer.
+The engine holds the buffer it drew into until another is attached, and lets it go once the GPU has finished with it, so it goes back to the pool once the compositor lets go of it too. The engine lets the buffer go as well when it gives the GPU up for the background, as it lets a layer go, and the next preview attaches the buffer it names, so a return from the background asks nothing more of the app. A buffer's attach and presents are refused with the reasons of the table above: with no device, both answer `.noDevice`; with a device and no buffer attached, a present answers `.noSurface`, and a preview into the buffer attaches it again.
+
+An app that holds the core `Engine` alone attaches its buffer through a `PreviewTarget` of that engine, the owner of its one preview slot, with `attach(_:turn:)`, and draws each frame into it with `present(params:)`.
 
 ### When a preview call waits
 
@@ -168,7 +172,7 @@ The engine runs one call at a time, in the order the calls were made, so a previ
 - behind the call the engine is running when it is made, until that call ends;
 - behind every call made before it that the engine has not run yet;
 - for a long job — `export`, `template.render` or `contentFill.generate`, each a method that reports progress — for the job's whole length, whether the job was running when the call was made or was made before it;
-- behind what was asked before it through the same `EffectsEngine` or `PreviewTarget`: `preview` and `previewShown` each attach and present as one step, which another of them enters only once it has ended, and a `PreviewTarget`'s attaches and endings take turns with one another, so that the layer the target remembers is the one the engine was handed last.
+- behind what was asked before it through the same `EffectsEngine` or `PreviewTarget`: `preview` and `previewShown` each attach and present as one step, which another of them enters only once it has ended, and a `PreviewTarget`'s attaches and endings, and the `BackgroundController`'s suspension and resume of the GPU, which it asks of the target, take turns with one another, so that the layer the target remembers is the one the engine was handed last.
 
 Each takes a `turn` (the handle's own calls in their `WithTurn` forms). `.inOrder`, what a call that names none takes, waits in every one of those cases. `.unlessBusy` waits in the same ones but the job's: once a long job runs ahead of it, the call is answered at the job's next progress report — at most a tenth of a second and the report's own work after the call — with `CraftError.Busy`, whose detail names the job. That answer ran nothing and leaves nothing queued: a layer or buffer the engine held stays attached, and the app keeps showing its last frame and asks again, in either turn. With no job running, a call that does not wait answers exactly as one that waits.
 
