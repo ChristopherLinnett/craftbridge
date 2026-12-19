@@ -19,7 +19,7 @@ use std::collections::VecDeque;
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, RwLock};
 use std::thread::{self, JoinHandle, ThreadId};
 
 /// The name every engine thread carries, so a thread listing of the host app shows the engine (plan §16).
@@ -143,7 +143,7 @@ enum Waiting<T> {
 pub(crate) struct Receipt {
     handle: PreviewHandle,
     /// The engine's inbox, until the caller reads the handle.
-    inbox: Option<Sender<Message>>,
+    inbox: Option<Inbox>,
 }
 
 impl Receipt {
@@ -165,16 +165,60 @@ impl Drop for Receipt {
 
 /// What the engine thread makes each handled attach's [`Receipt`] of: the engine's number, which every
 /// handle it answers carries, and its own way into the inbox, which a receipt let go unread sends its
-/// detach through.
+/// detach through and the engine's end shuts.
 struct Receipts {
     number: u64,
-    inbox: Sender<Message>,
+    inbox: Inbox,
 }
 
 impl Receipts {
     /// The receipt of the handled slot of this number.
     fn of(&self, slot: u64) -> Receipt {
         Receipt { handle: PreviewHandle { engine: self.number, slot }, inbox: Some(self.inbox.clone()) }
+    }
+}
+
+/// A way into an engine's inbox, and the one place every call is sent through. Every send holds the
+/// shutter's lock shared and is refused once the engine's end has shut the inbox, and the end shuts it
+/// holding the lock alone, so every call sent before the shut is in the inbox when the end drains it and
+/// none lands after: what a refused call carries, an attach's maker among them, goes back to its sender,
+/// never into the inbox's own drop.
+#[derive(Clone)]
+pub(crate) struct Inbox {
+    sender: Sender<Message>,
+    shutter: Arc<Shutter>,
+}
+
+/// Whether the engine's end has shut its inbox, behind the lock every send and the shut take.
+#[derive(Default)]
+struct Shutter {
+    shut: RwLock<bool>,
+    /// What a test runs on the engine thread between the end's drain and the inbox's drop.
+    #[cfg(test)]
+    between_drain_and_drop: Mutex<Option<Box<dyn FnOnce() + Send>>>,
+}
+
+impl Inbox {
+    /// A new inbox, and its receiving end, which only the engine thread holds.
+    fn new() -> (Inbox, Receiver<Message>) {
+        let (sender, incoming) = mpsc::channel();
+        (Inbox { sender, shutter: Arc::default() }, incoming)
+    }
+
+    /// Put `message` in the inbox, or hand it back when the end has shut it or the engine thread has
+    /// gone.
+    pub(crate) fn send(&self, message: Message) -> Result<(), mpsc::SendError<Message>> {
+        let shut = self.shutter.shut.read().unwrap_or_else(PoisonError::into_inner);
+        if *shut {
+            return Err(mpsc::SendError(message));
+        }
+        self.sender.send(message)
+    }
+
+    /// Refuse every send from now on. The shut waits for every send under way, so a call sent before it
+    /// is in the inbox, and none lands after it.
+    fn shut(&self) {
+        *self.shutter.shut.write().unwrap_or_else(PoisonError::into_inner) = true;
     }
 }
 
@@ -297,7 +341,7 @@ impl Message {
 pub struct Engine {
     /// The actor's inbox. `close` takes it, so a call after close is refused here, in the caller's
     /// thread, without waiting for the engine (plan §16: a call after close is `Internal`).
-    inbox: Mutex<Option<Sender<Message>>>,
+    inbox: Mutex<Option<Inbox>>,
     /// The engine thread, answering with how its session ended. The first close from outside the
     /// engine's own calls takes it and joins it while holding the lock, so a racing close returns only
     /// once the thread has stopped.
@@ -403,7 +447,7 @@ impl Engine {
     }
 
     fn spawn<A: CraftApp + 'static>(app: A, journal: Option<Journal>, recovery: Recovery, gpu: GpuChoice) -> Result<Engine> {
-        let (inbox, incoming) = mpsc::channel();
+        let (inbox, incoming) = Inbox::new();
         let closing = CancelToken::new();
         // Wraps only after 2^64 engines of one process, which no app starts.
         let number = NEXT_ENGINE.fetch_add(1, Ordering::Relaxed);
@@ -779,7 +823,7 @@ impl Engine {
     /// The sender a call is handed to the inbox through. A call from inside one of this engine's own
     /// calls is refused with `Internal` at once rather than waiting for itself, and one after close is
     /// refused without waiting for the engine.
-    fn sender(&self) -> Result<Sender<Message>> {
+    fn sender(&self) -> Result<Inbox> {
         if self.on_engine_thread() {
             return Err(CraftError::internal(REENTERED));
         }
@@ -853,8 +897,24 @@ impl Engine {
 
     /// A sender for the inbox, as a caller holds one it took before a close took the inbox, for
     /// the tests of a call that races a close.
-    pub(crate) fn racer(&self) -> Option<Sender<Message>> {
+    pub(crate) fn racer(&self) -> Option<Inbox> {
         lock(&self.inbox).clone()
+    }
+}
+
+#[cfg(test)]
+impl Inbox {
+    /// Hand the engine thread `hook` to run between its end's drain and the inbox's drop.
+    pub(crate) fn run_between_drain_and_drop(&self, hook: Box<dyn FnOnce() + Send>) {
+        *lock(&self.shutter.between_drain_and_drop) = Some(hook);
+    }
+
+    /// Run what a test handed in for the moment between the end's drain and the inbox's drop.
+    fn between_drain_and_drop(&self) {
+        let hook = lock(&self.shutter.between_drain_and_drop).take();
+        if let Some(hook) = hook {
+            hook();
+        }
     }
 }
 
@@ -879,7 +939,7 @@ pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 /// closed` and never answered as though it ran, so a write that never happened cannot read as done.
 /// This send fails when the engine had already stopped; [`answer_of`] fails when a close ran ahead
 /// of the call in the queue and the engine dropped it unrun.
-fn hand_over<T>(inbox: &Sender<Message>, message: impl FnOnce(Answering<T>) -> Message) -> Result<oneshot::Receiver<Result<T>>> {
+fn hand_over<T>(inbox: &Inbox, message: impl FnOnce(Answering<T>) -> Message) -> Result<oneshot::Receiver<Result<T>>> {
     let (answer, waiting) = oneshot::channel();
     match inbox.send(message(answer)) {
         Ok(()) => Ok(waiting),
@@ -944,12 +1004,17 @@ fn run(
     // Calls queued behind the close are refused now, not after the session's drop has run: those
     // still in the inbox, and those an export's beats took out of it, which wait in `pending`.
     // Their callers read the disconnect as `engine is closed`. What a call carries may be the app's (an
-    // attach's maker), so each goes through the disposer, and the end goes on whatever they did.
+    // attach's maker), so each goes through the disposer, and the end goes on whatever they did. The
+    // inbox is shut first, so every call sent before is drained here and every later one is refused at
+    // its sender (`Inbox`): the inbox is empty as it is dropped.
+    receipts.inbox.shut();
     let mut ended = Ok(());
     while let Ok(discarded) = incoming.try_recv() {
         ended = dispose(ended, move || drop(discarded));
     }
-    ended = dispose(ended, move || drop(incoming));
+    #[cfg(test)]
+    receipts.inbox.between_drain_and_drop();
+    drop(incoming);
     for discarded in pending {
         ended = dispose(ended, move || drop(discarded));
     }
@@ -1039,7 +1104,7 @@ fn closed() -> CraftError {
 mod tests {
     use super::*;
     use crate::preview::Surface;
-    use crate::testing::{Arrives, DEADLINE, Gate, MAKER_LET_GO, Scripted, close_begun, eventually, maker_that_panics_as_it_goes, queue_call, recv};
+    use crate::testing::{Arrives, DEADLINE, Gate, HANDED_IN_PANIC, Scripted, close_begun, eventually, maker_that_panics_as_it_goes, queue_call, recv};
     use serde_json::json;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, OnceLock, Weak};
@@ -1212,7 +1277,7 @@ mod tests {
     }
 
     /// One plain call through a sender a caller already holds, as [`Engine::request`] makes it.
-    fn call_on(inbox: &Sender<Message>, method: &str, params: Value) -> Result<Value> {
+    fn call_on(inbox: &Inbox, method: &str, params: Value) -> Result<Value> {
         hand_over(inbox, Message::request(method, params)).and_then(answer_of)
     }
 
@@ -1708,9 +1773,30 @@ mod tests {
         assert!(hand_over(&racer, Message::preview_attach(maker_that_panics_as_it_goes(), turn)).is_ok());
         assert!(hand_over(&racer, Message::preview_attach_slot(maker_that_panics_as_it_goes(), turn)).is_ok());
         shared.released.open();
-        assert_eq!(closer.join().unwrap(), Err(CraftError::internal(MAKER_LET_GO)), "the close's answer");
+        assert_eq!(closer.join().unwrap(), Err(CraftError::internal(HANDED_IN_PANIC)), "the close's answer");
         assert!(shared.dropped.load(Ordering::SeqCst), "the end stopped before the session's drop");
         assert_eq!(blocked.join().unwrap(), Ok(Value::Null));
+    }
+
+    /// A sender taken before a close lands nothing once the engine's end has shut its inbox: a call sent
+    /// between the end's drain and the inbox's drop is refused at its sender as every call after close is,
+    /// its maker let go there through the disposer, and no answer is left behind for anyone to wait on.
+    #[test]
+    fn a_call_sent_between_the_end_s_drain_and_the_inbox_s_drop_is_refused_at_its_sender() {
+        let (app, _shared) = FakeApp::new();
+        let engine = Engine::start(app, GpuChoice::Preferred).unwrap();
+        let racer = engine.racer().unwrap();
+        let (sent, refused) = mpsc::channel();
+        let late = racer.clone();
+        racer.run_between_drain_and_drop(Box::new(move || {
+            for _ in 0..2 {
+                let attach = Message::preview_attach_slot(maker_that_panics_as_it_goes(), PreviewTurn::InOrder);
+                let _ = sent.send(hand_over(&late, attach).err());
+            }
+        }));
+        assert_eq!(engine.close(), Ok(()), "the close");
+        let refusals = [refused.recv_timeout(DEADLINE), refused.recv_timeout(DEADLINE)];
+        assert_eq!(refusals, [Ok(Some(closed())), Ok(Some(closed()))], "a call landed in the inbox after its drain");
     }
 
     /// An app that keeps the trait's default previews nothing: `Unsupported`, and the engine serves on.

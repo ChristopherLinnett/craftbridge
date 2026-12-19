@@ -312,20 +312,20 @@ impl Scripted {
     }
 }
 
-/// What a maker that panics as it is let go panics with.
-pub(crate) const MAKER_LET_GO: &str = "a maker panicked as it was let go";
+/// What something the app handed in panics with as it is let go.
+pub(crate) const HANDED_IN_PANIC: &str = "what the app handed in panicked as it was let go";
 
-/// What a platform's maker can hold, here something that panics as it is let go.
-struct PanicsAsItGoes;
+/// What the app's code can hold, a maker's or a listener's: something that panics as it is let go.
+pub(crate) struct PanicsAsItGoes;
 
 impl Drop for PanicsAsItGoes {
     fn drop(&mut self) {
-        panic!("{MAKER_LET_GO}");
+        panic!("{HANDED_IN_PANIC}");
     }
 }
 
 /// A platform's call to make a surface that holds what panics as it is let go: let go unrun, or run,
-/// the maker panics with [`MAKER_LET_GO`].
+/// the maker panics with [`HANDED_IN_PANIC`].
 pub(crate) fn maker_that_panics_as_it_goes() -> SurfaceMaker {
     let held = PanicsAsItGoes;
     Box::new(move |_| {

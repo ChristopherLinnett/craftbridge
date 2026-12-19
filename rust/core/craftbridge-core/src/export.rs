@@ -148,6 +148,7 @@ pub(crate) fn run_export(app: &mut dyn CraftApp, call: ExportCall, side: EngineS
     // An export asked to stop before its turn came is answered without running anything.
     if stop_asked() {
         let _ = answer.send(Err(CraftError::Cancelled));
+        let_go_of_the_listener(progress);
         return;
     }
     let info = guarded(|| app.request(INFO_METHOD, Value::Null)).flatten();
@@ -203,6 +204,14 @@ pub(crate) fn run_export(app: &mut dyn CraftApp, call: ExportCall, side: EngineS
         Some(listed) => cleared(outcome, listed, outlived),
         None => outcome,
     });
+    let_go_of_the_listener(progress);
+}
+
+/// Let go of an export's listener once its answer is sent. The listener is the caller's code, its drop
+/// too, so it goes through the disposer, and a panic there changes no answer, as a panic in a call of it
+/// does not.
+fn let_go_of_the_listener(progress: impl Send) {
+    let _ = dispose(Ok(()), move || drop(progress));
 }
 
 /// Settle the export's entries now it has ended, whatever its outcome. A success keeps its files and
@@ -271,7 +280,7 @@ mod tests {
     use crate::frames::{FrameBytes, PixelFormat};
     use crate::gpu::GpuChoice;
     use crate::gpu_lifecycle::Slot;
-    use crate::testing::{DEADLINE, Gate, MAKER_LET_GO, Scripted, close_begun, eventually, maker_that_panics_as_it_goes, queue_call, recv};
+    use crate::testing::{DEADLINE, Gate, HANDED_IN_PANIC, PanicsAsItGoes, Scripted, close_begun, eventually, maker_that_panics_as_it_goes, queue_call, recv};
     use serde_json::json;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
@@ -1022,7 +1031,7 @@ mod tests {
         racer.send(Message::preview_attach_slot(maker_that_panics_as_it_goes(), turn)(oneshot::channel().0)).unwrap();
         shared.open(1);
         assert_eq!(recv(&answers), Err(CraftError::Cancelled));
-        assert_eq!(closer.join().unwrap(), Err(CraftError::internal(MAKER_LET_GO)), "the close's answer");
+        assert_eq!(closer.join().unwrap(), Err(CraftError::internal(HANDED_IN_PANIC)), "the close's answer");
         assert!(shared.dropped.load(Ordering::SeqCst), "the end stopped before the session's drop");
     }
 
@@ -1035,6 +1044,33 @@ mod tests {
         assert_eq!(recv(&answers), Ok(json!({ "done": POLLS })), "a failing listener stopped the export");
         assert_eq!(shared.polls.load(Ordering::SeqCst), usize::try_from(POLLS + 1).unwrap());
         assert_eq!(engine.request("echo", json!({ "n": 1 })), Ok(json!({ "n": 1 })), "the engine died with the listener");
+        engine.close().unwrap();
+    }
+
+    /// A listener that panics as it is let go, as the caller's code may, goes through the disposer once its
+    /// export is answered, whether the export ran or was cancelled before its turn: each keeps its answer,
+    /// and the engine answers on.
+    #[test]
+    fn a_listener_that_panics_as_it_is_let_go_leaves_its_export_its_answer() {
+        let (ran, waited) = (PanicsAsItGoes, PanicsAsItGoes);
+        let (engine, shared, _cancel, answers) = start_export(move |_, _, _| {
+            let _held = &ran;
+        });
+        let cancelled = CancelToken::new();
+        cancelled.cancel();
+        let call = ExportCall::message(
+            "export",
+            Value::Null,
+            move |_, _, _| {
+                let _held = &waited;
+            },
+            &cancelled,
+        );
+        let behind = engine.submit(call).unwrap();
+        shared.open(POLLS);
+        assert_eq!(recv(&answers), Ok(json!({ "done": POLLS })));
+        assert_eq!(recv(&behind), Err(CraftError::Cancelled));
+        assert_eq!(engine.request("echo", json!({ "n": 1 })), Ok(json!({ "n": 1 })), "the engine died with a listener");
         engine.close().unwrap();
     }
 
