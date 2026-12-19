@@ -79,6 +79,9 @@ final class FakeEngine: Engine, @unchecked Sendable {
     /// Whether the engine holds a GPU device to preview on: a suspension gives it up, and a resume that answers no
     /// note brings it back.
     private(set) var hasDevice = true
+    /// What a GPU resume waits for once it has reached the engine and been recorded, as a resume waits behind a long
+    /// job in the engine's queue: nothing unless the test says.
+    var resuming: @Sendable () async -> Void = {}
 
     init(recording asked: Requests = Requests()) {
         self.asked = asked
@@ -168,6 +171,7 @@ final class FakeEngine: Engine, @unchecked Sendable {
 
     override func resumeGpu() async throws -> String? {
         await asked.record("resumeGpu", .null)
+        await resuming()
         if let refusal = gpuRefusal { throw refusal }
         hasDevice = resumeNote == nil
         return resumeNote
