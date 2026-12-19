@@ -1008,4 +1008,664 @@ public class TrackCommands internal constructor(
             "layer" to layer?.jsonValue,
             "wait" to wait?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Analyze. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, tracker?, direction?: forward|backward|frameForward|frameBackward, start?
+         *  (s), end? (s), wait?: block until done}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param tracker The key `tracker`: tracker?
+         * @param direction The key `direction`: direction?: forward|backward|frameForward|frameBackward
+         * @param start The key `start`: start? (s)
+         * @param end The key `end`: end? (s)
+         * @param wait The key `wait`: wait?: block until done
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun analyzeStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            tracker: JSONValue? = null,
+            direction: AnalyzeDirection? = null,
+            start: Double? = null,
+            end: Double? = null,
+            wait: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "track.analyze",
+                extra,
+                "layer" to layer?.jsonValue,
+                "tracker" to tracker?.jsonValue,
+                "direction" to direction?.jsonValue,
+                "start" to start?.jsonValue,
+                "end" to end?.jsonValue,
+                "wait" to wait?.jsonValue,
+            )
+
+        /**
+         * Apply. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, tracker?, dimensions?: xy|x|y}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param tracker The key `tracker`: tracker?
+         * @param dimensions The key `dimensions`: dimensions?: xy|x|y
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun applyStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            tracker: JSONValue? = null,
+            dimensions: ApplyDimensions? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "track.apply",
+                extra,
+                "layer" to layer?.jsonValue,
+                "tracker" to tracker?.jsonValue,
+                "dimensions" to dimensions?.jsonValue,
+            )
+
+        /**
+         * Track Camera. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, shotType?: fixed|variable|specify, aov?: degrees, solveMethod?:
+         *  auto|typical|flat|tripod, detailed?, lensDistortion?: solve k1/k2, undistort?: render undistorted, wait?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param shotType The key `shotType`: shotType?: fixed|variable|specify
+         * @param aov The key `aov`: aov?: degrees
+         * @param solveMethod The key `solveMethod`: solveMethod?: auto|typical|flat|tripod
+         * @param detailed The key `detailed`: detailed?
+         * @param lensDistortion The key `lensDistortion`: lensDistortion?: solve k1/k2
+         * @param undistort The key `undistort`: undistort?: render undistorted
+         * @param wait The key `wait`: wait?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun cameraStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            shotType: CameraShotType? = null,
+            aov: JSONValue? = null,
+            solveMethod: CameraSolveMethod? = null,
+            detailed: JSONValue? = null,
+            lensDistortion: JSONValue? = null,
+            undistort: JSONValue? = null,
+            wait: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "track.camera",
+                extra,
+                "layer" to layer?.jsonValue,
+                "shotType" to shotType?.jsonValue,
+                "aov" to aov?.jsonValue,
+                "solveMethod" to solveMethod?.jsonValue,
+                "detailed" to detailed?.jsonValue,
+                "lensDistortion" to lensDistortion?.jsonValue,
+                "undistort" to undistort?.jsonValue,
+                "wait" to wait?.jsonValue,
+            )
+
+        /**
+         * Delete Tracker. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, tracker?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param tracker The key `tracker`: tracker?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun deleteStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            tracker: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "track.delete",
+                extra,
+                "layer" to layer?.jsonValue,
+                "tracker" to tracker?.jsonValue,
+            )
+
+        /**
+         * Edit Target. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun editTargetDialogStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "track.editTargetDialog",
+                extra,
+            )
+
+        /**
+         * Extract & Copy Face Measurements. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys
+         *  as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?} → keys a Face Measurements effect from the layer's Face Track Points (one
+         *  key per tracked frame) and copies those keys
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun extractFaceMeasurementsStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "track.extractFaceMeasurements",
+                extra,
+                "layer" to layer?.jsonValue,
+            )
+
+        /**
+         * Track Mask. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, mask?: uid|index|name, method?:
+         *  position|positionScale|positionScaleRotation|positionScaleRotationSkew|perspective|faceOutline|faceDetailed, direction?:
+         *  forward|backward|frameForward|frameBackward, start? (s), end? (s), wait?: block until done}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param mask The key `mask`: mask?: uid|index|name
+         * @param method The key `method`: method?:
+         *  position|positionScale|positionScaleRotation|positionScaleRotationSkew|perspective|faceOutline|faceDetailed
+         * @param direction The key `direction`: direction?: forward|backward|frameForward|frameBackward
+         * @param start The key `start`: start? (s)
+         * @param end The key `end`: end? (s)
+         * @param wait The key `wait`: wait?: block until done
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun maskStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            mask: ItemReference? = null,
+            method: MaskMethod? = null,
+            direction: MaskDirection? = null,
+            start: Double? = null,
+            end: Double? = null,
+            wait: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "track.mask",
+                extra,
+                "layer" to layer?.jsonValue,
+                "mask" to mask?.jsonValue,
+                "method" to method?.jsonValue,
+                "direction" to direction?.jsonValue,
+                "start" to start?.jsonValue,
+                "end" to end?.jsonValue,
+                "wait" to wait?.jsonValue,
+            )
+
+        /**
+         * Mask Tracking Method. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {method:
+         *  position|positionScale|positionScaleRotation|positionScaleRotationSkew|perspective|faceOutline|faceDetailed}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param method The key `method`: method:
+         *  position|positionScale|positionScaleRotation|positionScaleRotationSkew|perspective|faceOutline|faceDetailed
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun maskMethodStep(
+            vararg namedOnly: NamedArguments,
+            method: MaskMethodMethod,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "track.maskMethod",
+                extra,
+                "method" to method.jsonValue,
+            )
+
+        /**
+         * Track Motion. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun motionStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "track.motion",
+                extra,
+                "layer" to layer?.jsonValue,
+            )
+
+        /**
+         * New Tracker. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, kind?: transform|stabilize|affine|perspective|raw, position?, rotation?,
+         *  scale?, target?: layer}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param kind The key `kind`: kind?: transform|stabilize|affine|perspective|raw
+         * @param position The key `position`: position?
+         * @param rotation The key `rotation`: rotation?
+         * @param scale The key `scale`: scale?
+         * @param target The key `target`: target?: layer
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun newStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            kind: NewKind? = null,
+            position: JSONValue? = null,
+            rotation: JSONValue? = null,
+            scale: JSONValue? = null,
+            target: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "track.new",
+                extra,
+                "layer" to layer?.jsonValue,
+                "kind" to kind?.jsonValue,
+                "position" to position?.jsonValue,
+                "rotation" to rotation?.jsonValue,
+                "scale" to scale?.jsonValue,
+                "target" to target?.jsonValue,
+            )
+
+        /**
+         * Motion Tracker Options. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, tracker?, name?, channel?: rgb|luminance|saturation, blur? (px, 0 = off),
+         *  enhance?, subpixel?, adaptEveryFrame?, threshold? (%), action?: continue|stop|extrapolate|adapt, trackShape?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param tracker The key `tracker`: tracker?
+         * @param name The key `name`: name?
+         * @param channel The key `channel`: channel?: rgb|luminance|saturation
+         * @param blur The key `blur`: blur? (px, 0 = off)
+         * @param enhance The key `enhance`: enhance?
+         * @param subpixel The key `subpixel`: subpixel?
+         * @param adaptEveryFrame The key `adaptEveryFrame`: adaptEveryFrame?
+         * @param threshold The key `threshold`: threshold? (%)
+         * @param action The key `action`: action?: continue|stop|extrapolate|adapt
+         * @param trackShape The key `trackShape`: trackShape?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun optionsStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            tracker: JSONValue? = null,
+            name: JSONValue? = null,
+            channel: OptionsChannel? = null,
+            blur: JSONValue? = null,
+            enhance: JSONValue? = null,
+            subpixel: JSONValue? = null,
+            adaptEveryFrame: JSONValue? = null,
+            threshold: Double? = null,
+            action: OptionsAction? = null,
+            trackShape: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "track.options",
+                extra,
+                "layer" to layer?.jsonValue,
+                "tracker" to tracker?.jsonValue,
+                "name" to name?.jsonValue,
+                "channel" to channel?.jsonValue,
+                "blur" to blur?.jsonValue,
+                "enhance" to enhance?.jsonValue,
+                "subpixel" to subpixel?.jsonValue,
+                "adaptEveryFrame" to adaptEveryFrame?.jsonValue,
+                "threshold" to threshold?.jsonValue,
+                "action" to action?.jsonValue,
+                "trackShape" to trackShape?.jsonValue,
+            )
+
+        /**
+         * Options. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun optionsDialogStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "track.optionsDialog",
+                extra,
+            )
+
+        /**
+         * Track this Property. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, source?: layer}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param source The key `source`: source?: layer
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun propertyStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            source: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "track.property",
+                extra,
+                "layer" to layer?.jsonValue,
+                "source" to source?.jsonValue,
+            )
+
+        /**
+         * Reset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, tracker?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param tracker The key `tracker`: tracker?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun resetStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            tracker: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "track.reset",
+                extra,
+                "layer" to layer?.jsonValue,
+                "tracker" to tracker?.jsonValue,
+            )
+
+        /**
+         * Current Track. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, tracker?: uid|name|#n}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param tracker The key `tracker`: tracker?: uid|name|#n
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun selectStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            tracker: ItemReference? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "track.select",
+                extra,
+                "layer" to layer?.jsonValue,
+                "tracker" to tracker?.jsonValue,
+            )
+
+        /**
+         * Move Track Point. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, tracker?, point: n (1-based), center?: [x,y], featureSize?: [w,h],
+         *  searchOffset?: [x,y], searchSize?: [w,h], attachOffset?: [x,y], move?: [dx,dy], time? (s)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param tracker The key `tracker`: tracker?
+         * @param point The key `point`: point: n (1-based)
+         * @param center The key `center`: center?: [x,y]
+         * @param featureSize The key `featureSize`: featureSize?: [w,h]
+         * @param searchOffset The key `searchOffset`: searchOffset?: [x,y]
+         * @param searchSize The key `searchSize`: searchSize?: [w,h]
+         * @param attachOffset The key `attachOffset`: attachOffset?: [x,y]
+         * @param move The key `move`: move?: [dx,dy]
+         * @param time The key `time`: time? (s)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setPointStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            tracker: JSONValue? = null,
+            point: Double,
+            center: Vec2? = null,
+            featureSize: JSONValue? = null,
+            searchOffset: Vec2? = null,
+            searchSize: JSONValue? = null,
+            attachOffset: Vec2? = null,
+            move: JSONValue? = null,
+            time: Double? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "track.setPoint",
+                extra,
+                "layer" to layer?.jsonValue,
+                "tracker" to tracker?.jsonValue,
+                "point" to point.jsonValue,
+                "center" to center?.jsonValue,
+                "featureSize" to featureSize?.jsonValue,
+                "searchOffset" to searchOffset?.jsonValue,
+                "searchSize" to searchSize?.jsonValue,
+                "attachOffset" to attachOffset?.jsonValue,
+                "move" to move?.jsonValue,
+                "time" to time?.jsonValue,
+            )
+
+        /**
+         * Edit Target. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, tracker?, target: layer|null}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param tracker The key `tracker`: tracker?
+         * @param target The key `target`: target: layer|null
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setTargetStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            tracker: JSONValue? = null,
+            target: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "track.setTarget",
+                extra,
+                "layer" to layer?.jsonValue,
+                "tracker" to tracker?.jsonValue,
+                "target" to target.jsonValue,
+            )
+
+        /**
+         * Track Type. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, tracker?, kind?: transform|stabilize|affine|perspective|raw, position?,
+         *  rotation?, scale?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param tracker The key `tracker`: tracker?
+         * @param kind The key `kind`: kind?: transform|stabilize|affine|perspective|raw
+         * @param position The key `position`: position?
+         * @param rotation The key `rotation`: rotation?
+         * @param scale The key `scale`: scale?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setTypeStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            tracker: JSONValue? = null,
+            kind: SetTypeKind? = null,
+            position: JSONValue? = null,
+            rotation: JSONValue? = null,
+            scale: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "track.setType",
+                extra,
+                "layer" to layer?.jsonValue,
+                "tracker" to tracker?.jsonValue,
+                "kind" to kind?.jsonValue,
+                "position" to position?.jsonValue,
+                "rotation" to rotation?.jsonValue,
+                "scale" to scale?.jsonValue,
+            )
+
+        /**
+         * Stabilize Motion. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun stabilizeStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "track.stabilize",
+                extra,
+                "layer" to layer?.jsonValue,
+            )
+
+        /**
+         * Tracker Status. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, tracker?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param tracker The key `tracker`: tracker?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun statusStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            tracker: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "track.status",
+                extra,
+                "layer" to layer?.jsonValue,
+                "tracker" to tracker?.jsonValue,
+            )
+
+        /**
+         * Stop Analysis. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun stopStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "track.stop",
+                extra,
+            )
+
+        /**
+         * Warp Stabilizer VFX. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, wait?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param wait The key `wait`: wait?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun warpStabilizerStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            wait: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "track.warpStabilizer",
+                extra,
+                "layer" to layer?.jsonValue,
+                "wait" to wait?.jsonValue,
+            )
+    }
 }

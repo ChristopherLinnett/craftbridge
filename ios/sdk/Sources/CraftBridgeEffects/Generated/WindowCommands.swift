@@ -118,6 +118,30 @@ extension EffectsEngine.WindowCommands {
         )
     }
 
+    /// Assign Shortcut to Workspace. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {slot: Shift+F10|Shift+F11|Shift+F12, workspace?}
+    ///
+    /// - Parameters:
+    ///   - slot: The key `slot`: slot: Shift+F10|Shift+F11|Shift+F12
+    ///   - workspace: The key `workspace`: workspace?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func assignWorkspaceShortcutStep(
+        slot: JSONValue,
+        workspace: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "window.assignWorkspaceShortcut",
+            [
+                "slot": slot.jsonValue,
+                "workspace": workspace?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Edit Workspaces.
     ///
     /// The engine describes its parameters as: {name, rename?: new name, delete?: bool}
@@ -136,6 +160,33 @@ extension EffectsEngine.WindowCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "window.editWorkspaces",
+            [
+                "name": name.jsonValue,
+                "rename": rename?.jsonValue,
+                "delete": delete?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Edit Workspaces. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {name, rename?: new name, delete?: bool}
+    ///
+    /// - Parameters:
+    ///   - name: The key `name`: name
+    ///   - rename: The key `rename`: rename?: new name
+    ///   - delete: The key `delete`: delete?: bool
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func editWorkspacesStep(
+        name: JSONValue,
+        rename: JSONValue? = nil,
+        delete: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "window.editWorkspaces",
             [
                 "name": name.jsonValue,
@@ -168,6 +219,27 @@ extension EffectsEngine.WindowCommands {
         )
     }
 
+    /// Show Panel. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {panel: project|effectControls|composition|layer|timeline|info|audio|preview|effectsPresets|properties|character|paragraph|align|tracker|wiggler|smoother|motionSketch|paint|brushes|renderQueue|flowchart|history|markers|tools|lumetriScopes|footage|mediaBrowser|metadata|progress|contentAwareFill|createNullsFromPaths|vrCompEditor}
+    ///
+    /// - Parameters:
+    ///   - panel: The key `panel`: panel: project|effectControls|composition|layer|timeline|info|audio|preview|effectsPresets|properties|character|paragraph|align|tracker|wiggler|smoother|motionSketch|paint|brushes|renderQueue|flowchart|history|markers|tools|lumetriScopes|footage|mediaBrowser|metadata|progress|contentAwareFill|createNullsFromPaths|vrCompEditor
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func panelStep(
+        panel: PanelPanel,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "window.panel",
+            [
+                "panel": panel.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Reset to Saved Layout.
     ///
     /// The engine describes its parameters as: {}
@@ -185,6 +257,22 @@ extension EffectsEngine.WindowCommands {
         )
     }
 
+    /// Reset to Saved Layout. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func resetWorkspaceStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "window.resetWorkspace",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Save Changes to this Workspace.
     ///
     /// The engine describes its parameters as: {}
@@ -196,6 +284,22 @@ extension EffectsEngine.WindowCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "window.saveWorkspace",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Save Changes to this Workspace. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func saveWorkspaceStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "window.saveWorkspace",
             [:],
             extra: extra
@@ -224,6 +328,27 @@ extension EffectsEngine.WindowCommands {
         )
     }
 
+    /// Save as New Workspace. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {name}
+    ///
+    /// - Parameters:
+    ///   - name: The key `name`: name
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func saveWorkspaceAsStep(
+        name: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "window.saveWorkspaceAs",
+            [
+                "name": name.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Workspace.
     ///
     /// The engine describes its parameters as: {name: Default|Standard|Small Screen|Animation|Effects|Motion Tracking|Paint|Text|Minimal|All Panels}
@@ -238,6 +363,27 @@ extension EffectsEngine.WindowCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "window.workspace",
+            [
+                "name": name.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Workspace. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {name: Default|Standard|Small Screen|Animation|Effects|Motion Tracking|Paint|Text|Minimal|All Panels}
+    ///
+    /// - Parameters:
+    ///   - name: The key `name`: name: Default|Standard|Small Screen|Animation|Effects|Motion Tracking|Paint|Text|Minimal|All Panels
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func workspaceStep(
+        name: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "window.workspace",
             [
                 "name": name.jsonValue

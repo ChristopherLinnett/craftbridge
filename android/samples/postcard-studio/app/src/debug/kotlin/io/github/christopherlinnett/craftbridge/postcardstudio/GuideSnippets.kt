@@ -41,8 +41,8 @@ suspend fun addTitleAndCaption(
 ): JSONValue =
     engine.run(
         listOf(
-            RunStep(command = "essential.addText", params = mapOf("comp" to comp, "text" to title.jsonValue)),
-            RunStep(command = "essential.addText", params = mapOf("comp" to comp, "text" to caption.jsonValue)),
+            LayerCommands.newTextStep(text = title.jsonValue, extra = mapOf("comp" to comp)),
+            LayerCommands.newTextStep(text = caption.jsonValue, extra = mapOf("comp" to comp)),
         ),
     )
 

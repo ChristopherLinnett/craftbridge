@@ -758,4 +758,623 @@ public class CameraCommands internal constructor(
             "zOffset" to zOffset?.jsonValue,
             "view3d" to view3d?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Analyze. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, effect?: uid|name|index, wait?: block until done}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param effect The key `effect`: effect?: uid|name|index
+         * @param wait The key `wait`: wait?: block until done
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun analyzeStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            effect: ItemReference? = null,
+            wait: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "camera.analyze",
+                extra,
+                "layer" to layer?.jsonValue,
+                "effect" to effect?.jsonValue,
+                "wait" to wait?.jsonValue,
+            )
+
+        /**
+         * Cancel. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun cancelStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "camera.cancel",
+                extra,
+            )
+
+        /**
+         * Create Camera. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, effect?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param effect The key `effect`: effect?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun createStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            effect: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "camera.create",
+                extra,
+                "layer" to layer?.jsonValue,
+                "effect" to effect?.jsonValue,
+            )
+
+        /**
+         * Create from Camera Solve. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {kind: text|solid|null|shadowCatcher|camera, points?: [id] (default: selected),
+         *  target?: {center, normal, size?} (comp world), multiple?, layer?, effect?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param kind The key `kind`: kind: text|solid|null|shadowCatcher|camera
+         * @param points The key `points`: points?: [id] (default: selected)
+         * @param target The key `target`: target?: {center, normal, size?} (comp world)
+         * @param multiple The key `multiple`: multiple?
+         * @param layer The key `layer`: layer?
+         * @param effect The key `effect`: effect?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun createFromSolveStep(
+            vararg namedOnly: NamedArguments,
+            kind: JSONValue,
+            points: JSONValue? = null,
+            target: JSONValue? = null,
+            multiple: JSONValue? = null,
+            layer: JSONValue? = null,
+            effect: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "camera.createFromSolve",
+                extra,
+                "kind" to kind.jsonValue,
+                "points" to points?.jsonValue,
+                "target" to target?.jsonValue,
+                "multiple" to multiple?.jsonValue,
+                "layer" to layer?.jsonValue,
+                "effect" to effect?.jsonValue,
+            )
+
+        /**
+         * Delete Selected Points. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {points?: [id] (default: selected), layer?, effect?, wait?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param points The key `points`: points?: [id] (default: selected)
+         * @param layer The key `layer`: layer?
+         * @param effect The key `effect`: effect?
+         * @param wait The key `wait`: wait?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun deletePointsStep(
+            vararg namedOnly: NamedArguments,
+            points: JSONValue? = null,
+            layer: JSONValue? = null,
+            effect: JSONValue? = null,
+            wait: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "camera.deletePoints",
+                extra,
+                "points" to points?.jsonValue,
+                "layer" to layer?.jsonValue,
+                "effect" to effect?.jsonValue,
+                "wait" to wait?.jsonValue,
+            )
+
+        /**
+         * Dolly Camera. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {amount (px, + = forward), mode?: towardsCursor|toCursor|toCameraPoi (alias
+         *  toCameraTarget; default: along the view axis), cursor? [x,y], point? [x,y,z], layer?, merge?} — returns `pivot` (null: the
+         *  point of interest or, without mode, the view axis)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param amount The key `amount`: amount (px, + = forward)
+         * @param mode The key `mode`: mode?: towardsCursor|toCursor|toCameraPoi (alias toCameraTarget; default: along the view axis)
+         * @param cursor The key `cursor`: cursor? [x,y]
+         * @param point The key `point`: point? [x,y,z]
+         * @param layer The key `layer`: layer?
+         * @param merge The key `merge`: merge?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun dollyStep(
+            vararg namedOnly: NamedArguments,
+            amount: JSONValue,
+            mode: DollyMode? = null,
+            cursor: Vec2? = null,
+            point: Vec3? = null,
+            layer: JSONValue? = null,
+            merge: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "camera.dolly",
+                extra,
+                "amount" to amount.jsonValue,
+                "mode" to mode?.jsonValue,
+                "cursor" to cursor?.jsonValue,
+                "point" to point?.jsonValue,
+                "layer" to layer?.jsonValue,
+                "merge" to merge?.jsonValue,
+            )
+
+        /**
+         * Export Scene to Blender. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {path: .py, comp?, layer?, effect?, sensorWidth?: mm (default 36), unitScale?:
+         *  Blender units per comp pixel (default 0.01), startFrame?: positive integer (default 1), includePoints?: true}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param path The key `path`: path: .py
+         * @param comp The key `comp`: comp?
+         * @param layer The key `layer`: layer?
+         * @param effect The key `effect`: effect?
+         * @param sensorWidth The key `sensorWidth`: sensorWidth?: mm (default 36)
+         * @param unitScale The key `unitScale`: unitScale?: Blender units per comp pixel (default 0.01)
+         * @param startFrame The key `startFrame`: startFrame?: positive integer (default 1)
+         * @param includePoints The key `includePoints`: includePoints?: true
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun exportBlenderStep(
+            vararg namedOnly: NamedArguments,
+            path: JSONValue,
+            comp: JSONValue? = null,
+            layer: JSONValue? = null,
+            effect: JSONValue? = null,
+            sensorWidth: Double? = null,
+            unitScale: JSONValue? = null,
+            startFrame: JSONValue? = null,
+            includePoints: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "camera.exportBlender",
+                extra,
+                "path" to path.jsonValue,
+                "comp" to comp?.jsonValue,
+                "layer" to layer?.jsonValue,
+                "effect" to effect?.jsonValue,
+                "sensorWidth" to sensorWidth?.jsonValue,
+                "unitScale" to unitScale?.jsonValue,
+                "startFrame" to startFrame?.jsonValue,
+                "includePoints" to includePoints?.jsonValue,
+            )
+
+        /**
+         * Create Cameras from 3D Model. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
+         *  the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?, layers?: 3D model layers (default selected)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param layers The key `layers`: layers?: 3D model layers (default selected)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun fromModelStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            layers: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "camera.fromModel",
+                extra,
+                "comp" to comp?.jsonValue,
+                "layers" to layers?.jsonValue,
+            )
+
+        /**
+         * Create Camera from 3D View. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun fromViewStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "camera.fromView",
+                extra,
+                "comp" to comp?.jsonValue,
+            )
+
+        /**
+         * Link Focus Distance to Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
+         *  the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?, camera?, layer?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param camera The key `camera`: camera?
+         * @param layer The key `layer`: layer?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun linkFocusToLayerStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            camera: JSONValue? = null,
+            layer: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "camera.linkFocusToLayer",
+                extra,
+                "comp" to comp?.jsonValue,
+                "camera" to camera?.jsonValue,
+                "layer" to layer?.jsonValue,
+            )
+
+        /**
+         * Link Focus Distance to Point of Interest. The same step as a call of this command makes, for `run` or `engine.batch`: the
+         *  same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?, camera?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param camera The key `camera`: camera?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun linkFocusToPoiStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            camera: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "camera.linkFocusToPoi",
+                extra,
+                "comp" to comp?.jsonValue,
+                "camera" to camera?.jsonValue,
+            )
+
+        /**
+         * Orbit Camera. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {yaw|dx deg, pitch|dy deg, mode?: aroundCursor|aroundScene|aroundCameraPoi (default;
+         *  alias aroundCameraTarget), cursor? [x,y] comp px, point? [x,y,z] pivot, layer?, merge?} — current 3D view (camera layer in
+         *  Active Camera); returns `pivot`, the world point used (null when the tool works about the point of interest)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param yaw The key `yaw`: yaw|dx deg
+         * @param dx The key `dx`: yaw|dx deg
+         * @param pitch The key `pitch`: pitch|dy deg
+         * @param dy The key `dy`: pitch|dy deg
+         * @param mode The key `mode`: mode?: aroundCursor|aroundScene|aroundCameraPoi (default; alias aroundCameraTarget)
+         * @param cursor The key `cursor`: cursor? [x,y] comp px
+         * @param point The key `point`: point? [x,y,z] pivot
+         * @param layer The key `layer`: layer?
+         * @param merge The key `merge`: merge?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun orbitStep(
+            vararg namedOnly: NamedArguments,
+            yaw: JSONValue? = null,
+            dx: JSONValue? = null,
+            pitch: JSONValue? = null,
+            dy: JSONValue? = null,
+            mode: OrbitMode? = null,
+            cursor: JSONValue? = null,
+            point: JSONValue? = null,
+            layer: JSONValue? = null,
+            merge: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "camera.orbit",
+                extra,
+                "yaw" to yaw?.jsonValue,
+                "dx" to dx?.jsonValue,
+                "pitch" to pitch?.jsonValue,
+                "dy" to dy?.jsonValue,
+                "mode" to mode?.jsonValue,
+                "cursor" to cursor?.jsonValue,
+                "point" to point?.jsonValue,
+                "layer" to layer?.jsonValue,
+                "merge" to merge?.jsonValue,
+            )
+
+        /**
+         * Create Orbit Null. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?, layer?: camera (default selected/active)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param layer The key `layer`: layer?: camera (default selected/active)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun orbitNullStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            layer: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "camera.orbitNull",
+                extra,
+                "comp" to comp?.jsonValue,
+                "layer" to layer?.jsonValue,
+            )
+
+        /**
+         * Pan Camera. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {dx, dy (comp px), mode?: underCursor|cameraPoi (default; alias toCameraTarget),
+         *  cursor? [x,y], point? [x,y,z], layer?, merge?} — returns `pivot` (null: the point of interest)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param dx The key `dx`: dx
+         * @param dy The key `dy`: dy (comp px)
+         * @param mode The key `mode`: mode?: underCursor|cameraPoi (default; alias toCameraTarget)
+         * @param cursor The key `cursor`: cursor? [x,y]
+         * @param point The key `point`: point? [x,y,z]
+         * @param layer The key `layer`: layer?
+         * @param merge The key `merge`: merge?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun panStep(
+            vararg namedOnly: NamedArguments,
+            dx: JSONValue,
+            dy: JSONValue,
+            mode: PanMode? = null,
+            cursor: Vec2? = null,
+            point: Vec3? = null,
+            layer: JSONValue? = null,
+            merge: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "camera.pan",
+                extra,
+                "dx" to dx.jsonValue,
+                "dy" to dy.jsonValue,
+                "mode" to mode?.jsonValue,
+                "cursor" to cursor?.jsonValue,
+                "point" to point?.jsonValue,
+                "layer" to layer?.jsonValue,
+                "merge" to merge?.jsonValue,
+            )
+
+        /**
+         * 3D Camera Tracker Points. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, effect?, time?: comp seconds} → visible solved points
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param effect The key `effect`: effect?
+         * @param time The key `time`: time?: comp seconds
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun pointsStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            effect: JSONValue? = null,
+            time: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "camera.points",
+                extra,
+                "layer" to layer?.jsonValue,
+                "effect" to effect?.jsonValue,
+                "time" to time?.jsonValue,
+            )
+
+        /**
+         * Select Track Points. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {points: [id], add?, toggle?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param points The key `points`: points: [id]
+         * @param add The key `add`: add?
+         * @param toggle The key `toggle`: toggle?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun selectPointsStep(
+            vararg namedOnly: NamedArguments,
+            points: JSONValue,
+            add: JSONValue? = null,
+            toggle: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "camera.selectPoints",
+                extra,
+                "points" to points.jsonValue,
+                "add" to add?.jsonValue,
+                "toggle" to toggle?.jsonValue,
+            )
+
+        /**
+         * Set Focus Distance to Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?, camera?, layer?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param camera The key `camera`: camera?
+         * @param layer The key `layer`: layer?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setFocusToLayerStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            camera: JSONValue? = null,
+            layer: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "camera.setFocusToLayer",
+                extra,
+                "comp" to comp?.jsonValue,
+                "camera" to camera?.jsonValue,
+                "layer" to layer?.jsonValue,
+            )
+
+        /**
+         * Set Ground Plane and Origin. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {points?: [id] (default: selected), layer?, effect?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param points The key `points`: points?: [id] (default: selected)
+         * @param layer The key `layer`: layer?
+         * @param effect The key `effect`: effect?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setGroundPlaneStep(
+            vararg namedOnly: NamedArguments,
+            points: JSONValue? = null,
+            layer: JSONValue? = null,
+            effect: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "camera.setGroundPlane",
+                extra,
+                "points" to points?.jsonValue,
+                "layer" to layer?.jsonValue,
+                "effect" to effect?.jsonValue,
+            )
+
+        /**
+         * 3D Camera Tracker Status. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, effect?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param effect The key `effect`: effect?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun solveStatusStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            effect: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "camera.solveStatus",
+                extra,
+                "layer" to layer?.jsonValue,
+                "effect" to effect?.jsonValue,
+            )
+
+        /**
+         * Create Stereo 3D Rig. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?, configuration?: stereoPair|centerRight|centerLeft, sceneDepth? (% of comp
+         *  width, default 3), convergence?: bool, convergenceOf?: poi|zoom, zOffset?, view3d?: 3D Glasses view index (default 5
+         *  Balanced Colored Red Blue)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param configuration The key `configuration`: configuration?: stereoPair|centerRight|centerLeft
+         * @param sceneDepth The key `sceneDepth`: sceneDepth? (% of comp width, default 3)
+         * @param convergence The key `convergence`: convergence?: bool
+         * @param convergenceOf The key `convergenceOf`: convergenceOf?: poi|zoom
+         * @param zOffset The key `zOffset`: zOffset?
+         * @param view3d The key `view3d`: view3d?: 3D Glasses view index (default 5 Balanced Colored Red Blue)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun stereoRigStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            configuration: StereoRigConfiguration? = null,
+            sceneDepth: JSONValue? = null,
+            convergence: Boolean? = null,
+            convergenceOf: StereoRigConvergenceOf? = null,
+            zOffset: JSONValue? = null,
+            view3d: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "camera.stereoRig",
+                extra,
+                "comp" to comp?.jsonValue,
+                "configuration" to configuration?.jsonValue,
+                "sceneDepth" to sceneDepth?.jsonValue,
+                "convergence" to convergence?.jsonValue,
+                "convergenceOf" to convergenceOf?.jsonValue,
+                "zOffset" to zOffset?.jsonValue,
+                "view3d" to view3d?.jsonValue,
+            )
+    }
 }

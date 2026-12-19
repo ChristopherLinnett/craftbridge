@@ -109,4 +109,101 @@ public class PathsCommands internal constructor(
             "prop" to prop?.jsonValue,
             "loop" to loop?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Nulls Follow Points. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, path?|prop?, pins?: [uid | name…]} → a null per vertex (or puppet pin)
+         *  following it (Position expressions)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param path The key `path`: path?|prop?
+         * @param prop The key `prop`: path?|prop?
+         * @param pins The key `pins`: pins?: [uid | name…]
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun nullsFollowPointsStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            path: JSONValue? = null,
+            prop: JSONValue? = null,
+            pins: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "paths.nullsFollowPoints",
+                extra,
+                "layer" to layer?.jsonValue,
+                "path" to path?.jsonValue,
+                "prop" to prop?.jsonValue,
+                "pins" to pins?.jsonValue,
+            )
+
+        /**
+         * Points Follow Nulls. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, path?|prop?, pins?: [uid | name…]} → a null per vertex (or Position /
+         *  Advanced puppet pin); the path (pins) follow them (expressions)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param path The key `path`: path?|prop?
+         * @param prop The key `prop`: path?|prop?
+         * @param pins The key `pins`: pins?: [uid | name…]
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun pointsFollowNullsStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            path: JSONValue? = null,
+            prop: JSONValue? = null,
+            pins: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "paths.pointsFollowNulls",
+                extra,
+                "layer" to layer?.jsonValue,
+                "path" to path?.jsonValue,
+                "prop" to prop?.jsonValue,
+                "pins" to pins?.jsonValue,
+            )
+
+        /**
+         * Trace Path. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, path?|prop?, loop?: bool} → a null moving along the path (Progress slider)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param path The key `path`: path?|prop?
+         * @param prop The key `prop`: path?|prop?
+         * @param loop The key `loop`: loop?: bool
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun tracePathStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            path: JSONValue? = null,
+            prop: JSONValue? = null,
+            loop: Boolean? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "paths.tracePath",
+                extra,
+                "layer" to layer?.jsonValue,
+                "path" to path?.jsonValue,
+                "prop" to prop?.jsonValue,
+                "loop" to loop?.jsonValue,
+            )
+    }
 }

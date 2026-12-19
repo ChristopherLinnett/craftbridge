@@ -309,4 +309,301 @@ public class FootageCommands internal constructor(
             "time" to time?.jsonValue,
             "frame" to frame?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Check Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {items?: [id], wait?} — look for every footage file (in the background unless `wait`)
+         *  and flag missing items
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param items The key `items`: items?: [id]
+         * @param wait The key `wait`: wait?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun checkStep(
+            vararg namedOnly: NamedArguments,
+            items: JSONValue? = null,
+            wait: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "footage.check",
+                extra,
+                "items" to items?.jsonValue,
+                "wait" to wait?.jsonValue,
+            )
+
+        /**
+         * Clear In and Out. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun clearInOutStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "footage.clearInOut",
+                extra,
+            )
+
+        /**
+         * Footage Panel State. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun infoStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "footage.info",
+                extra,
+            )
+
+        /**
+         * Missing Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {} → {missing: [{item, name, path}]}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun missingStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "footage.missing",
+                extra,
+            )
+
+        /**
+         * Open in Footage Panel. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {item: id|name}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param item The key `item`: item: id|name
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun openStep(
+            vararg namedOnly: NamedArguments,
+            item: ItemReference,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "footage.open",
+                extra,
+                "item" to item.jsonValue,
+            )
+
+        /**
+         * Overlay Edit. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {item?, comp?, in? (s), out? (s), at? (comp s; default the current time)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param item The key `item`: item?
+         * @param comp The key `comp`: comp?
+         * @param in The key `in`: in? (s)
+         * @param out The key `out`: out? (s)
+         * @param at The key `at`: at? (comp s; default the current time)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun overlayEditStep(
+            vararg namedOnly: NamedArguments,
+            item: JSONValue? = null,
+            comp: JSONValue? = null,
+            `in`: Double? = null,
+            out: Double? = null,
+            at: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "footage.overlayEdit",
+                extra,
+                "item" to item?.jsonValue,
+                "comp" to comp?.jsonValue,
+                "in" to `in`?.jsonValue,
+                "out" to out?.jsonValue,
+                "at" to at?.jsonValue,
+            )
+
+        /**
+         * Relink Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {item, path} — point a footage item at its file's new location (keeps the
+         *  interpretation) and relink the other missing files found in the same place
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param item The key `item`: item
+         * @param path The key `path`: path
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun relinkStep(
+            vararg namedOnly: NamedArguments,
+            item: JSONValue,
+            path: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "footage.relink",
+                extra,
+                "item" to item.jsonValue,
+                "path" to path.jsonValue,
+            )
+
+        /**
+         * Reload Changed Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {} — reload the footage whose file changed on disk since it was last seen (size or
+         *  modification time; Settings ▸ Import ▸ Automatically Reload Footage runs this in the background; image sequences only with
+         *  All Footage); files seen for the first time are only remembered. Returns {files, reloaded}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun reloadChangedStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "footage.reloadChanged",
+                extra,
+            )
+
+        /**
+         * Ripple Insert Edit. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {item?, comp?, in? (s), out? (s), at? (comp s; default the current time)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param item The key `item`: item?
+         * @param comp The key `comp`: comp?
+         * @param in The key `in`: in? (s)
+         * @param out The key `out`: out? (s)
+         * @param at The key `at`: at? (comp s; default the current time)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun rippleInsertEditStep(
+            vararg namedOnly: NamedArguments,
+            item: JSONValue? = null,
+            comp: JSONValue? = null,
+            `in`: Double? = null,
+            out: Double? = null,
+            at: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "footage.rippleInsertEdit",
+                extra,
+                "item" to item?.jsonValue,
+                "comp" to comp?.jsonValue,
+                "in" to `in`?.jsonValue,
+                "out" to out?.jsonValue,
+                "at" to at?.jsonValue,
+            )
+
+        /**
+         * Set In Point. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {time? | frame? (default: the panel's time)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param time The key `time`: time? | frame? (default: the panel's time)
+         * @param frame The key `frame`: time? | frame? (default: the panel's time)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setInStep(
+            vararg namedOnly: NamedArguments,
+            time: JSONValue? = null,
+            frame: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "footage.setIn",
+                extra,
+                "time" to time?.jsonValue,
+                "frame" to frame?.jsonValue,
+            )
+
+        /**
+         * Set Out Point. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {time? | frame? (default: the panel's time)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param time The key `time`: time? | frame? (default: the panel's time)
+         * @param frame The key `frame`: time? | frame? (default: the panel's time)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setOutStep(
+            vararg namedOnly: NamedArguments,
+            time: JSONValue? = null,
+            frame: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "footage.setOut",
+                extra,
+                "time" to time?.jsonValue,
+                "frame" to frame?.jsonValue,
+            )
+
+        /**
+         * Footage Panel Time. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {time? (s, source) | frame?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param time The key `time`: time? (s, source) | frame?
+         * @param frame The key `frame`: time? (s, source) | frame?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setTimeStep(
+            vararg namedOnly: NamedArguments,
+            time: JSONValue? = null,
+            frame: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "footage.setTime",
+                extra,
+                "time" to time?.jsonValue,
+                "frame" to frame?.jsonValue,
+            )
+    }
 }

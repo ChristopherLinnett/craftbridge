@@ -104,4 +104,46 @@ extension EffectsEngine.ScopesCommands {
             extra: extra
         )
     }
+
+    /// Video Scopes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, time?|frame?, scope?: waveformRgb|waveformLuma|waveformYc|vectorscopeYuv|vectorscopeHls|histogram|paradeRgb|paradeYuv, standard?: rec601|rec709|rec2020, float?, clamp?, size?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - time: The key `time`: time?|frame?
+    ///   - frame: The key `frame`: time?|frame?
+    ///   - scope: The key `scope`: scope?: waveformRgb|waveformLuma|waveformYc|vectorscopeYuv|vectorscopeHls|histogram|paradeRgb|paradeYuv
+    ///   - standard: The key `standard`: standard?: rec601|rec709|rec2020
+    ///   - float: The key `float`: float?
+    ///   - clamp: The key `clamp`: clamp?
+    ///   - size: The key `size`: size?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func analyzeStep(
+        comp: JSONValue? = nil,
+        time: JSONValue? = nil,
+        frame: JSONValue? = nil,
+        scope: AnalyzeScope? = nil,
+        standard: AnalyzeStandard? = nil,
+        float: JSONValue? = nil,
+        clamp: JSONValue? = nil,
+        size: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "scopes.analyze",
+            [
+                "comp": comp?.jsonValue,
+                "time": time?.jsonValue,
+                "frame": frame?.jsonValue,
+                "scope": scope?.jsonValue,
+                "standard": standard?.jsonValue,
+                "float": float?.jsonValue,
+                "clamp": clamp?.jsonValue,
+                "size": size?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
 }

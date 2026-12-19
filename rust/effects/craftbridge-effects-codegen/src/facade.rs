@@ -33,6 +33,17 @@ pub(crate) const THROWS_DOC: &str = "Whatever the engine refuses the call with."
 pub(crate) const WORD_DOC: &str = "The word the engine takes for this value.";
 pub(crate) const FROM_WORD_DOC: &str = "The value of a word, one listed here or one the engine added since; the engine checks it.";
 
+/// What names a command's step: its method's name and this, `newTextStep`.
+pub(crate) const STEP_SUFFIX: &str = "Step";
+
+/// The type the SDKs define for a step of `run` or `engine.batch`, under one name in both languages.
+pub(crate) const STEP_TYPE: &str = "RunStep";
+
+/// What documents a step, the same for every command: its keys are its call's, and it makes no call.
+pub(crate) const STEP_DOC: &str =
+    "The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.";
+pub(crate) const STEP_RETURNS_DOC: &str = "The step, to put in the list `run` or `engine.batch` takes.";
+
 /// What a namespace's type is named: its path in upper camel case and this, `LayerMaskCommands`.
 const TYPE_SUFFIX: &str = "Commands";
 
@@ -94,6 +105,8 @@ pub(crate) struct Method {
     pub(crate) id: String,
     /// The method's name, in lower camel case: `motionBlur`.
     pub(crate) name: String,
+    /// The name of its step constructor, in lower camel case: `motionBlurStep`.
+    pub(crate) step: String,
     /// The first sentence of its documentation: the registry's label.
     pub(crate) summary: String,
     /// The rest of its documentation: the registry's `params` text, on one line.
@@ -209,6 +222,7 @@ fn method_of(command: &Command, last: &str, namespace: &str) -> Result<Method, S
     }
     Ok(Method {
         id: id.clone(),
+        step: format!("{name}{STEP_SUFFIX}"),
         name,
         summary: format!("{}.", one_line(label).trim_end_matches('.')),
         detail: format!("The engine describes its parameters as: {}", one_line(params)),
@@ -269,7 +283,13 @@ fn check_names(namespaces: &[Namespace]) -> Result<(), String> {
         }
     }
     for namespace in namespaces {
-        let methods: Vec<(&str, String)> = namespace.methods.iter().map(|method| (method.name.as_str(), format!("command `{}`", method.id))).collect();
+        let methods: Vec<(&str, String)> = namespace
+            .methods
+            .iter()
+            .flat_map(|method| {
+                [(method.name.as_str(), format!("command `{}`", method.id)), (method.step.as_str(), format!("the step of command `{}`", method.id))]
+            })
+            .collect();
         let enums = namespace.enums.iter().map(|each| (each.name.as_str(), format!("the enum of `{}` key `{}`", each.id, each.key))).collect();
         for members in [methods, enums] {
             first_clash(members).map_or(Ok(()), |(name, one, other)| Err(format!("{one} and {other} take the same name `{name}` in `{}`", namespace.path)))?;
@@ -429,13 +449,15 @@ pub(crate) fn assert_facade_names_are_refused(check: fn(&[Namespace]) -> Result<
     assert!(error.contains("`EffectsEngine`"), "{error}");
     let error = refusal(check, &[Command::of("a.jSON", "J", vec![Key::of("value", false, kind.clone())])]);
     assert!(error.contains("`JSONValue`"), "{error}");
-    let error = refusal(check, &[Command::of("a.craft", "C", vec![Key::of("color", false, kind)])]);
+    let error = refusal(check, &[Command::of("a.craft", "C", vec![Key::of("color", false, kind.clone())])]);
     assert!(error.contains("`CraftColor`"), "{error}");
+    let error = refusal(check, &[Command::of("a.run", "R", vec![Key::of("step", false, kind)])]);
+    assert!(error.contains("`RunStep`"), "{error}");
 }
 
 /// Test-only: the pin's promise proved against a renderer: one file per namespace, one call per
 /// command an app can call (`call_marker` is the language's spelling of a method), and each such
-/// command's id written on exactly one id line, which both layouts indent alike, while the id of a
+/// command's id written on exactly two id lines, the call's and its step's, which both layouts indent alike or deeper, while the id of a
 /// command no app can call is written on none. The rendered files come back for a test to weigh
 /// whatever else its language bans.
 #[cfg(test)]
@@ -449,7 +471,7 @@ pub(crate) fn assert_pin_emitted_once(render: fn(&[Namespace]) -> Vec<(String, S
     for command in &commands {
         let needle = format!("            \"{}\",\n", command.id);
         let lines = emitted.iter().map(|(_, text)| text.matches(&needle).count()).sum::<usize>();
-        assert_eq!(lines, usize::from(command.callable()), "{} is callable: {}", command.id, command.callable());
+        assert_eq!(lines, 2 * usize::from(command.callable()), "{} is callable: {}", command.id, command.callable());
     }
     emitted
 }
@@ -684,6 +706,17 @@ mod tests {
         assert!(
             property.contains("`view.3d`") && property.contains("`view.view3d`") && property.contains("`view3d`") && property.contains("`view`"),
             "{property}"
+        );
+    }
+
+    #[test]
+    fn a_command_has_a_step_named_after_it_and_no_other_member_may_take_that_name() {
+        let namespaces = plan(&[command("layer.newText", vec![])]).unwrap();
+        assert_eq!(namespaces.first().unwrap().methods.first().unwrap().step, "newTextStep");
+        let error = plan(&[command("layer.newText", vec![]), command("layer.newTextStep", vec![])]).err().unwrap_or_default();
+        assert!(
+            error.contains("the step of command `layer.newText`") && error.contains("command `layer.newTextStep`") && error.contains("`newTextStep`"),
+            "{error}"
         );
     }
 

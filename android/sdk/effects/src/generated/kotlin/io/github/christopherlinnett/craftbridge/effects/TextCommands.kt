@@ -497,4 +497,387 @@ public class TextCommands internal constructor(
             "start" to start.jsonValue,
             "end" to end?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Add Text Selector. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, animator?: uid|index (1-based; a uid match wins over an index), kind:
+         *  range|wiggly|expression}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param animator The key `animator`: animator?: uid|index (1-based; a uid match wins over an index)
+         * @param kind The key `kind`: kind: range|wiggly|expression
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun addSelectorStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            animator: ItemReference? = null,
+            kind: AddSelectorKind,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "text.addSelector",
+                extra,
+                "layer" to layer?.jsonValue,
+                "animator" to animator?.jsonValue,
+                "kind" to kind.jsonValue,
+            )
+
+        /**
+         * Variable Font Axes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, axis?: tag|name (omit to list the font's axes), animator?: uid|index
+         *  (1-based; a uid match wins over an index)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param axis The key `axis`: axis?: tag|name (omit to list the font's axes)
+         * @param animator The key `animator`: animator?: uid|index (1-based; a uid match wins over an index)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun animatorFontAxesStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            axis: JSONValue? = null,
+            animator: ItemReference? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "text.animatorFontAxes",
+                extra,
+                "layer" to layer?.jsonValue,
+                "axis" to axis?.jsonValue,
+                "animator" to animator?.jsonValue,
+            )
+
+        /**
+         * Text Animator Properties. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun animatorPropertiesStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "text.animatorProperties",
+                extra,
+            )
+
+        /**
+         * Delete Text. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, direction?: backward|forward, word?, range?: [start, end], merge?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param direction The key `direction`: direction?: backward|forward
+         * @param word The key `word`: word?
+         * @param range The key `range`: range?: [start, end]
+         * @param merge The key `merge`: merge?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun deleteStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            direction: DeleteDirection? = null,
+            word: JSONValue? = null,
+            range: JSONValue? = null,
+            merge: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "text.delete",
+                extra,
+                "layer" to layer?.jsonValue,
+                "direction" to direction?.jsonValue,
+                "word" to word?.jsonValue,
+                "range" to range?.jsonValue,
+                "merge" to merge?.jsonValue,
+            )
+
+        /**
+         * Delete Text Around Selection. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
+         *  the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, before?, after?, bytes?, merge?} (input-method replacement: the characters
+         *  before and after the selection are deleted, the selection stays; bytes counts UTF-8 bytes)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param before The key `before`: before?
+         * @param after The key `after`: after?
+         * @param bytes The key `bytes`: bytes?
+         * @param merge The key `merge`: merge?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun deleteSurroundingStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            before: JSONValue? = null,
+            after: JSONValue? = null,
+            bytes: JSONValue? = null,
+            merge: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "text.deleteSurrounding",
+                extra,
+                "layer" to layer?.jsonValue,
+                "before" to before?.jsonValue,
+                "after" to after?.jsonValue,
+                "bytes" to bytes?.jsonValue,
+                "merge" to merge?.jsonValue,
+            )
+
+        /**
+         * Edit Text. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, select?: [anchor, caret]|"none", caret?, created?} → {layer, anchor, caret}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param select The key `select`: select?: [anchor, caret]|"none"
+         * @param caret The key `caret`: caret?
+         * @param created The key `created`: created?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun editStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            select: JSONValue? = null,
+            caret: JSONValue? = null,
+            created: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "text.edit",
+                extra,
+                "layer" to layer?.jsonValue,
+                "select" to select?.jsonValue,
+                "caret" to caret?.jsonValue,
+                "created" to created?.jsonValue,
+            )
+
+        /**
+         * Exit Text Editing. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun endEditStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "text.endEdit",
+                extra,
+            )
+
+        /**
+         * OpenType Features. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, font?, style?} → {family, style, features: [tags], options: {smallCaps,
+         *  superscript, stylisticSets: [n], fractions, …}} (what the font sets with its own glyphs)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param font The key `font`: font?
+         * @param style The key `style`: style?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun fontFeaturesStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            font: JSONValue? = null,
+            style: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "text.fontFeatures",
+                extra,
+                "layer" to layer?.jsonValue,
+                "font" to font?.jsonValue,
+                "style" to style?.jsonValue,
+            )
+
+        /**
+         * List Fonts. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {query?, variable?, rescan?} → {count, families: [{family, styles, origin:
+         *  bundled|system|user, variable, nativeName?}], added} (variable: only variable fonts; rescan picks up fonts installed since
+         *  launch)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param query The key `query`: query?
+         * @param variable The key `variable`: variable?
+         * @param rescan The key `rescan`: rescan?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun fontsStep(
+            vararg namedOnly: NamedArguments,
+            query: JSONValue? = null,
+            variable: JSONValue? = null,
+            rescan: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "text.fonts",
+                extra,
+                "query" to query?.jsonValue,
+                "variable" to variable?.jsonValue,
+                "rescan" to rescan?.jsonValue,
+            )
+
+        /**
+         * Type Text. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, text, range?: [start, end], merge?} (replaces the selection)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param text The key `text`: text
+         * @param range The key `range`: range?: [start, end]
+         * @param merge The key `merge`: merge?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun insertStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            text: JSONValue,
+            range: JSONValue? = null,
+            merge: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "text.insert",
+                extra,
+                "layer" to layer?.jsonValue,
+                "text" to text.jsonValue,
+                "range" to range?.jsonValue,
+                "merge" to merge?.jsonValue,
+            )
+
+        /**
+         * Move Text Caret. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {to:
+         *  left|right|wordLeft|wordRight|lineStart|lineEnd|up|down|paraStart|paraEnd|start|end, extend?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param to The key `to`: to: left|right|wordLeft|wordRight|lineStart|lineEnd|up|down|paraStart|paraEnd|start|end
+         * @param extend The key `extend`: extend?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun moveCaretStep(
+            vararg namedOnly: NamedArguments,
+            to: MoveCaretTo,
+            extend: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "text.moveCaret",
+                extra,
+                "to" to to.jsonValue,
+                "extend" to extend?.jsonValue,
+            )
+
+        /**
+         * Text Animation Presets. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun presetsStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "text.presets",
+                extra,
+            )
+
+        /**
+         * Remove All Text Animators. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layers?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layers The key `layers`: layers?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun removeAllAnimatorsStep(
+            vararg namedOnly: NamedArguments,
+            layers: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "text.removeAllAnimators",
+                extra,
+                "layers" to layers?.jsonValue,
+            )
+
+        /**
+         * Set Text Selection. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, start, end?} | {anchor, caret} | {select: "all"} (character indices)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param start The key `start`: start
+         * @param end The key `end`: end?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setSelectionStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            start: JSONValue,
+            end: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "text.setSelection",
+                extra,
+                "layer" to layer?.jsonValue,
+                "start" to start.jsonValue,
+                "end" to end?.jsonValue,
+            )
+    }
 }

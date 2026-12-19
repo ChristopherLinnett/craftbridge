@@ -40,6 +40,27 @@ extension EffectsEngine.PrefsCommands {
         )
     }
 
+    /// Get Setting. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {key?: e.g. general.undoLevels (omit for all settings)}
+    ///
+    /// - Parameters:
+    ///   - key: The key `key`: key?: e.g. general.undoLevels (omit for all settings)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func getStep(
+        key: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "prefs.get",
+            [
+                "key": key?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Open Settings.
     ///
     /// The engine describes its parameters as: {page?: general|startup|project|composition|previews|appearance|grids|labels|type|import|export|audio|disk|memory|video|3d|scripting}
@@ -62,6 +83,27 @@ extension EffectsEngine.PrefsCommands {
         )
     }
 
+    /// Open Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {page?: general|startup|project|composition|previews|appearance|grids|labels|type|import|export|audio|disk|memory|video|3d|scripting}
+    ///
+    /// - Parameters:
+    ///   - page: The key `page`: page?: general|startup|project|composition|previews|appearance|grids|labels|type|import|export|audio|disk|memory|video|3d|scripting
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func openStep(
+        page: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "prefs.open",
+            [
+                "page": page?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Settings Pages.
     ///
     /// The engine describes its parameters as: {}
@@ -73,6 +115,22 @@ extension EffectsEngine.PrefsCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "prefs.pages",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Settings Pages. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func pagesStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "prefs.pages",
             [:],
             extra: extra
@@ -101,6 +159,27 @@ extension EffectsEngine.PrefsCommands {
         )
     }
 
+    /// Reset Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {page?: general|labels|project|…}
+    ///
+    /// - Parameters:
+    ///   - page: The key `page`: page?: general|labels|project|…
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func resetStep(
+        page: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "prefs.reset",
+            [
+                "page": page?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Change Setting.
     ///
     /// The engine describes its parameters as: {key, value, values?: {key: value}}
@@ -119,6 +198,33 @@ extension EffectsEngine.PrefsCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "prefs.set",
+            [
+                "key": key.jsonValue,
+                "value": value.jsonValue,
+                "values": values?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Change Setting. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {key, value, values?: {key: value}}
+    ///
+    /// - Parameters:
+    ///   - key: The key `key`: key
+    ///   - value: The key `value`: value
+    ///   - values: The key `values`: values?: {key: value}
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setStep(
+        key: JSONValue,
+        value: JSONValue,
+        values: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "prefs.set",
             [
                 "key": key.jsonValue,

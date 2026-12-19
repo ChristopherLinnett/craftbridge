@@ -90,6 +90,22 @@ extension EffectsEngine.RotoCommands {
         )
     }
 
+    /// Stop Roto Brush. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func cancelStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "roto.cancel",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Remove Roto Brush Strokes.
     ///
     /// The engine describes its parameters as: {layer?, effect?, frame? (only this layer frame), kind?, object? (only this object's strokes)}
@@ -112,6 +128,39 @@ extension EffectsEngine.RotoCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "roto.clearStrokes",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect?.jsonValue,
+                "frame": frame?.jsonValue,
+                "kind": kind?.jsonValue,
+                "object": object?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Remove Roto Brush Strokes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect?, frame? (only this layer frame), kind?, object? (only this object's strokes)}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect?
+    ///   - frame: The key `frame`: frame? (only this layer frame)
+    ///   - kind: The key `kind`: kind?
+    ///   - object: The key `object`: object? (only this object's strokes)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func clearStrokesStep(
+        layer: JSONValue? = nil,
+        effect: JSONValue? = nil,
+        frame: JSONValue? = nil,
+        kind: JSONValue? = nil,
+        object: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "roto.clearStrokes",
             [
                 "layer": layer?.jsonValue,
@@ -152,6 +201,33 @@ extension EffectsEngine.RotoCommands {
         )
     }
 
+    /// Freeze. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect?, wait?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect?
+    ///   - wait: The key `wait`: wait?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func freezeStep(
+        layer: JSONValue? = nil,
+        effect: JSONValue? = nil,
+        wait: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "roto.freeze",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect?.jsonValue,
+                "wait": wait?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Roto Brush Models.
     ///
     /// The engine describes its parameters as: {}
@@ -163,6 +239,22 @@ extension EffectsEngine.RotoCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "roto.models",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Roto Brush Models. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func modelsStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "roto.models",
             [:],
             extra: extra
@@ -212,6 +304,48 @@ extension EffectsEngine.RotoCommands {
         )
     }
 
+    /// Roto Brush Options. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {diameter?, refineDiameter?, view?: alphaBoundary|alpha|alphaOverlay|none, overlayColor?: [r,g,b], overlayOpacity?, boundaryColor?: [r,g,b], autoPropagate?, object? (the object new strokes belong to, 0–31)}
+    ///
+    /// - Parameters:
+    ///   - diameter: The key `diameter`: diameter?
+    ///   - refineDiameter: The key `refineDiameter`: refineDiameter?
+    ///   - view: The key `view`: view?: alphaBoundary|alpha|alphaOverlay|none
+    ///   - overlayColor: The key `overlayColor`: overlayColor?: [r,g,b]
+    ///   - overlayOpacity: The key `overlayOpacity`: overlayOpacity?
+    ///   - boundaryColor: The key `boundaryColor`: boundaryColor?: [r,g,b]
+    ///   - autoPropagate: The key `autoPropagate`: autoPropagate?
+    ///   - object: The key `object`: object? (the object new strokes belong to, 0–31)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func optionsStep(
+        diameter: JSONValue? = nil,
+        refineDiameter: JSONValue? = nil,
+        view: OptionsView? = nil,
+        overlayColor: JSONValue? = nil,
+        overlayOpacity: JSONValue? = nil,
+        boundaryColor: JSONValue? = nil,
+        autoPropagate: JSONValue? = nil,
+        object: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "roto.options",
+            [
+                "diameter": diameter?.jsonValue,
+                "refineDiameter": refineDiameter?.jsonValue,
+                "view": view?.jsonValue,
+                "overlayColor": overlayColor?.jsonValue,
+                "overlayOpacity": overlayOpacity?.jsonValue,
+                "boundaryColor": boundaryColor?.jsonValue,
+                "autoPropagate": autoPropagate?.jsonValue,
+                "object": object?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Propagate Roto Brush.
     ///
     /// The engine describes its parameters as: {layer?, effect?, direction?: forward|backward|both, to? (layer frame: extend the span), wait?: block until done}
@@ -234,6 +368,39 @@ extension EffectsEngine.RotoCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "roto.propagate",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect?.jsonValue,
+                "direction": direction?.jsonValue,
+                "to": to?.jsonValue,
+                "wait": wait?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Propagate Roto Brush. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect?, direction?: forward|backward|both, to? (layer frame: extend the span), wait?: block until done}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect?
+    ///   - direction: The key `direction`: direction?: forward|backward|both
+    ///   - to: The key `to`: to? (layer frame: extend the span)
+    ///   - wait: The key `wait`: wait?: block until done
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func propagateStep(
+        layer: JSONValue? = nil,
+        effect: JSONValue? = nil,
+        direction: PropagateDirection? = nil,
+        to: JSONValue? = nil,
+        wait: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "roto.propagate",
             [
                 "layer": layer?.jsonValue,
@@ -277,6 +444,36 @@ extension EffectsEngine.RotoCommands {
         )
     }
 
+    /// Set Segmentation Span. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect?, start?, end? (layer frames)}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect?
+    ///   - start: The key `start`: start?
+    ///   - end: The key `end`: end? (layer frames)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func spanStep(
+        layer: JSONValue? = nil,
+        effect: JSONValue? = nil,
+        start: JSONValue? = nil,
+        end: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "roto.span",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect?.jsonValue,
+                "start": start?.jsonValue,
+                "end": end?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Roto Brush Status.
     ///
     /// The engine describes its parameters as: {layer?, effect?, frame? (layer frame: also report its matte), matte?: include the matte (RLE, base64), compute?: compute the frame if needed, compareTo?: RLE matte to report the IoU against}
@@ -301,6 +498,42 @@ extension EffectsEngine.RotoCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "roto.status",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect?.jsonValue,
+                "frame": frame?.jsonValue,
+                "matte": matte?.jsonValue,
+                "compute": compute?.jsonValue,
+                "compareTo": compareTo?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Roto Brush Status. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect?, frame? (layer frame: also report its matte), matte?: include the matte (RLE, base64), compute?: compute the frame if needed, compareTo?: RLE matte to report the IoU against}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect?
+    ///   - frame: The key `frame`: frame? (layer frame: also report its matte)
+    ///   - matte: The key `matte`: matte?: include the matte (RLE, base64)
+    ///   - compute: The key `compute`: compute?: compute the frame if needed
+    ///   - compareTo: The key `compareTo`: compareTo?: RLE matte to report the IoU against
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func statusStep(
+        layer: JSONValue? = nil,
+        effect: JSONValue? = nil,
+        frame: JSONValue? = nil,
+        matte: JSONValue? = nil,
+        compute: JSONValue? = nil,
+        compareTo: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "roto.status",
             [
                 "layer": layer?.jsonValue,
@@ -354,6 +587,45 @@ extension EffectsEngine.RotoCommands {
         )
     }
 
+    /// Roto Brush Stroke. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, kind?: fg|bg|refine|refineErase, points: [[x, y], …] (layer pixels), frame? (layer frame; default current), radius? (layer px; default the tool's diameter / 2), effect?, object? (0–31; default the current object: with a tracker each object is followed on its own and the mattes are united)}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - kind: The key `kind`: kind?: fg|bg|refine|refineErase
+    ///   - points: The key `points`: points: [[x, y], …] (layer pixels)
+    ///   - frame: The key `frame`: frame? (layer frame; default current)
+    ///   - radius: The key `radius`: radius? (layer px; default the tool's diameter / 2)
+    ///   - effect: The key `effect`: effect?
+    ///   - object: The key `object`: object? (0–31; default the current object: with a tracker each object is followed on its own and the mattes are united)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func strokeStep(
+        layer: JSONValue? = nil,
+        kind: StrokeKind? = nil,
+        points: JSONValue,
+        frame: JSONValue? = nil,
+        radius: JSONValue? = nil,
+        effect: JSONValue? = nil,
+        object: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "roto.stroke",
+            [
+                "layer": layer?.jsonValue,
+                "kind": kind?.jsonValue,
+                "points": points.jsonValue,
+                "frame": frame?.jsonValue,
+                "radius": radius?.jsonValue,
+                "effect": effect?.jsonValue,
+                "object": object?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Unfreeze.
     ///
     /// The engine describes its parameters as: {layer?, effect?}
@@ -370,6 +642,30 @@ extension EffectsEngine.RotoCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "roto.unfreeze",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Unfreeze. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func unfreezeStep(
+        layer: JSONValue? = nil,
+        effect: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "roto.unfreeze",
             [
                 "layer": layer?.jsonValue,

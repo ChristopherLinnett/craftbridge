@@ -40,6 +40,27 @@ extension EffectsEngine.EditCommands {
         )
     }
 
+    /// Clear. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func clearStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "edit.clear",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Copy.
     ///
     /// The engine describes its parameters as: {layers?} (layers in selection order; keyframes, effects or shape items when they are selected)
@@ -54,6 +75,27 @@ extension EffectsEngine.EditCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "edit.copy",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Copy. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?} (layers in selection order; keyframes, effects or shape items when they are selected)
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func copyStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "edit.copy",
             [
                 "layers": layers?.jsonValue
@@ -79,6 +121,22 @@ extension EffectsEngine.EditCommands {
         )
     }
 
+    /// Copy Expression Only. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func copyExpressionOnlyStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "edit.copyExpressionOnly",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Copy with Property Links.
     ///
     /// The engine describes its parameters as: {layers?} (selected properties, or layers, as expressions linking to the originals)
@@ -93,6 +151,27 @@ extension EffectsEngine.EditCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "edit.copyWithPropertyLinks",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Copy with Property Links. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?} (selected properties, or layers, as expressions linking to the originals)
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func copyWithPropertyLinksStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "edit.copyWithPropertyLinks",
             [
                 "layers": layers?.jsonValue
@@ -123,6 +202,27 @@ extension EffectsEngine.EditCommands {
         )
     }
 
+    /// Copy with Relative Property Links. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?} (like Copy with Property Links, using thisComp)
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func copyWithRelativePropertyLinksStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "edit.copyWithRelativePropertyLinks",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Cut.
     ///
     /// The engine describes its parameters as: {layers?} (layers in selection order; keyframes, effects or shape items when they are selected)
@@ -145,6 +245,27 @@ extension EffectsEngine.EditCommands {
         )
     }
 
+    /// Cut. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?} (layers in selection order; keyframes, effects or shape items when they are selected)
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func cutStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "edit.cut",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Deselect All.
     ///
     /// The engine describes its parameters as: {}
@@ -156,6 +277,22 @@ extension EffectsEngine.EditCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "edit.deselectAll",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Deselect All. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func deselectAllStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "edit.deselectAll",
             [:],
             extra: extra
@@ -187,6 +324,30 @@ extension EffectsEngine.EditCommands {
         )
     }
 
+    /// Duplicate. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?, merge?} (without layers: during a text edit the edited layer, else the selected effects, shape items or text animators, else the selected layers)
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - merge: The key `merge`: merge?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func duplicateStep(
+        layers: JSONValue? = nil,
+        merge: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "edit.duplicate",
+            [
+                "layers": layers?.jsonValue,
+                "merge": merge?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Extract Work Area.
     ///
     /// The engine describes its parameters as: {layers?}
@@ -201,6 +362,27 @@ extension EffectsEngine.EditCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "edit.extractWorkArea",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Extract Work Area. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func extractWorkAreaStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "edit.extractWorkArea",
             [
                 "layers": layers?.jsonValue
@@ -227,6 +409,33 @@ extension EffectsEngine.EditCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "edit.history",
+            [
+                "steps": steps?.jsonValue,
+                "redo": redo?.jsonValue,
+                "expect": expect?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// History. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {steps?: n (undo n steps), redo?: n, expect?: state id (refused when it is not the current state)}
+    ///
+    /// - Parameters:
+    ///   - steps: The key `steps`: steps?: n (undo n steps)
+    ///   - redo: The key `redo`: redo?: n
+    ///   - expect: The key `expect`: expect?: state id (refused when it is not the current state)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func historyStep(
+        steps: Double? = nil,
+        redo: Double? = nil,
+        expect: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "edit.history",
             [
                 "steps": steps?.jsonValue,
@@ -268,6 +477,36 @@ extension EffectsEngine.EditCommands {
         )
     }
 
+    /// Label. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {label: Red|Yellow|Aqua|…, layers?, keys?, target?: layers}
+    ///
+    /// - Parameters:
+    ///   - label: The key `label`: label: Red|Yellow|Aqua|…
+    ///   - layers: The key `layers`: layers?
+    ///   - keys: The key `keys`: keys?
+    ///   - target: The key `target`: target?: layers
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func labelStep(
+        label: JSONValue,
+        layers: JSONValue? = nil,
+        keys: JSONValue? = nil,
+        target: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "edit.label",
+            [
+                "label": label.jsonValue,
+                "layers": layers?.jsonValue,
+                "keys": keys?.jsonValue,
+                "target": target?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Lift Work Area.
     ///
     /// The engine describes its parameters as: {layers?}
@@ -290,6 +529,27 @@ extension EffectsEngine.EditCommands {
         )
     }
 
+    /// Lift Work Area. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func liftWorkAreaStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "edit.liftWorkArea",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Paste.
     ///
     /// The engine describes its parameters as: {} (layers above the topmost selected layer, in copy order; keyframes at the CTI, effects, shape items into the selected shape layers, or property links / expressions)
@@ -301,6 +561,22 @@ extension EffectsEngine.EditCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "edit.paste",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Paste. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {} (layers above the topmost selected layer, in copy order; keyframes at the CTI, effects, shape items into the selected shape layers, or property links / expressions)
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func pasteStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "edit.paste",
             [:],
             extra: extra
@@ -327,6 +603,36 @@ extension EffectsEngine.EditCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "edit.pasteReversedKeyframes",
+            [
+                "layers": layers?.jsonValue,
+                "prop": prop?.jsonValue,
+                "path": path?.jsonValue,
+                "time": time?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Paste Reversed Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?, prop?|path?, time?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - prop: The key `prop`: prop?|path?
+    ///   - path: The key `path`: prop?|path?
+    ///   - time: The key `time`: time?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func pasteReversedKeyframesStep(
+        layers: JSONValue? = nil,
+        prop: JSONValue? = nil,
+        path: JSONValue? = nil,
+        time: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "edit.pasteReversedKeyframes",
             [
                 "layers": layers?.jsonValue,
@@ -366,6 +672,33 @@ extension EffectsEngine.EditCommands {
         )
     }
 
+    /// Paste SVG as Shapes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {svg: SVG markup, name?, comp?} → {layer, skipped} (Edit ▸ Paste runs it for SVG on the system clipboard)
+    ///
+    /// - Parameters:
+    ///   - svg: The key `svg`: svg: SVG markup
+    ///   - name: The key `name`: name?
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func pasteSvgStep(
+        svg: JSONValue,
+        name: JSONValue? = nil,
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "edit.pasteSvg",
+            [
+                "svg": svg.jsonValue,
+                "name": name?.jsonValue,
+                "comp": comp?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Paste Text Formatting Only.
     ///
     /// The engine describes its parameters as: {layer?} (the copied text's formatting on the selected text or text layers)
@@ -380,6 +713,27 @@ extension EffectsEngine.EditCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "edit.pasteTextFormattingOnly",
+            [
+                "layer": layer?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Paste Text Formatting Only. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?} (the copied text's formatting on the selected text or text layers)
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func pasteTextFormattingOnlyStep(
+        layer: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "edit.pasteTextFormattingOnly",
             [
                 "layer": layer?.jsonValue
@@ -410,6 +764,27 @@ extension EffectsEngine.EditCommands {
         )
     }
 
+    /// Paste Text and Match Formatting. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {text?} (the clipboard's text in the style at the caret)
+    ///
+    /// - Parameters:
+    ///   - text: The key `text`: text?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func pasteTextMatchFormattingStep(
+        text: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "edit.pasteTextMatchFormatting",
+            [
+                "text": text?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Purge.
     ///
     /// The engine describes its parameters as: {what?: all|memoryAndDisk|memory|disk|3d|image|snapshot}
@@ -432,6 +807,27 @@ extension EffectsEngine.EditCommands {
         )
     }
 
+    /// Purge. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {what?: all|memoryAndDisk|memory|disk|3d|image|snapshot}
+    ///
+    /// - Parameters:
+    ///   - what: The key `what`: what?: all|memoryAndDisk|memory|disk|3d|image|snapshot
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func purgeStep(
+        what: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "edit.purge",
+            [
+                "what": what?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Undo.
     ///
     /// The engine describes its parameters as: {}
@@ -443,6 +839,22 @@ extension EffectsEngine.EditCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "edit.purgeUndo",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Undo. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func purgeUndoStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "edit.purgeUndo",
             [:],
             extra: extra
@@ -474,6 +886,30 @@ extension EffectsEngine.EditCommands {
         )
     }
 
+    /// Redo. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {steps?: how many (default 1; stops early when nothing is left to redo, the answer counts them), expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current state)}
+    ///
+    /// - Parameters:
+    ///   - steps: The key `steps`: steps?: how many (default 1; stops early when nothing is left to redo, the answer counts them)
+    ///   - expect: The key `expect`: expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current state)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func redoStep(
+        steps: JSONValue? = nil,
+        expect: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "edit.redo",
+            [
+                "steps": steps?.jsonValue,
+                "expect": expect?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Select All.
     ///
     /// The engine describes its parameters as: {}
@@ -491,6 +927,22 @@ extension EffectsEngine.EditCommands {
         )
     }
 
+    /// Select All. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func selectAllStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "edit.selectAll",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Select Label Group.
     ///
     /// The engine describes its parameters as: {}
@@ -502,6 +954,22 @@ extension EffectsEngine.EditCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "edit.selectLabelGroup",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Select Label Group. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func selectLabelGroupStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "edit.selectLabelGroup",
             [:],
             extra: extra
@@ -530,6 +998,27 @@ extension EffectsEngine.EditCommands {
         )
     }
 
+    /// Split Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func splitLayerStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "edit.splitLayer",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Undo.
     ///
     /// The engine describes its parameters as: {steps?: how many (default 1; stops early when the history runs out, the answer counts them), expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current state)}
@@ -546,6 +1035,30 @@ extension EffectsEngine.EditCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "edit.undo",
+            [
+                "steps": steps?.jsonValue,
+                "expect": expect?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Undo. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {steps?: how many (default 1; stops early when the history runs out, the answer counts them), expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current state)}
+    ///
+    /// - Parameters:
+    ///   - steps: The key `steps`: steps?: how many (default 1; stops early when the history runs out, the answer counts them)
+    ///   - expect: The key `expect`: expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current state)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func undoStep(
+        steps: JSONValue? = nil,
+        expect: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "edit.undo",
             [
                 "steps": steps?.jsonValue,

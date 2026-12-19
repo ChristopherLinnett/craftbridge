@@ -249,4 +249,215 @@ public class AnimCommands internal constructor(
             "path" to path.jsonValue,
             "name" to name?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Add Keyframe. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {} — keys the selected properties at the CTI
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun addKeyframeStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "anim.addKeyframe",
+                extra,
+            )
+
+        /**
+         * Apply Built-in Animation Preset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
+         *  the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {preset: id|name (see anim.builtinPresets), layers?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param preset The key `preset`: preset: id|name (see anim.builtinPresets)
+         * @param layers The key `layers`: layers?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun applyBuiltinPresetStep(
+            vararg namedOnly: NamedArguments,
+            preset: ItemReference,
+            layers: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "anim.applyBuiltinPreset",
+                extra,
+                "preset" to preset.jsonValue,
+                "layers" to layers?.jsonValue,
+            )
+
+        /**
+         * Apply Animation Preset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {path | preset, layers?} — saved effects and text animators are added to each layer,
+         *  with their keys at the CTI
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param path The key `path`: path | preset
+         * @param preset The key `preset`: path | preset
+         * @param layers The key `layers`: layers?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun applyPresetStep(
+            vararg namedOnly: NamedArguments,
+            path: JSONValue? = null,
+            preset: JSONValue? = null,
+            layers: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "anim.applyPreset",
+                extra,
+                "path" to path?.jsonValue,
+                "preset" to preset?.jsonValue,
+                "layers" to layers?.jsonValue,
+            )
+
+        /**
+         * Recent Animation Presets. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {index? | path?, layers?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param index The key `index`: index? | path?
+         * @param path The key `path`: index? | path?
+         * @param layers The key `layers`: layers?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun applyRecentPresetStep(
+            vararg namedOnly: NamedArguments,
+            index: JSONValue? = null,
+            path: JSONValue? = null,
+            layers: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "anim.applyRecentPreset",
+                extra,
+                "index" to index?.jsonValue,
+                "path" to path?.jsonValue,
+                "layers" to layers?.jsonValue,
+            )
+
+        /**
+         * Browse Presets. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun browsePresetsStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "anim.browsePresets",
+                extra,
+            )
+
+        /**
+         * Built-in Animation Presets. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {category?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param category The key `category`: category?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun builtinPresetsStep(
+            vararg namedOnly: NamedArguments,
+            category: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "anim.builtinPresets",
+                extra,
+                "category" to category?.jsonValue,
+            )
+
+        /**
+         * Clear Recent Presets. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun clearRecentPresetsStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "anim.clearRecentPresets",
+                extra,
+            )
+
+        /**
+         * Reveal Properties. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {kind: keyframes|animation|modified}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param kind The key `kind`: kind: keyframes|animation|modified
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun revealStep(
+            vararg namedOnly: NamedArguments,
+            kind: RevealKind,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "anim.reveal",
+                extra,
+                "kind" to kind.jsonValue,
+            )
+
+        /**
+         * Save Animation Preset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {path (.ecpreset), name?} — saves the selected properties/effects; a text animator
+         *  with a selected property is saved whole
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param path The key `path`: path (.ecpreset)
+         * @param name The key `name`: name?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun savePresetStep(
+            vararg namedOnly: NamedArguments,
+            path: JSONValue,
+            name: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "anim.savePreset",
+                extra,
+                "path" to path.jsonValue,
+                "name" to name?.jsonValue,
+            )
+    }
 }

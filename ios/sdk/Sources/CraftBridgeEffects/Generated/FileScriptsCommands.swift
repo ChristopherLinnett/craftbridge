@@ -34,4 +34,20 @@ extension EffectsEngine.FileScriptsCommands {
             extra: extra
         )
     }
+
+    /// List Scripts. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {} → [{name (`Folder/File.jsx` in a subfolder), panel, source: installed|sample|extension}]
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func listStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "file.scripts.list",
+            [:],
+            extra: extra
+        )
+    }
 }

@@ -46,6 +46,33 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
+    /// Add Comment. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, text?, group?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - text: The key `text`: text?
+    ///   - group: The key `group`: group?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func addCommentStep(
+        comp: JSONValue? = nil,
+        text: JSONValue? = nil,
+        group: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "essential.addComment",
+            [
+                "comp": comp?.jsonValue,
+                "text": text?.jsonValue,
+                "group": group?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Add Group.
     ///
     /// The engine describes its parameters as: {comp?, name?, index?}
@@ -64,6 +91,33 @@ extension EffectsEngine.EssentialCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "essential.addGroup",
+            [
+                "comp": comp?.jsonValue,
+                "name": name?.jsonValue,
+                "index": index?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Add Group. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, name?, index?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - name: The key `name`: name?
+    ///   - index: The key `index`: index?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func addGroupStep(
+        comp: JSONValue? = nil,
+        name: JSONValue? = nil,
+        index: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "essential.addGroup",
             [
                 "comp": comp?.jsonValue,
@@ -102,6 +156,33 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
+    /// Add Media Replacement. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer, name?, group?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer
+    ///   - name: The key `name`: name?
+    ///   - group: The key `group`: group?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func addMediaStep(
+        layer: JSONValue,
+        name: JSONValue? = nil,
+        group: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "essential.addMedia",
+            [
+                "layer": layer.jsonValue,
+                "name": name?.jsonValue,
+                "group": group?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Add Mirror.
     ///
     /// The engine describes its parameters as: {comp?, control, name?, group?, index?}
@@ -124,6 +205,39 @@ extension EffectsEngine.EssentialCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "essential.addMirror",
+            [
+                "comp": comp?.jsonValue,
+                "control": control.jsonValue,
+                "name": name?.jsonValue,
+                "group": group?.jsonValue,
+                "index": index?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Add Mirror. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, control, name?, group?, index?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - control: The key `control`: control
+    ///   - name: The key `name`: name?
+    ///   - group: The key `group`: group?
+    ///   - index: The key `index`: index?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func addMirrorStep(
+        comp: JSONValue? = nil,
+        control: JSONValue,
+        name: JSONValue? = nil,
+        group: JSONValue? = nil,
+        index: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "essential.addMirror",
             [
                 "comp": comp?.jsonValue,
@@ -182,6 +296,51 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
+    /// Add Property to Essential Graphics. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, layer?, path?|prop?: uid (default: the selected properties), name?, group?: control id, index?, as?: font (Source Text font family/style/size) | scale (uniform Scale), mirror?: bool (a property already present is added as a mirror; default true)}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - layer: The key `layer`: layer?
+    ///   - path: The key `path`: path?|prop?: uid (default: the selected properties)
+    ///   - prop: The key `prop`: path?|prop?: uid (default: the selected properties)
+    ///   - name: The key `name`: name?
+    ///   - group: The key `group`: group?: control id
+    ///   - index: The key `index`: index?
+    ///   - asValue: The key `as`: as?: font (Source Text font family/style/size) | scale (uniform Scale)
+    ///   - mirror: The key `mirror`: mirror?: bool (a property already present is added as a mirror; default true)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func addPropertyStep(
+        comp: JSONValue? = nil,
+        layer: JSONValue? = nil,
+        path: JSONValue? = nil,
+        prop: JSONValue? = nil,
+        name: JSONValue? = nil,
+        group: JSONValue? = nil,
+        index: JSONValue? = nil,
+        `as` asValue: JSONValue? = nil,
+        mirror: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "essential.addProperty",
+            [
+                "comp": comp?.jsonValue,
+                "layer": layer?.jsonValue,
+                "path": path?.jsonValue,
+                "prop": prop?.jsonValue,
+                "name": name?.jsonValue,
+                "group": group?.jsonValue,
+                "index": index?.jsonValue,
+                "as": asValue?.jsonValue,
+                "mirror": mirror?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Can Add Property to Essential Graphics.
     ///
     /// The engine describes its parameters as: {layer, path|prop, as?} → {ok, type?, reason?}
@@ -202,6 +361,36 @@ extension EffectsEngine.EssentialCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "essential.canAdd",
+            [
+                "layer": layer.jsonValue,
+                "path": path?.jsonValue,
+                "prop": prop?.jsonValue,
+                "as": asValue?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Can Add Property to Essential Graphics. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer, path|prop, as?} → {ok, type?, reason?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer
+    ///   - path: The key `path`: path|prop
+    ///   - prop: The key `prop`: path|prop
+    ///   - asValue: The key `as`: as?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func canAddStep(
+        layer: JSONValue,
+        path: JSONValue? = nil,
+        prop: JSONValue? = nil,
+        `as` asValue: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "essential.canAdd",
             [
                 "layer": layer.jsonValue,
@@ -241,6 +430,33 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
+    /// Essential Graphics Template. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, path (.ectemplate), name?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - path: The key `path`: path (.ectemplate)
+    ///   - name: The key `name`: name?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func exportTemplateStep(
+        comp: JSONValue? = nil,
+        path: JSONValue,
+        name: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "essential.exportTemplate",
+            [
+                "comp": comp?.jsonValue,
+                "path": path.jsonValue,
+                "name": name?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Essential Graphics Template.
     ///
     /// The engine describes its parameters as: {path (.ectemplate), comp?, addToComp?: bool}
@@ -269,6 +485,33 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
+    /// Essential Graphics Template. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path (.ectemplate), comp?, addToComp?: bool}
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path (.ectemplate)
+    ///   - comp: The key `comp`: comp?
+    ///   - addToComp: The key `addToComp`: addToComp?: bool
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func importTemplateStep(
+        path: JSONValue,
+        comp: JSONValue? = nil,
+        addToComp: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "essential.importTemplate",
+            [
+                "path": path.jsonValue,
+                "comp": comp?.jsonValue,
+                "addToComp": addToComp?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Essential Properties of a precomp layer.
     ///
     /// The engine describes its parameters as: {instance? | layer}
@@ -285,6 +528,30 @@ extension EffectsEngine.EssentialCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "essential.instance",
+            [
+                "instance": instance?.jsonValue,
+                "layer": layer?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Essential Properties of a precomp layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {instance? | layer}
+    ///
+    /// - Parameters:
+    ///   - instance: The key `instance`: instance? | layer
+    ///   - layer: The key `layer`: instance? | layer
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func instanceStep(
+        instance: JSONValue? = nil,
+        layer: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "essential.instance",
             [
                 "instance": instance?.jsonValue,
@@ -328,6 +595,39 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
+    /// Link Property to Control. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, control, layer?, path?|prop? (default: the selected property)}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - control: The key `control`: control
+    ///   - layer: The key `layer`: layer?
+    ///   - path: The key `path`: path?|prop? (default: the selected property)
+    ///   - prop: The key `prop`: path?|prop? (default: the selected property)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func linkPropertyStep(
+        comp: JSONValue? = nil,
+        control: JSONValue,
+        layer: JSONValue? = nil,
+        path: JSONValue? = nil,
+        prop: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "essential.linkProperty",
+            [
+                "comp": comp?.jsonValue,
+                "control": control.jsonValue,
+                "layer": layer?.jsonValue,
+                "path": path?.jsonValue,
+                "prop": prop?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Essential Graphics controls.
     ///
     /// The engine describes its parameters as: {comp?, supported?: bool}
@@ -344,6 +644,30 @@ extension EffectsEngine.EssentialCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "essential.list",
+            [
+                "comp": comp?.jsonValue,
+                "supported": supported?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Essential Graphics controls. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, supported?: bool}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - supported: The key `supported`: supported?: bool
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func listStep(
+        comp: JSONValue? = nil,
+        supported: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "essential.list",
             [
                 "comp": comp?.jsonValue,
@@ -384,6 +708,36 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
+    /// Move Control. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, control, group?: id (null = top level), index?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - control: The key `control`: control
+    ///   - group: The key `group`: group?: id (null = top level)
+    ///   - index: The key `index`: index?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func moveStep(
+        comp: JSONValue? = nil,
+        control: JSONValue,
+        group: JSONValue? = nil,
+        index: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "essential.move",
+            [
+                "comp": comp?.jsonValue,
+                "control": control.jsonValue,
+                "group": group?.jsonValue,
+                "index": index?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Push Override Values to Source.
     ///
     /// The engine describes its parameters as: {instance? | layer, control? (default: all overridden)}
@@ -412,6 +766,33 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
+    /// Push Override Values to Source. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {instance? | layer, control? (default: all overridden)}
+    ///
+    /// - Parameters:
+    ///   - instance: The key `instance`: instance? | layer
+    ///   - layer: The key `layer`: instance? | layer
+    ///   - control: The key `control`: control? (default: all overridden)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func pushToCompStep(
+        instance: JSONValue? = nil,
+        layer: JSONValue? = nil,
+        control: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "essential.pushToComp",
+            [
+                "instance": instance?.jsonValue,
+                "layer": layer?.jsonValue,
+                "control": control?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Remove Control.
     ///
     /// The engine describes its parameters as: {comp?, control}
@@ -428,6 +809,30 @@ extension EffectsEngine.EssentialCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "essential.remove",
+            [
+                "comp": comp?.jsonValue,
+                "control": control.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Remove Control. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, control}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - control: The key `control`: control
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func removeStep(
+        comp: JSONValue? = nil,
+        control: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "essential.remove",
             [
                 "comp": comp?.jsonValue,
@@ -465,6 +870,33 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
+    /// Rename Control. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, control, name}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - control: The key `control`: control
+    ///   - name: The key `name`: name
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func renameStep(
+        comp: JSONValue? = nil,
+        control: JSONValue,
+        name: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "essential.rename",
+            [
+                "comp": comp?.jsonValue,
+                "control": control.jsonValue,
+                "name": name.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Revert.
     ///
     /// The engine describes its parameters as: {instance? | layer, control? (default: all overridden)}
@@ -483,6 +915,33 @@ extension EffectsEngine.EssentialCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "essential.revert",
+            [
+                "instance": instance?.jsonValue,
+                "layer": layer?.jsonValue,
+                "control": control?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Revert. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {instance? | layer, control? (default: all overridden)}
+    ///
+    /// - Parameters:
+    ///   - instance: The key `instance`: instance? | layer
+    ///   - layer: The key `layer`: instance? | layer
+    ///   - control: The key `control`: control? (default: all overridden)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func revertStep(
+        instance: JSONValue? = nil,
+        layer: JSONValue? = nil,
+        control: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "essential.revert",
             [
                 "instance": instance?.jsonValue,
@@ -527,6 +986,39 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
+    /// Set Essential Property. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {instance? | layer, control: id|name, value | item (media)}
+    ///
+    /// - Parameters:
+    ///   - instance: The key `instance`: instance? | layer
+    ///   - layer: The key `layer`: instance? | layer
+    ///   - control: The key `control`: control: id|name
+    ///   - value: The key `value`: value | item (media)
+    ///   - item: The key `item`: value | item (media)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setStep(
+        instance: JSONValue? = nil,
+        layer: JSONValue? = nil,
+        control: ItemReference,
+        value: JSONValue? = nil,
+        item: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "essential.set",
+            [
+                "instance": instance?.jsonValue,
+                "layer": layer?.jsonValue,
+                "control": control.jsonValue,
+                "value": value?.jsonValue,
+                "item": item?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Essential Graphics Name.
     ///
     /// The engine describes its parameters as: {comp?, name}
@@ -543,6 +1035,30 @@ extension EffectsEngine.EssentialCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "essential.setName",
+            [
+                "comp": comp?.jsonValue,
+                "name": name.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Essential Graphics Name. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, name}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - name: The key `name`: name
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setNameStep(
+        comp: JSONValue? = nil,
+        name: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "essential.setName",
             [
                 "comp": comp?.jsonValue,
@@ -574,6 +1090,27 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
+    /// Primary Composition. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setPrimaryStep(
+        comp: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "essential.setPrimary",
+            [
+                "comp": comp.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Solo Supported Properties.
     ///
     /// The engine describes its parameters as: {on?}
@@ -588,6 +1125,27 @@ extension EffectsEngine.EssentialCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "essential.soloSupported",
+            [
+                "on": on?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Solo Supported Properties. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {on?}
+    ///
+    /// - Parameters:
+    ///   - on: The key `on`: on?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func soloSupportedStep(
+        on: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "essential.soloSupported",
             [
                 "on": on?.jsonValue
@@ -618,6 +1176,27 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
+    /// Read a template's manifest. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path}
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func templateInfoStep(
+        path: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "essential.templateInfo",
+            [
+                "path": path.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Unlink Property.
     ///
     /// The engine describes its parameters as: {comp?, control, layer?, path?|prop? (default: the selected property)}
@@ -640,6 +1219,39 @@ extension EffectsEngine.EssentialCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "essential.unlinkProperty",
+            [
+                "comp": comp?.jsonValue,
+                "control": control.jsonValue,
+                "layer": layer?.jsonValue,
+                "path": path?.jsonValue,
+                "prop": prop?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Unlink Property. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, control, layer?, path?|prop? (default: the selected property)}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - control: The key `control`: control
+    ///   - layer: The key `layer`: layer?
+    ///   - path: The key `path`: path?|prop? (default: the selected property)
+    ///   - prop: The key `prop`: path?|prop? (default: the selected property)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func unlinkPropertyStep(
+        comp: JSONValue? = nil,
+        control: JSONValue,
+        layer: JSONValue? = nil,
+        path: JSONValue? = nil,
+        prop: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "essential.unlinkProperty",
             [
                 "comp": comp?.jsonValue,

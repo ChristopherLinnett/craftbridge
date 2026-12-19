@@ -126,4 +126,52 @@ public class ScopesCommands internal constructor(
             "clamp" to clamp?.jsonValue,
             "size" to size?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Video Scopes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?, time?|frame?, scope?:
+         *  waveformRgb|waveformLuma|waveformYc|vectorscopeYuv|vectorscopeHls|histogram|paradeRgb|paradeYuv, standard?:
+         *  rec601|rec709|rec2020, float?, clamp?, size?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param time The key `time`: time?|frame?
+         * @param frame The key `frame`: time?|frame?
+         * @param scope The key `scope`: scope?:
+         *  waveformRgb|waveformLuma|waveformYc|vectorscopeYuv|vectorscopeHls|histogram|paradeRgb|paradeYuv
+         * @param standard The key `standard`: standard?: rec601|rec709|rec2020
+         * @param float The key `float`: float?
+         * @param clamp The key `clamp`: clamp?
+         * @param size The key `size`: size?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun analyzeStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            time: JSONValue? = null,
+            frame: JSONValue? = null,
+            scope: AnalyzeScope? = null,
+            standard: AnalyzeStandard? = null,
+            float: JSONValue? = null,
+            clamp: JSONValue? = null,
+            size: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "scopes.analyze",
+                extra,
+                "comp" to comp?.jsonValue,
+                "time" to time?.jsonValue,
+                "frame" to frame?.jsonValue,
+                "scope" to scope?.jsonValue,
+                "standard" to standard?.jsonValue,
+                "float" to float?.jsonValue,
+                "clamp" to clamp?.jsonValue,
+                "size" to size?.jsonValue,
+            )
+    }
 }

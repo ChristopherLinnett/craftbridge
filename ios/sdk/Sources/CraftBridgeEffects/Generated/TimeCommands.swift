@@ -66,6 +66,22 @@ extension EffectsEngine.TimeCommands {
         )
     }
 
+    /// Back 10 Frames. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func back10Step(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "time.back10",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Go to End.
     ///
     /// The engine describes its parameters as: {}
@@ -83,6 +99,22 @@ extension EffectsEngine.TimeCommands {
         )
     }
 
+    /// Go to End. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func endStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "time.end",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Forward 10 Frames.
     ///
     /// The engine describes its parameters as: {}
@@ -94,6 +126,22 @@ extension EffectsEngine.TimeCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "time.forward10",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Forward 10 Frames. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func forward10Step(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "time.forward10",
             [:],
             extra: extra
@@ -128,6 +176,33 @@ extension EffectsEngine.TimeCommands {
         )
     }
 
+    /// Go To. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {to: start|end|workStart|workEnd|layerIn|layerOut|nextInOut|prevInOut|nextKey|prevKey, prop?: uid, visible?: [{layer, prop}]}
+    ///
+    /// - Parameters:
+    ///   - to: The key `to`: to: start|end|workStart|workEnd|layerIn|layerOut|nextInOut|prevInOut|nextKey|prevKey
+    ///   - prop: The key `prop`: prop?: uid
+    ///   - visible: The key `visible`: visible?: [{layer, prop}]
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func goStep(
+        to: GoTo,
+        prop: JSONValue? = nil,
+        visible: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "time.go",
+            [
+                "to": to.jsonValue,
+                "prop": prop?.jsonValue,
+                "visible": visible?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Go to Layer In Point.
     ///
     /// The engine describes its parameters as: {}
@@ -139,6 +214,22 @@ extension EffectsEngine.TimeCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "time.layerIn",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Go to Layer In Point. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func layerInStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "time.layerIn",
             [:],
             extra: extra
@@ -162,6 +253,22 @@ extension EffectsEngine.TimeCommands {
         )
     }
 
+    /// Go to Layer Out Point. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func layerOutStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "time.layerOut",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Next Frame.
     ///
     /// The engine describes its parameters as: {}
@@ -179,6 +286,22 @@ extension EffectsEngine.TimeCommands {
         )
     }
 
+    /// Next Frame. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func nextFrameStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "time.nextFrame",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Go to Next In or Out Point.
     ///
     /// The engine describes its parameters as: {}
@@ -190,6 +313,22 @@ extension EffectsEngine.TimeCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "time.nextInOut",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Go to Next In or Out Point. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func nextInOutStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "time.nextInOut",
             [:],
             extra: extra
@@ -218,6 +357,27 @@ extension EffectsEngine.TimeCommands {
         )
     }
 
+    /// Go to Next Keyframe or Marker. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {visible?: [{layer, prop}] (only these properties' keys, as the Timeline shows them)}
+    ///
+    /// - Parameters:
+    ///   - visible: The key `visible`: visible?: [{layer, prop}] (only these properties' keys, as the Timeline shows them)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func nextKeyStep(
+        visible: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "time.nextKey",
+            [
+                "visible": visible?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Previous Frame.
     ///
     /// The engine describes its parameters as: {}
@@ -229,6 +389,22 @@ extension EffectsEngine.TimeCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "time.previousFrame",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Previous Frame. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func previousFrameStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "time.previousFrame",
             [:],
             extra: extra
@@ -252,6 +428,22 @@ extension EffectsEngine.TimeCommands {
         )
     }
 
+    /// Go to Previous In or Out Point. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func previousInOutStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "time.previousInOut",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Go to Previous Keyframe or Marker.
     ///
     /// The engine describes its parameters as: {visible?: [{layer, prop}]}
@@ -266,6 +458,27 @@ extension EffectsEngine.TimeCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "time.previousKey",
+            [
+                "visible": visible?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Go to Previous Keyframe or Marker. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {visible?: [{layer, prop}]}
+    ///
+    /// - Parameters:
+    ///   - visible: The key `visible`: visible?: [{layer, prop}]
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func previousKeyStep(
+        visible: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "time.previousKey",
             [
                 "visible": visible?.jsonValue
@@ -302,6 +515,33 @@ extension EffectsEngine.TimeCommands {
         )
     }
 
+    /// Go to Time. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {time? (s) | frame? | timecode?}
+    ///
+    /// - Parameters:
+    ///   - time: The key `time`: time? (s) | frame? | timecode?
+    ///   - frame: The key `frame`: time? (s) | frame? | timecode?
+    ///   - timecode: The key `timecode`: time? (s) | frame? | timecode?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setStep(
+        time: JSONValue? = nil,
+        frame: JSONValue? = nil,
+        timecode: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "time.set",
+            [
+                "time": time?.jsonValue,
+                "frame": frame?.jsonValue,
+                "timecode": timecode?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Go to Start.
     ///
     /// The engine describes its parameters as: {}
@@ -313,6 +553,22 @@ extension EffectsEngine.TimeCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "time.start",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Go to Start. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func startStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "time.start",
             [:],
             extra: extra
@@ -341,6 +597,27 @@ extension EffectsEngine.TimeCommands {
         )
     }
 
+    /// Step Frames. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {frames}
+    ///
+    /// - Parameters:
+    ///   - frames: The key `frames`: frames
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func stepStep(
+        frames: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "time.step",
+            [
+                "frames": frames.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Go to Work Area End.
     ///
     /// The engine describes its parameters as: {}
@@ -358,6 +635,22 @@ extension EffectsEngine.TimeCommands {
         )
     }
 
+    /// Go to Work Area End. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func workAreaEndStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "time.workAreaEnd",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Go to Work Area Start.
     ///
     /// The engine describes its parameters as: {}
@@ -369,6 +662,22 @@ extension EffectsEngine.TimeCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "time.workAreaStart",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Go to Work Area Start. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func workAreaStartStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "time.workAreaStart",
             [:],
             extra: extra

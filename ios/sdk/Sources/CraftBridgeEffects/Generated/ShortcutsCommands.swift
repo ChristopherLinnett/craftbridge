@@ -56,6 +56,22 @@ extension EffectsEngine.ShortcutsCommands {
         )
     }
 
+    /// Keyboard Shortcut Conflicts. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func conflictsStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "shortcuts.conflicts",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Export Keyboard Shortcuts.
     ///
     /// The engine describes its parameters as: {preset?, path?}
@@ -72,6 +88,30 @@ extension EffectsEngine.ShortcutsCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "shortcuts.export",
+            [
+                "preset": preset?.jsonValue,
+                "path": path?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Export Keyboard Shortcuts. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {preset?, path?}
+    ///
+    /// - Parameters:
+    ///   - preset: The key `preset`: preset?
+    ///   - path: The key `path`: path?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func exportStep(
+        preset: JSONValue? = nil,
+        path: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "shortcuts.export",
             [
                 "preset": preset?.jsonValue,
@@ -109,6 +149,33 @@ extension EffectsEngine.ShortcutsCommands {
         )
     }
 
+    /// Import Keyboard Shortcuts. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path? | preset?: exported document, name?}
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path? | preset?: exported document
+    ///   - preset: The key `preset`: path? | preset?: exported document
+    ///   - name: The key `name`: name?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func importStep(
+        path: JSONValue? = nil,
+        preset: JSONValue? = nil,
+        name: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "shortcuts.import",
+            [
+                "path": path?.jsonValue,
+                "preset": preset?.jsonValue,
+                "name": name?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// List Keyboard Shortcuts.
     ///
     /// The engine describes its parameters as: {query?, keys?, assigned?: bool}
@@ -127,6 +194,33 @@ extension EffectsEngine.ShortcutsCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "shortcuts.list",
+            [
+                "query": query?.jsonValue,
+                "keys": keys?.jsonValue,
+                "assigned": assigned?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// List Keyboard Shortcuts. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {query?, keys?, assigned?: bool}
+    ///
+    /// - Parameters:
+    ///   - query: The key `query`: query?
+    ///   - keys: The key `keys`: keys?
+    ///   - assigned: The key `assigned`: assigned?: bool
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func listStep(
+        query: JSONValue? = nil,
+        keys: JSONValue? = nil,
+        assigned: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "shortcuts.list",
             [
                 "query": query?.jsonValue,
@@ -168,6 +262,36 @@ extension EffectsEngine.ShortcutsCommands {
         )
     }
 
+    /// Keyboard Shortcut Preset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {op: select|new|duplicate|delete|rename, name?, from?, newName?}
+    ///
+    /// - Parameters:
+    ///   - op: The key `op`: op: select|new|duplicate|delete|rename
+    ///   - name: The key `name`: name?
+    ///   - from: The key `from`: from?
+    ///   - newName: The key `newName`: newName?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func presetStep(
+        op: PresetOp,
+        name: JSONValue? = nil,
+        from: JSONValue? = nil,
+        newName: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "shortcuts.preset",
+            [
+                "op": op.jsonValue,
+                "name": name?.jsonValue,
+                "from": from?.jsonValue,
+                "newName": newName?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Reset Keyboard Shortcuts.
     ///
     /// The engine describes its parameters as: {command?, params?}
@@ -184,6 +308,30 @@ extension EffectsEngine.ShortcutsCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "shortcuts.reset",
+            [
+                "command": command?.jsonValue,
+                "params": params?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Reset Keyboard Shortcuts. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {command?, params?}
+    ///
+    /// - Parameters:
+    ///   - command: The key `command`: command?
+    ///   - params: The key `params`: params?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func resetStep(
+        command: JSONValue? = nil,
+        params: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "shortcuts.reset",
             [
                 "command": command?.jsonValue,
@@ -211,6 +359,33 @@ extension EffectsEngine.ShortcutsCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "shortcuts.set",
+            [
+                "command": command.jsonValue,
+                "params": params?.jsonValue,
+                "keys": keys.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Set Keyboard Shortcut. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {command, params?, keys: "Cmd+Shift+K" | [keys] | null}
+    ///
+    /// - Parameters:
+    ///   - command: The key `command`: command
+    ///   - params: The key `params`: params?
+    ///   - keys: The key `keys`: keys: "Cmd+Shift+K" | [keys] | null
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setStep(
+        command: JSONValue,
+        params: JSONValue? = nil,
+        keys: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "shortcuts.set",
             [
                 "command": command.jsonValue,

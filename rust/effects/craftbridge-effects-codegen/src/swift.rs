@@ -13,7 +13,10 @@
 //! `EffectsEngine.command` they call through. It meets every Swift rule written code does, which the gate's
 //! Swift stages read it for: no force unwrap, `try!` or `fatalError`, so a call that fails throws.
 
-use crate::facade::{Dialect, ENGINE, EXTRA, EXTRA_DOC, EnumType, FROM_WORD_DOC, Method, Namespace, Param, RETURNS_DOC, THROWS_DOC, WORD_DOC, first_clash};
+use crate::facade::{
+    Dialect, ENGINE, EXTRA, EXTRA_DOC, EnumType, FROM_WORD_DOC, Method, Namespace, Param, RETURNS_DOC, STEP_DOC, STEP_RETURNS_DOC, STEP_TYPE, THROWS_DOC,
+    WORD_DOC, first_clash,
+};
 
 /// The words Swift refuses as a name, without backticks, in at least one place the facade writes one: a
 /// method, a property, an enum key's value (a static member), or a parameter's label or value, each settled
@@ -101,6 +104,7 @@ const NAMED_TYPES: &[&str] = &[
     "ItemReference",
     "JSONStringRepresentable",
     "JSONValue",
+    "RunStep",
     "Sendable",
     "String",
     "Vec2",
@@ -183,8 +187,12 @@ fn file(dialect: &dyn Dialect, namespace: &Namespace) -> String {
     text.push_str(&declaration);
     if !namespace.enums.is_empty() || !namespace.methods.is_empty() {
         text.push_str(&format!("\nextension EffectsEngine.{type_name} {{\n"));
-        let blocks: Vec<String> =
-            namespace.enums.iter().map(|each| enum_block(dialect, each)).chain(namespace.methods.iter().map(|method| method_block(dialect, method))).collect();
+        let blocks: Vec<String> = namespace
+            .enums
+            .iter()
+            .map(|each| enum_block(dialect, each))
+            .chain(namespace.methods.iter().flat_map(|method| [method_block(dialect, method), step_block(dialect, method)]))
+            .collect();
         text.push_str(&blocks.join("\n"));
         text.push_str("}\n");
     }
@@ -217,20 +225,51 @@ fn enum_block(dialect: &dyn Dialect, each: &EnumType) -> String {
 }
 
 fn method_block(dialect: &dyn Dialect, method: &Method) -> String {
-    let mut text = format!("    /// {}\n    ///\n    /// {}\n    ///\n", method.summary, method.detail);
+    let mut text = parameters_doc(dialect, method, &method.summary);
+    text.push_str(&format!("    /// - Returns: {RETURNS_DOC}\n    /// - Throws: {THROWS_DOC}\n"));
+    text.push_str(&format!("    public func {}(\n", dialect.escape(&method.name)));
+    text.push_str(&parameter_list(dialect, method));
+    text.push_str(&format!("\n    ) async throws -> JSONValue {{\n        try await self.{ENGINE}.command(\n"));
+    text.push_str(&command_arguments(dialect, method));
+    text.push_str("        )\n    }\n");
+    text
+}
+
+/// The command's step: a value of the SDK's step type holding the id and the keys a call of the method
+/// sends, written by the same lines, so a step and a call given the same arguments cannot differ.
+fn step_block(dialect: &dyn Dialect, method: &Method) -> String {
+    let mut text = parameters_doc(dialect, method, &format!("{} {STEP_DOC}", method.summary));
+    text.push_str(&format!("    /// - Returns: {STEP_RETURNS_DOC}\n"));
+    text.push_str(&format!("    public static func {}(\n", method.step));
+    text.push_str(&parameter_list(dialect, method));
+    text.push_str(&format!("\n    ) -> {STEP_TYPE} {{\n        {STEP_TYPE}(\n"));
+    text.push_str(&command_arguments(dialect, method));
+    text.push_str("        )\n    }\n");
+    text
+}
+
+/// A method's or a step's documentation down to its parameters: the same for both, but for the step's note.
+fn parameters_doc(dialect: &dyn Dialect, method: &Method, summary: &str) -> String {
+    let mut text = format!("    /// {summary}\n    ///\n    /// {}\n    ///\n", method.detail);
     let many = !method.params.is_empty();
     text.push_str(if many { "    /// - Parameters:\n" } else { "    /// - Parameter " });
     for param in &method.params {
         text.push_str(&format!("    ///   - {}: {}\n", binding(dialect, param).1, param.doc));
     }
     text.push_str(&if many { format!("    ///   - {EXTRA}: {EXTRA_DOC}\n") } else { format!("{EXTRA}: {EXTRA_DOC}\n") });
-    text.push_str(&format!("    /// - Returns: {RETURNS_DOC}\n    /// - Throws: {THROWS_DOC}\n"));
+    text
+}
+
+/// The parameters of a method or a step, one to a line, ending with `extra` and no line break.
+fn parameter_list(dialect: &dyn Dialect, method: &Method) -> String {
     let mut parameters: Vec<String> = method.params.iter().map(|param| parameter(dialect, param)).collect();
     parameters.push(format!("{EXTRA}: [String: JSONValue] = [:]"));
-    text.push_str(&format!("    public func {}(\n", dialect.escape(&method.name)));
-    text.push_str(&parameters.iter().map(|parameter| format!("        {parameter}")).collect::<Vec<_>>().join(",\n"));
-    text.push_str(&format!("\n    ) async throws -> JSONValue {{\n        try await self.{ENGINE}.command(\n"));
-    text.push_str(&format!("            \"{}\",\n", string_literal(&method.id)));
+    parameters.iter().map(|parameter| format!("        {parameter}")).collect::<Vec<_>>().join(",\n")
+}
+
+/// The arguments a call and a step both make their request of: the command's id, its keys, and `extra`.
+fn command_arguments(dialect: &dyn Dialect, method: &Method) -> String {
+    let mut text = format!("            \"{}\",\n", string_literal(&method.id));
     if method.params.is_empty() {
         text.push_str("            [:],\n");
     } else {
@@ -244,7 +283,7 @@ fn method_block(dialect: &dyn Dialect, method: &Method) -> String {
         }
         text.push_str("            ],\n");
     }
-    text.push_str(&format!("            {EXTRA}: {EXTRA}\n        )\n    }}\n"));
+    text.push_str(&format!("            {EXTRA}: {EXTRA}\n"));
     text
 }
 
@@ -320,6 +359,21 @@ mod tests {
             assert!(text.contains(wanted), "missing {wanted:?} in\n{text}");
         }
         assert!(text.starts_with(&crate::facade::header(COMMAND)), "{text}");
+    }
+
+    #[test]
+    fn a_step_is_a_static_function_sending_the_keys_of_its_call() {
+        let keys = vec![Key::of("text", false, KeyType::Str), Key::of("effect", true, KeyType::Ref)];
+        let text = text_of(&[Command::of("layer.newText", "New Text.", keys)], "LayerCommands.swift");
+        let call_body = "            \"layer.newText\",\n            [\n                \"text\": text?.jsonValue,\n                \"effect\": effect.jsonValue,\n            ],\n            extra: extra\n";
+        for wanted in [
+            "    public static func newTextStep(\n        text: String? = nil,\n        effect: ItemReference,\n        extra: [String: JSONValue] = [:]\n    ) -> RunStep {\n        RunStep(\n",
+            "    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.\n",
+            "    /// New Text. The same step as a call of this command makes",
+        ] {
+            assert!(text.contains(wanted), "missing {wanted:?} in\n{text}");
+        }
+        assert_eq!(text.matches(call_body).count(), 2, "the call and the step are made of the same lines: {text}");
     }
 
     #[test]

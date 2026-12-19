@@ -231,4 +231,190 @@ public class ShortcutsCommands internal constructor(
             "params" to params?.jsonValue,
             "keys" to keys.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Keyboard Shortcut Conflicts. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun conflictsStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "shortcuts.conflicts",
+                extra,
+            )
+
+        /**
+         * Export Keyboard Shortcuts. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {preset?, path?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param preset The key `preset`: preset?
+         * @param path The key `path`: path?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun exportStep(
+            vararg namedOnly: NamedArguments,
+            preset: JSONValue? = null,
+            path: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "shortcuts.export",
+                extra,
+                "preset" to preset?.jsonValue,
+                "path" to path?.jsonValue,
+            )
+
+        /**
+         * Import Keyboard Shortcuts. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {path? | preset?: exported document, name?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param path The key `path`: path? | preset?: exported document
+         * @param preset The key `preset`: path? | preset?: exported document
+         * @param name The key `name`: name?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun importStep(
+            vararg namedOnly: NamedArguments,
+            path: JSONValue? = null,
+            preset: JSONValue? = null,
+            name: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "shortcuts.import",
+                extra,
+                "path" to path?.jsonValue,
+                "preset" to preset?.jsonValue,
+                "name" to name?.jsonValue,
+            )
+
+        /**
+         * List Keyboard Shortcuts. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {query?, keys?, assigned?: bool}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param query The key `query`: query?
+         * @param keys The key `keys`: keys?
+         * @param assigned The key `assigned`: assigned?: bool
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun listStep(
+            vararg namedOnly: NamedArguments,
+            query: JSONValue? = null,
+            keys: JSONValue? = null,
+            assigned: Boolean? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "shortcuts.list",
+                extra,
+                "query" to query?.jsonValue,
+                "keys" to keys?.jsonValue,
+                "assigned" to assigned?.jsonValue,
+            )
+
+        /**
+         * Keyboard Shortcut Preset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {op: select|new|duplicate|delete|rename, name?, from?, newName?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param op The key `op`: op: select|new|duplicate|delete|rename
+         * @param name The key `name`: name?
+         * @param from The key `from`: from?
+         * @param newName The key `newName`: newName?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun presetStep(
+            vararg namedOnly: NamedArguments,
+            op: PresetOp,
+            name: JSONValue? = null,
+            from: JSONValue? = null,
+            newName: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "shortcuts.preset",
+                extra,
+                "op" to op.jsonValue,
+                "name" to name?.jsonValue,
+                "from" to from?.jsonValue,
+                "newName" to newName?.jsonValue,
+            )
+
+        /**
+         * Reset Keyboard Shortcuts. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {command?, params?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param command The key `command`: command?
+         * @param params The key `params`: params?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun resetStep(
+            vararg namedOnly: NamedArguments,
+            command: JSONValue? = null,
+            params: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "shortcuts.reset",
+                extra,
+                "command" to command?.jsonValue,
+                "params" to params?.jsonValue,
+            )
+
+        /**
+         * Set Keyboard Shortcut. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {command, params?, keys: "Cmd+Shift+K" | [keys] | null}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param command The key `command`: command
+         * @param params The key `params`: params?
+         * @param keys The key `keys`: keys: "Cmd+Shift+K" | [keys] | null
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setStep(
+            vararg namedOnly: NamedArguments,
+            command: JSONValue,
+            params: JSONValue? = null,
+            keys: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "shortcuts.set",
+                extra,
+                "command" to command.jsonValue,
+                "params" to params?.jsonValue,
+                "keys" to keys.jsonValue,
+            )
+    }
 }

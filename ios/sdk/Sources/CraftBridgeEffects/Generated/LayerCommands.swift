@@ -810,6 +810,48 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Add Footage to Comp. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {item: id|name, time? (s, where the layer starts), index? (1-based stack position; default above the selected layer), position? ([x, y] comp px; default the centre), duration? (s, for a still), in? (s, the In point in comp time; default the start), out? (s, the Out point; default the end of the footage or the comp; in must be before out), anchor? ([x, y] layer px; default the centre)}
+    ///
+    /// - Parameters:
+    ///   - item: The key `item`: item: id|name
+    ///   - time: The key `time`: time? (s, where the layer starts)
+    ///   - index: The key `index`: index? (1-based stack position; default above the selected layer)
+    ///   - position: The key `position`: position? ([x, y] comp px; default the centre)
+    ///   - duration: The key `duration`: duration? (s, for a still)
+    ///   - inValue: The key `in`: in? (s, the In point in comp time; default the start)
+    ///   - out: The key `out`: out? (s, the Out point; default the end of the footage or the comp; in must be before out)
+    ///   - anchor: The key `anchor`: anchor? ([x, y] layer px; default the centre)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func addItemStep(
+        item: ItemReference,
+        time: JSONValue? = nil,
+        index: JSONValue? = nil,
+        position: JSONValue? = nil,
+        duration: JSONValue? = nil,
+        `in` inValue: JSONValue? = nil,
+        out: JSONValue? = nil,
+        anchor: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.addItem",
+            [
+                "item": item.jsonValue,
+                "time": time?.jsonValue,
+                "index": index?.jsonValue,
+                "position": position?.jsonValue,
+                "duration": duration?.jsonValue,
+                "in": inValue?.jsonValue,
+                "out": out?.jsonValue,
+                "anchor": anchor?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Add Marker.
     ///
     /// The engine describes its parameters as: {layers?, time?, comment?}
@@ -828,6 +870,33 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.addMarker",
+            [
+                "layers": layers?.jsonValue,
+                "time": time?.jsonValue,
+                "comment": comment?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Add Marker. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?, time?, comment?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - time: The key `time`: time?
+    ///   - comment: The key `comment`: comment?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func addMarkerStep(
+        layers: JSONValue? = nil,
+        time: JSONValue? = nil,
+        comment: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.addMarker",
             [
                 "layers": layers?.jsonValue,
@@ -875,6 +944,42 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// New Mask. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, shape?: rect|ellipse|rounded|polygon|star, rect? [x,y,w,h] (layer space; a polygon or star fits its width), fitToLayer? (use the full image or video layer bounds instead of rect), roundness? (a rounded rectangle's corner radius in px; default 20), mode?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - shape: The key `shape`: shape?: rect|ellipse|rounded|polygon|star
+    ///   - rect: The key `rect`: rect? [x,y,w,h] (layer space; a polygon or star fits its width)
+    ///   - fitToLayer: The key `fitToLayer`: fitToLayer? (use the full image or video layer bounds instead of rect)
+    ///   - roundness: The key `roundness`: roundness? (a rounded rectangle's corner radius in px; default 20)
+    ///   - mode: The key `mode`: mode?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func addMaskStep(
+        layer: JSONValue? = nil,
+        shape: AddMaskShape? = nil,
+        rect: JSONValue? = nil,
+        fitToLayer: JSONValue? = nil,
+        roundness: JSONValue? = nil,
+        mode: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.addMask",
+            [
+                "layer": layer?.jsonValue,
+                "shape": shape?.jsonValue,
+                "rect": rect?.jsonValue,
+                "fitToLayer": fitToLayer?.jsonValue,
+                "roundness": roundness?.jsonValue,
+                "mode": mode?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Add (Shape).
     ///
     /// The engine describes its parameters as: {layer?, kind: group|rect|ellipse|star|polygon|path|fill|stroke|gfill|gstroke|trim|repeater|round|offset|pucker|twist|zigzag|wiggle|wiggler|merge|frontColor|bevelColor|sideColor|backColor, group?: uid|path, paint?: bool} → {uid, path} (frontColor…backColor: the group's Front / Bevel / Side / Back item, which colours that surface of every extruded paint in the group in Advanced 3D; merge with paint: Mode Add, below the last path or group, with the Tools bar's Stroke and Fill below it if no paint is there)
@@ -895,6 +1000,36 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.addShapeItem",
+            [
+                "layer": layer?.jsonValue,
+                "kind": kind.jsonValue,
+                "group": group?.jsonValue,
+                "paint": paint?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Add (Shape). The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, kind: group|rect|ellipse|star|polygon|path|fill|stroke|gfill|gstroke|trim|repeater|round|offset|pucker|twist|zigzag|wiggle|wiggler|merge|frontColor|bevelColor|sideColor|backColor, group?: uid|path, paint?: bool} → {uid, path} (frontColor…backColor: the group's Front / Bevel / Side / Back item, which colours that surface of every extruded paint in the group in Advanced 3D; merge with paint: Mode Add, below the last path or group, with the Tools bar's Stroke and Fill below it if no paint is there)
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - kind: The key `kind`: kind: group|rect|ellipse|star|polygon|path|fill|stroke|gfill|gstroke|trim|repeater|round|offset|pucker|twist|zigzag|wiggle|wiggler|merge|frontColor|bevelColor|sideColor|backColor
+    ///   - group: The key `group`: group?: uid|path
+    ///   - paint: The key `paint`: paint?: bool
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func addShapeItemStep(
+        layer: JSONValue? = nil,
+        kind: JSONValue,
+        group: JSONValue? = nil,
+        paint: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.addShapeItem",
             [
                 "layer": layer?.jsonValue,
@@ -934,6 +1069,33 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Animate Text. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, properties: [anchor|position|scale|skew|rotation|opacity|transformAll|lineAnchor|lineSpacing|characterOffset|characterValue|blur|fillColor|fillHue|fillSaturation|fillBrightness|fillOpacity|strokeColor|strokeHue|strokeSaturation|strokeBrightness|strokeOpacity|strokeWidth|tracking|frontColor|bevelColor|sideColor|backColor|perChar3d], name?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - properties: The key `properties`: properties: [anchor|position|scale|skew|rotation|opacity|transformAll|lineAnchor|lineSpacing|characterOffset|characterValue|blur|fillColor|fillHue|fillSaturation|fillBrightness|fillOpacity|strokeColor|strokeHue|strokeSaturation|strokeBrightness|strokeOpacity|strokeWidth|tracking|frontColor|bevelColor|sideColor|backColor|perChar3d]
+    ///   - name: The key `name`: name?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func addTextAnimatorStep(
+        layer: JSONValue? = nil,
+        properties: JSONValue,
+        name: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.addTextAnimator",
+            [
+                "layer": layer?.jsonValue,
+                "properties": properties.jsonValue,
+                "name": name?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Add Property.
     ///
     /// The engine describes its parameters as: {layer?, animator?: uid|index (1-based; a uid match wins over an index), property: (see layer.addTextAnimator)}
@@ -952,6 +1114,33 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.addTextAnimatorProperty",
+            [
+                "layer": layer?.jsonValue,
+                "animator": animator?.jsonValue,
+                "property": property.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Add Property. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, animator?: uid|index (1-based; a uid match wins over an index), property: (see layer.addTextAnimator)}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - animator: The key `animator`: animator?: uid|index (1-based; a uid match wins over an index)
+    ///   - property: The key `property`: property: (see layer.addTextAnimator)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func addTextAnimatorPropertyStep(
+        layer: JSONValue? = nil,
+        animator: ItemReference? = nil,
+        property: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.addTextAnimatorProperty",
             [
                 "layer": layer?.jsonValue,
@@ -990,6 +1179,33 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Add Text Selector. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, animator?: uid|index (1-based; a uid match wins over an index), kind: range|wiggly|expression}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - animator: The key `animator`: animator?: uid|index (1-based; a uid match wins over an index)
+    ///   - kind: The key `kind`: kind: range|wiggly|expression
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func addTextSelectorStep(
+        layer: JSONValue? = nil,
+        animator: ItemReference? = nil,
+        kind: AddTextSelectorKind,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.addTextSelector",
+            [
+                "layer": layer?.jsonValue,
+                "animator": animator?.jsonValue,
+                "kind": kind.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Align Layers.
     ///
     /// The engine describes its parameters as: {edge: left|hcenter|right|top|vcenter|bottom, to?: composition|selection (default composition), layers?}
@@ -1008,6 +1224,33 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.align",
+            [
+                "edge": edge.jsonValue,
+                "to": to?.jsonValue,
+                "layers": layers?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Align Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {edge: left|hcenter|right|top|vcenter|bottom, to?: composition|selection (default composition), layers?}
+    ///
+    /// - Parameters:
+    ///   - edge: The key `edge`: edge: left|hcenter|right|top|vcenter|bottom
+    ///   - to: The key `to`: to?: composition|selection (default composition)
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func alignStep(
+        edge: AlignEdge,
+        to: AlignTo? = nil,
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.align",
             [
                 "edge": edge.jsonValue,
@@ -1052,6 +1295,39 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Align Video to Data. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, data?: data footage id|name, key?: time field, videoStart?: ISO date-time | hh:mm:ss | timecode | seconds (default: file creation time), dataStart? (comp s of the first sample, 0)}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - data: The key `data`: data?: data footage id|name
+    ///   - key: The key `key`: key?: time field
+    ///   - videoStart: The key `videoStart`: videoStart?: ISO date-time | hh:mm:ss | timecode | seconds (default: file creation time)
+    ///   - dataStart: The key `dataStart`: dataStart? (comp s of the first sample, 0)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func alignVideoToDataStep(
+        layer: JSONValue? = nil,
+        data: JSONValue? = nil,
+        key: JSONValue? = nil,
+        videoStart: JSONValue? = nil,
+        dataStart: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.alignVideoToData",
+            [
+                "layer": layer?.jsonValue,
+                "data": data?.jsonValue,
+                "key": key?.jsonValue,
+                "videoStart": videoStart?.jsonValue,
+                "dataStart": dataStart?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Apply Text Animation Preset.
     ///
     /// The engine describes its parameters as: {layer?, preset: typewriter|fadeUpCharacters|bounceInWords|trackingIn|scramble|blurIn|jitter|dropInLines}
@@ -1068,6 +1344,30 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.applyTextPreset",
+            [
+                "layer": layer?.jsonValue,
+                "preset": preset.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Apply Text Animation Preset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, preset: typewriter|fadeUpCharacters|bounceInWords|trackingIn|scramble|blurIn|jitter|dropInLines}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - preset: The key `preset`: preset: typewriter|fadeUpCharacters|bounceInWords|trackingIn|scramble|blurIn|jitter|dropInLines
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func applyTextPresetStep(
+        layer: JSONValue? = nil,
+        preset: ApplyTextPresetPreset,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.applyTextPreset",
             [
                 "layer": layer?.jsonValue,
@@ -1108,6 +1408,36 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Arrange. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?, to: front|forward|backward|back, index?, above?: layer}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - to: The key `to`: to: front|forward|backward|back
+    ///   - index: The key `index`: index?
+    ///   - above: The key `above`: above?: layer
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func arrangeStep(
+        layers: JSONValue? = nil,
+        to: ArrangeTo,
+        index: JSONValue? = nil,
+        above: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.arrange",
+            [
+                "layers": layers?.jsonValue,
+                "to": to.jsonValue,
+                "index": index?.jsonValue,
+                "above": above?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Auto-Orient.
     ///
     /// The engine describes its parameters as: {mode: off|alongPath|towardsCamera|towardsPointOfInterest, layers?}
@@ -1124,6 +1454,30 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.autoOrient",
+            [
+                "mode": mode.jsonValue,
+                "layers": layers?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Auto-Orient. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {mode: off|alongPath|towardsCamera|towardsPointOfInterest, layers?}
+    ///
+    /// - Parameters:
+    ///   - mode: The key `mode`: mode: off|alongPath|towardsCamera|towardsPointOfInterest
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func autoOrientStep(
+        mode: AutoOrientMode,
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.autoOrient",
             [
                 "mode": mode.jsonValue,
@@ -1165,6 +1519,54 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.autoTrace",
+            [
+                "layer": layer?.jsonValue,
+                "timeSpan": timeSpan?.jsonValue,
+                "channel": channel?.jsonValue,
+                "invert": invert?.jsonValue,
+                "blur": blur?.jsonValue,
+                "tolerance": tolerance?.jsonValue,
+                "threshold": threshold?.jsonValue,
+                "minimumArea": minimumArea?.jsonValue,
+                "cornerRoundness": cornerRoundness?.jsonValue,
+                "applyToNewLayer": applyToNewLayer?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Auto-trace. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, timeSpan?: currentFrame|workArea, channel?: alpha|red|green|blue|luminance, invert?, blur? (px, 1), tolerance? (px, 1), threshold? (%, 50), minimumArea? (px, 10), cornerRoundness? (%, 50), applyToNewLayer?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - timeSpan: The key `timeSpan`: timeSpan?: currentFrame|workArea
+    ///   - channel: The key `channel`: channel?: alpha|red|green|blue|luminance
+    ///   - invert: The key `invert`: invert?
+    ///   - blur: The key `blur`: blur? (px, 1)
+    ///   - tolerance: The key `tolerance`: tolerance? (px, 1)
+    ///   - threshold: The key `threshold`: threshold? (%, 50)
+    ///   - minimumArea: The key `minimumArea`: minimumArea? (px, 10)
+    ///   - cornerRoundness: The key `cornerRoundness`: cornerRoundness? (%, 50)
+    ///   - applyToNewLayer: The key `applyToNewLayer`: applyToNewLayer?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func autoTraceStep(
+        layer: JSONValue? = nil,
+        timeSpan: AutoTraceTimeSpan? = nil,
+        channel: AutoTraceChannel? = nil,
+        invert: JSONValue? = nil,
+        blur: JSONValue? = nil,
+        tolerance: JSONValue? = nil,
+        threshold: JSONValue? = nil,
+        minimumArea: JSONValue? = nil,
+        cornerRoundness: JSONValue? = nil,
+        applyToNewLayer: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.autoTrace",
             [
                 "layer": layer?.jsonValue,
@@ -1243,6 +1645,66 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Camera Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, name?, type?, preset?, zoom?, focalLength?, angleOfView?, dof?, focusDistance?, aperture?, fStop?, blurLevel?, position?, poi?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - name: The key `name`: name?
+    ///   - type: The key `type`: type?
+    ///   - preset: The key `preset`: preset?
+    ///   - zoom: The key `zoom`: zoom?
+    ///   - focalLength: The key `focalLength`: focalLength?
+    ///   - angleOfView: The key `angleOfView`: angleOfView?
+    ///   - dof: The key `dof`: dof?
+    ///   - focusDistance: The key `focusDistance`: focusDistance?
+    ///   - aperture: The key `aperture`: aperture?
+    ///   - fStop: The key `fStop`: fStop?
+    ///   - blurLevel: The key `blurLevel`: blurLevel?
+    ///   - position: The key `position`: position?
+    ///   - poi: The key `poi`: poi?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func cameraSettingsStep(
+        layer: JSONValue? = nil,
+        name: JSONValue? = nil,
+        type: JSONValue? = nil,
+        preset: JSONValue? = nil,
+        zoom: JSONValue? = nil,
+        focalLength: JSONValue? = nil,
+        angleOfView: JSONValue? = nil,
+        dof: JSONValue? = nil,
+        focusDistance: JSONValue? = nil,
+        aperture: JSONValue? = nil,
+        fStop: JSONValue? = nil,
+        blurLevel: JSONValue? = nil,
+        position: JSONValue? = nil,
+        poi: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.cameraSettings",
+            [
+                "layer": layer?.jsonValue,
+                "name": name?.jsonValue,
+                "type": type?.jsonValue,
+                "preset": preset?.jsonValue,
+                "zoom": zoom?.jsonValue,
+                "focalLength": focalLength?.jsonValue,
+                "angleOfView": angleOfView?.jsonValue,
+                "dof": dof?.jsonValue,
+                "focusDistance": focusDistance?.jsonValue,
+                "aperture": aperture?.jsonValue,
+                "fStop": fStop?.jsonValue,
+                "blurLevel": blurLevel?.jsonValue,
+                "position": position?.jsonValue,
+                "poi": poi?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Casts Shadows.
     ///
     /// The engine describes its parameters as: {layers?, value?}
@@ -1259,6 +1721,30 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.castsShadows",
+            [
+                "layers": layers?.jsonValue,
+                "value": value?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Casts Shadows. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?, value?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - value: The key `value`: value?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func castsShadowsStep(
+        layers: JSONValue? = nil,
+        value: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.castsShadows",
             [
                 "layers": layers?.jsonValue,
@@ -1290,6 +1776,27 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Center Anchor Point in Layer Content. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func centerAnchorStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.centerAnchor",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Layer Channels.
     ///
     /// The engine describes its parameters as: {layer?} → {channels: [name], layers: [{name, rgba: [r, g, b, a channel]}]} — a multi-layer OpenEXR layer's channels (EXtractoR's red / green / blue / alpha take these names)
@@ -1304,6 +1811,27 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.channels",
+            [
+                "layer": layer?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Layer Channels. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?} → {channels: [name], layers: [{name, rgba: [r, g, b, a channel]}]} — a multi-layer OpenEXR layer's channels (EXtractoR's red / green / blue / alpha take these names)
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func channelsStep(
+        layer: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.channels",
             [
                 "layer": layer?.jsonValue
@@ -1337,6 +1865,30 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Create. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {op: editableText|shapesFromText|masksFromText|shapesFromVector|instance3d, layers?}
+    ///
+    /// - Parameters:
+    ///   - op: The key `op`: op: editableText|shapesFromText|masksFromText|shapesFromVector|instance3d
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func createStep(
+        op: CreateOp,
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.create",
+            [
+                "op": op.jsonValue,
+                "layers": layers?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Delete All Markers.
     ///
     /// The engine describes its parameters as: {layers?}
@@ -1351,6 +1903,27 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.deleteAllMarkers",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Delete All Markers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func deleteAllMarkersStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.deleteAllMarkers",
             [
                 "layers": layers?.jsonValue
@@ -1375,6 +1948,30 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.distribute",
+            [
+                "mode": mode.jsonValue,
+                "layers": layers?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Distribute Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {mode: left|hcenter|right|top|vcenter|bottom (edges or centres), layers?}
+    ///
+    /// - Parameters:
+    ///   - mode: The key `mode`: mode: left|hcenter|right|top|vcenter|bottom (edges or centres)
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func distributeStep(
+        mode: DistributeMode,
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.distribute",
             [
                 "mode": mode.jsonValue,
@@ -1412,6 +2009,33 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Enable Per-character 3D. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, enabled?: bool, toggle?: bool}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - enabled: The key `enabled`: enabled?: bool
+    ///   - toggle: The key `toggle`: toggle?: bool
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func enablePerChar3DStep(
+        layer: JSONValue? = nil,
+        enabled: Bool? = nil,
+        toggle: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.enablePerChar3D",
+            [
+                "layer": layer?.jsonValue,
+                "enabled": enabled?.jsonValue,
+                "toggle": toggle?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Enable Time Remapping.
     ///
     /// The engine describes its parameters as: {layers?, value?}
@@ -1428,6 +2052,30 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.enableTimeRemap",
+            [
+                "layers": layers?.jsonValue,
+                "value": value?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Enable Time Remapping. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?, value?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - value: The key `value`: value?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func enableTimeRemapStep(
+        layers: JSONValue? = nil,
+        value: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.enableTimeRemap",
             [
                 "layers": layers?.jsonValue,
@@ -1462,6 +2110,30 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Environment Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?, on?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - on: The key `on`: on?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func environmentStep(
+        layers: JSONValue? = nil,
+        on: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.environment",
+            [
+                "layers": layers?.jsonValue,
+                "on": on?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Enable/Disable Expressions.
     ///
     /// The engine describes its parameters as: {layers?, enabled: bool}
@@ -1478,6 +2150,30 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.expressions",
+            [
+                "layers": layers?.jsonValue,
+                "enabled": enabled.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Enable/Disable Expressions. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?, enabled: bool}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - enabled: The key `enabled`: enabled: bool
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func expressionsStep(
+        layers: JSONValue? = nil,
+        enabled: Bool,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.expressions",
             [
                 "layers": layers?.jsonValue,
@@ -1504,6 +2200,22 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Extend Selection to Next Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func extendSelectionNextStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.extendSelectionNext",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Extend Selection to Previous Layer.
     ///
     /// The engine describes its parameters as: {}
@@ -1515,6 +2227,22 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.extendSelectionPrevious",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Extend Selection to Previous Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func extendSelectionPreviousStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.extendSelectionPrevious",
             [:],
             extra: extra
@@ -1546,6 +2274,30 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Frame Blending. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?, mode: off|frameMix|pixelMotion}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - mode: The key `mode`: mode: off|frameMix|pixelMotion
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func frameBlendingStep(
+        layers: JSONValue? = nil,
+        mode: FrameBlendingMode,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.frameBlending",
+            [
+                "layers": layers?.jsonValue,
+                "mode": mode.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Freeze Frame.
     ///
     /// The engine describes its parameters as: {layers?}
@@ -1560,6 +2312,27 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.freezeFrame",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Freeze Frame. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func freezeFrameStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.freezeFrame",
             [
                 "layers": layers?.jsonValue
@@ -1590,6 +2363,27 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Freeze On Last Frame. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func freezeOnLastFrameStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.freezeOnLastFrame",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Hide Other Video.
     ///
     /// The engine describes its parameters as: {layers?}
@@ -1604,6 +2398,27 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.hideOtherVideo",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Hide Other Video. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func hideOtherVideoStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.hideOtherVideo",
             [
                 "layers": layers?.jsonValue
@@ -1676,6 +2491,69 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Light Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, name?, kind?: Parallel|Spot|Point|Ambient|Environment (changing to Environment switches a Classic 3D comp to Advanced 3D), color?, intensity?, coneAngle?, coneFeather?, falloff?, radius?, falloffDistance?, castsShadows?, shadowDarkness?, shadowDiffusion?, position?, poi?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - name: The key `name`: name?
+    ///   - kind: The key `kind`: kind?: Parallel|Spot|Point|Ambient|Environment (changing to Environment switches a Classic 3D comp to Advanced 3D)
+    ///   - color: The key `color`: color?
+    ///   - intensity: The key `intensity`: intensity?
+    ///   - coneAngle: The key `coneAngle`: coneAngle?
+    ///   - coneFeather: The key `coneFeather`: coneFeather?
+    ///   - falloff: The key `falloff`: falloff?
+    ///   - radius: The key `radius`: radius?
+    ///   - falloffDistance: The key `falloffDistance`: falloffDistance?
+    ///   - castsShadows: The key `castsShadows`: castsShadows?
+    ///   - shadowDarkness: The key `shadowDarkness`: shadowDarkness?
+    ///   - shadowDiffusion: The key `shadowDiffusion`: shadowDiffusion?
+    ///   - position: The key `position`: position?
+    ///   - poi: The key `poi`: poi?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func lightSettingsStep(
+        layer: JSONValue? = nil,
+        name: JSONValue? = nil,
+        kind: LightSettingsKind? = nil,
+        color: JSONValue? = nil,
+        intensity: JSONValue? = nil,
+        coneAngle: JSONValue? = nil,
+        coneFeather: JSONValue? = nil,
+        falloff: JSONValue? = nil,
+        radius: JSONValue? = nil,
+        falloffDistance: JSONValue? = nil,
+        castsShadows: JSONValue? = nil,
+        shadowDarkness: JSONValue? = nil,
+        shadowDiffusion: JSONValue? = nil,
+        position: JSONValue? = nil,
+        poi: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.lightSettings",
+            [
+                "layer": layer?.jsonValue,
+                "name": name?.jsonValue,
+                "kind": kind?.jsonValue,
+                "color": color?.jsonValue,
+                "intensity": intensity?.jsonValue,
+                "coneAngle": coneAngle?.jsonValue,
+                "coneFeather": coneFeather?.jsonValue,
+                "falloff": falloff?.jsonValue,
+                "radius": radius?.jsonValue,
+                "falloffDistance": falloffDistance?.jsonValue,
+                "castsShadows": castsShadows?.jsonValue,
+                "shadowDarkness": shadowDarkness?.jsonValue,
+                "shadowDiffusion": shadowDiffusion?.jsonValue,
+                "position": position?.jsonValue,
+                "poi": poi?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Lock Markers.
     ///
     /// The engine describes its parameters as: {layers?, value?}
@@ -1692,6 +2570,30 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.markersLock",
+            [
+                "layers": layers?.jsonValue,
+                "value": value?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Lock Markers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?, value?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - value: The key `value`: value?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func markersLockStep(
+        layers: JSONValue? = nil,
+        value: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.markersLock",
             [
                 "layers": layers?.jsonValue,
@@ -1723,6 +2625,27 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Move Layers 1 Frame Earlier. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func moveEarlierStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.moveEarlier",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Move Layers 10 Frames Earlier.
     ///
     /// The engine describes its parameters as: {layers?}
@@ -1737,6 +2660,27 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.moveEarlier10",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Move Layers 10 Frames Earlier. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func moveEarlier10Step(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.moveEarlier10",
             [
                 "layers": layers?.jsonValue
@@ -1767,6 +2711,27 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Move Layer In Point to Beginning of Comp. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func moveInToStartStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.moveInToStart",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Move Layers 1 Frame Later.
     ///
     /// The engine describes its parameters as: {layers?}
@@ -1781,6 +2746,27 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.moveLater",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Move Layers 1 Frame Later. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func moveLaterStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.moveLater",
             [
                 "layers": layers?.jsonValue
@@ -1811,6 +2797,27 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Move Layers 10 Frames Later. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func moveLater10Step(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.moveLater10",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Move Layer Out Point to End of Comp.
     ///
     /// The engine describes its parameters as: {layers?}
@@ -1825,6 +2832,27 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.moveOutToEnd",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Move Layer Out Point to End of Comp. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func moveOutToEndStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.moveOutToEnd",
             [
                 "layers": layers?.jsonValue
@@ -1903,6 +2931,75 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// 3D Primitive. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {kind: cube|sphere|plane|torus|cone|cylinder, name?, width?, height?, depth?, radius?, tubeRadius?, segments?, rings?, position? [x,y,z], baseColor?, metallic?, roughness?, emissive?, castsShadows?, acceptsShadows?, acceptsLights?}; switches a Classic 3D comp to Advanced 3D
+    ///
+    /// - Parameters:
+    ///   - kind: The key `kind`: kind: cube|sphere|plane|torus|cone|cylinder
+    ///   - name: The key `name`: name?
+    ///   - width: The key `width`: width?
+    ///   - height: The key `height`: height?
+    ///   - depth: The key `depth`: depth?
+    ///   - radius: The key `radius`: radius?
+    ///   - tubeRadius: The key `tubeRadius`: tubeRadius?
+    ///   - segments: The key `segments`: segments?
+    ///   - rings: The key `rings`: rings?
+    ///   - position: The key `position`: position? [x,y,z]
+    ///   - baseColor: The key `baseColor`: baseColor?
+    ///   - metallic: The key `metallic`: metallic?
+    ///   - roughness: The key `roughness`: roughness?
+    ///   - emissive: The key `emissive`: emissive?
+    ///   - castsShadows: The key `castsShadows`: castsShadows?
+    ///   - acceptsShadows: The key `acceptsShadows`: acceptsShadows?
+    ///   - acceptsLights: The key `acceptsLights`: acceptsLights?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func new3dPrimitiveStep(
+        kind: New3dPrimitiveKind,
+        name: JSONValue? = nil,
+        width: JSONValue? = nil,
+        height: JSONValue? = nil,
+        depth: JSONValue? = nil,
+        radius: JSONValue? = nil,
+        tubeRadius: JSONValue? = nil,
+        segments: JSONValue? = nil,
+        rings: JSONValue? = nil,
+        position: Vec3? = nil,
+        baseColor: JSONValue? = nil,
+        metallic: JSONValue? = nil,
+        roughness: JSONValue? = nil,
+        emissive: JSONValue? = nil,
+        castsShadows: JSONValue? = nil,
+        acceptsShadows: JSONValue? = nil,
+        acceptsLights: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.new3dPrimitive",
+            [
+                "kind": kind.jsonValue,
+                "name": name?.jsonValue,
+                "width": width?.jsonValue,
+                "height": height?.jsonValue,
+                "depth": depth?.jsonValue,
+                "radius": radius?.jsonValue,
+                "tubeRadius": tubeRadius?.jsonValue,
+                "segments": segments?.jsonValue,
+                "rings": rings?.jsonValue,
+                "position": position?.jsonValue,
+                "baseColor": baseColor?.jsonValue,
+                "metallic": metallic?.jsonValue,
+                "roughness": roughness?.jsonValue,
+                "emissive": emissive?.jsonValue,
+                "castsShadows": castsShadows?.jsonValue,
+                "acceptsShadows": acceptsShadows?.jsonValue,
+                "acceptsLights": acceptsLights?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Adjustment Layer.
     ///
     /// The engine describes its parameters as: {name?}
@@ -1917,6 +3014,27 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.newAdjustment",
+            [
+                "name": name?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Adjustment Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {name?}
+    ///
+    /// - Parameters:
+    ///   - name: The key `name`: name?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func newAdjustmentStep(
+        name: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.newAdjustment",
             [
                 "name": name?.jsonValue
@@ -1965,6 +3083,66 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.newCamera",
+            [
+                "name": name?.jsonValue,
+                "type": type?.jsonValue,
+                "preset": preset?.jsonValue,
+                "zoom": zoom?.jsonValue,
+                "focalLength": focalLength?.jsonValue,
+                "angleOfView": angleOfView?.jsonValue,
+                "dof": dof?.jsonValue,
+                "focusDistance": focusDistance?.jsonValue,
+                "aperture": aperture?.jsonValue,
+                "fStop": fStop?.jsonValue,
+                "blurLevel": blurLevel?.jsonValue,
+                "lockToZoom": lockToZoom?.jsonValue,
+                "position": position?.jsonValue,
+                "poi": poi?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Camera. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {name?, type?: oneNode|twoNode (default twoNode), preset?: 15mm|20mm|24mm|28mm|35mm|50mm|80mm|135mm|200mm, zoom?, focalLength? mm, angleOfView? deg, dof?, focusDistance?, aperture?, fStop?, blurLevel?, lockToZoom?, position? [x,y,z], poi? [x,y,z]}
+    ///
+    /// - Parameters:
+    ///   - name: The key `name`: name?
+    ///   - type: The key `type`: type?: oneNode|twoNode (default twoNode)
+    ///   - preset: The key `preset`: preset?: 15mm|20mm|24mm|28mm|35mm|50mm|80mm|135mm|200mm
+    ///   - zoom: The key `zoom`: zoom?
+    ///   - focalLength: The key `focalLength`: focalLength? mm
+    ///   - angleOfView: The key `angleOfView`: angleOfView? deg
+    ///   - dof: The key `dof`: dof?
+    ///   - focusDistance: The key `focusDistance`: focusDistance?
+    ///   - aperture: The key `aperture`: aperture?
+    ///   - fStop: The key `fStop`: fStop?
+    ///   - blurLevel: The key `blurLevel`: blurLevel?
+    ///   - lockToZoom: The key `lockToZoom`: lockToZoom?
+    ///   - position: The key `position`: position? [x,y,z]
+    ///   - poi: The key `poi`: poi? [x,y,z]
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func newCameraStep(
+        name: JSONValue? = nil,
+        type: NewCameraType? = nil,
+        preset: JSONValue? = nil,
+        zoom: JSONValue? = nil,
+        focalLength: Double? = nil,
+        angleOfView: Double? = nil,
+        dof: JSONValue? = nil,
+        focusDistance: JSONValue? = nil,
+        aperture: JSONValue? = nil,
+        fStop: JSONValue? = nil,
+        blurLevel: JSONValue? = nil,
+        lockToZoom: JSONValue? = nil,
+        position: Vec3? = nil,
+        poi: Vec3? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.newCamera",
             [
                 "name": name?.jsonValue,
@@ -2047,6 +3225,66 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Light. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {kind?: Parallel|Spot|Point|Ambient|Environment (default Spot; Environment lights and reflects from an equirectangular image layer: prop.set its lightOptions/source to that layer's id, or leave it empty for the comp's Environment Layer or a flat default environment of its colour and intensity, see layer.environment; an Environment light switches a Classic 3D comp to Advanced 3D), name?, color?, intensity?, coneAngle?, coneFeather?, falloff?: None|Smooth|Inverse Square Clamped, radius?, falloffDistance?, castsShadows?, shadowDarkness?, shadowDiffusion?, position? [x,y,z], poi? [x,y,z]}
+    ///
+    /// - Parameters:
+    ///   - kind: The key `kind`: kind?: Parallel|Spot|Point|Ambient|Environment (default Spot; Environment lights and reflects from an equirectangular image layer: prop.set its lightOptions/source to that layer's id, or leave it empty for the comp's Environment Layer or a flat default environment of its colour and intensity, see layer.environment; an Environment light switches a Classic 3D comp to Advanced 3D)
+    ///   - name: The key `name`: name?
+    ///   - color: The key `color`: color?
+    ///   - intensity: The key `intensity`: intensity?
+    ///   - coneAngle: The key `coneAngle`: coneAngle?
+    ///   - coneFeather: The key `coneFeather`: coneFeather?
+    ///   - falloff: The key `falloff`: falloff?: None|Smooth|Inverse Square Clamped
+    ///   - radius: The key `radius`: radius?
+    ///   - falloffDistance: The key `falloffDistance`: falloffDistance?
+    ///   - castsShadows: The key `castsShadows`: castsShadows?
+    ///   - shadowDarkness: The key `shadowDarkness`: shadowDarkness?
+    ///   - shadowDiffusion: The key `shadowDiffusion`: shadowDiffusion?
+    ///   - position: The key `position`: position? [x,y,z]
+    ///   - poi: The key `poi`: poi? [x,y,z]
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func newLightStep(
+        kind: NewLightKind? = nil,
+        name: JSONValue? = nil,
+        color: JSONValue? = nil,
+        intensity: JSONValue? = nil,
+        coneAngle: JSONValue? = nil,
+        coneFeather: JSONValue? = nil,
+        falloff: JSONValue? = nil,
+        radius: JSONValue? = nil,
+        falloffDistance: JSONValue? = nil,
+        castsShadows: JSONValue? = nil,
+        shadowDarkness: JSONValue? = nil,
+        shadowDiffusion: JSONValue? = nil,
+        position: Vec3? = nil,
+        poi: Vec3? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.newLight",
+            [
+                "kind": kind?.jsonValue,
+                "name": name?.jsonValue,
+                "color": color?.jsonValue,
+                "intensity": intensity?.jsonValue,
+                "coneAngle": coneAngle?.jsonValue,
+                "coneFeather": coneFeather?.jsonValue,
+                "falloff": falloff?.jsonValue,
+                "radius": radius?.jsonValue,
+                "falloffDistance": falloffDistance?.jsonValue,
+                "castsShadows": castsShadows?.jsonValue,
+                "shadowDarkness": shadowDarkness?.jsonValue,
+                "shadowDiffusion": shadowDiffusion?.jsonValue,
+                "position": position?.jsonValue,
+                "poi": poi?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// 3D Model Layer.
     ///
     /// The engine describes its parameters as: {item?: id or name of a 3D model footage item, path?: a .gltf, .glb, .obj, .stl or .fbx file to import, name?, time? (s), index? (1-based stack position), position? ([x, y] comp px)}; switches a Classic 3D comp to Advanced 3D
@@ -2084,6 +3322,42 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// 3D Model Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {item?: id or name of a 3D model footage item, path?: a .gltf, .glb, .obj, .stl or .fbx file to import, name?, time? (s), index? (1-based stack position), position? ([x, y] comp px)}; switches a Classic 3D comp to Advanced 3D
+    ///
+    /// - Parameters:
+    ///   - item: The key `item`: item?: id or name of a 3D model footage item
+    ///   - path: The key `path`: path?: a .gltf
+    ///   - name: The key `name`: name?
+    ///   - time: The key `time`: time? (s)
+    ///   - index: The key `index`: index? (1-based stack position)
+    ///   - position: The key `position`: position? ([x, y] comp px)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func newModelStep(
+        item: JSONValue? = nil,
+        path: JSONValue? = nil,
+        name: JSONValue? = nil,
+        time: Double? = nil,
+        index: JSONValue? = nil,
+        position: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.newModel",
+            [
+                "item": item?.jsonValue,
+                "path": path?.jsonValue,
+                "name": name?.jsonValue,
+                "time": time?.jsonValue,
+                "index": index?.jsonValue,
+                "position": position?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Null Object.
     ///
     /// The engine describes its parameters as: {name?}
@@ -2098,6 +3372,27 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.newNull",
+            [
+                "name": name?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Null Object. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {name?}
+    ///
+    /// - Parameters:
+    ///   - name: The key `name`: name?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func newNullStep(
+        name: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.newNull",
             [
                 "name": name?.jsonValue
@@ -2152,6 +3447,75 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.newPrimitive",
+            [
+                "kind": kind.jsonValue,
+                "name": name?.jsonValue,
+                "width": width?.jsonValue,
+                "height": height?.jsonValue,
+                "depth": depth?.jsonValue,
+                "radius": radius?.jsonValue,
+                "tubeRadius": tubeRadius?.jsonValue,
+                "segments": segments?.jsonValue,
+                "rings": rings?.jsonValue,
+                "position": position?.jsonValue,
+                "baseColor": baseColor?.jsonValue,
+                "metallic": metallic?.jsonValue,
+                "roughness": roughness?.jsonValue,
+                "emissive": emissive?.jsonValue,
+                "castsShadows": castsShadows?.jsonValue,
+                "acceptsShadows": acceptsShadows?.jsonValue,
+                "acceptsLights": acceptsLights?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// New 3D Primitive. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {kind: cube|sphere|plane|torus|cone|cylinder, name?, width?, height?, depth?, radius?, tubeRadius?, segments?, rings?, position? [x,y,z], baseColor?, metallic?, roughness?, emissive?, castsShadows?, acceptsShadows?, acceptsLights?}; switches a Classic 3D comp to Advanced 3D
+    ///
+    /// - Parameters:
+    ///   - kind: The key `kind`: kind: cube|sphere|plane|torus|cone|cylinder
+    ///   - name: The key `name`: name?
+    ///   - width: The key `width`: width?
+    ///   - height: The key `height`: height?
+    ///   - depth: The key `depth`: depth?
+    ///   - radius: The key `radius`: radius?
+    ///   - tubeRadius: The key `tubeRadius`: tubeRadius?
+    ///   - segments: The key `segments`: segments?
+    ///   - rings: The key `rings`: rings?
+    ///   - position: The key `position`: position? [x,y,z]
+    ///   - baseColor: The key `baseColor`: baseColor?
+    ///   - metallic: The key `metallic`: metallic?
+    ///   - roughness: The key `roughness`: roughness?
+    ///   - emissive: The key `emissive`: emissive?
+    ///   - castsShadows: The key `castsShadows`: castsShadows?
+    ///   - acceptsShadows: The key `acceptsShadows`: acceptsShadows?
+    ///   - acceptsLights: The key `acceptsLights`: acceptsLights?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func newPrimitiveStep(
+        kind: NewPrimitiveKind,
+        name: JSONValue? = nil,
+        width: JSONValue? = nil,
+        height: JSONValue? = nil,
+        depth: JSONValue? = nil,
+        radius: JSONValue? = nil,
+        tubeRadius: JSONValue? = nil,
+        segments: JSONValue? = nil,
+        rings: JSONValue? = nil,
+        position: Vec3? = nil,
+        baseColor: JSONValue? = nil,
+        metallic: JSONValue? = nil,
+        roughness: JSONValue? = nil,
+        emissive: JSONValue? = nil,
+        castsShadows: JSONValue? = nil,
+        acceptsShadows: JSONValue? = nil,
+        acceptsLights: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.newPrimitive",
             [
                 "kind": kind.jsonValue,
@@ -2234,6 +3598,63 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Shape Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {kind?: rect|rounded|ellipse|star|polygon|none, name?, size?, fill?, fillType?, fillBlend?, fillOpacity?, stroke?, strokeType?, strokeBlend?, strokeOpacity?, strokeWidth?, position?}
+    ///
+    /// - Parameters:
+    ///   - kind: The key `kind`: kind?: rect|rounded|ellipse|star|polygon|none
+    ///   - name: The key `name`: name?
+    ///   - size: The key `size`: size?
+    ///   - fill: The key `fill`: fill?
+    ///   - fillType: The key `fillType`: fillType?
+    ///   - fillBlend: The key `fillBlend`: fillBlend?
+    ///   - fillOpacity: The key `fillOpacity`: fillOpacity?
+    ///   - stroke: The key `stroke`: stroke?
+    ///   - strokeType: The key `strokeType`: strokeType?
+    ///   - strokeBlend: The key `strokeBlend`: strokeBlend?
+    ///   - strokeOpacity: The key `strokeOpacity`: strokeOpacity?
+    ///   - strokeWidth: The key `strokeWidth`: strokeWidth?
+    ///   - position: The key `position`: position?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func newShapeStep(
+        kind: NewShapeKind? = nil,
+        name: JSONValue? = nil,
+        size: JSONValue? = nil,
+        fill: JSONValue? = nil,
+        fillType: JSONValue? = nil,
+        fillBlend: JSONValue? = nil,
+        fillOpacity: JSONValue? = nil,
+        stroke: JSONValue? = nil,
+        strokeType: JSONValue? = nil,
+        strokeBlend: JSONValue? = nil,
+        strokeOpacity: JSONValue? = nil,
+        strokeWidth: JSONValue? = nil,
+        position: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.newShape",
+            [
+                "kind": kind?.jsonValue,
+                "name": name?.jsonValue,
+                "size": size?.jsonValue,
+                "fill": fill?.jsonValue,
+                "fillType": fillType?.jsonValue,
+                "fillBlend": fillBlend?.jsonValue,
+                "fillOpacity": fillOpacity?.jsonValue,
+                "stroke": stroke?.jsonValue,
+                "strokeType": strokeType?.jsonValue,
+                "strokeBlend": strokeBlend?.jsonValue,
+                "strokeOpacity": strokeOpacity?.jsonValue,
+                "strokeWidth": strokeWidth?.jsonValue,
+                "position": position?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Solid.
     ///
     /// The engine describes its parameters as: {name?, color? #hex|[r,g,b], width?, height?, pixelAspect?}
@@ -2256,6 +3677,39 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.newSolid",
+            [
+                "name": name?.jsonValue,
+                "color": color?.jsonValue,
+                "width": width?.jsonValue,
+                "height": height?.jsonValue,
+                "pixelAspect": pixelAspect?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Solid. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {name?, color? #hex|[r,g,b], width?, height?, pixelAspect?}
+    ///
+    /// - Parameters:
+    ///   - name: The key `name`: name?
+    ///   - color: The key `color`: color? #hex|[r,g,b]
+    ///   - width: The key `width`: width?
+    ///   - height: The key `height`: height?
+    ///   - pixelAspect: The key `pixelAspect`: pixelAspect?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func newSolidStep(
+        name: JSONValue? = nil,
+        color: CraftColor? = nil,
+        width: JSONValue? = nil,
+        height: JSONValue? = nil,
+        pixelAspect: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.newSolid",
             [
                 "name": name?.jsonValue,
@@ -2407,6 +3861,144 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Text. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {text?, name? (layer name; default the text, which the name then follows; a given name stays), position? [x,y], box? [x,y,w,h] (paragraph text, comp space), vertical?, edit? (start editing), font?, style?, size?, fill?, stroke?, applyFill?, applyStroke?, strokeWidth?, tracking?, leading?, baselineShift?, hScale?, vScale?, tsume?, fauxBold?, fauxItalic?, allCaps?, smallCaps?, baseline?, superscript?, subscript?, kerning?, ligatures?, justify?, indentLeft?, indentRight?, indentFirst?, spaceBefore?, spaceAfter?, direction?, composer?, hangingPunctuation?, strokeOverFill?, lineJoin?} (attributes as layer.setText)
+    ///
+    /// - Parameters:
+    ///   - text: The key `text`: text?
+    ///   - name: The key `name`: name? (layer name; default the text, which the name then follows; a given name stays)
+    ///   - position: The key `position`: position? [x,y]
+    ///   - box: The key `box`: box? [x,y,w,h] (paragraph text, comp space)
+    ///   - vertical: The key `vertical`: vertical?
+    ///   - edit: The key `edit`: edit? (start editing)
+    ///   - font: The key `font`: font?
+    ///   - style: The key `style`: style?
+    ///   - size: The key `size`: size?
+    ///   - fill: The key `fill`: fill?
+    ///   - stroke: The key `stroke`: stroke?
+    ///   - applyFill: The key `applyFill`: applyFill?
+    ///   - applyStroke: The key `applyStroke`: applyStroke?
+    ///   - strokeWidth: The key `strokeWidth`: strokeWidth?
+    ///   - tracking: The key `tracking`: tracking?
+    ///   - leading: The key `leading`: leading?
+    ///   - baselineShift: The key `baselineShift`: baselineShift?
+    ///   - hScale: The key `hScale`: hScale?
+    ///   - vScale: The key `vScale`: vScale?
+    ///   - tsume: The key `tsume`: tsume?
+    ///   - fauxBold: The key `fauxBold`: fauxBold?
+    ///   - fauxItalic: The key `fauxItalic`: fauxItalic?
+    ///   - allCaps: The key `allCaps`: allCaps?
+    ///   - smallCaps: The key `smallCaps`: smallCaps?
+    ///   - baseline: The key `baseline`: baseline?
+    ///   - superscript: The key `superscript`: superscript?
+    ///   - subscriptValue: The key `subscript`: subscript?
+    ///   - kerning: The key `kerning`: kerning?
+    ///   - ligatures: The key `ligatures`: ligatures?
+    ///   - justify: The key `justify`: justify?
+    ///   - indentLeft: The key `indentLeft`: indentLeft?
+    ///   - indentRight: The key `indentRight`: indentRight?
+    ///   - indentFirst: The key `indentFirst`: indentFirst?
+    ///   - spaceBefore: The key `spaceBefore`: spaceBefore?
+    ///   - spaceAfter: The key `spaceAfter`: spaceAfter?
+    ///   - direction: The key `direction`: direction?
+    ///   - composer: The key `composer`: composer?
+    ///   - hangingPunctuation: The key `hangingPunctuation`: hangingPunctuation?
+    ///   - strokeOverFill: The key `strokeOverFill`: strokeOverFill?
+    ///   - lineJoin: The key `lineJoin`: lineJoin?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func newTextStep(
+        text: JSONValue? = nil,
+        name: JSONValue? = nil,
+        position: Vec2? = nil,
+        box: JSONValue? = nil,
+        vertical: JSONValue? = nil,
+        edit: JSONValue? = nil,
+        font: JSONValue? = nil,
+        style: JSONValue? = nil,
+        size: JSONValue? = nil,
+        fill: JSONValue? = nil,
+        stroke: JSONValue? = nil,
+        applyFill: JSONValue? = nil,
+        applyStroke: JSONValue? = nil,
+        strokeWidth: JSONValue? = nil,
+        tracking: JSONValue? = nil,
+        leading: JSONValue? = nil,
+        baselineShift: JSONValue? = nil,
+        hScale: JSONValue? = nil,
+        vScale: JSONValue? = nil,
+        tsume: JSONValue? = nil,
+        fauxBold: JSONValue? = nil,
+        fauxItalic: JSONValue? = nil,
+        allCaps: JSONValue? = nil,
+        smallCaps: JSONValue? = nil,
+        baseline: JSONValue? = nil,
+        superscript: JSONValue? = nil,
+        `subscript` subscriptValue: JSONValue? = nil,
+        kerning: JSONValue? = nil,
+        ligatures: JSONValue? = nil,
+        justify: JSONValue? = nil,
+        indentLeft: JSONValue? = nil,
+        indentRight: JSONValue? = nil,
+        indentFirst: JSONValue? = nil,
+        spaceBefore: JSONValue? = nil,
+        spaceAfter: JSONValue? = nil,
+        direction: JSONValue? = nil,
+        composer: JSONValue? = nil,
+        hangingPunctuation: JSONValue? = nil,
+        strokeOverFill: JSONValue? = nil,
+        lineJoin: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.newText",
+            [
+                "text": text?.jsonValue,
+                "name": name?.jsonValue,
+                "position": position?.jsonValue,
+                "box": box?.jsonValue,
+                "vertical": vertical?.jsonValue,
+                "edit": edit?.jsonValue,
+                "font": font?.jsonValue,
+                "style": style?.jsonValue,
+                "size": size?.jsonValue,
+                "fill": fill?.jsonValue,
+                "stroke": stroke?.jsonValue,
+                "applyFill": applyFill?.jsonValue,
+                "applyStroke": applyStroke?.jsonValue,
+                "strokeWidth": strokeWidth?.jsonValue,
+                "tracking": tracking?.jsonValue,
+                "leading": leading?.jsonValue,
+                "baselineShift": baselineShift?.jsonValue,
+                "hScale": hScale?.jsonValue,
+                "vScale": vScale?.jsonValue,
+                "tsume": tsume?.jsonValue,
+                "fauxBold": fauxBold?.jsonValue,
+                "fauxItalic": fauxItalic?.jsonValue,
+                "allCaps": allCaps?.jsonValue,
+                "smallCaps": smallCaps?.jsonValue,
+                "baseline": baseline?.jsonValue,
+                "superscript": superscript?.jsonValue,
+                "subscript": subscriptValue?.jsonValue,
+                "kerning": kerning?.jsonValue,
+                "ligatures": ligatures?.jsonValue,
+                "justify": justify?.jsonValue,
+                "indentLeft": indentLeft?.jsonValue,
+                "indentRight": indentRight?.jsonValue,
+                "indentFirst": indentFirst?.jsonValue,
+                "spaceBefore": spaceBefore?.jsonValue,
+                "spaceAfter": spaceAfter?.jsonValue,
+                "direction": direction?.jsonValue,
+                "composer": composer?.jsonValue,
+                "hangingPunctuation": hangingPunctuation?.jsonValue,
+                "strokeOverFill": strokeOverFill?.jsonValue,
+                "lineJoin": lineJoin?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Nudge Layers.
     ///
     /// The engine describes its parameters as: {x?, y? (comp pixels), layers?, merge?}
@@ -2438,6 +4030,36 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Nudge Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {x?, y? (comp pixels), layers?, merge?}
+    ///
+    /// - Parameters:
+    ///   - x: The key `x`: x?
+    ///   - y: The key `y`: y? (comp pixels)
+    ///   - layers: The key `layers`: layers?
+    ///   - merge: The key `merge`: merge?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func nudgeStep(
+        x: JSONValue? = nil,
+        y: JSONValue? = nil,
+        layers: JSONValue? = nil,
+        merge: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.nudge",
+            [
+                "x": x?.jsonValue,
+                "y": y?.jsonValue,
+                "layers": layers?.jsonValue,
+                "merge": merge?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Open Layer.
     ///
     /// The engine describes its parameters as: {layer?}
@@ -2452,6 +4074,27 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.openLayer",
+            [
+                "layer": layer?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Open Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func openLayerStep(
+        layer: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.openLayer",
             [
                 "layer": layer?.jsonValue
@@ -2494,6 +4137,39 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Pre-compose. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?, name?, mode?: move|leave, adjustDuration?, open?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - name: The key `name`: name?
+    ///   - mode: The key `mode`: mode?: move|leave
+    ///   - adjustDuration: The key `adjustDuration`: adjustDuration?
+    ///   - open: The key `open`: open?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func precomposeStep(
+        layers: JSONValue? = nil,
+        name: JSONValue? = nil,
+        mode: PrecomposeMode? = nil,
+        adjustDuration: JSONValue? = nil,
+        open: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.precompose",
+            [
+                "layers": layers?.jsonValue,
+                "name": name?.jsonValue,
+                "mode": mode?.jsonValue,
+                "adjustDuration": adjustDuration?.jsonValue,
+                "open": open?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Quality.
     ///
     /// The engine describes its parameters as: {layers?, quality: best|draft|wireframe}
@@ -2510,6 +4186,30 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.quality",
+            [
+                "layers": layers?.jsonValue,
+                "quality": quality.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Quality. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?, quality: best|draft|wireframe}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - quality: The key `quality`: quality: best|draft|wireframe
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func qualityStep(
+        layers: JSONValue? = nil,
+        quality: QualityQuality,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.quality",
             [
                 "layers": layers?.jsonValue,
@@ -2550,6 +4250,36 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Quick Offset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {delta (comp s: the last layer's move), layers? (in order; default the selection), merge?, fromStart?: bool (with merge: delta is the whole drag)}
+    ///
+    /// - Parameters:
+    ///   - delta: The key `delta`: delta (comp s: the last layer's move)
+    ///   - layers: The key `layers`: layers? (in order; default the selection)
+    ///   - merge: The key `merge`: merge?
+    ///   - fromStart: The key `fromStart`: fromStart?: bool (with merge: delta is the whole drag)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func quickOffsetStep(
+        delta: JSONValue,
+        layers: JSONValue? = nil,
+        merge: JSONValue? = nil,
+        fromStart: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.quickOffset",
+            [
+                "delta": delta.jsonValue,
+                "layers": layers?.jsonValue,
+                "merge": merge?.jsonValue,
+                "fromStart": fromStart?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Quick Set Anchor.
     ///
     /// The engine describes its parameters as: {point: topLeft|top|topRight|left|center|right|bottomLeft|bottom|bottomRight, layers?} → {layers}: moves the Anchor Point of 2D layers to that point of their content and compensates Position (and its keys); skips 3D and locked layers and those with an animated Anchor Point, Scale or Rotation
@@ -2575,6 +4305,30 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Quick Set Anchor. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {point: topLeft|top|topRight|left|center|right|bottomLeft|bottom|bottomRight, layers?} → {layers}: moves the Anchor Point of 2D layers to that point of their content and compensates Position (and its keys); skips 3D and locked layers and those with an animated Anchor Point, Scale or Rotation
+    ///
+    /// - Parameters:
+    ///   - point: The key `point`: point: topLeft|top|topRight|left|center|right|bottomLeft|bottom|bottomRight
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func quickSetAnchorStep(
+        point: QuickSetAnchorPoint,
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.quickSetAnchor",
+            [
+                "point": point.jsonValue,
+                "layers": layers?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Rename.
     ///
     /// The engine describes its parameters as: {layer?, name} — a text layer's name follows its text until renamed; an empty name follows it again
@@ -2591,6 +4345,30 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.rename",
+            [
+                "layer": layer?.jsonValue,
+                "name": name.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Rename. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, name} — a text layer's name follows its text until renamed; an empty name follows it again
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - name: The key `name`: name
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func renameStep(
+        layer: JSONValue? = nil,
+        name: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.rename",
             [
                 "layer": layer?.jsonValue,
@@ -2634,6 +4412,39 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Replace Layer Source. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, layers?, layer?, item?: id|name (default the Project panel selection), fixExpressions?: bool (accepted for After Effects compatibility)} → {layers, item}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - layers: The key `layers`: layers?
+    ///   - layer: The key `layer`: layer?
+    ///   - item: The key `item`: item?: id|name (default the Project panel selection)
+    ///   - fixExpressions: The key `fixExpressions`: fixExpressions?: bool (accepted for After Effects compatibility)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func replaceSourceStep(
+        comp: JSONValue? = nil,
+        layers: JSONValue? = nil,
+        layer: JSONValue? = nil,
+        item: ItemReference? = nil,
+        fixExpressions: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.replaceSource",
+            [
+                "comp": comp?.jsonValue,
+                "layers": layers?.jsonValue,
+                "layer": layer?.jsonValue,
+                "item": item?.jsonValue,
+                "fixExpressions": fixExpressions?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Reset Camera Pose at Current Time.
     ///
     /// The engine describes its parameters as: {layer?, comp?, time?: seconds, frame?}: resets camera position, point of interest, orientation and rotation at the target time using the current lens
@@ -2654,6 +4465,36 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.resetCameraPose",
+            [
+                "layer": layer?.jsonValue,
+                "comp": comp?.jsonValue,
+                "time": time?.jsonValue,
+                "frame": frame?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Reset Camera Pose at Current Time. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, comp?, time?: seconds, frame?}: resets camera position, point of interest, orientation and rotation at the target time using the current lens
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - comp: The key `comp`: comp?
+    ///   - time: The key `time`: time?: seconds
+    ///   - frame: The key `frame`: frame?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func resetCameraPoseStep(
+        layer: JSONValue? = nil,
+        comp: JSONValue? = nil,
+        time: JSONValue? = nil,
+        frame: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.resetCameraPose",
             [
                 "layer": layer?.jsonValue,
@@ -2687,6 +4528,27 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Reveal Expression Errors. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func revealExpressionErrorsStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.revealExpressionErrors",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Reveal in Finder.
     ///
     /// The engine describes its parameters as: {layer?}
@@ -2701,6 +4563,27 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.revealInFinder",
+            [
+                "layer": layer?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Reveal in Finder. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func revealInFinderStep(
+        layer: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.revealInFinder",
             [
                 "layer": layer?.jsonValue
@@ -2731,6 +4614,27 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Reveal Layer Source in Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func revealSourceStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.revealSource",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Sampling.
     ///
     /// The engine describes its parameters as: {layers?, sampling: bilinear|bicubic, toggle?}
@@ -2749,6 +4653,33 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.sampling",
+            [
+                "layers": layers?.jsonValue,
+                "sampling": sampling.jsonValue,
+                "toggle": toggle?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Sampling. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?, sampling: bilinear|bicubic, toggle?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - sampling: The key `sampling`: sampling: bilinear|bicubic
+    ///   - toggle: The key `toggle`: toggle?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func samplingStep(
+        layers: JSONValue? = nil,
+        sampling: SamplingSampling,
+        toggle: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.sampling",
             [
                 "layers": layers?.jsonValue,
@@ -2790,6 +4721,36 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Scene Edit Detection. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, mode?: markers|split|splitPrecompose, threshold? (0…1, 0.25), wait?: bool}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - mode: The key `mode`: mode?: markers|split|splitPrecompose
+    ///   - threshold: The key `threshold`: threshold? (0…1, 0.25)
+    ///   - wait: The key `wait`: wait?: bool
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func sceneEditDetectionStep(
+        layer: JSONValue? = nil,
+        mode: SceneEditDetectionMode? = nil,
+        threshold: JSONValue? = nil,
+        wait: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.sceneEditDetection",
+            [
+                "layer": layer?.jsonValue,
+                "mode": mode?.jsonValue,
+                "threshold": threshold?.jsonValue,
+                "wait": wait?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Select Layers.
     ///
     /// The engine describes its parameters as: {layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or toggle appends), add?, toggle?}
@@ -2808,6 +4769,33 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.select",
+            [
+                "layers": layers.jsonValue,
+                "add": add?.jsonValue,
+                "toggle": toggle?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Select Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or toggle appends), add?, toggle?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or toggle appends)
+    ///   - add: The key `add`: add?
+    ///   - toggle: The key `toggle`: toggle?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func selectStep(
+        layers: JSONValue,
+        add: JSONValue? = nil,
+        toggle: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.select",
             [
                 "layers": layers.jsonValue,
@@ -2840,6 +4828,27 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Select Next Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {add?}
+    ///
+    /// - Parameters:
+    ///   - add: The key `add`: add?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func selectNextStep(
+        add: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.selectNext",
+            [
+                "add": add?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Select Previous Layer.
     ///
     /// The engine describes its parameters as: {add?}
@@ -2854,6 +4863,27 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.selectPrevious",
+            [
+                "add": add?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Select Previous Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {add?}
+    ///
+    /// - Parameters:
+    ///   - add: The key `add`: add?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func selectPreviousStep(
+        add: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.selectPrevious",
             [
                 "add": add?.jsonValue
@@ -2893,6 +4923,36 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Sequence Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers? (in order), overlap?: bool, duration? (s), transition?: off|dissolveFront|crossDissolve}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers? (in order)
+    ///   - overlap: The key `overlap`: overlap?: bool
+    ///   - duration: The key `duration`: duration? (s)
+    ///   - transition: The key `transition`: transition?: off|dissolveFront|crossDissolve
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func sequenceStep(
+        layers: JSONValue? = nil,
+        overlap: Bool? = nil,
+        duration: Double? = nil,
+        transition: SequenceTransition? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.sequence",
+            [
+                "layers": layers?.jsonValue,
+                "overlap": overlap?.jsonValue,
+                "duration": duration?.jsonValue,
+                "transition": transition?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Blending Mode.
     ///
     /// The engine describes its parameters as: {layers?, mode?: Normal|Multiply|Screen|…, step?: ±1}
@@ -2921,6 +4981,33 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Blending Mode. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?, mode?: Normal|Multiply|Screen|…, step?: ±1}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - mode: The key `mode`: mode?: Normal|Multiply|Screen|…
+    ///   - step: The key `step`: step?: ±1
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setBlendModeStep(
+        layers: JSONValue? = nil,
+        mode: JSONValue? = nil,
+        step: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.setBlendMode",
+            [
+                "layers": layers?.jsonValue,
+                "mode": mode?.jsonValue,
+                "step": step?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Layer Comment.
     ///
     /// The engine describes its parameters as: {layers?, comment}
@@ -2937,6 +5024,30 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.setComment",
+            [
+                "layers": layers?.jsonValue,
+                "comment": comment.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Layer Comment. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?, comment}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - comment: The key `comment`: comment
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setCommentStep(
+        layers: JSONValue? = nil,
+        comment: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.setComment",
             [
                 "layers": layers?.jsonValue,
@@ -2977,6 +5088,36 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Mask Mode. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, mask: index|uid|@uid|name, mode?, inverted?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - mask: The key `mask`: mask: index|uid|@uid|name
+    ///   - mode: The key `mode`: mode?
+    ///   - inverted: The key `inverted`: inverted?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setMaskStep(
+        layer: JSONValue? = nil,
+        mask: JSONValue,
+        mode: JSONValue? = nil,
+        inverted: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.setMask",
+            [
+                "layer": layer?.jsonValue,
+                "mask": mask.jsonValue,
+                "mode": mode?.jsonValue,
+                "inverted": inverted?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Parent.
     ///
     /// The engine describes its parameters as: {layers?, parent: layer|null, compensate?: bool}
@@ -2995,6 +5136,33 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.setParent",
+            [
+                "layers": layers?.jsonValue,
+                "parent": parent.jsonValue,
+                "compensate": compensate?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Parent. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?, parent: layer|null, compensate?: bool}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - parent: The key `parent`: parent: layer|null
+    ///   - compensate: The key `compensate`: compensate?: bool
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setParentStep(
+        layers: JSONValue? = nil,
+        parent: JSONValue,
+        compensate: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.setParent",
             [
                 "layers": layers?.jsonValue,
@@ -3027,6 +5195,39 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.setSwitch",
+            [
+                "layers": layers?.jsonValue,
+                "switch": switchValue.jsonValue,
+                "value": value?.jsonValue,
+                "merge": merge?.jsonValue,
+                "others": others?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Layer Switch. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?, switch: video|audio|solo|lock|shy|collapse|quality|fx|frameBlend|motionBlur|adjustment|threeD|guide|preserveTransparency, value?, merge?, others? (the named layers alone: the other layers get the opposite state, or come back)}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - switchValue: The key `switch`: switch: video|audio|solo|lock|shy|collapse|quality|fx|frameBlend|motionBlur|adjustment|threeD|guide|preserveTransparency
+    ///   - value: The key `value`: value?
+    ///   - merge: The key `merge`: merge?
+    ///   - others: The key `others`: others? (the named layers alone: the other layers get the opposite state, or come back)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setSwitchStep(
+        layers: JSONValue? = nil,
+        `switch` switchValue: SetSwitchSwitch,
+        value: JSONValue? = nil,
+        merge: JSONValue? = nil,
+        others: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.setSwitch",
             [
                 "layers": layers?.jsonValue,
@@ -3280,6 +5481,246 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Edit Text. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, selected? (every selected, unlocked text layer, none if no layer qualifies; if `layer` names a layer outside the selection, only that layer; not with a range), layers?: [layer] (those of them that are unlocked text layers, whatever is selected; not with a range), range?: [start, end] (characters of one layer; default all), text? (also renames a text layer whose name still follows its text), font?, style?, size?, fill?, stroke?, applyFill?, applyStroke?, strokeWidth?, tracking?, leading?: px|"auto", baselineShift? px, hScale? %, vScale? %, tsume? %, fauxBold?, fauxItalic?, allCaps?, smallCaps?, baseline?: normal|superscript|subscript, superscript?, subscript?, kerning?: metrics|optical|number, ligatures?, discretionaryLigatures? (OpenType), contextualAlternates?, stylisticAlternates?, stylisticSets?: [1–20], ss01?, ss02?, ss03?, ss04?, ss05?, ss06?, ss07?, ss08?, ss09?, ss10?, ss11?, ss12?, ss13?, ss14?, ss15?, ss16?, ss17?, ss18?, ss19?, ss20?, swash?, titling?, ordinals?, fractions?, allSmallCaps?, figureStyle?: default|lining|oldStyle, figureWidth?: default|proportional|tabular, figures?, variations?: {tag: value} (variable font axes; null resets), justify?: left|center|right|justifyLeft|justifyCenter|justifyRight|justifyAll, indentLeft?, indentRight?, indentFirst?, spaceBefore?, spaceAfter?, direction?: ltr|rtl, composer?: everyLine|singleLine, hangingPunctuation?, strokeOverFill?, lineJoin?: miter|round|bevel, box?: [x,y,w,h]|null (layer space), vertical?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - selected: The key `selected`: selected? (every selected, unlocked text layer, none if no layer qualifies; if `layer` names a layer outside the selection, only that layer; not with a range)
+    ///   - layers: The key `layers`: layers?: [layer] (those of them that are unlocked text layers, whatever is selected; not with a range)
+    ///   - range: The key `range`: range?: [start, end] (characters of one layer; default all)
+    ///   - text: The key `text`: text? (also renames a text layer whose name still follows its text)
+    ///   - font: The key `font`: font?
+    ///   - style: The key `style`: style?
+    ///   - size: The key `size`: size?
+    ///   - fill: The key `fill`: fill?
+    ///   - stroke: The key `stroke`: stroke?
+    ///   - applyFill: The key `applyFill`: applyFill?
+    ///   - applyStroke: The key `applyStroke`: applyStroke?
+    ///   - strokeWidth: The key `strokeWidth`: strokeWidth?
+    ///   - tracking: The key `tracking`: tracking?
+    ///   - leading: The key `leading`: leading?: px|"auto"
+    ///   - baselineShift: The key `baselineShift`: baselineShift? px
+    ///   - hScale: The key `hScale`: hScale? %
+    ///   - vScale: The key `vScale`: vScale? %
+    ///   - tsume: The key `tsume`: tsume? %
+    ///   - fauxBold: The key `fauxBold`: fauxBold?
+    ///   - fauxItalic: The key `fauxItalic`: fauxItalic?
+    ///   - allCaps: The key `allCaps`: allCaps?
+    ///   - smallCaps: The key `smallCaps`: smallCaps?
+    ///   - baseline: The key `baseline`: baseline?: normal|superscript|subscript
+    ///   - superscript: The key `superscript`: superscript?
+    ///   - subscriptValue: The key `subscript`: subscript?
+    ///   - kerning: The key `kerning`: kerning?: metrics|optical|number
+    ///   - ligatures: The key `ligatures`: ligatures?
+    ///   - discretionaryLigatures: The key `discretionaryLigatures`: discretionaryLigatures? (OpenType)
+    ///   - contextualAlternates: The key `contextualAlternates`: contextualAlternates?
+    ///   - stylisticAlternates: The key `stylisticAlternates`: stylisticAlternates?
+    ///   - stylisticSets: The key `stylisticSets`: stylisticSets?: [1–20]
+    ///   - ss01: The key `ss01`: ss01?
+    ///   - ss02: The key `ss02`: ss02?
+    ///   - ss03: The key `ss03`: ss03?
+    ///   - ss04: The key `ss04`: ss04?
+    ///   - ss05: The key `ss05`: ss05?
+    ///   - ss06: The key `ss06`: ss06?
+    ///   - ss07: The key `ss07`: ss07?
+    ///   - ss08: The key `ss08`: ss08?
+    ///   - ss09: The key `ss09`: ss09?
+    ///   - ss10: The key `ss10`: ss10?
+    ///   - ss11: The key `ss11`: ss11?
+    ///   - ss12: The key `ss12`: ss12?
+    ///   - ss13: The key `ss13`: ss13?
+    ///   - ss14: The key `ss14`: ss14?
+    ///   - ss15: The key `ss15`: ss15?
+    ///   - ss16: The key `ss16`: ss16?
+    ///   - ss17: The key `ss17`: ss17?
+    ///   - ss18: The key `ss18`: ss18?
+    ///   - ss19: The key `ss19`: ss19?
+    ///   - ss20: The key `ss20`: ss20?
+    ///   - swash: The key `swash`: swash?
+    ///   - titling: The key `titling`: titling?
+    ///   - ordinals: The key `ordinals`: ordinals?
+    ///   - fractions: The key `fractions`: fractions?
+    ///   - allSmallCaps: The key `allSmallCaps`: allSmallCaps?
+    ///   - figureStyle: The key `figureStyle`: figureStyle?: default|lining|oldStyle
+    ///   - figureWidth: The key `figureWidth`: figureWidth?: default|proportional|tabular
+    ///   - figures: The key `figures`: figures?
+    ///   - variations: The key `variations`: variations?: {tag: value} (variable font axes; null resets)
+    ///   - justify: The key `justify`: justify?: left|center|right|justifyLeft|justifyCenter|justifyRight|justifyAll
+    ///   - indentLeft: The key `indentLeft`: indentLeft?
+    ///   - indentRight: The key `indentRight`: indentRight?
+    ///   - indentFirst: The key `indentFirst`: indentFirst?
+    ///   - spaceBefore: The key `spaceBefore`: spaceBefore?
+    ///   - spaceAfter: The key `spaceAfter`: spaceAfter?
+    ///   - direction: The key `direction`: direction?: ltr|rtl
+    ///   - composer: The key `composer`: composer?: everyLine|singleLine
+    ///   - hangingPunctuation: The key `hangingPunctuation`: hangingPunctuation?
+    ///   - strokeOverFill: The key `strokeOverFill`: strokeOverFill?
+    ///   - lineJoin: The key `lineJoin`: lineJoin?: miter|round|bevel
+    ///   - box: The key `box`: box?: [x,y,w,h]|null (layer space)
+    ///   - vertical: The key `vertical`: vertical?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setTextStep(
+        layer: JSONValue? = nil,
+        selected: JSONValue? = nil,
+        layers: JSONValue? = nil,
+        range: JSONValue? = nil,
+        text: JSONValue? = nil,
+        font: JSONValue? = nil,
+        style: JSONValue? = nil,
+        size: JSONValue? = nil,
+        fill: JSONValue? = nil,
+        stroke: JSONValue? = nil,
+        applyFill: JSONValue? = nil,
+        applyStroke: JSONValue? = nil,
+        strokeWidth: JSONValue? = nil,
+        tracking: JSONValue? = nil,
+        leading: JSONValue? = nil,
+        baselineShift: Double? = nil,
+        hScale: JSONValue? = nil,
+        vScale: JSONValue? = nil,
+        tsume: JSONValue? = nil,
+        fauxBold: JSONValue? = nil,
+        fauxItalic: JSONValue? = nil,
+        allCaps: JSONValue? = nil,
+        smallCaps: JSONValue? = nil,
+        baseline: SetTextBaseline? = nil,
+        superscript: JSONValue? = nil,
+        `subscript` subscriptValue: JSONValue? = nil,
+        kerning: JSONValue? = nil,
+        ligatures: JSONValue? = nil,
+        discretionaryLigatures: JSONValue? = nil,
+        contextualAlternates: JSONValue? = nil,
+        stylisticAlternates: JSONValue? = nil,
+        stylisticSets: JSONValue? = nil,
+        ss01: JSONValue? = nil,
+        ss02: JSONValue? = nil,
+        ss03: JSONValue? = nil,
+        ss04: JSONValue? = nil,
+        ss05: JSONValue? = nil,
+        ss06: JSONValue? = nil,
+        ss07: JSONValue? = nil,
+        ss08: JSONValue? = nil,
+        ss09: JSONValue? = nil,
+        ss10: JSONValue? = nil,
+        ss11: JSONValue? = nil,
+        ss12: JSONValue? = nil,
+        ss13: JSONValue? = nil,
+        ss14: JSONValue? = nil,
+        ss15: JSONValue? = nil,
+        ss16: JSONValue? = nil,
+        ss17: JSONValue? = nil,
+        ss18: JSONValue? = nil,
+        ss19: JSONValue? = nil,
+        ss20: JSONValue? = nil,
+        swash: JSONValue? = nil,
+        titling: JSONValue? = nil,
+        ordinals: JSONValue? = nil,
+        fractions: JSONValue? = nil,
+        allSmallCaps: JSONValue? = nil,
+        figureStyle: SetTextFigureStyle? = nil,
+        figureWidth: SetTextFigureWidth? = nil,
+        figures: JSONValue? = nil,
+        variations: JSONValue? = nil,
+        justify: SetTextJustify? = nil,
+        indentLeft: JSONValue? = nil,
+        indentRight: JSONValue? = nil,
+        indentFirst: JSONValue? = nil,
+        spaceBefore: JSONValue? = nil,
+        spaceAfter: JSONValue? = nil,
+        direction: SetTextDirection? = nil,
+        composer: SetTextComposer? = nil,
+        hangingPunctuation: JSONValue? = nil,
+        strokeOverFill: JSONValue? = nil,
+        lineJoin: SetTextLineJoin? = nil,
+        box: JSONValue? = nil,
+        vertical: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.setText",
+            [
+                "layer": layer?.jsonValue,
+                "selected": selected?.jsonValue,
+                "layers": layers?.jsonValue,
+                "range": range?.jsonValue,
+                "text": text?.jsonValue,
+                "font": font?.jsonValue,
+                "style": style?.jsonValue,
+                "size": size?.jsonValue,
+                "fill": fill?.jsonValue,
+                "stroke": stroke?.jsonValue,
+                "applyFill": applyFill?.jsonValue,
+                "applyStroke": applyStroke?.jsonValue,
+                "strokeWidth": strokeWidth?.jsonValue,
+                "tracking": tracking?.jsonValue,
+                "leading": leading?.jsonValue,
+                "baselineShift": baselineShift?.jsonValue,
+                "hScale": hScale?.jsonValue,
+                "vScale": vScale?.jsonValue,
+                "tsume": tsume?.jsonValue,
+                "fauxBold": fauxBold?.jsonValue,
+                "fauxItalic": fauxItalic?.jsonValue,
+                "allCaps": allCaps?.jsonValue,
+                "smallCaps": smallCaps?.jsonValue,
+                "baseline": baseline?.jsonValue,
+                "superscript": superscript?.jsonValue,
+                "subscript": subscriptValue?.jsonValue,
+                "kerning": kerning?.jsonValue,
+                "ligatures": ligatures?.jsonValue,
+                "discretionaryLigatures": discretionaryLigatures?.jsonValue,
+                "contextualAlternates": contextualAlternates?.jsonValue,
+                "stylisticAlternates": stylisticAlternates?.jsonValue,
+                "stylisticSets": stylisticSets?.jsonValue,
+                "ss01": ss01?.jsonValue,
+                "ss02": ss02?.jsonValue,
+                "ss03": ss03?.jsonValue,
+                "ss04": ss04?.jsonValue,
+                "ss05": ss05?.jsonValue,
+                "ss06": ss06?.jsonValue,
+                "ss07": ss07?.jsonValue,
+                "ss08": ss08?.jsonValue,
+                "ss09": ss09?.jsonValue,
+                "ss10": ss10?.jsonValue,
+                "ss11": ss11?.jsonValue,
+                "ss12": ss12?.jsonValue,
+                "ss13": ss13?.jsonValue,
+                "ss14": ss14?.jsonValue,
+                "ss15": ss15?.jsonValue,
+                "ss16": ss16?.jsonValue,
+                "ss17": ss17?.jsonValue,
+                "ss18": ss18?.jsonValue,
+                "ss19": ss19?.jsonValue,
+                "ss20": ss20?.jsonValue,
+                "swash": swash?.jsonValue,
+                "titling": titling?.jsonValue,
+                "ordinals": ordinals?.jsonValue,
+                "fractions": fractions?.jsonValue,
+                "allSmallCaps": allSmallCaps?.jsonValue,
+                "figureStyle": figureStyle?.jsonValue,
+                "figureWidth": figureWidth?.jsonValue,
+                "figures": figures?.jsonValue,
+                "variations": variations?.jsonValue,
+                "justify": justify?.jsonValue,
+                "indentLeft": indentLeft?.jsonValue,
+                "indentRight": indentRight?.jsonValue,
+                "indentFirst": indentFirst?.jsonValue,
+                "spaceBefore": spaceBefore?.jsonValue,
+                "spaceAfter": spaceAfter?.jsonValue,
+                "direction": direction?.jsonValue,
+                "composer": composer?.jsonValue,
+                "hangingPunctuation": hangingPunctuation?.jsonValue,
+                "strokeOverFill": strokeOverFill?.jsonValue,
+                "lineJoin": lineJoin?.jsonValue,
+                "box": box?.jsonValue,
+                "vertical": vertical?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Track Matte.
     ///
     /// The engine describes its parameters as: {layers? | layer?, matte: layer|null, kind?: alpha|alphaInverted|luma|lumaInverted|preserve}
@@ -3311,6 +5752,36 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Track Matte. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers? | layer?, matte: layer|null, kind?: alpha|alphaInverted|luma|lumaInverted|preserve}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers? | layer?
+    ///   - layer: The key `layer`: layers? | layer?
+    ///   - matte: The key `matte`: matte: layer|null
+    ///   - kind: The key `kind`: kind?: alpha|alphaInverted|luma|lumaInverted|preserve
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setTrackMatteStep(
+        layers: JSONValue? = nil,
+        layer: JSONValue? = nil,
+        matte: JSONValue,
+        kind: SetTrackMatteKind? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.setTrackMatte",
+            [
+                "layers": layers?.jsonValue,
+                "layer": layer?.jsonValue,
+                "matte": matte.jsonValue,
+                "kind": kind?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Transform Value.
     ///
     /// The engine describes its parameters as: {layers?, prop: anchor|position|scale|orientation|rotation|opacity, value}
@@ -3329,6 +5800,33 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.setTransform",
+            [
+                "layers": layers?.jsonValue,
+                "prop": prop.jsonValue,
+                "value": value.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Transform Value. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?, prop: anchor|position|scale|orientation|rotation|opacity, value}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - prop: The key `prop`: prop: anchor|position|scale|orientation|rotation|opacity
+    ///   - value: The key `value`: value
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setTransformStep(
+        layers: JSONValue? = nil,
+        prop: JSONValue,
+        value: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.setTransform",
             [
                 "layers": layers?.jsonValue,
@@ -3379,6 +5877,45 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Layer Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, name? (an empty name makes a text layer's name follow its text again), color?, width?, height?, pixelAspect?, affectAll?: bool (default true; false gives this layer its own copy of a solid other layers use)} → {layer, solid?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - name: The key `name`: name? (an empty name makes a text layer's name follow its text again)
+    ///   - color: The key `color`: color?
+    ///   - width: The key `width`: width?
+    ///   - height: The key `height`: height?
+    ///   - pixelAspect: The key `pixelAspect`: pixelAspect?
+    ///   - affectAll: The key `affectAll`: affectAll?: bool (default true; false gives this layer its own copy of a solid other layers use)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func settingsStep(
+        layer: JSONValue? = nil,
+        name: JSONValue? = nil,
+        color: JSONValue? = nil,
+        width: JSONValue? = nil,
+        height: JSONValue? = nil,
+        pixelAspect: JSONValue? = nil,
+        affectAll: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.settings",
+            [
+                "layer": layer?.jsonValue,
+                "name": name?.jsonValue,
+                "color": color?.jsonValue,
+                "width": width?.jsonValue,
+                "height": height?.jsonValue,
+                "pixelAspect": pixelAspect?.jsonValue,
+                "affectAll": affectAll?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Show All Video.
     ///
     /// The engine describes its parameters as: {comp?}
@@ -3393,6 +5930,27 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.showAllVideo",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Show All Video. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func showAllVideoStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.showAllVideo",
             [
                 "comp": comp?.jsonValue
@@ -3432,6 +5990,36 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Slip Edit. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?, delta? (seconds) | frames?, merge?} → {requested, slipped: [{layer, delta, clamped}]}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - delta: The key `delta`: delta? (seconds) | frames?
+    ///   - frames: The key `frames`: delta? (seconds) | frames?
+    ///   - merge: The key `merge`: merge?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func slipStep(
+        layers: JSONValue? = nil,
+        delta: JSONValue? = nil,
+        frames: JSONValue? = nil,
+        merge: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.slip",
+            [
+                "layers": layers?.jsonValue,
+                "delta": delta?.jsonValue,
+                "frames": frames?.jsonValue,
+                "merge": merge?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Slip Edit 1 Frame Earlier.
     ///
     /// The engine describes its parameters as: {layers?}
@@ -3446,6 +6034,27 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.slipBack",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Slip Edit 1 Frame Earlier. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func slipBackStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.slipBack",
             [
                 "layers": layers?.jsonValue
@@ -3476,6 +6085,27 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Slip Edit 1 Frame Later. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func slipForwardStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.slipForward",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Stretch Layer In Point to Current Time.
     ///
     /// The engine describes its parameters as: {layers?}
@@ -3490,6 +6120,27 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.stretchInToTime",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Stretch Layer In Point to Current Time. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func stretchInToTimeStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.stretchInToTime",
             [
                 "layers": layers?.jsonValue
@@ -3520,6 +6171,27 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Stretch Layer Out Point to Current Time. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func stretchOutToTimeStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.stretchOutToTime",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Time-Reverse Layer.
     ///
     /// The engine describes its parameters as: {layers?}
@@ -3534,6 +6206,27 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.timeReverse",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Time-Reverse Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func timeReverseStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.timeReverse",
             [
                 "layers": layers?.jsonValue
@@ -3564,6 +6257,39 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.timeStretch",
+            [
+                "layers": layers?.jsonValue,
+                "percent": percent?.jsonValue,
+                "duration": duration?.jsonValue,
+                "hold": hold?.jsonValue,
+                "op": op?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Time Stretch. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?, percent?|duration? (s), hold?: in|current|out, op?: reverse}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - percent: The key `percent`: percent?|duration? (s)
+    ///   - duration: The key `duration`: percent?|duration? (s)
+    ///   - hold: The key `hold`: hold?: in|current|out
+    ///   - op: The key `op`: op?: reverse
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func timeStretchStep(
+        layers: JSONValue? = nil,
+        percent: JSONValue? = nil,
+        duration: JSONValue? = nil,
+        hold: TimeStretchHold? = nil,
+        op: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.timeStretch",
             [
                 "layers": layers?.jsonValue,
@@ -3622,6 +6348,51 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Layer Timing. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?, op?: moveInToTime|moveOutToTime|moveInToStart|moveOutToEnd|trimInToTime|trimOutToTime, delta?, start?, in?, out?, inDelta?, outDelta? (seconds, per layer), merge?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - op: The key `op`: op?: moveInToTime|moveOutToTime|moveInToStart|moveOutToEnd|trimInToTime|trimOutToTime
+    ///   - delta: The key `delta`: delta?
+    ///   - start: The key `start`: start?
+    ///   - inValue: The key `in`: in?
+    ///   - out: The key `out`: out?
+    ///   - inDelta: The key `inDelta`: inDelta?
+    ///   - outDelta: The key `outDelta`: outDelta? (seconds, per layer)
+    ///   - merge: The key `merge`: merge?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func timingStep(
+        layers: JSONValue? = nil,
+        op: TimingOp? = nil,
+        delta: JSONValue? = nil,
+        start: JSONValue? = nil,
+        `in` inValue: JSONValue? = nil,
+        out: JSONValue? = nil,
+        inDelta: JSONValue? = nil,
+        outDelta: JSONValue? = nil,
+        merge: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.timing",
+            [
+                "layers": layers?.jsonValue,
+                "op": op?.jsonValue,
+                "delta": delta?.jsonValue,
+                "start": start?.jsonValue,
+                "in": inValue?.jsonValue,
+                "out": out?.jsonValue,
+                "inDelta": inDelta?.jsonValue,
+                "outDelta": outDelta?.jsonValue,
+                "merge": merge?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Track Matte.
     ///
     /// The engine describes its parameters as: {layers?, op: none|alpha|alphaInverted|luma|lumaInverted|above|below}
@@ -3638,6 +6409,30 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.trackMatte",
+            [
+                "layers": layers?.jsonValue,
+                "op": op.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Track Matte. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?, op: none|alpha|alphaInverted|luma|lumaInverted|above|below}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - op: The key `op`: op: none|alpha|alphaInverted|luma|lumaInverted|above|below
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func trackMatteStep(
+        layers: JSONValue? = nil,
+        op: TrackMatteOp,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.trackMatte",
             [
                 "layers": layers?.jsonValue,
@@ -3681,6 +6476,39 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Transform. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, layers?, op: reset|center|fit|fitWidth|fitHeight|flipH|flipV|offsetPosition, delta? [x,y,z] (offsetPosition translates Position and every key in parent space), merge?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - layers: The key `layers`: layers?
+    ///   - op: The key `op`: op: reset|center|fit|fitWidth|fitHeight|flipH|flipV|offsetPosition
+    ///   - delta: The key `delta`: delta? [x,y,z] (offsetPosition translates Position and every key in parent space)
+    ///   - merge: The key `merge`: merge?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func transformStep(
+        layer: JSONValue? = nil,
+        layers: JSONValue? = nil,
+        op: TransformOp,
+        delta: Vec3? = nil,
+        merge: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.transform",
+            [
+                "layer": layer?.jsonValue,
+                "layers": layers?.jsonValue,
+                "op": op.jsonValue,
+                "delta": delta?.jsonValue,
+                "merge": merge?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Layer Property Tree.
     ///
     /// The engine describes its parameters as: {layer?, comp?, depth?, time? (comp s)} → nodes with `path`
@@ -3712,6 +6540,36 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Layer Property Tree. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, comp?, depth?, time? (comp s)} → nodes with `path`
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - comp: The key `comp`: comp?
+    ///   - depth: The key `depth`: depth?
+    ///   - time: The key `time`: time? (comp s)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func treeStep(
+        layer: JSONValue? = nil,
+        comp: JSONValue? = nil,
+        depth: JSONValue? = nil,
+        time: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.tree",
+            [
+                "layer": layer?.jsonValue,
+                "comp": comp?.jsonValue,
+                "depth": depth?.jsonValue,
+                "time": time?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Unlock All Layers.
     ///
     /// The engine describes its parameters as: {comp?}
@@ -3726,6 +6584,27 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.unlockAll",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Unlock All Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func unlockAllStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.unlockAll",
             [
                 "comp": comp?.jsonValue
@@ -3762,6 +6641,33 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
+    /// Un-precompose. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, force?, dryRun?} → {layers, warnings}: expands the selected pre-comp layer into its composition's layers (copies, in order, with timing and position carried over). A locked pre-comp layer is refused, changing nothing. What would change the picture (the pre-comp layer has a parent, matte, effects, masks, layer styles, a non-default Scale/Rotation/Opacity, an animated transform, time remap/stretch, a blending mode, Video/Audio off, Solo/Guide on, is 3D/collapsing/adjustment, is used by another layer or named in another layer's expression; or the nested comp has cameras, lights, adjustment, 3D, collapsing, soloed or blend-mode / Preserve Transparency layers, preserves another frame rate, has another motion-blur shutter, or has Position expressions the move can't reach) is an error listing the reasons, changing nothing, unless `force`: then it unpacks anyway in one undo step, drops what the pre-comp layer carried, removes other layers' parent/matte/property links to it and lists the reasons as `warnings`. `dryRun` returns {dryRun, warnings} and changes nothing
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - force: The key `force`: force?
+    ///   - dryRun: The key `dryRun`: dryRun?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func unprecomposeStep(
+        layer: JSONValue? = nil,
+        force: JSONValue? = nil,
+        dryRun: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.unprecompose",
+            [
+                "layer": layer?.jsonValue,
+                "force": force?.jsonValue,
+                "dryRun": dryRun?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Update Markers From Source.
     ///
     /// The engine describes its parameters as: {layers?}
@@ -3776,6 +6682,27 @@ extension EffectsEngine.LayerCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.updateMarkersFromSource",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Update Markers From Source. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func updateMarkersFromSourceStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.updateMarkersFromSource",
             [
                 "layers": layers?.jsonValue

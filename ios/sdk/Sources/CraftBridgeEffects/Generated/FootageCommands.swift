@@ -43,6 +43,30 @@ extension EffectsEngine.FootageCommands {
         )
     }
 
+    /// Check Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {items?: [id], wait?} — look for every footage file (in the background unless `wait`) and flag missing items
+    ///
+    /// - Parameters:
+    ///   - items: The key `items`: items?: [id]
+    ///   - wait: The key `wait`: wait?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func checkStep(
+        items: JSONValue? = nil,
+        wait: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "footage.check",
+            [
+                "items": items?.jsonValue,
+                "wait": wait?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Clear In and Out.
     ///
     /// The engine describes its parameters as: {}
@@ -54,6 +78,22 @@ extension EffectsEngine.FootageCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "footage.clearInOut",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Clear In and Out. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func clearInOutStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "footage.clearInOut",
             [:],
             extra: extra
@@ -77,6 +117,22 @@ extension EffectsEngine.FootageCommands {
         )
     }
 
+    /// Footage Panel State. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func infoStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "footage.info",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Missing Footage.
     ///
     /// The engine describes its parameters as: {} → {missing: [{item, name, path}]}
@@ -88,6 +144,22 @@ extension EffectsEngine.FootageCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "footage.missing",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Missing Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {} → {missing: [{item, name, path}]}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func missingStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "footage.missing",
             [:],
             extra: extra
@@ -108,6 +180,27 @@ extension EffectsEngine.FootageCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "footage.open",
+            [
+                "item": item.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Open in Footage Panel. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {item: id|name}
+    ///
+    /// - Parameters:
+    ///   - item: The key `item`: item: id|name
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func openStep(
+        item: ItemReference,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "footage.open",
             [
                 "item": item.jsonValue
@@ -150,6 +243,39 @@ extension EffectsEngine.FootageCommands {
         )
     }
 
+    /// Overlay Edit. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {item?, comp?, in? (s), out? (s), at? (comp s; default the current time)}
+    ///
+    /// - Parameters:
+    ///   - item: The key `item`: item?
+    ///   - comp: The key `comp`: comp?
+    ///   - inValue: The key `in`: in? (s)
+    ///   - out: The key `out`: out? (s)
+    ///   - at: The key `at`: at? (comp s; default the current time)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func overlayEditStep(
+        item: JSONValue? = nil,
+        comp: JSONValue? = nil,
+        `in` inValue: Double? = nil,
+        out: Double? = nil,
+        at: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "footage.overlayEdit",
+            [
+                "item": item?.jsonValue,
+                "comp": comp?.jsonValue,
+                "in": inValue?.jsonValue,
+                "out": out?.jsonValue,
+                "at": at?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Relink Footage.
     ///
     /// The engine describes its parameters as: {item, path} — point a footage item at its file's new location (keeps the interpretation) and relink the other missing files found in the same place
@@ -175,6 +301,30 @@ extension EffectsEngine.FootageCommands {
         )
     }
 
+    /// Relink Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {item, path} — point a footage item at its file's new location (keeps the interpretation) and relink the other missing files found in the same place
+    ///
+    /// - Parameters:
+    ///   - item: The key `item`: item
+    ///   - path: The key `path`: path
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func relinkStep(
+        item: JSONValue,
+        path: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "footage.relink",
+            [
+                "item": item.jsonValue,
+                "path": path.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Reload Changed Footage.
     ///
     /// The engine describes its parameters as: {} — reload the footage whose file changed on disk since it was last seen (size or modification time; Settings ▸ Import ▸ Automatically Reload Footage runs this in the background; image sequences only with All Footage); files seen for the first time are only remembered. Returns {files, reloaded}
@@ -186,6 +336,22 @@ extension EffectsEngine.FootageCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "footage.reloadChanged",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Reload Changed Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {} — reload the footage whose file changed on disk since it was last seen (size or modification time; Settings ▸ Import ▸ Automatically Reload Footage runs this in the background; image sequences only with All Footage); files seen for the first time are only remembered. Returns {files, reloaded}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func reloadChangedStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "footage.reloadChanged",
             [:],
             extra: extra
@@ -226,6 +392,39 @@ extension EffectsEngine.FootageCommands {
         )
     }
 
+    /// Ripple Insert Edit. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {item?, comp?, in? (s), out? (s), at? (comp s; default the current time)}
+    ///
+    /// - Parameters:
+    ///   - item: The key `item`: item?
+    ///   - comp: The key `comp`: comp?
+    ///   - inValue: The key `in`: in? (s)
+    ///   - out: The key `out`: out? (s)
+    ///   - at: The key `at`: at? (comp s; default the current time)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func rippleInsertEditStep(
+        item: JSONValue? = nil,
+        comp: JSONValue? = nil,
+        `in` inValue: Double? = nil,
+        out: Double? = nil,
+        at: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "footage.rippleInsertEdit",
+            [
+                "item": item?.jsonValue,
+                "comp": comp?.jsonValue,
+                "in": inValue?.jsonValue,
+                "out": out?.jsonValue,
+                "at": at?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Set In Point.
     ///
     /// The engine describes its parameters as: {time? | frame? (default: the panel's time)}
@@ -242,6 +441,30 @@ extension EffectsEngine.FootageCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "footage.setIn",
+            [
+                "time": time?.jsonValue,
+                "frame": frame?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Set In Point. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {time? | frame? (default: the panel's time)}
+    ///
+    /// - Parameters:
+    ///   - time: The key `time`: time? | frame? (default: the panel's time)
+    ///   - frame: The key `frame`: time? | frame? (default: the panel's time)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setInStep(
+        time: JSONValue? = nil,
+        frame: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "footage.setIn",
             [
                 "time": time?.jsonValue,
@@ -276,6 +499,30 @@ extension EffectsEngine.FootageCommands {
         )
     }
 
+    /// Set Out Point. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {time? | frame? (default: the panel's time)}
+    ///
+    /// - Parameters:
+    ///   - time: The key `time`: time? | frame? (default: the panel's time)
+    ///   - frame: The key `frame`: time? | frame? (default: the panel's time)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setOutStep(
+        time: JSONValue? = nil,
+        frame: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "footage.setOut",
+            [
+                "time": time?.jsonValue,
+                "frame": frame?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Footage Panel Time.
     ///
     /// The engine describes its parameters as: {time? (s, source) | frame?}
@@ -292,6 +539,30 @@ extension EffectsEngine.FootageCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "footage.setTime",
+            [
+                "time": time?.jsonValue,
+                "frame": frame?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Footage Panel Time. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {time? (s, source) | frame?}
+    ///
+    /// - Parameters:
+    ///   - time: The key `time`: time? (s, source) | frame?
+    ///   - frame: The key `frame`: time? (s, source) | frame?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setTimeStep(
+        time: JSONValue? = nil,
+        frame: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "footage.setTime",
             [
                 "time": time?.jsonValue,

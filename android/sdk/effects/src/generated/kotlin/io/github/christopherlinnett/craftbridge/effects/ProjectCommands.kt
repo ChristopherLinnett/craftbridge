@@ -316,4 +316,309 @@ public class ProjectCommands internal constructor(
             extra,
             "item" to item?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Delete Project Items. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {items?: [id|name] (default: selected)} (folders with their contents; layers using
+         *  the items go too)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param items The key `items`: items?: [id|name] (default: selected)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun deleteStep(
+            vararg namedOnly: NamedArguments,
+            items: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "project.delete",
+                extra,
+                "items" to items?.jsonValue,
+            )
+
+        /**
+         * Delete Project Items Without Confirmation. The same step as a call of this command makes, for `run` or `engine.batch`: the
+         *  same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {} — the Project panel's selection, with the layers that use it; one undo step
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun deleteWithoutConfirmationStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "project.deleteWithoutConfirmation",
+                extra,
+            )
+
+        /**
+         * Duplicate Project Items. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {items?: [id|name] (default: selected)} → {items}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param items The key `items`: items?: [id|name] (default: selected)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun duplicateStep(
+            vararg namedOnly: NamedArguments,
+            items: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "project.duplicate",
+                extra,
+                "items" to items?.jsonValue,
+            )
+
+        /**
+         * Move to Folder. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {items?: [id|name] (default: selected), folder: id|name|null (root)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param items The key `items`: items?: [id|name] (default: selected)
+         * @param folder The key `folder`: folder: id|name|null (root)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun moveStep(
+            vararg namedOnly: NamedArguments,
+            items: JSONValue? = null,
+            folder: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "project.move",
+                extra,
+                "items" to items?.jsonValue,
+                "folder" to folder.jsonValue,
+            )
+
+        /**
+         * New Folder. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {name?, parent?, items?: [id|name] (moved into it)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param name The key `name`: name?
+         * @param parent The key `parent`: parent?
+         * @param items The key `items`: items?: [id|name] (moved into it)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun newFolderStep(
+            vararg namedOnly: NamedArguments,
+            name: JSONValue? = null,
+            parent: JSONValue? = null,
+            items: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "project.newFolder",
+                extra,
+                "name" to name?.jsonValue,
+                "parent" to parent?.jsonValue,
+                "items" to items?.jsonValue,
+            )
+
+        /**
+         * Rename Item. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {item?: id|name (default: selected), name}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param item The key `item`: item?: id|name (default: selected)
+         * @param name The key `name`: name
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun renameStep(
+            vararg namedOnly: NamedArguments,
+            item: ItemReference? = null,
+            name: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "project.rename",
+                extra,
+                "item" to item?.jsonValue,
+                "name" to name.jsonValue,
+            )
+
+        /**
+         * Select Project Items. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {items: [id|name], add?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param items The key `items`: items: [id|name]
+         * @param add The key `add`: add?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun selectStep(
+            vararg namedOnly: NamedArguments,
+            items: JSONValue,
+            add: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "project.select",
+                extra,
+                "items" to items.jsonValue,
+                "add" to add?.jsonValue,
+            )
+
+        /**
+         * Item Comment. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {items?, comment}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param items The key `items`: items?
+         * @param comment The key `comment`: comment
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setCommentStep(
+            vararg namedOnly: NamedArguments,
+            items: JSONValue? = null,
+            comment: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "project.setComment",
+                extra,
+                "items" to items?.jsonValue,
+                "comment" to comment.jsonValue,
+            )
+
+        /**
+         * Item Label. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {items?, label: name|index}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param items The key `items`: items?
+         * @param label The key `label`: label: name|index
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setLabelStep(
+            vararg namedOnly: NamedArguments,
+            items: JSONValue? = null,
+            label: ItemReference,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "project.setLabel",
+                extra,
+                "items" to items?.jsonValue,
+                "label" to label.jsonValue,
+            )
+
+        /**
+         * Project Comment. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comment}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comment The key `comment`: comment
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setProjectCommentStep(
+            vararg namedOnly: NamedArguments,
+            comment: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "project.setProjectComment",
+                extra,
+                "comment" to comment.jsonValue,
+            )
+
+        /**
+         * Project Summary. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun summaryStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "project.summary",
+                extra,
+            )
+
+        /**
+         * Project Item Usage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {items?: [id|name] (default: selected)} → {items, layers, comps} that deleting them
+         *  removes
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param items The key `items`: items?: [id|name] (default: selected)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun usageStep(
+            vararg namedOnly: NamedArguments,
+            items: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "project.usage",
+                extra,
+                "items" to items?.jsonValue,
+            )
+
+        /**
+         * Project Item Used In. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {item?: id|name (default: selected)} → {item, count, comps: [{id, name, layers}]}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param item The key `item`: item?: id|name (default: selected)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun usedInStep(
+            vararg namedOnly: NamedArguments,
+            item: ItemReference? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "project.usedIn",
+                extra,
+                "item" to item?.jsonValue,
+            )
+    }
 }

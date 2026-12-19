@@ -34,4 +34,20 @@ extension EffectsEngine.EffectsCommands {
             extra: extra
         )
     }
+
+    /// Copy Presets Folder Path. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func copyPresetsFolderPathStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "effects.copyPresetsFolderPath",
+            [:],
+            extra: extra
+        )
+    }
 }

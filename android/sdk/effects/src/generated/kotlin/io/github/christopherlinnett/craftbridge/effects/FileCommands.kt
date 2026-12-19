@@ -2034,4 +2034,1573 @@ public class FileCommands internal constructor(
             "item" to item?.jsonValue,
             "on" to on?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Apply Interpretation. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {items?|item?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param items The key `items`: items?|item?
+         * @param item The key `item`: items?|item?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun applyInterpretationStep(
+            vararg namedOnly: NamedArguments,
+            items: JSONValue? = null,
+            item: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.applyInterpretation",
+                extra,
+                "items" to items?.jsonValue,
+                "item" to item?.jsonValue,
+            )
+
+        /**
+         * Check Output File. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {path} → {path, blocked, source?: footage|proxy|project, reason?}: whether an export
+         *  may be written to path (it may not replace a file the project reads)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param path The key `path`: path
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun checkOutputStep(
+            vararg namedOnly: NamedArguments,
+            path: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.checkOutput",
+                extra,
+                "path" to path.jsonValue,
+            )
+
+        /**
+         * Clear Recent Projects. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun clearRecentStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.clearRecent",
+                extra,
+            )
+
+        /**
+         * Clear Recent Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun clearRecentFootageStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.clearRecentFootage",
+                extra,
+            )
+
+        /**
+         * Close. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun closeStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.close",
+                extra,
+                "comp" to comp?.jsonValue,
+            )
+
+        /**
+         * Close Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun closeProjectStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.closeProject",
+                extra,
+            )
+
+        /**
+         * Collect Files. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {folder}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param folder The key `folder`: folder
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun collectFilesStep(
+            vararg namedOnly: NamedArguments,
+            folder: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.collectFiles",
+                extra,
+                "folder" to folder.jsonValue,
+            )
+
+        /**
+         * Consolidate All Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun consolidateFootageStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.consolidateFootage",
+                extra,
+            )
+
+        /**
+         * Create Proxy. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {kind: still|movie, comp?|item?, path?|output? (template), resolution? (default 0.5)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param kind The key `kind`: kind: still|movie
+         * @param comp The key `comp`: comp?|item?
+         * @param item The key `item`: comp?|item?
+         * @param path The key `path`: path?|output? (template)
+         * @param output The key `output`: path?|output? (template)
+         * @param resolution The key `resolution`: resolution? (default 0.5)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun createProxyStep(
+            vararg namedOnly: NamedArguments,
+            kind: CreateProxyKind,
+            comp: JSONValue? = null,
+            item: JSONValue? = null,
+            path: JSONValue? = null,
+            output: JSONValue? = null,
+            resolution: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.createProxy",
+                extra,
+                "kind" to kind.jsonValue,
+                "comp" to comp?.jsonValue,
+                "item" to item?.jsonValue,
+                "path" to path?.jsonValue,
+                "output" to output?.jsonValue,
+                "resolution" to resolution?.jsonValue,
+            )
+
+        /**
+         * Cycle Project Bit Depth. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun cycleBitDepthStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.cycleBitDepth",
+                extra,
+            )
+
+        /**
+         * Adobe After Effects Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {path (.aep), allowLosses?: bool (export although parts cannot be exported), dryRun?:
+         *  bool (only return the report)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param path The key `path`: path (.aep)
+         * @param allowLosses The key `allowLosses`: allowLosses?: bool (export although parts cannot be exported)
+         * @param dryRun The key `dryRun`: dryRun?: bool (only return the report)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun exportAepStep(
+            vararg namedOnly: NamedArguments,
+            path: JSONValue,
+            allowLosses: Boolean? = null,
+            dryRun: Boolean? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.exportAep",
+                extra,
+                "path" to path.jsonValue,
+                "allowLosses" to allowLosses?.jsonValue,
+                "dryRun" to dryRun?.jsonValue,
+            )
+
+        /**
+         * Lottie JSON. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?, path (.json or .lottie), includeExpressions?: bool, textAsShapes?: bool}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param path The key `path`: path (.json or .lottie)
+         * @param includeExpressions The key `includeExpressions`: includeExpressions?: bool
+         * @param textAsShapes The key `textAsShapes`: textAsShapes?: bool
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun exportLottieStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            path: JSONValue,
+            includeExpressions: Boolean? = null,
+            textAsShapes: Boolean? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.exportLottie",
+                extra,
+                "comp" to comp?.jsonValue,
+                "path" to path.jsonValue,
+                "includeExpressions" to includeExpressions?.jsonValue,
+                "textAsShapes" to textAsShapes?.jsonValue,
+            )
+
+        /**
+         * Adobe Premiere Pro Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?, path (Final Cut Pro XML .xml for Premiere Pro or .fcpxml .otio .edl .aaf
+         *  .omf), format?: xml|fcpxml|otio|edl|aaf|omf, prerender?: none|unsupported|all, precomps?: nest|prerender, background?: bool
+         *  (pre-render and write as a job, jobs.list / jobs.wait; returns {job})}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param path The key `path`: path (Final Cut Pro XML .xml for Premiere Pro or .fcpxml .otio .edl .aaf .omf)
+         * @param format The key `format`: format?: xml|fcpxml|otio|edl|aaf|omf
+         * @param prerender The key `prerender`: prerender?: none|unsupported|all
+         * @param precomps The key `precomps`: precomps?: nest|prerender
+         * @param background The key `background`: background?: bool (pre-render and write as a job, jobs.list / jobs.wait; returns {job})
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun exportTimelineStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            path: JSONValue,
+            format: ExportTimelineFormat? = null,
+            prerender: ExportTimelinePrerender? = null,
+            precomps: ExportTimelinePrecomps? = null,
+            background: Boolean? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.exportTimeline",
+                extra,
+                "comp" to comp?.jsonValue,
+                "path" to path.jsonValue,
+                "format" to format?.jsonValue,
+                "prerender" to prerender?.jsonValue,
+                "precomps" to precomps?.jsonValue,
+                "background" to background?.jsonValue,
+            )
+
+        /**
+         * Find Missing. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {what: footage|effects|fonts}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param what The key `what`: what: footage|effects|fonts
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun findMissingStep(
+            vararg namedOnly: NamedArguments,
+            what: FindMissingWhat,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.findMissing",
+                extra,
+                "what" to what.jsonValue,
+            )
+
+        /**
+         * File. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same
+         *  way, with no call made.
+         *
+         * The engine describes its parameters as: {paths: [string] (files or folders), sequence?: bool (the Sequence checkbox: true
+         *  imports numbered stills of one run as one image sequence, one picked file bringing its whole run and several picked files
+         *  that range; default false: picked or dropped files import as stills, as in After Effects; folders' runs import as sequences;
+         *  false imports stills and a folder's files individually), alphabetical?: bool (Force Alphabetical Order: every image of that
+         *  type in the folder, by name), preserveSequenceRuns?: bool (with alphabetical, sort within numbered runs and keep them
+         *  separate), frameRate?: fps (image sequences; default Settings ▸ Import ▸ Sequence Footage), importAs?:
+         *  footage|composition|compositionLayerSizes (Photoshop, PhotoCraft, PDF, Illustrator and EPS files), layer?: name|index
+         *  (footage of one Photoshop layer), page?: number from 1 (PDF / Illustrator page), drag?: bool (dropped files: Settings ▸
+         *  Import ▸ Default Drag Import As; files import as stills unless sequence), addToComp?: bool (also add them to the active
+         *  comp, at time?, index?, position? as in layer.addItem), newComp?: bool (make one new composition of the footage and solids
+         *  imported, as file.newCompFromSelection with single; a layered file imported as a composition is that composition and gets no
+         *  other; takes precedence over addToComp), background?: bool (probe the files in a background job, jobs.list / jobs.wait;
+         *  returns {job})}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param paths The key `paths`: paths: [string] (files or folders)
+         * @param sequence The key `sequence`: sequence?: bool (the Sequence checkbox: true imports numbered stills of one run as one image
+         *  sequence, one picked file bringing its whole run and several picked files that range; default false: picked or dropped files
+         *  import as stills, as in After Effects; folders' runs import as sequences; false imports stills and a folder's files
+         *  individually)
+         * @param alphabetical The key `alphabetical`: alphabetical?: bool (Force Alphabetical Order: every image of that type in the
+         *  folder, by name)
+         * @param preserveSequenceRuns The key `preserveSequenceRuns`: preserveSequenceRuns?: bool (with alphabetical, sort within numbered
+         *  runs and keep them separate)
+         * @param frameRate The key `frameRate`: frameRate?: fps (image sequences; default Settings ▸ Import ▸ Sequence Footage)
+         * @param importAs The key `importAs`: importAs?: footage|composition|compositionLayerSizes (Photoshop, PhotoCraft, PDF, Illustrator
+         *  and EPS files)
+         * @param layer The key `layer`: layer?: name|index (footage of one Photoshop layer)
+         * @param page The key `page`: page?: number from 1 (PDF / Illustrator page)
+         * @param drag The key `drag`: drag?: bool (dropped files: Settings ▸ Import ▸ Default Drag Import As; files import as stills unless
+         *  sequence)
+         * @param addToComp The key `addToComp`: addToComp?: bool (also add them to the active comp, at time?, index?, position? as in
+         *  layer.addItem)
+         * @param newComp The key `newComp`: newComp?: bool (make one new composition of the footage and solids imported, as
+         *  file.newCompFromSelection with single; a layered file imported as a composition is that composition and gets no other; takes
+         *  precedence over addToComp)
+         * @param background The key `background`: background?: bool (probe the files in a background job, jobs.list / jobs.wait; returns
+         *  {job})
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun importStep(
+            vararg namedOnly: NamedArguments,
+            paths: JSONValue,
+            sequence: Boolean? = null,
+            alphabetical: Boolean? = null,
+            preserveSequenceRuns: Boolean? = null,
+            frameRate: Double? = null,
+            importAs: ImportImportAs? = null,
+            layer: ItemReference? = null,
+            page: JSONValue? = null,
+            drag: Boolean? = null,
+            addToComp: Boolean? = null,
+            newComp: Boolean? = null,
+            background: Boolean? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.import",
+                extra,
+                "paths" to paths.jsonValue,
+                "sequence" to sequence?.jsonValue,
+                "alphabetical" to alphabetical?.jsonValue,
+                "preserveSequenceRuns" to preserveSequenceRuns?.jsonValue,
+                "frameRate" to frameRate?.jsonValue,
+                "importAs" to importAs?.jsonValue,
+                "layer" to layer?.jsonValue,
+                "page" to page?.jsonValue,
+                "drag" to drag?.jsonValue,
+                "addToComp" to addToComp?.jsonValue,
+                "newComp" to newComp?.jsonValue,
+                "background" to background?.jsonValue,
+            )
+
+        /**
+         * Adobe After Effects Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {path (.aep or .aepx), allowLosses?: bool (import although parts cannot be imported),
+         *  dryRun?: bool (only return the report), applySettings?: bool (take over the file's project settings; default: when the
+         *  project has no compositions)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param path The key `path`: path (.aep or .aepx)
+         * @param allowLosses The key `allowLosses`: allowLosses?: bool (import although parts cannot be imported)
+         * @param dryRun The key `dryRun`: dryRun?: bool (only return the report)
+         * @param applySettings The key `applySettings`: applySettings?: bool (take over the file's project settings; default: when the
+         *  project has no compositions)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun importAepStep(
+            vararg namedOnly: NamedArguments,
+            path: JSONValue,
+            allowLosses: Boolean? = null,
+            dryRun: Boolean? = null,
+            applySettings: Boolean? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.importAep",
+                extra,
+                "path" to path.jsonValue,
+                "allowLosses" to allowLosses?.jsonValue,
+                "dryRun" to dryRun?.jsonValue,
+                "applySettings" to applySettings?.jsonValue,
+            )
+
+        /**
+         * Lottie. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {path (.json or .lottie)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param path The key `path`: path (.json or .lottie)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun importLottieStep(
+            vararg namedOnly: NamedArguments,
+            path: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.importLottie",
+                extra,
+                "path" to path.jsonValue,
+            )
+
+        /**
+         * Multiple Files. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {paths: [string]}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param paths The key `paths`: paths: [string]
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun importMultipleStep(
+            vararg namedOnly: NamedArguments,
+            paths: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.importMultiple",
+                extra,
+                "paths" to paths.jsonValue,
+            )
+
+        /**
+         * Placeholder. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {name?, width?, height?, frameRate?, duration? (s)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param name The key `name`: name?
+         * @param width The key `width`: width?
+         * @param height The key `height`: height?
+         * @param frameRate The key `frameRate`: frameRate?
+         * @param duration The key `duration`: duration? (s)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun importPlaceholderStep(
+            vararg namedOnly: NamedArguments,
+            name: JSONValue? = null,
+            width: JSONValue? = null,
+            height: JSONValue? = null,
+            frameRate: JSONValue? = null,
+            duration: Double? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.importPlaceholder",
+                extra,
+                "name" to name?.jsonValue,
+                "width" to width?.jsonValue,
+                "height" to height?.jsonValue,
+                "frameRate" to frameRate?.jsonValue,
+                "duration" to duration?.jsonValue,
+            )
+
+        /**
+         * EffectCraft Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {path (.ecproj or .ecprojx)} — merges the project into a folder named after the file;
+         *  returns {folder, items, comps, rootComps, primaryComp (the only root comp, else null), missingMedia, warnings}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param path The key `path`: path (.ecproj or .ecprojx)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun importProjectStep(
+            vararg namedOnly: NamedArguments,
+            path: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.importProject",
+                extra,
+                "path" to path.jsonValue,
+            )
+
+        /**
+         * Import Recent Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {index? | path?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param index The key `index`: index? | path?
+         * @param path The key `path`: index? | path?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun importRecentStep(
+            vararg namedOnly: NamedArguments,
+            index: JSONValue? = null,
+            path: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.importRecent",
+                extra,
+                "index" to index?.jsonValue,
+                "path" to path?.jsonValue,
+            )
+
+        /**
+         * Solid. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {name?, color?, width?, height?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param name The key `name`: name?
+         * @param color The key `color`: color?
+         * @param width The key `width`: width?
+         * @param height The key `height`: height?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun importSolidStep(
+            vararg namedOnly: NamedArguments,
+            name: JSONValue? = null,
+            color: JSONValue? = null,
+            width: JSONValue? = null,
+            height: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.importSolid",
+                extra,
+                "name" to name?.jsonValue,
+                "color" to color?.jsonValue,
+                "width" to width?.jsonValue,
+                "height" to height?.jsonValue,
+            )
+
+        /**
+         * Timeline Interchange File. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {path (.xml Final Cut Pro XML from Premiere Pro or .fcpxml .otio .edl .aaf .omf),
+         *  format?: auto|xml|fcpxml|otio|edl|aaf|omf, edlFrameRate?: number}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param path The key `path`: path (.xml Final Cut Pro XML from Premiere Pro or .fcpxml .otio .edl .aaf .omf)
+         * @param format The key `format`: format?: auto|xml|fcpxml|otio|edl|aaf|omf
+         * @param edlFrameRate The key `edlFrameRate`: edlFrameRate?: number
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun importTimelineStep(
+            vararg namedOnly: NamedArguments,
+            path: JSONValue,
+            format: ImportTimelineFormat? = null,
+            edlFrameRate: Double? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.importTimeline",
+                extra,
+                "path" to path.jsonValue,
+                "format" to format?.jsonValue,
+                "edlFrameRate" to edlFrameRate?.jsonValue,
+            )
+
+        /**
+         * Vanishing Point (.vpe). The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {} (always disabled: undocumented format)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun importVanishingPointStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.importVanishingPoint",
+                extra,
+            )
+
+        /**
+         * Increment and Save. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun incrementAndSaveStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.incrementAndSave",
+                extra,
+            )
+
+        /**
+         * Main. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same
+         *  way, with no call made.
+         *
+         * The engine describes its parameters as: {items?|item?, frameRate?: fps|"file", alpha?: straight|premultiplied|ignore|guess,
+         *  guessAlpha?, matteColor?|premulColor?, invertAlpha?, loop?, pixelAspect?, fields?: off|upper|lower, colorProfile?:
+         *  srgb|rec709|rec2020|p3|auto, linearLight?, preserveRgb? (the file's values unconverted), overrideStart?: bool (false: Use
+         *  Source File Timecode), startTimecode?: timecode|frame (Override Start), logConversion? (Cineon Settings of DPX and Cineon
+         *  files), cineonUnits?: 10bit|8bit|float, convertedBlack?, convertedWhite?, pointUnits?: 10bit|8bit|float (the units of
+         *  convertedBlack and convertedWhite; default cineonUnits, else the footage's Units), tenBitBlack?, tenBitWhite? (0..1023),
+         *  currentGamma? (0.1..10), highlightRolloff? (0..100)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param items The key `items`: items?|item?
+         * @param item The key `item`: items?|item?
+         * @param frameRate The key `frameRate`: frameRate?: fps|"file"
+         * @param alpha The key `alpha`: alpha?: straight|premultiplied|ignore|guess
+         * @param guessAlpha The key `guessAlpha`: guessAlpha?
+         * @param matteColor The key `matteColor`: matteColor?|premulColor?
+         * @param premulColor The key `premulColor`: matteColor?|premulColor?
+         * @param invertAlpha The key `invertAlpha`: invertAlpha?
+         * @param loop The key `loop`: loop?
+         * @param pixelAspect The key `pixelAspect`: pixelAspect?
+         * @param fields The key `fields`: fields?: off|upper|lower
+         * @param colorProfile The key `colorProfile`: colorProfile?: srgb|rec709|rec2020|p3|auto
+         * @param linearLight The key `linearLight`: linearLight?
+         * @param preserveRgb The key `preserveRgb`: preserveRgb? (the file's values unconverted)
+         * @param overrideStart The key `overrideStart`: overrideStart?: bool (false: Use Source File Timecode)
+         * @param startTimecode The key `startTimecode`: startTimecode?: timecode|frame (Override Start)
+         * @param logConversion The key `logConversion`: logConversion? (Cineon Settings of DPX and Cineon files)
+         * @param cineonUnits The key `cineonUnits`: cineonUnits?: 10bit|8bit|float
+         * @param convertedBlack The key `convertedBlack`: convertedBlack?
+         * @param convertedWhite The key `convertedWhite`: convertedWhite?
+         * @param pointUnits The key `pointUnits`: pointUnits?: 10bit|8bit|float (the units of convertedBlack and convertedWhite; default
+         *  cineonUnits, else the footage's Units)
+         * @param tenBitBlack The key `tenBitBlack`: tenBitBlack?
+         * @param tenBitWhite The key `tenBitWhite`: tenBitWhite? (0..1023)
+         * @param currentGamma The key `currentGamma`: currentGamma? (0.1..10)
+         * @param highlightRolloff The key `highlightRolloff`: highlightRolloff? (0..100)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun interpretFootageStep(
+            vararg namedOnly: NamedArguments,
+            items: JSONValue? = null,
+            item: JSONValue? = null,
+            frameRate: JSONValue? = null,
+            alpha: InterpretFootageAlpha? = null,
+            guessAlpha: JSONValue? = null,
+            matteColor: JSONValue? = null,
+            premulColor: JSONValue? = null,
+            invertAlpha: JSONValue? = null,
+            loop: JSONValue? = null,
+            pixelAspect: JSONValue? = null,
+            fields: InterpretFootageFields? = null,
+            colorProfile: InterpretFootageColorProfile? = null,
+            linearLight: JSONValue? = null,
+            preserveRgb: JSONValue? = null,
+            overrideStart: Boolean? = null,
+            startTimecode: JSONValue? = null,
+            logConversion: JSONValue? = null,
+            cineonUnits: JSONValue? = null,
+            convertedBlack: JSONValue? = null,
+            convertedWhite: JSONValue? = null,
+            pointUnits: JSONValue? = null,
+            tenBitBlack: JSONValue? = null,
+            tenBitWhite: JSONValue? = null,
+            currentGamma: JSONValue? = null,
+            highlightRolloff: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.interpretFootage",
+                extra,
+                "items" to items?.jsonValue,
+                "item" to item?.jsonValue,
+                "frameRate" to frameRate?.jsonValue,
+                "alpha" to alpha?.jsonValue,
+                "guessAlpha" to guessAlpha?.jsonValue,
+                "matteColor" to matteColor?.jsonValue,
+                "premulColor" to premulColor?.jsonValue,
+                "invertAlpha" to invertAlpha?.jsonValue,
+                "loop" to loop?.jsonValue,
+                "pixelAspect" to pixelAspect?.jsonValue,
+                "fields" to fields?.jsonValue,
+                "colorProfile" to colorProfile?.jsonValue,
+                "linearLight" to linearLight?.jsonValue,
+                "preserveRgb" to preserveRgb?.jsonValue,
+                "overrideStart" to overrideStart?.jsonValue,
+                "startTimecode" to startTimecode?.jsonValue,
+                "logConversion" to logConversion?.jsonValue,
+                "cineonUnits" to cineonUnits?.jsonValue,
+                "convertedBlack" to convertedBlack?.jsonValue,
+                "convertedWhite" to convertedWhite?.jsonValue,
+                "pointUnits" to pointUnits?.jsonValue,
+                "tenBitBlack" to tenBitBlack?.jsonValue,
+                "tenBitWhite" to tenBitWhite?.jsonValue,
+                "currentGamma" to currentGamma?.jsonValue,
+                "highlightRolloff" to highlightRolloff?.jsonValue,
+            )
+
+        /**
+         * Proxy. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {items?|item?, alpha?, guessAlpha?, matteColor?|premulColor?, invertAlpha?,
+         *  frameRate?, loop?, pixelAspect?, fields?, colorProfile?, linearLight?, preserveRgb?, overrideStart?, startTimecode? (as
+         *  file.interpretFootage), logConversion?, cineonUnits?, convertedBlack?, convertedWhite?, pointUnits?, tenBitBlack?,
+         *  tenBitWhite?, currentGamma?, highlightRolloff? (Cineon Settings of DPX and Cineon proxies)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param items The key `items`: items?|item?
+         * @param item The key `item`: items?|item?
+         * @param alpha The key `alpha`: alpha?
+         * @param guessAlpha The key `guessAlpha`: guessAlpha?
+         * @param matteColor The key `matteColor`: matteColor?|premulColor?
+         * @param premulColor The key `premulColor`: matteColor?|premulColor?
+         * @param invertAlpha The key `invertAlpha`: invertAlpha?
+         * @param frameRate The key `frameRate`: frameRate?
+         * @param loop The key `loop`: loop?
+         * @param pixelAspect The key `pixelAspect`: pixelAspect?
+         * @param fields The key `fields`: fields?
+         * @param colorProfile The key `colorProfile`: colorProfile?
+         * @param linearLight The key `linearLight`: linearLight?
+         * @param preserveRgb The key `preserveRgb`: preserveRgb?
+         * @param overrideStart The key `overrideStart`: overrideStart?
+         * @param startTimecode The key `startTimecode`: startTimecode? (as file.interpretFootage)
+         * @param logConversion The key `logConversion`: logConversion?
+         * @param cineonUnits The key `cineonUnits`: cineonUnits?
+         * @param convertedBlack The key `convertedBlack`: convertedBlack?
+         * @param convertedWhite The key `convertedWhite`: convertedWhite?
+         * @param pointUnits The key `pointUnits`: pointUnits?
+         * @param tenBitBlack The key `tenBitBlack`: tenBitBlack?
+         * @param tenBitWhite The key `tenBitWhite`: tenBitWhite?
+         * @param currentGamma The key `currentGamma`: currentGamma?
+         * @param highlightRolloff The key `highlightRolloff`: highlightRolloff? (Cineon Settings of DPX and Cineon proxies)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun interpretProxyStep(
+            vararg namedOnly: NamedArguments,
+            items: JSONValue? = null,
+            item: JSONValue? = null,
+            alpha: JSONValue? = null,
+            guessAlpha: JSONValue? = null,
+            matteColor: JSONValue? = null,
+            premulColor: JSONValue? = null,
+            invertAlpha: JSONValue? = null,
+            frameRate: JSONValue? = null,
+            loop: JSONValue? = null,
+            pixelAspect: JSONValue? = null,
+            fields: JSONValue? = null,
+            colorProfile: JSONValue? = null,
+            linearLight: JSONValue? = null,
+            preserveRgb: JSONValue? = null,
+            overrideStart: JSONValue? = null,
+            startTimecode: JSONValue? = null,
+            logConversion: JSONValue? = null,
+            cineonUnits: JSONValue? = null,
+            convertedBlack: JSONValue? = null,
+            convertedWhite: JSONValue? = null,
+            pointUnits: JSONValue? = null,
+            tenBitBlack: JSONValue? = null,
+            tenBitWhite: JSONValue? = null,
+            currentGamma: JSONValue? = null,
+            highlightRolloff: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.interpretProxy",
+                extra,
+                "items" to items?.jsonValue,
+                "item" to item?.jsonValue,
+                "alpha" to alpha?.jsonValue,
+                "guessAlpha" to guessAlpha?.jsonValue,
+                "matteColor" to matteColor?.jsonValue,
+                "premulColor" to premulColor?.jsonValue,
+                "invertAlpha" to invertAlpha?.jsonValue,
+                "frameRate" to frameRate?.jsonValue,
+                "loop" to loop?.jsonValue,
+                "pixelAspect" to pixelAspect?.jsonValue,
+                "fields" to fields?.jsonValue,
+                "colorProfile" to colorProfile?.jsonValue,
+                "linearLight" to linearLight?.jsonValue,
+                "preserveRgb" to preserveRgb?.jsonValue,
+                "overrideStart" to overrideStart?.jsonValue,
+                "startTimecode" to startTimecode?.jsonValue,
+                "logConversion" to logConversion?.jsonValue,
+                "cineonUnits" to cineonUnits?.jsonValue,
+                "convertedBlack" to convertedBlack?.jsonValue,
+                "convertedWhite" to convertedWhite?.jsonValue,
+                "pointUnits" to pointUnits?.jsonValue,
+                "tenBitBlack" to tenBitBlack?.jsonValue,
+                "tenBitWhite" to tenBitWhite?.jsonValue,
+                "currentGamma" to currentGamma?.jsonValue,
+                "highlightRolloff" to highlightRolloff?.jsonValue,
+            )
+
+        /**
+         * New Comp from Selection. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {duration? (s, for stills), single?: bool (one comp for all), dimensionsFrom?: index,
+         *  sequence?: bool, overlap?: bool, overlapDuration? (s), transition?: off|dissolveFront|crossDissolve, addToRenderQueue?:
+         *  bool} → {comps}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param duration The key `duration`: duration? (s, for stills)
+         * @param single The key `single`: single?: bool (one comp for all)
+         * @param dimensionsFrom The key `dimensionsFrom`: dimensionsFrom?: index
+         * @param sequence The key `sequence`: sequence?: bool
+         * @param overlap The key `overlap`: overlap?: bool
+         * @param overlapDuration The key `overlapDuration`: overlapDuration? (s)
+         * @param transition The key `transition`: transition?: off|dissolveFront|crossDissolve
+         * @param addToRenderQueue The key `addToRenderQueue`: addToRenderQueue?: bool
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun newCompFromSelectionStep(
+            vararg namedOnly: NamedArguments,
+            duration: JSONValue? = null,
+            single: Boolean? = null,
+            dimensionsFrom: JSONValue? = null,
+            sequence: Boolean? = null,
+            overlap: Boolean? = null,
+            overlapDuration: Double? = null,
+            transition: NewCompFromSelectionTransition? = null,
+            addToRenderQueue: Boolean? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.newCompFromSelection",
+                extra,
+                "duration" to duration?.jsonValue,
+                "single" to single?.jsonValue,
+                "dimensionsFrom" to dimensionsFrom?.jsonValue,
+                "sequence" to sequence?.jsonValue,
+                "overlap" to overlap?.jsonValue,
+                "overlapDuration" to overlapDuration?.jsonValue,
+                "transition" to transition?.jsonValue,
+                "addToRenderQueue" to addToRenderQueue?.jsonValue,
+            )
+
+        /**
+         * New Project from Template. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {} → the Home screen's Templates tab
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun newFromTemplateStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.newFromTemplate",
+                extra,
+            )
+
+        /**
+         * New Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun newProjectStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.newProject",
+                extra,
+            )
+
+        /**
+         * Open Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {path}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param path The key `path`: path
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun openStep(
+            vararg namedOnly: NamedArguments,
+            path: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.open",
+                extra,
+                "path" to path.jsonValue,
+            )
+
+        /**
+         * Open Demo Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun openDemoProjectStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.openDemoProject",
+                extra,
+            )
+
+        /**
+         * Open Recent. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {index? | path?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param index The key `index`: index? | path?
+         * @param path The key `path`: index? | path?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun openRecentStep(
+            vararg namedOnly: NamedArguments,
+            index: JSONValue? = null,
+            path: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.openRecent",
+                extra,
+                "index" to index?.jsonValue,
+                "path" to path?.jsonValue,
+            )
+
+        /**
+         * Project Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {bitDepth?: 8|16|32, colorEngine?: adobe|ocio, workingSpace?:
+         *  none|srgb|rec709|rec2020|p3|acescg|aces2065, workingGamma?: 2.2|2.4 (with no working space), linearize?, blendLinear?, hdr?:
+         *  clip|compand|toneMap, outputSpace?: srgb|rec709|rec2020|p3|rec2100pq|rec2100hlg, renderer?: gpu|software, timeDisplay?:
+         *  timecode|frames|feet35|feet16, frameStart?: 0|1 (Frame Count: Start at 0 / Start at 1)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param bitDepth The key `bitDepth`: bitDepth?: 8|16|32
+         * @param colorEngine The key `colorEngine`: colorEngine?: adobe|ocio
+         * @param workingSpace The key `workingSpace`: workingSpace?: none|srgb|rec709|rec2020|p3|acescg|aces2065
+         * @param workingGamma The key `workingGamma`: workingGamma?: 2.2|2.4 (with no working space)
+         * @param linearize The key `linearize`: linearize?
+         * @param blendLinear The key `blendLinear`: blendLinear?
+         * @param hdr The key `hdr`: hdr?: clip|compand|toneMap
+         * @param outputSpace The key `outputSpace`: outputSpace?: srgb|rec709|rec2020|p3|rec2100pq|rec2100hlg
+         * @param renderer The key `renderer`: renderer?: gpu|software
+         * @param timeDisplay The key `timeDisplay`: timeDisplay?: timecode|frames|feet35|feet16
+         * @param frameStart The key `frameStart`: frameStart?: 0|1 (Frame Count: Start at 0 / Start at 1)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun projectSettingsStep(
+            vararg namedOnly: NamedArguments,
+            bitDepth: JSONValue? = null,
+            colorEngine: ProjectSettingsColorEngine? = null,
+            workingSpace: ProjectSettingsWorkingSpace? = null,
+            workingGamma: JSONValue? = null,
+            linearize: JSONValue? = null,
+            blendLinear: JSONValue? = null,
+            hdr: ProjectSettingsHdr? = null,
+            outputSpace: ProjectSettingsOutputSpace? = null,
+            renderer: ProjectSettingsRenderer? = null,
+            timeDisplay: JSONValue? = null,
+            frameStart: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.projectSettings",
+                extra,
+                "bitDepth" to bitDepth?.jsonValue,
+                "colorEngine" to colorEngine?.jsonValue,
+                "workingSpace" to workingSpace?.jsonValue,
+                "workingGamma" to workingGamma?.jsonValue,
+                "linearize" to linearize?.jsonValue,
+                "blendLinear" to blendLinear?.jsonValue,
+                "hdr" to hdr?.jsonValue,
+                "outputSpace" to outputSpace?.jsonValue,
+                "renderer" to renderer?.jsonValue,
+                "timeDisplay" to timeDisplay?.jsonValue,
+                "frameStart" to frameStart?.jsonValue,
+            )
+
+        /**
+         * Auto-Save Status. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun recoveryInfoStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.recoveryInfo",
+                extra,
+            )
+
+        /**
+         * Reduce Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {} (keeps the selected comps and what they use)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun reduceProjectStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.reduceProject",
+                extra,
+            )
+
+        /**
+         * Relink Missing Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {folder: string (recursive desktop search, no symlinks; max 100000 entries), dryRun?:
+         *  bool (report only), wait?: bool (return results inline; otherwise jobs.list/jobs.wait)} — relinks only unique exact
+         *  filenames with compatible metadata; preserves interpretation and sequence ranges. Reports high/low confidence and ambiguous,
+         *  incompatible, unsupported or notFound items.
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param folder The key `folder`: folder: string (recursive desktop search, no symlinks; max 100000 entries)
+         * @param dryRun The key `dryRun`: dryRun?: bool (report only)
+         * @param wait The key `wait`: wait?: bool (return results inline; otherwise jobs.list/jobs.wait)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun relinkFootageStep(
+            vararg namedOnly: NamedArguments,
+            folder: String,
+            dryRun: Boolean? = null,
+            wait: Boolean? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.relinkFootage",
+                extra,
+                "folder" to folder.jsonValue,
+                "dryRun" to dryRun?.jsonValue,
+                "wait" to wait?.jsonValue,
+            )
+
+        /**
+         * Reload Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {items?|item?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param items The key `items`: items?|item?
+         * @param item The key `item`: items?|item?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun reloadFootageStep(
+            vararg namedOnly: NamedArguments,
+            items: JSONValue? = null,
+            item: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.reloadFootage",
+                extra,
+                "items" to items?.jsonValue,
+                "item" to item?.jsonValue,
+            )
+
+        /**
+         * Remember Interpretation. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {item?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param item The key `item`: item?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun rememberInterpretationStep(
+            vararg namedOnly: NamedArguments,
+            item: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.rememberInterpretation",
+                extra,
+                "item" to item?.jsonValue,
+            )
+
+        /**
+         * Remove Unused Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun removeUnusedFootageStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.removeUnusedFootage",
+                extra,
+            )
+
+        /**
+         * File. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same
+         *  way, with no call made.
+         *
+         * The engine describes its parameters as: {path, item?, sequence?: bool (a numbered still brings its image sequence; default:
+         *  the item keeps its kind, so a still stays a still and a sequence stays a sequence), alphabetical?: bool}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param path The key `path`: path
+         * @param item The key `item`: item?
+         * @param sequence The key `sequence`: sequence?: bool (a numbered still brings its image sequence; default: the item keeps its
+         *  kind, so a still stays a still and a sequence stays a sequence)
+         * @param alphabetical The key `alphabetical`: alphabetical?: bool
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun replaceFootageStep(
+            vararg namedOnly: NamedArguments,
+            path: JSONValue,
+            item: JSONValue? = null,
+            sequence: Boolean? = null,
+            alphabetical: Boolean? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.replaceFootage",
+                extra,
+                "path" to path.jsonValue,
+                "item" to item?.jsonValue,
+                "sequence" to sequence?.jsonValue,
+                "alphabetical" to alphabetical?.jsonValue,
+            )
+
+        /**
+         * With Layered Comp. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {item?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param item The key `item`: item?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun replaceWithLayeredCompStep(
+            vararg namedOnly: NamedArguments,
+            item: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.replaceWithLayeredComp",
+                extra,
+                "item" to item?.jsonValue,
+            )
+
+        /**
+         * Placeholder. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {item?, width?, height?, frameRate?, duration?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param item The key `item`: item?
+         * @param width The key `width`: width?
+         * @param height The key `height`: height?
+         * @param frameRate The key `frameRate`: frameRate?
+         * @param duration The key `duration`: duration?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun replaceWithPlaceholderStep(
+            vararg namedOnly: NamedArguments,
+            item: JSONValue? = null,
+            width: JSONValue? = null,
+            height: JSONValue? = null,
+            frameRate: JSONValue? = null,
+            duration: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.replaceWithPlaceholder",
+                extra,
+                "item" to item?.jsonValue,
+                "width" to width?.jsonValue,
+                "height" to height?.jsonValue,
+                "frameRate" to frameRate?.jsonValue,
+                "duration" to duration?.jsonValue,
+            )
+
+        /**
+         * Replace with Precomposition. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
+         *  call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {item?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param item The key `item`: item?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun replaceWithPrecompStep(
+            vararg namedOnly: NamedArguments,
+            item: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.replaceWithPrecomp",
+                extra,
+                "item" to item?.jsonValue,
+            )
+
+        /**
+         * Solid. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {item?, color?, width?, height?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param item The key `item`: item?
+         * @param color The key `color`: color?
+         * @param width The key `width`: width?
+         * @param height The key `height`: height?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun replaceWithSolidStep(
+            vararg namedOnly: NamedArguments,
+            item: JSONValue? = null,
+            color: JSONValue? = null,
+            width: JSONValue? = null,
+            height: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.replaceWithSolid",
+                extra,
+                "item" to item?.jsonValue,
+                "color" to color?.jsonValue,
+                "width" to width?.jsonValue,
+                "height" to height?.jsonValue,
+            )
+
+        /**
+         * Revert. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun revertStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.revert",
+                extra,
+            )
+
+        /**
+         * Save. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same
+         *  way, with no call made.
+         *
+         * The engine describes its parameters as: {path?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param path The key `path`: path?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun saveStep(
+            vararg namedOnly: NamedArguments,
+            path: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.save",
+                extra,
+                "path" to path?.jsonValue,
+            )
+
+        /**
+         * Save As. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {path}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param path The key `path`: path
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun saveAsStep(
+            vararg namedOnly: NamedArguments,
+            path: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.saveAs",
+                extra,
+                "path" to path.jsonValue,
+            )
+
+        /**
+         * Save a Copy. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {path}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param path The key `path`: path
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun saveCopyStep(
+            vararg namedOnly: NamedArguments,
+            path: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.saveCopy",
+                extra,
+                "path" to path.jsonValue,
+            )
+
+        /**
+         * Save a Copy As XML. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {path: .ecprojx}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param path The key `path`: path: .ecprojx
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun saveCopyAsXmlStep(
+            vararg namedOnly: NamedArguments,
+            path: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.saveCopyAsXml",
+                extra,
+                "path" to path.jsonValue,
+            )
+
+        /**
+         * File. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same
+         *  way, with no call made.
+         *
+         * The engine describes its parameters as: {path, items?|item?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param path The key `path`: path
+         * @param items The key `items`: items?|item?
+         * @param item The key `item`: items?|item?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setProxyStep(
+            vararg namedOnly: NamedArguments,
+            path: JSONValue,
+            items: JSONValue? = null,
+            item: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.setProxy",
+                extra,
+                "path" to path.jsonValue,
+                "items" to items?.jsonValue,
+                "item" to item?.jsonValue,
+            )
+
+        /**
+         * None. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same
+         *  way, with no call made.
+         *
+         * The engine describes its parameters as: {items?|item?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param items The key `items`: items?|item?
+         * @param item The key `item`: items?|item?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setProxyNoneStep(
+            vararg namedOnly: NamedArguments,
+            items: JSONValue? = null,
+            item: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.setProxyNone",
+                extra,
+                "items" to items?.jsonValue,
+                "item" to item?.jsonValue,
+            )
+
+        /**
+         * Timeline Interchange Formats. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
+         *  the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun timelineFormatsStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.timelineFormats",
+                extra,
+            )
+
+        /**
+         * Use Proxy. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {items?|item?, on?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param items The key `items`: items?|item?
+         * @param item The key `item`: items?|item?
+         * @param on The key `on`: on?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun useProxyStep(
+            vararg namedOnly: NamedArguments,
+            items: JSONValue? = null,
+            item: JSONValue? = null,
+            on: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "file.useProxy",
+                extra,
+                "items" to items?.jsonValue,
+                "item" to item?.jsonValue,
+                "on" to on?.jsonValue,
+            )
+    }
 }

@@ -22,7 +22,10 @@
 //! names none, since this crate reads every surface it is given, an earlier pin's too, through the
 //! defaults of the keys a file lacks.
 
-use crate::facade::{ENGINE, EXTRA, EXTRA_DOC, EnumCase, EnumType, FROM_WORD_DOC, Method, Namespace, Param, RETURNS_DOC, THROWS_DOC, WORD_DOC, sdk_type};
+use crate::facade::{
+    ENGINE, EXTRA, EXTRA_DOC, EnumCase, EnumType, FROM_WORD_DOC, Method, Namespace, Param, RETURNS_DOC, STEP_DOC, STEP_RETURNS_DOC, STEP_TYPE, THROWS_DOC,
+    WORD_DOC, sdk_type,
+};
 use crate::model::Surface;
 use crate::types::KeyType;
 use serde::{Deserialize, Serialize};
@@ -38,7 +41,7 @@ pub(crate) const FILE: &str = "facade-model.json";
 /// The shape the file is written in, which the schema fixes. A change a reader of the file would read
 /// otherwise — a key added, renamed or dropped, or one coming to mean something else — raises it, here
 /// and in the schema, so a reader built for an earlier shape refuses the file by this number.
-pub(crate) const SCHEMA_VERSION: u32 = 1;
+pub(crate) const SCHEMA_VERSION: u32 = 2;
 
 /// The model's text: `namespaces`, the plan of `surface`'s commands, in the shape the schema describes —
 /// pretty-printed, objects with their keys in sorted order, ending in one newline, exactly as
@@ -68,6 +71,11 @@ struct FacadeModel {
     throws_doc: String,
     word_doc: String,
     from_word_doc: String,
+    /// The type the SDKs define for a step of `run` or `engine.batch`: every method's `step` constructs one,
+    /// with the method's own `params` and the same `extra`.
+    step_type: String,
+    step_doc: String,
+    step_returns_doc: String,
     /// The type the SDK defines for a key, by the name of the key's type, for each key type it defines one
     /// for ([`sdk_type`]); a key of any other type is passed as the language's own boolean, number or
     /// string, or as its enum type.
@@ -96,6 +104,8 @@ struct ModelNamespace {
 struct ModelMethod {
     id: String,
     name: String,
+    /// The name of the constructor of the command's step, whose parameters are `params` and `extra`.
+    step: String,
     summary: String,
     detail: String,
     journal: bool,
@@ -151,6 +161,9 @@ impl FacadeModel {
             throws_doc: THROWS_DOC.to_string(),
             word_doc: WORD_DOC.to_string(),
             from_word_doc: FROM_WORD_DOC.to_string(),
+            step_type: STEP_TYPE.to_string(),
+            step_doc: STEP_DOC.to_string(),
+            step_returns_doc: STEP_RETURNS_DOC.to_string(),
             sdk_types: KeyType::EVERY.iter().filter_map(|key_type| sdk_type(key_type).map(|name| (key_type.name().to_string(), name.to_string()))).collect(),
             namespaces: namespaces.iter().map(ModelNamespace::of).collect(),
         }
@@ -176,6 +189,7 @@ impl ModelMethod {
         ModelMethod {
             id: method.id.clone(),
             name: method.name.clone(),
+            step: method.step.clone(),
             summary: method.summary.clone(),
             detail: method.detail.clone(),
             journal: method.journal,
@@ -270,13 +284,16 @@ mod tests {
                 "throwsDoc",
                 "wordDoc",
                 "fromWordDoc",
+                "stepType",
+                "stepDoc",
+                "stepReturnsDoc",
                 "sdkTypes",
                 "namespaces",
             ],
             &[],
         ),
         (&["namespaces", "0"], &["path", "typeName", "name", "doc", "methods", "enums"], &["parent"]),
-        (&["namespaces", "0", "methods", "0"], &["id", "name", "summary", "detail", "journal", "params"], &[]),
+        (&["namespaces", "0", "methods", "0"], &["id", "name", "step", "summary", "detail", "journal", "params"], &[]),
         (&["namespaces", "0", "methods", "0", "params", "0"], &["key", "name", "required", "type", "doc"], &["enumName"]),
         (&["namespaces", "0", "enums", "0"], &["name", "command", "key", "doc", "cases"], &[]),
         (&["namespaces", "0", "enums", "0", "cases", "0"], &["name", "value", "doc"], &[]),
@@ -301,7 +318,7 @@ mod tests {
     /// version such a change raises.
     #[test]
     fn the_file_holds_exactly_the_shape_its_schema_version_names() {
-        assert_eq!(SCHEMA_VERSION, 1, "SHAPE is the shape of version 1: a change of shape raises the version, here and in the schema");
+        assert_eq!(SCHEMA_VERSION, 2, "SHAPE is the shape of version 2: a change of shape raises the version, here and in the schema");
         let surface = fixture();
         let value: Value = serde_json::from_str(&render(&surface, &crate::facade::plan(&surface.commands).unwrap()).unwrap()).unwrap();
         for (path, required, optional) in SHAPE {
@@ -426,8 +443,8 @@ mod tests {
     /// without it.
     #[test]
     fn what_the_schema_requires_is_required_and_what_it_leaves_optional_defaults() {
-        let minimal = r#"{"schemaVersion":1,"app":"effectcraft","engineVersion":"1","pin":"0123abcd","engine":"engine","extra":"extra","extraDoc":"d","returnsDoc":"d","throwsDoc":"d","wordDoc":"d","fromWordDoc":"d","sdkTypes":{},
-"namespaces":[{"path":"layer","typeName":"LayerCommands","name":"layer","doc":"d","methods":[{"id":"l.n","name":"newText","summary":"s","detail":"d","journal":true,
+        let minimal = r#"{"schemaVersion":2,"app":"effectcraft","engineVersion":"1","pin":"0123abcd","engine":"engine","extra":"extra","extraDoc":"d","returnsDoc":"d","throwsDoc":"d","wordDoc":"d","fromWordDoc":"d","stepType":"S","stepDoc":"d","stepReturnsDoc":"d","sdkTypes":{},
+"namespaces":[{"path":"layer","typeName":"LayerCommands","name":"layer","doc":"d","methods":[{"id":"l.n","name":"newText","step":"newTextStep","summary":"s","detail":"d","journal":true,
 "params":[{"key":"k","name":"k","required":false,"type":"bool","doc":""}]}],
 "enums":[{"name":"E","command":"l.n","key":"k","doc":"d","cases":[{"name":"on","value":"on","doc":""}]}]}]}"#;
         let read: FacadeModel = serde_json::from_str(minimal).unwrap();
@@ -516,8 +533,8 @@ mod tests {
                 }
                 methods += 1;
                 let call = format!("            \"{}\",\n", method.id);
-                assert_eq!(swift_text.matches(&call).count(), 1, "`{}` is typed once in the Swift facade", method.id);
-                assert_eq!(kotlin_text.matches(&call).count(), 1, "`{}` is typed once in the Kotlin facade", method.id);
+                assert_eq!(swift_text.matches(&call).count(), 2, "`{}` is typed in the Swift facade by its call and its step", method.id);
+                assert_eq!(kotlin_text.matches(&call).count(), 2, "`{}` is typed in the Kotlin facade by its call and its step", method.id);
             }
             assert_eq!(written.enums.len(), planned.enums.len(), "namespace `{}` lost or gained an enum", planned.path);
             for (each, written_enum) in planned.enums.iter().zip(&written.enums) {

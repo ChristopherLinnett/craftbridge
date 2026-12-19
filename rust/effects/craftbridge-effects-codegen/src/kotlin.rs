@@ -41,7 +41,10 @@
 //! shape of the same decision the Swift struct makes. Its constructor makes the value of any word, as the
 //! Swift struct's `init(rawValue:)` does.
 
-use crate::facade::{self, Dialect, ENGINE, EXTRA, EXTRA_DOC, EnumType, FROM_WORD_DOC, Method, Namespace, Param, RETURNS_DOC, THROWS_DOC, WORD_DOC};
+use crate::facade::{
+    self, Dialect, ENGINE, EXTRA, EXTRA_DOC, EnumType, FROM_WORD_DOC, Method, Namespace, Param, RETURNS_DOC, STEP_DOC, STEP_RETURNS_DOC, STEP_TYPE, THROWS_DOC,
+    WORD_DOC,
+};
 use crate::types::KeyType;
 
 /// The words Kotlin refuses as a plain identifier: its hard keywords, every one of which the facade can
@@ -101,6 +104,7 @@ const NAMED_TYPES: &[&str] = &[
     "JvmInline",
     "Map",
     "NamedArguments",
+    "RunStep",
     "String",
     "Vec2",
     "Vec3",
@@ -200,7 +204,8 @@ fn file(namespace: &Namespace) -> String {
         namespace.type_name,
         namespace.type_name
     ));
-    let members: Vec<String> = namespace.enums.iter().map(enum_block).chain(namespace.methods.iter().map(method_block)).collect();
+    let steps = (!namespace.methods.is_empty()).then(|| steps_block(&namespace.methods));
+    let members: Vec<String> = namespace.enums.iter().map(enum_block).chain(namespace.methods.iter().map(method_block)).chain(steps).collect();
     text.push('\n');
     text.push_str(&doc("", &namespace.doc, []));
     text.push_str(&format!("public class {} internal constructor(\n    internal val engine: EffectsEngine,\n", namespace.type_name));
@@ -281,12 +286,47 @@ fn enum_block(each: &EnumType) -> String {
 }
 
 fn method_block(method: &Method) -> String {
+    let mut text = signature(method, "    ", &method.summary, "public suspend fun", &method.name, "JSONValue");
+    // Through `this`, as the Swift facade goes through `self`: a key named like the stored engine is a
+    // parameter of that name, which a bare `engine` would reach instead of the member. The keys follow as
+    // pairs, so no call to a library function is left for a name the registry gives to take.
+    text.push_str(&format!("        this.{ENGINE}.command(\n"));
+    text.push_str(&command_arguments(method, "            "));
+    text
+}
+
+/// The members of a namespace's companion: each command's step, a value of the SDK's step type holding the
+/// id and the keys a call of the method sends, written by the same lines, so a step and a call given the
+/// same arguments cannot differ. Its arguments are named, as a call's are; the companion keeps the steps
+/// off the instance, which holds an engine a step has no use for.
+fn steps_block(methods: &[Method]) -> String {
+    let steps: Vec<String> = methods
+        .iter()
+        .map(|method| {
+            let summary = format!("{} {STEP_DOC}", method.summary);
+            let mut text = signature(method, "        ", &summary, "public fun", &method.step, STEP_TYPE);
+            text.push_str(&format!("            {STEP_TYPE}.typed(\n"));
+            text.push_str(&command_arguments(method, "                "));
+            text
+        })
+        .collect();
+    format!("    public companion object {{\n{}    }}\n", steps.join("\n"))
+}
+
+/// A method's or a step's documentation and signature down to `=` and a line break: the same for both, but
+/// for the words that make it a suspending call or a step.
+fn signature(method: &Method, indent: &str, summary: &str, keywords: &str, name: &str, returns: &str) -> String {
+    let step = returns == STEP_TYPE;
     let mut tags: Vec<(String, String)> = vec![(format!("param {NAMED_ONLY}"), NAMED_ONLY_DOC.to_string())];
     tags.extend(method.params.iter().map(|param| (format!("param {}", param.name), param.doc.clone())));
     tags.push((format!("param {EXTRA}"), EXTRA_DOC.to_string()));
-    tags.push(("return".to_string(), RETURNS_DOC.to_string()));
-    tags.push(("throws kotlin.Throwable".to_string(), THROWS_DOC.to_string()));
-    let mut text = doc("    ", &method.summary, [("", method.detail.as_str())].into_iter().chain(tags.iter().map(|(tag, body)| (tag.as_str(), body.as_str()))));
+    if step {
+        tags.push(("return".to_string(), STEP_RETURNS_DOC.to_string()));
+    } else {
+        tags.push(("return".to_string(), RETURNS_DOC.to_string()));
+        tags.push(("throws kotlin.Throwable".to_string(), THROWS_DOC.to_string()));
+    }
+    let mut text = doc(indent, summary, [("", method.detail.as_str())].into_iter().chain(tags.iter().map(|(tag, body)| (tag.as_str(), body.as_str()))));
     let mut parameters: Vec<String> = vec![format!("vararg {NAMED_ONLY}: {NAMED_ARGUMENTS}")];
     parameters.extend(method.params.iter().map(parameter));
     // `null`, a literal, not `emptyMap()`: a command named `emptyMap` is a method of the class, which a bare
@@ -294,21 +334,24 @@ fn method_block(method: &Method) -> String {
     parameters.push(format!("{EXTRA}: Map<String, JSONValue>? = null"));
     // Every method has two parameters at least, the one that makes its arguments named and `extra`, and
     // ktlint_official puts each parameter of such a signature on a line of its own.
-    text.push_str(&format!("    public suspend fun {}(\n", Kotlin.escape(&method.name)));
+    text.push_str(&format!("{indent}{keywords} {}(\n", Kotlin.escape(name)));
     for parameter in &parameters {
-        text.push_str(&format!("        {parameter},\n"));
+        text.push_str(&format!("{indent}    {parameter},\n"));
     }
-    text.push_str("    ): JSONValue =\n");
-    // Through `this`, as the Swift facade goes through `self`: a key named like the stored engine is a
-    // parameter of that name, which a bare `engine` would reach instead of the member. The keys follow as
-    // pairs, so no call to a library function is left for a name the registry gives to take.
-    text.push_str(&format!("        this.{ENGINE}.command(\n            \"{}\",\n            {EXTRA},\n", string_literal(&method.id)));
+    text.push_str(&format!("{indent}): {returns} =\n"));
+    text
+}
+
+/// The arguments a call and a step both make their request of: the command's id, `extra`, and the keys as
+/// pairs, closing the call they are the arguments of.
+fn command_arguments(method: &Method, indent: &str) -> String {
+    let mut text = format!("{indent}\"{}\",\n{indent}{EXTRA},\n", string_literal(&method.id));
     for param in &method.params {
         let value = Kotlin.escape(&param.name);
         let access = if param.required { value } else { format!("{value}?") };
-        text.push_str(&format!("            \"{}\" to {access}.jsonValue,\n", string_literal(&param.key)));
+        text.push_str(&format!("{indent}\"{}\" to {access}.jsonValue,\n", string_literal(&param.key)));
     }
-    text.push_str("        )\n");
+    text.push_str(&format!("{})\n", &indent[4..]));
     text
 }
 
@@ -568,7 +611,7 @@ mod tests {
     fn an_enum_key_whose_surface_lists_no_word_has_no_empty_companion() {
         let text = text_of(&[Command::of("layer.motionBlur", "Motion Blur", vec![Key::of("mode", false, KeyType::Enum(vec![]))])], "LayerCommands.kt");
         assert!(text.contains("            get() = JSONValue.Text(word)\n    }\n"), "{text}");
-        assert!(!text.contains("companion"), "{text}");
+        assert!(!text.contains("        public companion object"), "{text}");
     }
 
     #[test]
@@ -626,7 +669,7 @@ mod tests {
             key.doc = tricky.to_string();
         }
         let text = text_of(&[command], "ACommands.kt");
-        assert_eq!(text.matches("ends *&#47; early").count(), 3, "{text}");
+        assert_eq!(text.matches("ends *&#47; early").count(), 6, "{text}");
         let mut depth = 0_i32;
         let mut rest = text.as_str();
         while let Some(at) = rest.find(['/', '*']) {
@@ -693,6 +736,21 @@ mod tests {
     }
 
     #[test]
+    fn a_step_is_a_companion_function_sending_the_keys_of_its_call() {
+        let keys = vec![Key::of("text", false, KeyType::Str), Key::of("effect", true, KeyType::Ref)];
+        let text = text_of(&[Command::of("layer.newText", "New Text.", keys)], "LayerCommands.kt");
+        for wanted in [
+            "    public companion object {\n",
+            "        public fun newTextStep(\n            vararg namedOnly: NamedArguments,\n            text: String? = null,\n            effect: ItemReference,\n            extra: Map<String, JSONValue>? = null,\n        ): RunStep =\n            RunStep.typed(\n                \"layer.newText\",\n                extra,\n                \"text\" to text?.jsonValue,\n                \"effect\" to effect.jsonValue,\n            )\n",
+            "         * @return The step, to put in the list `run` or `engine.batch` takes.\n",
+            "         * New Text. The same step as a call of this command makes",
+        ] {
+            assert!(text.contains(wanted), "missing {wanted:?} in\n{text}");
+        }
+        assert_eq!(text.matches("\"text\" to text?.jsonValue,\n").count(), 2, "the call and the step are made of the same lines: {text}");
+    }
+
+    #[test]
     fn a_key_named_like_the_stored_engine_does_not_take_the_call_from_it() {
         let text = text_of(&[Command::of("a.b", "B", vec![Key::of("engine", false, KeyType::Str)])], "ACommands.kt");
         assert!(text.contains("        engine: String? = null,\n") && text.contains("    ): JSONValue =\n        this.engine.command(\n"), "{text}");
@@ -718,7 +776,7 @@ mod tests {
         ];
         let text = text_of(&commands, "CacheCommands.kt");
         assert!(library_calls(&text).is_empty(), "{:?}\n{text}", library_calls(&text));
-        assert_eq!(text.matches("        extra: Map<String, JSONValue>? = null,\n").count(), 3, "{text}");
+        assert_eq!(text.matches("        extra: Map<String, JSONValue>? = null,\n").count(), 6, "{text}");
         assert!(text.contains("            \"cache.diskStats\",\n            extra,\n        )\n"), "{text}");
     }
 

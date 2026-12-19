@@ -121,4 +121,113 @@ public class CompVrCommands internal constructor(
             "tilt" to tilt?.jsonValue,
             "roll" to roll?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Create VR Environment. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?, size?: face pixels (1024), position?: [x,y,z]}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param size The key `size`: size?: face pixels (1024)
+         * @param position The key `position`: position?: [x,y,z]
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun createEnvironmentStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            size: JSONValue? = null,
+            position: Vec3? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "comp.vr.createEnvironment",
+                extra,
+                "comp" to comp?.jsonValue,
+                "size" to size?.jsonValue,
+                "position" to position?.jsonValue,
+            )
+
+        /**
+         * VR Environments. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {} → [{output, name, cubeMap, faces: [{face, comp, camera}], view: [x, y, z]}]
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun environmentsStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "comp.vr.environments",
+                extra,
+            )
+
+        /**
+         * Extract Cubemap. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?, faceSize?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param faceSize The key `faceSize`: faceSize?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun extractCubemapStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            faceSize: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "comp.vr.extractCubemap",
+                extra,
+                "comp" to comp?.jsonValue,
+                "faceSize" to faceSize?.jsonValue,
+            )
+
+        /**
+         * VR View Orientation. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
+         *  written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp? (an environment's output / cube map / face comp), orientation?: [x, y, z]
+         *  degrees, pan?, tilt?, roll?} → turns the six face cameras together
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp? (an environment's output / cube map / face comp)
+         * @param orientation The key `orientation`: orientation?: [x, y, z] degrees
+         * @param pan The key `pan`: pan?
+         * @param tilt The key `tilt`: tilt?
+         * @param roll The key `roll`: roll?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setViewStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            orientation: JSONValue? = null,
+            pan: JSONValue? = null,
+            tilt: JSONValue? = null,
+            roll: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "comp.vr.setView",
+                extra,
+                "comp" to comp?.jsonValue,
+                "orientation" to orientation?.jsonValue,
+                "pan" to pan?.jsonValue,
+                "tilt" to tilt?.jsonValue,
+                "roll" to roll?.jsonValue,
+            )
+    }
 }

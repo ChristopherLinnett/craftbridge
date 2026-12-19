@@ -231,13 +231,13 @@ func addTitleAndCaption(
     caption: String
 ) async throws -> JSONValue {
     try await engine.run([
-        ("essential.addText", ["comp": comp.jsonValue, "text": .string(title)]),
-        ("essential.addText", ["comp": comp.jsonValue, "text": .string(caption)]),
+        EffectsEngine.LayerCommands.newTextStep(text: .string(title), extra: ["comp": comp.jsonValue]),
+        EffectsEngine.LayerCommands.newTextStep(text: .string(caption), extra: ["comp": comp.jsonValue]),
     ])
 }
 ```
 
-`run` reads every step before it runs the first, so a malformed step anywhere runs none of them; it then runs the steps in order and stops at the first that fails, throwing `CraftError.CommandFailed` naming that step, while the steps before it keep what they did. Values in and out are `JSONValue`, whose cases mirror JSON. The [command reference](generated/commands.md) lists every command with its keys, types and requiredness.
+Each command has a typed step beside its typed call, `EffectsEngine.LayerCommands.newTextStep(...)` for `layer.newText`, which takes the call's own parameters and sends the keys the call sends; `run` and the `engine.batchSteps(_:)` take a list of them, which may mix in a `RunStep("command", params:)` for a command no typed step covers. `run` reads every step before it runs the first, so a malformed step anywhere runs none of them; it then runs the steps in order and stops at the first that fails, throwing `CraftError.CommandFailed` naming that step, while the steps before it keep what they did. Values in and out are `JSONValue`, whose cases mirror JSON. The [command reference](generated/commands.md) lists every command with its keys, types and requiredness.
 
 ## The generic door, for a binding to another language
 

@@ -46,6 +46,33 @@ extension EffectsEngine.FaceModelCommands {
         )
     }
 
+    /// Install Face Tracking Model. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path: model file, id?, wait?} — verified against the registry's SHA-256
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path: model file
+    ///   - id: The key `id`: id?
+    ///   - wait: The key `wait`: wait?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func installStep(
+        path: JSONValue,
+        id: JSONValue? = nil,
+        wait: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "face.model.install",
+            [
+                "path": path.jsonValue,
+                "id": id?.jsonValue,
+                "wait": wait?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Remove Face Tracking Model.
     ///
     /// The engine describes its parameters as: {id}
@@ -60,6 +87,27 @@ extension EffectsEngine.FaceModelCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "face.model.remove",
+            [
+                "id": id.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Remove Face Tracking Model. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {id}
+    ///
+    /// - Parameters:
+    ///   - id: The key `id`: id
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func removeStep(
+        id: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "face.model.remove",
             [
                 "id": id.jsonValue
@@ -84,6 +132,30 @@ extension EffectsEngine.FaceModelCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "face.model.select",
+            [
+                "id": id.jsonValue,
+                "wait": wait?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Use Face Tracking Model. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {id: classical|mediapipe-face, wait?} (face tracking uses it; wait: loaded before returning)
+    ///
+    /// - Parameters:
+    ///   - id: The key `id`: id: classical|mediapipe-face
+    ///   - wait: The key `wait`: wait?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func selectStep(
+        id: JSONValue,
+        wait: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "face.model.select",
             [
                 "id": id.jsonValue,

@@ -60,6 +60,30 @@ extension EffectsEngine.EffectCommands {
         )
     }
 
+    /// Apply Effect. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {effect: id|name (e.g. Gaussian Blur), layers?}
+    ///
+    /// - Parameters:
+    ///   - effect: The key `effect`: effect: id|name (e.g. Gaussian Blur)
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func applyStep(
+        effect: ItemReference,
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "effect.apply",
+            [
+                "effect": effect.jsonValue,
+                "layers": layers?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Last Effect.
     ///
     /// The engine describes its parameters as: {layers?}
@@ -74,6 +98,27 @@ extension EffectsEngine.EffectCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "effect.applyLast",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Last Effect. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func applyLastStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "effect.applyLast",
             [
                 "layers": layers?.jsonValue
@@ -100,6 +145,33 @@ extension EffectsEngine.EffectCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "effect.copy",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect?.jsonValue,
+                "effects": effects?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Copy Effects. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect? | effects?: [uid|name|index]} (default: the selected effects)
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect? | effects?: [uid|name|index]
+    ///   - effects: The key `effects`: effect? | effects?: [uid|name|index]
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func copyStep(
+        layer: JSONValue? = nil,
+        effect: JSONValue? = nil,
+        effects: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "effect.copy",
             [
                 "layer": layer?.jsonValue,
@@ -150,6 +222,45 @@ extension EffectsEngine.EffectCommands {
         )
     }
 
+    /// Cryptomatte At. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect?: index|uid|name, x, y (effect space), scale?, time?, probeOnly?: bool (don't build the probe)} → {name, hash, layer, selected} | {pending} | null — the Cryptomatte ID under the point
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect?: index|uid|name
+    ///   - x: The key `x`: x
+    ///   - y: The key `y`: y (effect space)
+    ///   - scale: The key `scale`: scale?
+    ///   - time: The key `time`: time?
+    ///   - probeOnly: The key `probeOnly`: probeOnly?: bool (don't build the probe)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func cryptomatteAtStep(
+        layer: JSONValue? = nil,
+        effect: ItemReference? = nil,
+        x: JSONValue,
+        y: JSONValue,
+        scale: JSONValue? = nil,
+        time: JSONValue? = nil,
+        probeOnly: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "effect.cryptomatteAt",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect?.jsonValue,
+                "x": x.jsonValue,
+                "y": y.jsonValue,
+                "scale": scale?.jsonValue,
+                "time": time?.jsonValue,
+                "probeOnly": probeOnly?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Duplicate Effect.
     ///
     /// The engine describes its parameters as: {layer?, effect}
@@ -166,6 +277,30 @@ extension EffectsEngine.EffectCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "effect.duplicate",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Duplicate Effect. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func duplicateStep(
+        layer: JSONValue? = nil,
+        effect: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "effect.duplicate",
             [
                 "layer": layer?.jsonValue,
@@ -206,6 +341,36 @@ extension EffectsEngine.EffectCommands {
         )
     }
 
+    /// Edit Dropdown Menu. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer, path?|prop?, items: [string]}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer
+    ///   - path: The key `path`: path?|prop?
+    ///   - prop: The key `prop`: path?|prop?
+    ///   - items: The key `items`: items: [string]
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func editDropdownStep(
+        layer: JSONValue,
+        path: JSONValue? = nil,
+        prop: JSONValue? = nil,
+        items: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "effect.editDropdown",
+            [
+                "layer": layer.jsonValue,
+                "path": path?.jsonValue,
+                "prop": prop?.jsonValue,
+                "items": items.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// List Effects.
     ///
     /// The engine describes its parameters as: {filter?} → [{params: [{id, name, type, default, options?, min?, max?, sliderMin?, sliderMax?, decimals?}]}]; popup indices are zero-based (JSX uses one-based values)
@@ -220,6 +385,27 @@ extension EffectsEngine.EffectCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "effect.list",
+            [
+                "filter": filter?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// List Effects. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {filter?} → [{params: [{id, name, type, default, options?, min?, max?, sliderMin?, sliderMax?, decimals?}]}]; popup indices are zero-based (JSX uses one-based values)
+    ///
+    /// - Parameters:
+    ///   - filter: The key `filter`: filter?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func listStep(
+        filter: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "effect.list",
             [
                 "filter": filter?.jsonValue
@@ -245,6 +431,22 @@ extension EffectsEngine.EffectCommands {
         )
     }
 
+    /// Manage Effects. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func manageStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "effect.manage",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Paste Effects.
     ///
     /// The engine describes its parameters as: {layers?} — adds the copied effects to the layers
@@ -259,6 +461,27 @@ extension EffectsEngine.EffectCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "effect.paste",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Paste Effects. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?} — adds the copied effects to the layers
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func pasteStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "effect.paste",
             [
                 "layers": layers?.jsonValue
@@ -293,6 +516,45 @@ extension EffectsEngine.EffectCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "effect.pickColor",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect?.jsonValue,
+                "param": param.jsonValue,
+                "x": x.jsonValue,
+                "y": y.jsonValue,
+                "average": average?.jsonValue,
+                "time": time?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Pick Effect Colour. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect?: index|uid|name, param: id (e.g. screenColour) | prop: uid, x, y (effect space), average?: bool (5×5), time?} — the colour of the effect's input there
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect?: index|uid|name
+    ///   - param: The key `param`: param: id (e.g. screenColour) | prop: uid
+    ///   - x: The key `x`: x
+    ///   - y: The key `y`: y (effect space)
+    ///   - average: The key `average`: average?: bool (5×5)
+    ///   - time: The key `time`: time?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func pickColorStep(
+        layer: JSONValue? = nil,
+        effect: ItemReference? = nil,
+        param: JSONValue,
+        x: JSONValue,
+        y: JSONValue,
+        average: Bool? = nil,
+        time: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "effect.pickColor",
             [
                 "layer": layer?.jsonValue,
@@ -350,6 +612,48 @@ extension EffectsEngine.EffectCommands {
         )
     }
 
+    /// Pick Cryptomatte. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect?: index|uid|name, x, y (effect space), mode?: replace|add|remove (default replace), scale? (preview resolution, default 1), time?, probeOnly?} → {name, hash, layer, selection, changed, selected} | {pending} — edits the Cryptomatte effect's Selection with the ID under the point
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect?: index|uid|name
+    ///   - x: The key `x`: x
+    ///   - y: The key `y`: y (effect space)
+    ///   - mode: The key `mode`: mode?: replace|add|remove (default replace)
+    ///   - scale: The key `scale`: scale? (preview resolution, default 1)
+    ///   - time: The key `time`: time?
+    ///   - probeOnly: The key `probeOnly`: probeOnly?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func pickCryptomatteStep(
+        layer: JSONValue? = nil,
+        effect: ItemReference? = nil,
+        x: JSONValue,
+        y: JSONValue,
+        mode: PickCryptomatteMode? = nil,
+        scale: JSONValue? = nil,
+        time: JSONValue? = nil,
+        probeOnly: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "effect.pickCryptomatte",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect?.jsonValue,
+                "x": x.jsonValue,
+                "y": y.jsonValue,
+                "mode": mode?.jsonValue,
+                "scale": scale?.jsonValue,
+                "time": time?.jsonValue,
+                "probeOnly": probeOnly?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Remove Effect.
     ///
     /// The engine describes its parameters as: {layer?, effect: index|uid|name}
@@ -375,6 +679,30 @@ extension EffectsEngine.EffectCommands {
         )
     }
 
+    /// Remove Effect. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect: index|uid|name}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect: index|uid|name
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func removeStep(
+        layer: JSONValue? = nil,
+        effect: ItemReference,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "effect.remove",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Remove All.
     ///
     /// The engine describes its parameters as: {layers?}
@@ -389,6 +717,27 @@ extension EffectsEngine.EffectCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "effect.removeAll",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Remove All. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func removeAllStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "effect.removeAll",
             [
                 "layers": layers?.jsonValue
@@ -425,6 +774,33 @@ extension EffectsEngine.EffectCommands {
         )
     }
 
+    /// Reorder Effect. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect, index}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect
+    ///   - index: The key `index`: index
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func reorderStep(
+        layer: JSONValue? = nil,
+        effect: JSONValue,
+        index: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "effect.reorder",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect.jsonValue,
+                "index": index.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Reset Effect.
     ///
     /// The engine describes its parameters as: {layer?, effect}
@@ -441,6 +817,30 @@ extension EffectsEngine.EffectCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "effect.reset",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Reset Effect. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func resetStep(
+        layer: JSONValue? = nil,
+        effect: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "effect.reset",
             [
                 "layer": layer?.jsonValue,
@@ -468,6 +868,33 @@ extension EffectsEngine.EffectCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "effect.setLabel",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect.jsonValue,
+                "label": label.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Effect Label. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect, label: name|index 0-16 (None clears)}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect
+    ///   - label: The key `label`: label: name|index 0-16 (None clears)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setLabelStep(
+        layer: JSONValue? = nil,
+        effect: JSONValue,
+        label: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "effect.setLabel",
             [
                 "layer": layer?.jsonValue,
@@ -506,6 +933,33 @@ extension EffectsEngine.EffectCommands {
         )
     }
 
+    /// Swap Tint Colors. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, layer?, effect?: index|uid|name} — swaps Tint's Map Black To and Map White To at the current layer time in one undo step
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect?: index|uid|name
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func swapTintColorsStep(
+        comp: JSONValue? = nil,
+        layer: JSONValue? = nil,
+        effect: ItemReference? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "effect.swapTintColors",
+            [
+                "comp": comp?.jsonValue,
+                "layer": layer?.jsonValue,
+                "effect": effect?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Toggle Effect.
     ///
     /// The engine describes its parameters as: {layer?, effect, value?}
@@ -534,6 +988,33 @@ extension EffectsEngine.EffectCommands {
         )
     }
 
+    /// Toggle Effect. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect, value?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect
+    ///   - value: The key `value`: value?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func toggleStep(
+        layer: JSONValue? = nil,
+        effect: JSONValue,
+        value: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "effect.toggle",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect.jsonValue,
+                "value": value?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Effect Warning.
     ///
     /// The engine describes its parameters as: {layer?, effect?: index|uid|name (default: the selected effect), time?} → {effect, warning: string|null} — what Effect Controls warns about (an OCIO config it can't read, transforms it passes through)
@@ -552,6 +1033,33 @@ extension EffectsEngine.EffectCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "effect.warning",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect?.jsonValue,
+                "time": time?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Effect Warning. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect?: index|uid|name (default: the selected effect), time?} → {effect, warning: string|null} — what Effect Controls warns about (an OCIO config it can't read, transforms it passes through)
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect?: index|uid|name (default: the selected effect)
+    ///   - time: The key `time`: time?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func warningStep(
+        layer: JSONValue? = nil,
+        effect: ItemReference? = nil,
+        time: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "effect.warning",
             [
                 "layer": layer?.jsonValue,
