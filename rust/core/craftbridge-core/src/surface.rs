@@ -220,6 +220,11 @@ pub trait Swapchain {
     /// axis with no pixels yet (§17). [`PreviewSurface::present`] compares every present against
     /// this and configures again when it has changed.
     fn current_size(&self) -> (u32, u32);
+    /// Whether the object behind the surface is gone, as the platform can tell: a window whose consumer
+    /// has let it go. A platform that cannot tell keeps this default, which answers no.
+    fn gone(&self) -> bool {
+        false
+    }
 }
 
 /// A platform's surface with its type erased, which is how the engine holds one: the message that
@@ -240,6 +245,10 @@ impl Swapchain for Box<dyn Swapchain + Send> {
 
     fn current_size(&self) -> (u32, u32) {
         (**self).current_size()
+    }
+
+    fn gone(&self) -> bool {
+        (**self).gone()
     }
 }
 
@@ -482,6 +491,19 @@ impl<S: Swapchain + Send + 'static> PreviewSurface<S> {
                 Err(Fault::Lost.error())
             }
         }
+    }
+
+    /// Whether the object behind the surface is gone: the surface found lost, gone with a configure that
+    /// never handed it back, or gone as the platform's swapchain says ([`Swapchain::gone`]). A surface the
+    /// platform holds for a configure is not asked, so the question never waits on the platform, and it
+    /// reads as not gone.
+    pub fn gone(&self) -> bool {
+        self.lost
+            || match &self.swapchain {
+                Holding::InHand(swapchain) => swapchain.gone(),
+                Holding::Configuring { .. } => false,
+                Holding::Gone => true,
+            }
     }
 
     /// The surface's size now, once it is in hand, or nothing while the platform still holds a configure.

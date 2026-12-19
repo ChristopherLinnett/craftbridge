@@ -12,7 +12,7 @@ use crate::gpu::GpuChoice;
 use crate::gpu_lifecycle::{GpuLifecycle, Slot};
 use crate::journal::{Journal, Recovery};
 use crate::platform::cpu;
-use crate::preview::SurfaceMaker;
+use crate::preview::Attaching;
 use crate::surface::Presented;
 use serde_json::Value;
 use std::collections::VecDeque;
@@ -53,8 +53,8 @@ pub(crate) enum Message {
     Mcp { line: String, answer: Answering<Option<String>> },
     SuspendGpu { answer: Answering<()> },
     ResumeGpu { answer: Answering<Option<String>> },
-    PreviewAttach { make: SurfaceMaker, turn: PreviewTurn, answer: Answering<()> },
-    PreviewAttachSlot { make: SurfaceMaker, turn: PreviewTurn, answer: Answering<Receipt> },
+    PreviewAttach { make: Attaching, turn: PreviewTurn, answer: Answering<()> },
+    PreviewAttachSlot { make: Attaching, turn: PreviewTurn, answer: Answering<Receipt> },
     PreviewPresent { slot: Slot, params: Value, turn: PreviewTurn, answer: Answering<()> },
     PreviewPresentShown { slot: Slot, params: Value, turn: PreviewTurn, answer: Answering<Presented> },
     PreviewDetach { slot: Slot, turn: PreviewTurn, answer: Answering<()> },
@@ -93,7 +93,10 @@ pub enum PreviewTurn {
 /// check `false`, and its present the refusal the empty default slot's present answers
 /// ([`crate::gpu_refusal`]). No later attach takes its slot, since each answers a slot no earlier one
 /// had. Every handled call refuses a handle of another engine as [`CraftError::InvalidParams`], after
-/// the refusals every call meets: one after close, and one from inside the engine's own calls.
+/// the refusals every call meets: one after close, and one from inside the engine's own calls. A
+/// handle's holding check also answers `false`, never an error, once its surface was found lost or the
+/// platform says the object behind it is gone ([`crate::surface::Swapchain::gone`]), where the default
+/// slot's answers as [`Engine::has_preview_surface`] says.
 ///
 /// A slot is reached only through its handle, so a handled attach's [`Answer`] holds its slot until its
 /// caller reads the handle out of it. An attach whose caller has stopped waiting when the engine answers
@@ -276,12 +279,14 @@ impl Message {
     /// Attaching the preview surface in the default slot, built once the engine gives it the channel
     /// its answer goes back on: the platform's call to make its surface, run on the engine thread where
     /// the device is (§20).
-    pub(crate) fn preview_attach(make: SurfaceMaker, turn: PreviewTurn) -> impl FnOnce(Answering<()>) -> Message {
+    pub(crate) fn preview_attach(make: impl Into<Attaching>, turn: PreviewTurn) -> impl FnOnce(Answering<()>) -> Message {
+        let make = make.into();
         move |answer| Message::PreviewAttach { make, turn, answer }
     }
 
     /// Attaching the preview surface in a new slot, built as [`Message::preview_attach`] is.
-    pub(crate) fn preview_attach_slot(make: SurfaceMaker, turn: PreviewTurn) -> impl FnOnce(Answering<Receipt>) -> Message {
+    pub(crate) fn preview_attach_slot(make: impl Into<Attaching>, turn: PreviewTurn) -> impl FnOnce(Answering<Receipt>) -> Message {
+        let make = make.into();
         move |answer| Message::PreviewAttachSlot { make, turn, answer }
     }
 
@@ -632,8 +637,9 @@ impl Engine {
     /// no surface attached. The surface goes with the device on a failure and on
     /// [`Engine::suspend_gpu`], and an app attaches it again once the device is back. It waits its
     /// turn as any call does, and a call made from inside one of this engine's own calls is refused
-    /// with `Internal` at once, as [`Engine::request`] does.
-    pub fn attach_preview(&self, make: SurfaceMaker) -> Result<()> {
+    /// with `Internal` at once, as [`Engine::request`] does. An attach that names the object its surface is
+    /// made of is refused while another slot holds that object, as [`Attaching`] says.
+    pub fn attach_preview(&self, make: impl Into<Attaching>) -> Result<()> {
         self.send_attach_preview(make, PreviewTurn::default())?.wait()
     }
 
@@ -644,7 +650,7 @@ impl Engine {
     /// # Errors
     ///
     /// What [`Engine::send_request`] refuses.
-    pub fn send_attach_preview(&self, make: SurfaceMaker, turn: PreviewTurn) -> Result<Answer<()>> {
+    pub fn send_attach_preview(&self, make: impl Into<Attaching>, turn: PreviewTurn) -> Result<Answer<()>> {
         self.send(Message::preview_attach(make, turn))
     }
 
@@ -746,7 +752,7 @@ impl Engine {
     /// # Errors
     ///
     /// What [`Engine::send_request`] refuses.
-    pub fn send_attach_preview_slot(&self, make: SurfaceMaker, turn: PreviewTurn) -> Result<Answer<PreviewHandle>> {
+    pub fn send_attach_preview_slot(&self, make: impl Into<Attaching>, turn: PreviewTurn) -> Result<Answer<PreviewHandle>> {
         Ok(Answer { waiting: Waiting::Receipt(self.submit(Message::preview_attach_slot(make, turn))?, Receipt::read) })
     }
 
@@ -985,7 +991,7 @@ fn run(
             Message::Request { method, params, answer } => answer_call(answer, || app.request(&method, params)),
             Message::Frame { params, format, answer } => answer_call(answer, || app.frame(params, format)),
             Message::Mcp { line, answer } => answer_call(answer, || Ok(app.mcp(&line))),
-            Message::PreviewAttach { make, answer, .. } => answer_call(answer, || gpu.attach_preview(make)),
+            Message::PreviewAttach { make, answer, .. } => answer_call(answer, || gpu.attach_default(make)),
             Message::PreviewAttachSlot { make, answer, .. } => answer_attach_slot(&mut gpu, make, answer, &receipts),
             Message::PreviewPresent { slot, params, answer, .. } => answer_call(answer, || gpu.present_preview(slot, &mut *app, params)),
             Message::PreviewPresentShown { slot, params, answer, .. } => answer_call(answer, || gpu.present_shown(slot, &mut *app, params)),
@@ -1029,7 +1035,7 @@ fn run(
 
 /// Run a handled attach and answer it with its slot's [`Receipt`], letting the slot go again in the same
 /// step when its caller has gone, as [`PreviewHandle`] says. That surface's going has no caller to answer.
-fn answer_attach_slot(gpu: &mut GpuLifecycle, make: SurfaceMaker, answer: Answering<Receipt>, receipts: &Receipts) {
+fn answer_attach_slot(gpu: &mut GpuLifecycle, make: Attaching, answer: Answering<Receipt>, receipts: &Receipts) {
     if let Some(Ok(unreceived)) = answered(answer, || gpu.attach_slot(make).map(|slot| receipts.of(slot))) {
         let slot = Slot::Handled(unreceived.read().slot);
         let _ = dispose(Ok(()), || gpu.detach(slot));

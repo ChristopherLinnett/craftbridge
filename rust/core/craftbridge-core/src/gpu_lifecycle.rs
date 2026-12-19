@@ -9,9 +9,10 @@
 use crate::Result;
 use crate::app::CraftApp;
 use crate::engine::{dispose, guarded};
+use crate::error::CraftError;
 use crate::gpu::{GpuChoice, GpuDevice};
 use crate::gpu_refusal::{need_device, need_surface};
-use crate::preview::{Surface, SurfaceMaker};
+use crate::preview::{Attaching, Surface, SurfaceMaker};
 use crate::surface::Presented;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -79,12 +80,32 @@ impl GpuLifecycle {
         Ok(())
     }
 
-    /// Make the preview surface `make` builds in a new handled slot, and answer the slot's number. It is
-    /// made and refused as [`GpuLifecycle::attach_preview`] makes and refuses the default slot's, and a
+    /// The default slot's attach of `attaching`: refused before its maker runs while another slot holds
+    /// its object ([`Attaching`]), and otherwise made as [`GpuLifecycle::attach_preview`] makes it, of that
+    /// object.
+    pub(crate) fn attach_default(&mut self, attaching: Attaching) -> Result<()> {
+        let Attaching { make, identity } = attaching;
+        if let Err(refused) = self.free(identity, Slot::Default) {
+            return dispose(Err(refused), move || drop(make));
+        }
+        self.attach_preview(make)?;
+        if let Some(surface) = self.preview.as_mut() {
+            surface.identify(identity);
+        }
+        Ok(())
+    }
+
+    /// Make the preview surface `attaching` builds in a new handled slot, and answer the slot's number. It
+    /// is made and refused as [`GpuLifecycle::attach_preview`] makes and refuses the default slot's, and a
     /// refused attach makes no slot. Every other slot keeps its surface.
-    pub(crate) fn attach_slot(&mut self, make: SurfaceMaker) -> Result<u64> {
-        let surface = surface_on(self.held.as_ref(), make)?;
+    pub(crate) fn attach_slot(&mut self, attaching: Attaching) -> Result<u64> {
+        let Attaching { make, identity } = attaching;
         let number = self.next_slot;
+        if let Err(refused) = self.free(identity, Slot::Handled(number)) {
+            return dispose(Err(refused), move || drop(make));
+        }
+        let mut surface = surface_on(self.held.as_ref(), make)?;
+        surface.identify(identity);
         self.next_slot = number.wrapping_add(1);
         self.slots.insert(number, surface);
         Ok(number)
@@ -141,11 +162,27 @@ impl GpuLifecycle {
         self.preview.is_some()
     }
 
-    /// Whether `slot` holds a surface, as [`GpuLifecycle::holds_preview`] answers for the default slot.
+    /// Whether `slot` holds a surface, as [`GpuLifecycle::holds_preview`] answers for the default slot. A
+    /// handled slot whose surface's object is gone holds nothing ([`Surface::gone`]), and the answer is
+    /// made without throwing, whatever the platform's query does.
     pub(crate) fn holds(&self, slot: Slot) -> bool {
         match slot {
             Slot::Default => self.holds_preview(),
-            Slot::Handled(number) => self.slots.contains_key(&number),
+            Slot::Handled(number) => self.slots.get(&number).is_some_and(|surface| !object_gone(surface)),
+        }
+    }
+
+    /// Whether an attach of the object `identity` names may go into `into`: no other slot holds a surface
+    /// made of it, as [`Attaching`] says. A slot attached into is not counted against itself, and a surface
+    /// whose object is gone holds nothing.
+    fn free(&self, identity: Option<u64>, into: Slot) -> Result<()> {
+        let Some(identity) = identity else { return Ok(()) };
+        let default = self.preview.iter().map(|surface| (Slot::Default, surface));
+        let mut every = default.chain(self.slots.iter().map(|(number, surface)| (Slot::Handled(*number), surface)));
+        match every.find(|(slot, surface)| *slot != into && surface.identity() == Some(identity) && !object_gone(surface)) {
+            None => Ok(()),
+            Some((Slot::Default, _)) => Err(CraftError::invalid_params(format!("{ATTACHED_ALREADY}the default slot"))),
+            Some((Slot::Handled(number), _)) => Err(CraftError::invalid_params(format!("{ATTACHED_ALREADY}handled slot {number}"))),
         }
     }
 
@@ -225,6 +262,15 @@ impl GpuLifecycle {
         self.held = Some(device);
         Ok(None)
     }
+}
+
+/// How the refusal of an attach of an object another slot holds begins; the slot that holds it follows.
+pub(crate) const ATTACHED_ALREADY: &str = "the object is attached already, in ";
+
+/// Whether the object behind `surface` is gone. A query of the platform's that panics leaves the surface
+/// unvouched for, so it reads as gone, and the question never throws.
+fn object_gone(surface: &Surface) -> bool {
+    guarded(|| surface.gone()).unwrap_or(true)
 }
 
 /// The surface `make` builds on `device`, or, with no device, the refusal, `make` let go unrun through
@@ -952,7 +998,7 @@ mod tests {
     }
 
     /// Attach the surface `make` builds in a new slot of `engine`, and take the slot's handle.
-    fn attach_slot(engine: &Engine, make: SurfaceMaker) -> PreviewHandle {
+    fn attach_slot(engine: &Engine, make: impl Into<Attaching>) -> PreviewHandle {
         engine.send_attach_preview_slot(make, PreviewTurn::InOrder).and_then(Answer::wait).expect("the surface attaches in a slot of its own")
     }
 
@@ -1221,5 +1267,72 @@ mod tests {
         assert_eq!(refusal(engine.attach_preview(maker_that_panics_as_it_goes())), Some(GpuRefusal::NoDevice), "the default attach");
         let handled = engine.send_attach_preview_slot(maker_that_panics_as_it_goes(), PreviewTurn::InOrder).and_then(Answer::wait);
         assert_eq!(refusal(handled), Some(GpuRefusal::NoDevice), "a handled attach");
+    }
+
+    /// The refusal of an attach of an object the slot `holder` names holds, in the engine's words.
+    fn attached_already(holder: &str) -> CraftError {
+        CraftError::invalid_params(format!("the object is attached already, in {holder}"))
+    }
+
+    /// A second handled attach of an object a handled slot holds is refused, naming that slot, before its
+    /// maker runs, which goes unrun through the disposer whatever it does as it goes; the first slot still
+    /// draws, and another object attaches beside it.
+    #[test]
+    fn a_second_handled_attach_of_an_object_a_slot_holds_is_refused_naming_the_slot() {
+        let engine = engine_on_device();
+        let (first, second, other) = (Scripted::new((8, 8), timeouts(1)), Scripted::new((16, 12), []), Scripted::new((4, 6), []));
+        let held = attach_slot(&engine, first.clone().maker_of(7));
+        let refusal_words = attached_already(&format!("handled slot {}", held.slot));
+        let refused = engine.send_attach_preview_slot(second.clone().maker_of(7), PreviewTurn::InOrder).and_then(Answer::wait);
+        assert_eq!(refused.err(), Some(refusal_words.clone()), "a second attach of the slot's object");
+        assert_eq!((second.configured(), second.holders()), (vec![], 1), "the refused attach's maker ran, or was kept");
+        let panicking = engine.send_attach_preview_slot(Attaching::of(7, maker_that_panics_as_it_goes()), PreviewTurn::InOrder).and_then(Answer::wait);
+        assert_eq!(panicking.err(), Some(refusal_words), "a refused maker that panics as it goes");
+        assert_eq!((present_into(&engine, held), first.acquired()), (Ok(Presented::Skipped), 1), "the first slot stopped drawing");
+        let beside = attach_slot(&engine, other.clone().maker_of(8));
+        assert_eq!(holds(&engine, beside), Ok(true), "another object was refused");
+    }
+
+    /// The default slot and a handled slot refuse each other's object, either way round, naming the slot
+    /// that holds it, and a refused attach changes nothing; the default slot attached again with its own
+    /// object attaches, giving its old surface up, as it does when no object is named.
+    #[test]
+    fn the_default_slot_and_a_handled_slot_refuse_each_other_s_object() {
+        let engine = engine_on_device();
+        let script = || Scripted::new((8, 8), []);
+        let (default, refused_handled, again, handled, refused_default) = (script(), script(), script(), script(), script());
+        engine.attach_preview(default.clone().maker_of(7)).expect("the default slot attaches");
+        let refused = engine.send_attach_preview_slot(refused_handled.clone().maker_of(7), PreviewTurn::InOrder).and_then(Answer::wait);
+        assert_eq!(refused.err(), Some(attached_already("the default slot")), "a handled attach of the default slot's object");
+        assert_eq!(engine.attach_preview(again.clone().maker_of(7)), Ok(()), "the default slot attached again with its own object");
+        assert_eq!((default.holders(), again.holders()), (1, 2), "the default slot kept its old surface");
+        let slot = attach_slot(&engine, handled.clone().maker_of(9));
+        let refused = engine.attach_preview(refused_default.clone().maker_of(9));
+        assert_eq!(refused, Err(attached_already(&format!("handled slot {}", slot.slot))), "a default attach of a handled slot's object");
+        assert_eq!((engine.has_preview_surface(), again.holders()), (Ok(true), 2), "the refused default attach gave the old surface up");
+        let untouched = [&refused_handled, &refused_default].map(|script| (script.configured(), script.holders()));
+        assert_eq!(untouched, [(vec![], 1), (vec![], 1)], "a refused attach's maker ran, or was kept");
+    }
+
+    /// A handled slot whose object the platform says is gone, or whose surface was found lost, answers not
+    /// held, without throwing even when the platform's query panics, and its object attaches again; the
+    /// default slot's holding check answers as it always has.
+    #[test]
+    fn a_handled_slot_whose_object_is_gone_answers_not_held() {
+        let engine = engine_on_device();
+        let (gone, lost, panics, default) =
+            (Scripted::new((8, 8), []), Scripted::new((8, 8), [wgpu::CurrentSurfaceTexture::Lost]), Scripted::new((8, 8), []), Scripted::new((8, 8), []));
+        let handles =
+            [attach_slot(&engine, gone.clone().maker_of(3)), attach_slot(&engine, lost.clone().maker()), attach_slot(&engine, panics.clone().maker())];
+        engine.attach_preview(default.clone().maker()).expect("the default slot attaches");
+        assert_eq!(handles.map(|handle| holds(&engine, handle)), [Ok(true), Ok(true), Ok(true)], "before anything went");
+        gone.set_gone();
+        panics.panic_when_asked_gone();
+        default.set_gone();
+        assert_eq!(refusal(present_into(&engine, handles[1])), Some(GpuRefusal::SurfaceLost), "the lost surface's present");
+        assert_eq!(handles.map(|handle| holds(&engine, handle)), [Ok(false), Ok(false), Ok(false)], "gone, lost, and a query that panics");
+        assert_eq!(engine.has_preview_surface(), Ok(true), "the default slot's holding check changed");
+        let again = engine.send_attach_preview_slot(Scripted::new((8, 8), []).maker_of(3), PreviewTurn::InOrder).and_then(Answer::wait);
+        assert_eq!(again.map(drop), Ok(()), "a gone object still held its slot");
     }
 }

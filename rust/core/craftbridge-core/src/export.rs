@@ -36,7 +36,7 @@ use crate::cancel::CancelToken;
 use crate::engine::{Answering, Message, PreviewTurn, answer_call, dispose, guarded};
 use crate::error::CraftError;
 use crate::journal::{Claim, Journal, Pending};
-use crate::preview::SurfaceMaker;
+use crate::preview::Attaching;
 use serde_json::Value;
 use std::cell::Cell;
 use std::collections::VecDeque;
@@ -264,7 +264,7 @@ fn answer_queued(inbox: &Receiver<Message>, pending: &mut VecDeque<Message>, inf
 /// Answer an attach that asked not to wait busy, into whichever slot it was for. The maker is the
 /// caller's code: let go through the disposer inside its call's guard, a panic as it goes is the
 /// attach's answer, where dropped here it would unwind the export this beat runs inside.
-fn busy_attach<T>(answer: Answering<T>, make: SurfaceMaker, method: &str) {
+fn busy_attach<T>(answer: Answering<T>, make: Attaching, method: &str) {
     answer_call(answer, move || dispose(Ok(()), move || drop(make)).and_then(|()| busy(method)));
 }
 

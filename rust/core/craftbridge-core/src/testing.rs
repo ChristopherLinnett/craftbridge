@@ -6,7 +6,7 @@ use crate::Result;
 use crate::engine::{Engine, Message};
 use crate::gpu::{GpuChoice, GpuDevice};
 use crate::gpu_refusal::GpuRefusal;
-use crate::preview::{Surface, SurfaceMaker};
+use crate::preview::{Attaching, Surface, SurfaceMaker};
 use serde_json::Value;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -224,6 +224,9 @@ struct ScriptState {
     refuse_configures: Option<wgpu::Device>,
     hold: Option<Arc<Gate>>,
     panic_when_dropped: bool,
+    /// What the surface answers asked whether its object is gone, and whether it panics instead.
+    gone: bool,
+    panic_when_asked_gone: bool,
 }
 
 impl Drop for ScriptState {
@@ -247,6 +250,8 @@ impl Scripted {
             refuse_configures: None,
             hold: None,
             panic_when_dropped: false,
+            gone: false,
+            panic_when_asked_gone: false,
         })))
     }
 
@@ -270,6 +275,16 @@ impl Scripted {
     /// Panic as the last holder lets go of the script, as a platform's surface that fails in its drop.
     pub(crate) fn panic_when_dropped(&self) {
         self.0.lock().unwrap().panic_when_dropped = true;
+    }
+
+    /// Answer from now on that the object behind the surface is gone, as a window whose consumer let it go.
+    pub(crate) fn set_gone(&self) {
+        self.0.lock().unwrap().gone = true;
+    }
+
+    /// Panic when asked whether the object behind the surface is gone, as a platform's query that fails.
+    pub(crate) fn panic_when_asked_gone(&self) {
+        self.0.lock().unwrap().panic_when_asked_gone = true;
     }
 
     /// Raise a device error on every acquire from now on, as wgpu does on a refused one.
@@ -309,6 +324,11 @@ impl Scripted {
     /// hands over a clone.
     pub(crate) fn maker(self) -> SurfaceMaker {
         Box::new(move |gpu| Surface::new(Box::new(self), gpu))
+    }
+
+    /// The attach of this script as the object `identity` names, as a platform names its window's.
+    pub(crate) fn maker_of(self, identity: u64) -> Attaching {
+        Attaching::of(identity, self.maker())
     }
 }
 
@@ -360,6 +380,15 @@ impl crate::surface::Swapchain for Scripted {
 
     fn current_size(&self) -> (u32, u32) {
         self.0.lock().unwrap().size
+    }
+
+    fn gone(&self) -> bool {
+        let (gone, panics) = {
+            let state = self.0.lock().unwrap();
+            (state.gone, state.panic_when_asked_gone)
+        };
+        assert!(!panics, "the scripted surface panicked asked whether it is gone");
+        gone
     }
 
     fn acquire(&self) -> wgpu::CurrentSurfaceTexture {

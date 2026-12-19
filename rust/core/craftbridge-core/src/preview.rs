@@ -22,6 +22,33 @@ use crate::surface::{Backing, Choice, Presented, PreviewAlpha, PreviewSurface, P
 /// answers the surface to preview into, or the reason there is none.
 pub type SurfaceMaker = Box<dyn FnOnce(&GpuDevice) -> Result<Surface> + Send>;
 
+/// What an attach hands the engine: the platform's call that makes the surface and, when the platform
+/// names it, the identity of the object the surface is made of, such as the address of the window, the
+/// layer or the pixel buffer. One object previews into one slot at a time, as Vulkan makes one surface of
+/// an Android window at a time: an attach of an object a live surface of another slot of the engine was
+/// made of, the default slot's counted, is refused as [`CraftError::InvalidParams`], naming that slot,
+/// before its maker runs. A slot attached into is not counted against itself, so the default slot
+/// attached again with its own object attaches, and a surface whose object is gone, as the platform says
+/// ([`Swapchain::gone`]), holds nothing. A maker on its own names no object, and attaches as it always has.
+pub struct Attaching {
+    pub(crate) make: SurfaceMaker,
+    pub(crate) identity: Option<u64>,
+}
+
+impl Attaching {
+    /// The attach of the surface `make` builds, made of the object `identity` names.
+    #[must_use]
+    pub fn of(identity: u64, make: SurfaceMaker) -> Self {
+        Self { make, identity: Some(identity) }
+    }
+}
+
+impl From<SurfaceMaker> for Attaching {
+    fn from(make: SurfaceMaker) -> Self {
+        Self { make, identity: None }
+    }
+}
+
 /// The preview surface an app's [`crate::app::CraftApp::present`] draws into (§16).
 ///
 /// A frame already on the GPU goes in through [`Surface::present`]; a CPU-rendered one through
@@ -41,6 +68,8 @@ pub struct Surface {
     /// reads here, so a caller hears the surface's own answer for that call's frame and never one a
     /// present before it left (§16).
     answer: Option<Presented>,
+    /// The identity of the object the surface was made of, as its attach named it ([`Attaching`]).
+    identity: Option<u64>,
 }
 
 /// What a [`Surface`] draws its frames into, each through the same blit: the swapchain the platform
@@ -157,8 +186,27 @@ impl Surface {
     }
 
     /// The surface over `target`, on the device and queue its frames show with, before any present.
+    /// Note the object the surface is made of, as its attach named it ([`Attaching`]).
+    pub(crate) fn identify(&mut self, identity: Option<u64>) {
+        self.identity = identity;
+    }
+
+    /// The identity of the object the surface was made of, as its attach named it.
+    pub(crate) const fn identity(&self) -> Option<u64> {
+        self.identity
+    }
+
+    /// Whether the object behind the surface is gone, as [`PreviewSurface::gone`] answers for a
+    /// swapchain. A texture the app owns is never gone to the engine, which holds what keeps its memory.
+    pub(crate) fn gone(&self) -> bool {
+        match &self.target {
+            Target::Swapchain(surface) => surface.gone(),
+            Target::Texture(_) => false,
+        }
+    }
+
     fn with_target(target: Target, device: wgpu::Device, queue: wgpu::Queue) -> Self {
-        Self { target, device, queue, upload: None, answer: None }
+        Self { target, device, queue, upload: None, answer: None, identity: None }
     }
 
     /// Upload straight-RGBA `data`, premultiplied, to the reusable texture sized for a `width` by
