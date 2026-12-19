@@ -20,6 +20,25 @@ private func controlled(
     return (EffectsEngine(engine: fake, background: policy, host: host), host, fake)
 }
 
+/// An engine over a fake whose preview target attaches as the engine would, refused for want of a device once the
+/// GPU is given up, listening to `host`'s notifications under the default policy, and the host.
+@MainActor
+private func previewing(on host: FakeHost = FakeHost()) -> (engine: EffectsEngine, host: FakeHost, fake: FakeEngine) {
+    let fake = FakeEngine()
+    let target = PreviewTarget(engine: fake) { _, _ in
+        try fake.previewsOnADevice()
+        fake.holdsPreview = true
+    }
+    return (EffectsEngine(engine: fake, host: host, previewTarget: target), host, fake)
+}
+
+/// What the app's own observer of the return starts, and the engine it starts it on.
+@MainActor
+private final class Redraw {
+    var engine: EffectsEngine?
+    var shown: Task<Presented, any Error>?
+}
+
 @Suite @MainActor struct BackgroundPolicyTests {
     @Test func theDefaultGivesTheGpuUpInTheBackground() {
         #expect(BackgroundPolicy.default == .cpuWhenBackgrounded)
@@ -52,6 +71,79 @@ private func controlled(
         host.post(entering)
         #expect(await eventually { engine.background.lastFailure != nil })
         #expect(engine.background.lastFailure as? CraftError == CraftError.Internal(detail: "the engine is closed"))
+    }
+
+    /// A preview the app starts the moment it hears it is back in the foreground — from its own observer of the
+    /// return, heard before the controller's, in a task that runs at once up to its first wait — waits for the GPU
+    /// the controller asks back, and is shown: the controller's resume took its place in the preview target's turn
+    /// in the notification's own callback, before the preview reached that turn. The engine is asked once. The
+    /// stand-in's resume gives way before it answers, so a preview not held behind it would find no device.
+    @available(iOS 26.0, *)
+    @Test func aPreviewStartedAsTheAppHearsItsReturnWaitsForTheGpuAndIsShown() async throws {
+        let (host, redraw) = (FakeHost(), Redraw())
+        let token = host.notifications.addObserver(forName: returning, object: nil, queue: nil) { _ in
+            MainActor.assumeIsolated {
+                guard let engine = redraw.engine else { return }
+                redraw.shown = Task.immediate { try await engine.previewShown(into: CAMetalLayer()) }
+            }
+        }
+        defer { host.notifications.removeObserver(token) }
+        let (engine, _, fake) = previewing(on: host)
+        redraw.engine = engine
+        host.post(entering)
+        #expect(await eventually { await fake.asked.all.map(\.method) == ["suspendGpu"] })
+        await engine.background.settled()
+        fake.resuming = { for _ in 0..<200 { await Task.yield() } }
+        host.post(returning)
+        let shown = try await redraw.shown?.value
+        await engine.background.settled()
+        #expect(shown == .shown)
+        #expect(engine.background.lastFailure == nil)
+        #expect(await fake.asked.all.map(\.method) == ["suspendGpu", "resumeGpu", "present_shown"])
+    }
+
+    /// A preview made the moment the app is heard to leave waits for the GPU's suspension, which took its place in
+    /// the notification's own callback, and is refused for want of a device, never drawn on the GPU about to go;
+    /// nothing asks for the GPU back while the app is away.
+    @Test func aPreviewMadeAsTheAppLeavesWaitsForTheSuspensionAndIsRefused() async throws {
+        let (engine, host, fake) = previewing()
+        host.post(entering)
+        let refused = await #expect(throws: CraftError.self) { try await engine.previewShown(into: CAMetalLayer()) }
+        await engine.background.settled()
+        #expect(refused?.gpuRefusal == .noDevice)
+        #expect(await fake.asked.all.map(\.method) == ["suspendGpu"])
+    }
+
+    /// A preview that does not wait, made as the app returns while a long job holds up the resume, is answered busy
+    /// at the job's beat, the resume still held, rather than held behind it. The stand-in's resume is let go after a
+    /// bound only so that a preview held behind it ends the test.
+    @Test func aPreviewThatDoesNotWaitIsAnsweredBusyBehindAResumeAJobHoldsUp() async throws {
+        let (engine, host, fake) = previewing()
+        host.post(entering)
+        #expect(await eventually { await fake.asked.all.map(\.method) == ["suspendGpu"] })
+        await engine.background.settled()
+        let (held, release) = AsyncStream<Void>.makeStream()
+        fake.resuming = { for await _ in held {} }
+        let busyNow = CraftError.Busy(detail: "an export is running")
+        fake.busy = busyNow
+        host.post(returning)
+        Task {
+            try? await Task.sleep(for: .seconds(2))
+            release.finish()
+        }
+        await #expect(throws: busyNow) { try await engine.preview(into: CAMetalLayer(), turn: .unlessBusy) }
+        #expect(!fake.hasDevice, "the preview was held until the resume ended")
+        release.finish()
+        await engine.background.settled()
+    }
+
+    /// A place taken in line and never used holds no step behind it: the step behind it runs, where a place held
+    /// for ever would leave a step that does not wait refused as busy.
+    @Test func aPlaceTakenAndNeverUsedHoldsNoStepBehindIt() async throws {
+        let (turns, fake) = (Turns(), FakeEngine())
+        fake.busy = CraftError.Busy(detail: "held")
+        _ = turns.reserve()
+        #expect(try await turns.attempt(on: .unlessBusy, of: fake) { true })
     }
 
     @Test func aCpuNoteAfterTheResumeIsNoFailureAndAttachesNothing() async throws {
