@@ -1,8 +1,9 @@
 //! The app's background work between calls (plan §16): the engine ticks the app on its own thread, and a
 //! listener hears of each task that lands ([`CraftApp::tick`] holds the contract).
 
+use crate::Result;
 use crate::app::CraftApp;
-use crate::engine::guarded;
+use crate::engine::{dispose, guarded};
 use serde_json::Value;
 
 /// What the engine tells of each task the app's background work landed: the app's own record of it, as JSON,
@@ -20,9 +21,12 @@ pub(crate) struct Tasks {
 }
 
 impl Tasks {
-    /// Tell `listener` of each task that lands from now on, in place of the one told so far.
-    pub(crate) fn listen(&mut self, listener: Option<TaskListener>) {
-        self.listener = listener;
+    /// Tell `listener` of each task that lands from now on, in place of the one told so far. The one replaced
+    /// is the caller's code, its drop too, so it goes through the disposer, and a panic there is this call's
+    /// answer, with `listener` told from now on all the same.
+    pub(crate) fn listen(&mut self, listener: Option<TaskListener>) -> Result<()> {
+        let replaced = std::mem::replace(&mut self.listener, listener);
+        dispose(Ok(()), move || drop(replaced))
     }
 
     /// Tick the app behind the never-crash guard (AGENTS.md §3), as a call is run, handing each task that
@@ -44,11 +48,12 @@ impl Tasks {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::CraftError;
     use crate::Result;
     use crate::engine::{Engine, lock};
     use crate::export::PROGRESS_INTERVAL;
     use crate::gpu::GpuChoice;
-    use crate::testing::{DEADLINE, eventually};
+    use crate::testing::{DEADLINE, HANDED_IN_PANIC, PanicsAsItGoes, eventually};
     use serde_json::json;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex, mpsc};
@@ -208,5 +213,30 @@ mod tests {
         landed(&engine, &shared, &["unheard"]);
         assert_eq!(heard.load(Ordering::SeqCst), 2, "a listener set aside was told");
         assert_eq!(first.try_recv(), Err(mpsc::TryRecvError::Disconnected), "the listener replaced was told");
+    }
+
+    /// A listener is the caller's code, and so is its drop, which goes through the disposer: one replaced that
+    /// panics as it goes is the call's answer, and the listener set is told all the same; one that panics as the
+    /// engine ends is the close's answer.
+    #[test]
+    fn a_listener_that_panics_as_it_goes_is_let_go_of_through_the_disposer() {
+        let (engine, shared, _first) = ticking();
+        let replaced = PanicsAsItGoes;
+        engine
+            .listen_for_tasks(Some(Box::new(move |_| {
+                let _ = &replaced;
+            })))
+            .unwrap();
+        let (told, heard) = mpsc::channel();
+        let ending = PanicsAsItGoes;
+        let replacing = engine.listen_for_tasks(Some(Box::new(move |record| {
+            let _ = &ending;
+            drop(told.send(record));
+        })));
+        assert_eq!(replacing, Err(CraftError::internal(HANDED_IN_PANIC)), "the replaced listener's panic is the call's answer");
+        engine.request("start", json!("after")).unwrap();
+        shared.finish(&["after"]);
+        assert_eq!(heard.recv_timeout(DEADLINE), Ok(json!({ "id": "after" })), "the listener set was not told");
+        assert_eq!(engine.close(), Err(CraftError::internal(HANDED_IN_PANIC)), "the close's answer");
     }
 }

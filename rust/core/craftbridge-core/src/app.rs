@@ -152,10 +152,14 @@ pub trait CraftApp: Send {
     }
 
     /// Take the GPU away: every render runs on the CPU again and `info.gpu` says why (plan §17). The
-    /// engine calls it between two calls once the device's failure notice has its first report, and
-    /// on [`crate::Engine::suspend_gpu`], so the app never checks the notice itself. Dropping a GPU the
-    /// app does not hold is not a failure, so an app with nothing to drop keeps this default, which
-    /// does nothing.
+    /// engine calls it between two calls once the device's failure notice has its first report, on
+    /// [`crate::Engine::suspend_gpu`], and as the engine ends, before the session is dropped, so the app
+    /// never checks the notice itself. Each time, it runs once the engine has let go of every preview
+    /// surface it holds. A swapchain whose configure the platform still holds past the engine's bound is
+    /// not the engine's to let go ([`crate::preview`]): it keeps its target until the platform returns
+    /// it, and the engine does not wait for that, so on Android a new attach of that window can be
+    /// refused until then. Dropping a GPU the app does not hold is not a failure, so an app with
+    /// nothing to drop keeps this default, which does nothing.
     fn drop_gpu(&mut self) {}
 
     /// Apply the background work that has finished, tell `landed` of each task that landed since the last
