@@ -40,11 +40,11 @@ import Testing
         #expect(scenario.steps.count == 1 && scenario.expects.isEmpty && scenario.folders.isEmpty)
         let step = try #require(scenario.steps.first)
         #expect(step.host == nil && step.stdin.isEmpty && step.calls.count == 1)
-        guard case .request("info", let params, let files, let stop)? = step.calls.first else {
+        guard case .request("info", let params, let files, let stop, let fromAnswer)? = step.calls.first else {
             Issue.record("the step's call is not the request of `info`: \(step.calls)")
             return
         }
-        #expect(params == [:] && files.isEmpty && stop == nil)
+        #expect(params == [:] && files.isEmpty && stop == nil && fromAnswer.isEmpty)
     }
 
     @Test func aKeyOrAKindTheRunnerDoesNotReadIsRefusedNotIgnored() {
@@ -78,6 +78,25 @@ import Testing
             (corpus().replacingOccurrences(of: "kind = \"request\"", with: "kind = \"launch\""), "launch"),
             (corpus() + "[[scenario.compare]]\nkind = \"similar\"\nactual = \"a\"\nreference = \"b\"\n", "similar"),
             ("surplus = 1\n" + corpus(), "\(unread) `surplus`"),
+            // An argument's name outside ASCII, a top key of the parameters or of a frame's, and a call that takes
+            // from an answer first in its step or after a line of MCP, each as the table words it.
+            (corpus(#"params = { "\u00E9" = 1 }"#), "`info`: the parameter name \"\u{e9}\" is not ASCII"),
+            (
+                corpus(#"from_answer = { at = "" }"#),
+                "`info`: a call takes from an answer only straight after a request"
+            ),
+            (
+                corpus(#"from_answer = { at = "" }"#).replacingOccurrences(
+                    of: "[[scenario.step.call]]\nkind = \"request\"",
+                    with: "[[scenario.step.call]]\nkind = \"mcp\"\n[[scenario.step.call]]\nkind = \"request\""),
+                "`info`: a call takes from an answer only straight after a request"
+            ),
+            (
+                corpus().replacingOccurrences(
+                    of: "kind = \"request\"\nmethod = \"info\"",
+                    with: #"kind = "frame"\#nformat = "png"\#nout = "a.png"\#nparams = { "\u00E9" = 1 }"#),
+                "`frame`: the parameter name \"\u{e9}\" is not ASCII"
+            ),
         ]
         for (text, why) in refused {
             let said = refusal(of: text)
@@ -89,8 +108,11 @@ import Testing
     @Test func theKeysEachKindOfCheckHasAreRead() throws {
         let text =
             corpus(
-                "progress = { cancel_at = 0.5 }\nfiles = { script = \"a.jsonl\" }",
-                step: "args = [\"x\"]\nfails = true\nstdin = [\"l\"]")
+                "progress = { cancel_at = 0.5 }\nfiles = { script = \"a.jsonl\" }\nfrom_answer = { comp = \"/comp\" }",
+                // The call that takes from an answer comes straight after a request, as the reader asks.
+                step:
+                    "args = [\"x\"]\nfails = true\nstdin = [\"l\"]\n[[scenario.step.call]]\nkind = \"request\"\nmethod = \"info\""
+            )
                 + """
                 [[scenario.expect]]
                 step = 0
@@ -127,11 +149,11 @@ import Testing
         let scenario = try #require(try Corpus(toml: text).scenarios.first)
         let step = try #require(scenario.steps.first)
         #expect(step.stdin == ["l"])
-        guard case .request(_, _, let files, let stop)? = step.calls.first else {
+        guard case .request(_, _, let files, let stop, let fromAnswer)? = step.calls.last else {
             Issue.record("no request: \(step.calls)")
             return
         }
-        #expect(files == ["script": "a.jsonl"] && stop?.cancelAt == 0.5)
+        #expect(files == ["script": "a.jsonl"] && stop?.cancelAt == 0.5 && fromAnswer == ["comp": "/comp"])
         let expect = try #require(scenario.expects.first)
         #expect((expect.step, expect.output, expect.pointer, expect.equals) == (0, 1, "/a", 90))
         #expect(scenario.sames.count == 1 && scenario.compares.map(\.actual) == ["a.png", "a.mp4"])
@@ -156,7 +178,7 @@ import Testing
                 )
             ).scenarios.first
         )
-        guard case .request(_, let params, _, _)? = scenario.steps.first?.calls.first else {
+        guard case .request(_, let params, _, _, _)? = scenario.steps.first?.calls.first else {
             Issue.record("no request")
             return
         }
@@ -165,22 +187,47 @@ import Testing
         #expect(date?.contains("the corpus holds a TOML value JSON has none for") == true, "\(date ?? "")")
     }
 
-    @Test func aPointerNamesAValueByRFC6901AndAMissingOneIsNil() {
-        let document: JSONValue = ["a": ["b": [1, ["c": "x"]]], "k/l": 1, "m~n": 2, "": 3]
-        #expect(document.value(at: "") == document)
-        #expect(document.value(at: "/a/b/1/c") == "x")
-        #expect(document.value(at: "/a/b/0") == 1)
-        #expect(document.value(at: "/k~1l") == 1 && document.value(at: "/m~0n") == 2)
-        #expect(document.value(at: "/") == 3, "an empty key is a key")
-        for missing in ["/a/b/2", "/a/b/-1", "/a/b/x", "/z", "/a/b/0/c", "a"] {
-            #expect(document.value(at: missing) == nil, "\(missing)")
+    /// Every case of `from-answer.toml` comes out as it says, word for word, through the refusal the corpus's
+    /// reader makes and then the carry both Swift runners make: the table the desktop and Kotlin runners' tests
+    /// hold theirs to as well.
+    @Test func everyCaseOfWhatACallTakesFromTheAnswerBeforeItComesOutAsTheTableSays() throws {
+        let cases = try AnswerCases(file: AnswerCases.file).cases
+        #expect(!cases.isEmpty, "\(AnswerCases.file.lastPathComponent) holds no case")
+        for one in cases {
+            let made: Result<JSONValue, RunnerFailure>
+            switch one.call {
+            case .failure(let refused):
+                // The corpus is refused before any call is made, so a name it refuses is the case's outcome.
+                made = .failure(refused)
+            case .success(.request(let method, let params, let files, _, let fromAnswer)):
+                let folder = FileManager.default.temporaryDirectory
+                do {
+                    made = .success(
+                        try Call.parameters(
+                            of: method, params, files: files, in: folder, taking: fromAnswer, from: one.answer))
+                } catch let failure as RunnerFailure {
+                    made = .failure(failure)
+                }
+            case .success:
+                Issue.record("\(one.name): the call is no request")
+                continue
+            }
+            #expect(made == one.outcome, "\(one.name)")
         }
+    }
+
+    /// The folder goes where a text's Unicode scalars say `<container>`, as the desktop runner and Kotlin write
+    /// it, one that a combining mark follows included, in every string of the parameters and in a line.
+    @Test func theFolderGoesWhereTheScalarsOfTheMarkerAre() {
+        let params: JSONValue = ["path": "<container>\u{301}/a", "paths": ["<container>/b"]]
+        #expect(params.replacing(containerMarker, with: "/c") == ["path": "/c\u{301}/a", "paths": ["/c/b"]])
+        #expect("x <container>\u{301}".replacingScalars(of: containerMarker, with: "/c") == "x /c\u{301}")
     }
 
     @Test func aCallIsStoppedAtTheFractionOfItsFramesAndNeverBeforeItHasSaidHowManyItHas() throws {
         func stop(_ fraction: String) throws -> Stop {
             let scenario = try #require(try Corpus(toml: corpus("progress = \(fraction)")).scenarios.first)
-            guard case .request(_, _, _, let stop?)? = scenario.steps.first?.calls.first else {
+            guard case .request(_, _, _, let stop?, _)? = scenario.steps.first?.calls.first else {
                 throw RunnerFailure(description: "no stop in \(fraction)")
             }
             return stop

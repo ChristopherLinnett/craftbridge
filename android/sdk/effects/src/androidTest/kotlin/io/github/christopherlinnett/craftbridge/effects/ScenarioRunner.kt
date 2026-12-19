@@ -212,7 +212,7 @@ internal class ScenarioRunner(
             var printed: List<JSONValue> = emptyList()
             for (call in step.calls) {
                 try {
-                    printed = make(call, engine, folder, step.stdin)
+                    printed = make(call, engine, folder, step.stdin, printed.firstOrNull())
                 } catch (refused: CraftException) {
                     return Printed(listOf(documentOf(refused)), refused, rendersOn)
                 }
@@ -224,12 +224,13 @@ internal class ScenarioRunner(
         }
     }
 
-    /** One call's answer as the documents its step prints. */
+    /** One call's answer as the documents its step prints, made after the call that answered [before]. */
     private suspend fun make(
         call: Call,
         engine: EffectsEngine,
         folder: File,
         input: List<String>,
+        before: JSONValue?,
     ): List<JSONValue> {
         val at = folder.path
         return when (call) {
@@ -250,6 +251,7 @@ internal class ScenarioRunner(
                         }
                     sent = JSONValue.Object(fields + (name to JSONValue.Text(text)))
                 }
+                sent = taking(call, sent, before)
                 val stop = call.progress
                 listOf(if (stop == null) engine.request(call.method, sent) else Listening(stop).run(call.method, sent, engine))
             }
@@ -394,4 +396,30 @@ internal class ScenarioRunner(
             return pixelFailures(file, File(onTheCPU, compare.actual), tolerance).map { "${compare.actual} against the CPU's: $it" }
         }
     }
+}
+
+/**
+ * [sent], the parameters of [call], with each parameter its `from_answer` names given the value at its pointer
+ * (RFC 6901) of [before], the answer of the request just before it in its step, as `from-answer.toml` beside the
+ * corpus says, which every runner's tests hold it to: the parameters must be a table before any pointer is read,
+ * and the names are taken in the order of their Unicode scalars. A failure is the runner's own, never the
+ * plug-in's: the corpus names a value the plug-in did not answer.
+ */
+internal fun taking(
+    call: Call.Request,
+    sent: JSONValue,
+    before: JSONValue?,
+): JSONValue {
+    if (call.fromAnswer.isEmpty()) return sent
+    val fields =
+        (sent as? JSONValue.Object)?.entries
+            ?: throw RunnerFailure("`${call.method}`: parameters that take from an answer must be a table")
+    val taken =
+        call.fromAnswer.toSortedMap(scalarOrder).mapValues { (_, pointer) ->
+            // kotlinx writes a string as a JSON string literal, the one way every runner writes a pointer.
+            val written = jsonText(JSONValue.Text(pointer))
+            val answer = before ?: throw RunnerFailure("there is no answer before the call to take $written from")
+            answer.valueAt(pointer) ?: throw RunnerFailure("the answer before the call holds nothing at $written")
+        }
+    return JSONValue.Object(fields + taken)
 }

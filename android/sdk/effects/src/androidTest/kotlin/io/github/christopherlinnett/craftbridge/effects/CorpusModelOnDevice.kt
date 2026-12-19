@@ -48,6 +48,12 @@ private fun refusal(text: String): String? =
         refused.description
     }
 
+/**
+ * The cases of what a request takes from the answer before it, beside the corpus in the test APK's assets, which
+ * every runner's tests read.
+ */
+private const val ANSWER_CASES = "from-answer.toml"
+
 /** The one scenario of a corpus that holds one. */
 internal fun scenarioOf(text: String): Scenario = corpusOf(text).scenarios.single()
 
@@ -84,6 +90,18 @@ private fun refusedCorpora(): List<Pair<String, String>> =
             "the file `script` holds 1, not a path",
         corpusOfOneStep().replace("method = \"info\"", "method = \"info\"\nfiles = [\"a.jsonl\"]") to
             "the key `files` holds [\"a.jsonl\"], not a table",
+        corpusOfOneStep().replace("method = \"info\"", "method = \"info\"\nfrom_answer = { comp = 1 }") to
+            "the parameter `comp` holds 1, not a pointer",
+        corpusOfOneStep("params = { \"\\u00E9\" = 1 }") to "`info`: the parameter name \"\u00e9\" is not ASCII",
+        corpusOfOneStep("from_answer = { at = \"\" }") to "`info`: a call takes from an answer only straight after a request",
+        corpusOfOneStep("from_answer = { at = \"\" }").replace(
+            "[[scenario.step.call]]\nkind = \"request\"",
+            "[[scenario.step.call]]\nkind = \"mcp\"\n[[scenario.step.call]]\nkind = \"request\"",
+        ) to "`info`: a call takes from an answer only straight after a request",
+        corpusOfOneStep().replace(
+            "kind = \"request\"\nmethod = \"info\"",
+            "kind = \"frame\"\nformat = \"png\"\nout = \"a.png\"\nparams = { \"\\u00E9\" = 1 }",
+        ) to "`frame`: the parameter name \"\u00e9\" is not ASCII",
         corpusOfOneStep() + "[[scenario.compare]]\nkind = \"pixels\"\nactual = \"a\"\nreference = \"a\"\ntolerance = 256\n" to
             "the key `tolerance` holds 256, not a level from 0 to 255",
         corpusOfOneStep() + "[[scenario.compare]]\nkind = \"pixels\"\nactual = \"a\"\nreference = \"a\"\ncap = -1\n" to
@@ -98,8 +116,9 @@ private fun refusedCorpora(): List<Pair<String, String>> =
 /** The keys each kind of check has, written in one corpus. */
 private val everyKey =
     corpusOfOneStep(
-        "progress = { cancel_at = 0.5 }\nfiles = { script = \"a.jsonl\" }",
-        step = "args = [\"x\"]\nfails = true\nstdin = [\"l\"]",
+        "progress = { cancel_at = 0.5 }\nfiles = { script = \"a.jsonl\" }\nfrom_answer = { comp = \"/comp\" }",
+        // The call that takes from an answer comes straight after a request, as the reader asks.
+        step = "args = [\"x\"]\nfails = true\nstdin = [\"l\"]\n[[scenario.step.call]]\nkind = \"request\"\nmethod = \"info\"",
     ) +
         """
         [[scenario.expect]]
@@ -157,7 +176,7 @@ internal val corpusModelChecks: List<Case> =
             ) { "the scenario holds more than its step" }
             val step = scenario.steps.single()
             require(step.host == null && step.stdin.isEmpty() && step.calls.size == 1) { "the step holds more than its call: $step" }
-            agreed(step.calls.single(), Call.Request("info", JSONValue.Object(emptyMap()), emptyMap(), null), "the step's call")
+            agreed(step.calls.single(), Call.Request("info", JSONValue.Object(emptyMap()), emptyMap(), null, emptyMap()), "the step's call")
         },
         Case("a key or a kind the runner does not read is refused, not ignored") {
             for ((text, why) in refusedCorpora()) {
@@ -169,9 +188,10 @@ internal val corpusModelChecks: List<Case> =
             val scenario = scenarioOf(everyKey)
             val step = scenario.steps.single()
             agreed(step.stdin, listOf("l"), "the step's input")
-            val call = step.calls.single() as Call.Request
+            val call = step.calls.last() as Call.Request
             agreed(call.files, mapOf("script" to "a.jsonl"), "the call's files")
             agreed(call.progress, Stop(0.5), "the call's stop")
+            agreed(call.fromAnswer, mapOf("comp" to "/comp"), "what the call takes from the answer before it")
             val expect = scenario.expects.single()
             agreed(listOf(expect.step, expect.output, expect.pointer, expect.equals), listOf(0, 1, "/a", num(90.0)), "the expectation")
             agreed(scenario.sames.size, 1, "the comparisons of output")
@@ -214,23 +234,26 @@ internal val corpusModelChecks: List<Case> =
                 date?.contains("the corpus holds a TOML value JSON has none for") == true,
             ) { "a date was answered ${date ?: "with no refusal"}" }
         },
-        Case("a pointer names a value by RFC 6901 and a missing one is null") {
-            val document =
-                obj(
-                    "a" to obj("b" to JSONValue.Array(listOf(num(1.0), obj("c" to str("x"))))),
-                    "k/l" to num(1.0),
-                    "m~n" to num(2.0),
-                    "" to num(3.0),
-                )
-            agreed(document.valueAt(""), document, "the pointer to the whole document")
-            agreed(document.valueAt("/a/b/1/c"), str("x"), "/a/b/1/c")
-            agreed(document.valueAt("/a/b/0"), num(1.0), "/a/b/0")
-            agreed(document.valueAt("/k~1l"), num(1.0), "/k~1l")
-            agreed(document.valueAt("/m~0n"), num(2.0), "/m~0n")
-            agreed(document.valueAt("/"), num(3.0), "an empty key is a key")
-            for (missing in listOf("/a/b/2", "/a/b/-1", "/a/b/x", "/z", "/a/b/0/c", "a")) {
-                agreed(document.valueAt(missing), null, "the value at $missing")
-            }
+        Case("every case of what a call takes from the answer before it comes out as $ANSWER_CASES says") { context ->
+            val cases = answerCasesOf(assetText(context, ANSWER_CASES))
+            require(cases.isNotEmpty()) { "$ANSWER_CASES holds no case" }
+            val wrong =
+                cases.mapNotNull { case ->
+                    // The corpus is refused before any call is made, so a name it refuses is the case's outcome.
+                    val made =
+                        case.refused?.let { null to it } ?: try {
+                            taking(case.call, case.call.params, case.answer) to null
+                        } catch (failure: RunnerFailure) {
+                            null to failure.description
+                        }
+                    if (made == (case.sent to case.fails)) {
+                        null
+                    } else {
+                        "${case.name}: sent ${made.first?.shown}, failed ${made.second}; " +
+                            "the table says sent ${case.sent?.shown}, failed ${case.fails}"
+                    }
+                }
+            require(wrong.isEmpty()) { wrong.joinToString("\n") }
         },
         Case("a call is stopped at the fraction of its frames and never before it has said how many it has") {
             require(!stopOf("{}").stops(100uL, 100uL)) { "a call with no fraction is stopped" }

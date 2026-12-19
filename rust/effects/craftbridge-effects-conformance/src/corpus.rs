@@ -138,7 +138,9 @@ pub(crate) enum FrameFormat {
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub(crate) enum Call {
     /// `CraftApp::request`: the method and its parameters; each `files` entry puts the text of a file
-    /// in the parameter of that name. With `progress` the call is `CraftApp::request_with_progress`, which
+    /// in the parameter of that name, and each `from_answer` entry the value at that pointer (RFC 6901)
+    /// of the answer of the request just before it in the step, so a call names what that request
+    /// answered as it answered it. With `progress` the call is `CraftApp::request_with_progress`, which
     /// is how `export` and `template.render` run.
     Request {
         method: String,
@@ -148,6 +150,8 @@ pub(crate) enum Call {
         files: BTreeMap<String, String>,
         #[serde(default)]
         progress: Option<Progress>,
+        #[serde(default)]
+        from_answer: BTreeMap<String, String>,
     },
     /// `CraftApp::frame`: the frame written to `out`.
     Frame {
@@ -188,6 +192,44 @@ pub(crate) const CONTAINER: &str = "<container>";
 /// `text` with the side's folder written where it says [`CONTAINER`].
 pub(crate) fn in_folder(text: &str, folder: &Path) -> String {
     text.replace(CONTAINER, &folder.display().to_string())
+}
+
+/// `value` with the side's folder written where each text it holds says [`CONTAINER`], as every runner writes
+/// it into a call's parameters: in the values, never the keys.
+fn value_in_folder(value: &Value, folder: &Path) -> Value {
+    match value {
+        Value::String(text) => Value::String(in_folder(text, folder)),
+        Value::Array(items) => Value::Array(items.iter().map(|item| value_in_folder(item, folder)).collect()),
+        Value::Object(fields) => Value::Object(fields.iter().map(|(key, item)| (key.clone(), value_in_folder(item, folder))).collect()),
+        other => other.clone(),
+    }
+}
+
+impl Host {
+    /// The host with the side's folder written where its plug-in folder says [`CONTAINER`].
+    pub(crate) fn in_folder(&self, folder: &Path) -> Host {
+        Host { plugins: self.plugins.as_deref().map(|plugins| in_folder(plugins, folder)), gpu: self.gpu }
+    }
+}
+
+impl Call {
+    /// The call with the side's folder written where each of its paths says [`CONTAINER`]: every text of its
+    /// parameters, each file it reads and a frame's `out`. Names are no paths, neither the method's nor a
+    /// parameter's, and neither is what the call takes from an answer: a name and a pointer, which reach the
+    /// plug-in's side as the corpus wrote them.
+    pub(crate) fn in_folder(&self, folder: &Path) -> Call {
+        match self {
+            Call::Request { method, params, files, progress, from_answer } => Call::Request {
+                method: method.clone(),
+                params: value_in_folder(params, folder),
+                files: files.iter().map(|(name, path)| (name.clone(), in_folder(path, folder))).collect(),
+                progress: progress.clone(),
+                from_answer: from_answer.clone(),
+            },
+            Call::Frame { params, format, out } => Call::Frame { params: value_in_folder(params, folder), format: *format, out: in_folder(out, folder) },
+            Call::Mcp {} => Call::Mcp {},
+        }
+    }
 }
 
 fn no_params() -> Value {
@@ -360,11 +402,18 @@ fn scenario_errors(scenario: &Scenario) -> Vec<String> {
         if !scenario.sides.runs_oracle() && !step.args.is_empty() {
             errors.push(format!("{id}: step {index} has `args`, but the scenario runs on the plug-in alone"));
         }
-        for call in &step.calls {
+        for (place, call) in step.calls.iter().enumerate() {
             if let Call::Request { progress: Some(Progress { cancel_at: Some(at) }), .. } = call
                 && !(*at > 0.0 && *at <= 1.0)
             {
                 errors.push(format!("{id}: step {index} cancels at {at}, which must be a fraction of the frames above 0 and up to 1"));
+            }
+            let before = place.checked_sub(1).and_then(|before| step.calls.get(before));
+            if let Some(refusal) = refused_carry(call, matches!(before, Some(Call::Request { .. }))) {
+                errors.push(format!("{id}: step {index}, call {place}: {refusal}"));
+            }
+            if let Some(refusal) = refused_name(call) {
+                errors.push(format!("{id}: step {index}, call {place}: {refusal}"));
             }
         }
         let mut inside = step.host.plugins.iter().map(String::as_str).chain(step.calls.iter().flat_map(call_paths));
@@ -402,6 +451,38 @@ fn scenario_errors(scenario: &Scenario) -> Vec<String> {
         }
     }
     errors
+}
+
+/// Why every runner refuses `call` when it reads the corpus, if it does, where `after_request` says whether the
+/// call just before it in its step, as the corpus writes the step, is a request: a call takes from an answer only
+/// there. So no runner has to tell at run time which call answered last, and a runner that leaves a frame or a
+/// line of MCP out of a step cannot reach back past it to an older answer. `conformance/effects/from-answer.toml`
+/// holds the refusal word for word.
+pub(crate) fn refused_carry(call: &Call, after_request: bool) -> Option<String> {
+    match call {
+        Call::Request { method, from_answer, .. } if !from_answer.is_empty() && !after_request => {
+            Some(format!("`{method}`: a call takes from an answer only straight after a request"))
+        }
+        _ => None,
+    }
+}
+
+/// Why every runner refuses `call` when it reads the corpus, if it does: an argument's name that is not ASCII,
+/// the first in the order of its Unicode scalars, which is a `String`'s own order. The arguments' names are the
+/// top keys of its `params`, of its `from_answer` and of its `files`, whose keys name the parameters the files'
+/// texts are given as. Two ASCII names are one name only when they are the same text, so no runner's map can take
+/// two of them for one, which a platform that compares text by canonical equivalence would do with two spellings
+/// of one accent. A key inside an argument's value is data, such as a template's control names, and is passed as
+/// written. `conformance/effects/from-answer.toml` holds the refusal word for word.
+pub(crate) fn refused_name(call: &Call) -> Option<String> {
+    let (said, params, named) = match call {
+        Call::Request { method, params, files, from_answer, .. } => (method.as_str(), params, from_answer.keys().chain(files.keys()).collect()),
+        Call::Frame { params, .. } => ("frame", params, Vec::new()),
+        Call::Mcp {} => return None,
+    };
+    let argued = params.as_object().into_iter().flat_map(serde_json::Map::keys);
+    let name = argued.chain::<Vec<&String>>(named).filter(|name| !name.is_ascii()).min()?;
+    Some(format!("`{said}`: the parameter name {} is not ASCII", Value::from(name.as_str())))
 }
 
 /// The paths of a call inside the scenario's folder.
@@ -555,6 +636,43 @@ reference_frame = 0
             assert!(errors(&with(&format!("{{ cancel_at = {outside} }}"))).contains("which must be a fraction of the frames above 0 and up to 1"), "{outside}");
         }
         assert!(errors(&with("{ cancel_after = 0.5 }")).contains("does not parse"));
+    }
+
+    #[test]
+    fn a_call_takes_from_the_answer_of_a_request_just_before_it_and_from_nothing_else() {
+        let taking = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"exec\"\nfrom_answer = { params = \"\" }\n";
+        let after = |before: &str| GOOD.replace("method = \"info\"\n", &format!("method = \"info\"\n{before}{taking}"));
+        let corpus = Corpus::parse(&after("")).expect("a call after a request takes from its answer");
+        let calls = corpus.scenarios.first().and_then(|scenario| scenario.steps.first()).map(|step| step.calls.as_slice());
+        assert!(
+            matches!(calls, Some([Call::Request { from_answer: none, .. }, Call::Request { from_answer: taken, .. }])
+                if none.is_empty() && taken.get("params").map(String::as_str) == Some("")),
+            "{calls:?}"
+        );
+        let refused = "step 0, call 1: `exec`: a call takes from an answer only straight after a request";
+        assert!(errors(&after("[[scenario.step.call]]\nkind = \"mcp\"\n")).contains(&refused.replace("call 1", "call 2")));
+        let frame = "[[scenario.step.call]]\nkind = \"frame\"\nformat = \"png\"\nout = \"a.png\"\n";
+        assert!(errors(&after(frame)).contains(&refused.replace("call 1", "call 2")), "{}", errors(&after(frame)));
+        let first = GOOD.replace("method = \"info\"\n", "method = \"info\"\nfrom_answer = { params = \"\" }\n");
+        assert!(errors(&first).contains(&refused.replace("call 1", "call 0").replace("`exec`", "`info`")), "{}", errors(&first));
+        assert!(errors(&after("").replace("from_answer = { params = \"\" }", "from_answer = { params = 1 }")).contains("does not parse"));
+    }
+
+    /// The corpus is refused when it reads a call whose arguments are named outside ASCII, whether a top key of its
+    /// parameters, of what it takes from an answer or of its files, or a frame's; the line is the table's. A key
+    /// inside an argument's value is data, and is no name.
+    #[test]
+    fn a_parameter_name_outside_ascii_is_refused_when_the_corpus_is_read() {
+        let named = |key: &str| GOOD.replace("method = \"info\"\n", &format!("method = \"info\"\n{key}\n"));
+        let refused = |name: &str| format!("T5: step 0, call 0: `info`: the parameter name \"{name}\" is not ASCII");
+        assert!(errors(&named("params = { \"\\u00E9\" = 1 }")).contains(&refused("\u{e9}")));
+        assert!(!errors(&named("params = { run = { \"\\u00E9\" = 1 } }")).contains("not ASCII"), "a key inside a value is data");
+        assert!(errors(&named("from_answer = { \"\\u212A\" = \"/k\", Z = \"/z\" }")).contains(&refused("\u{212a}")));
+        assert!(errors(&named("files = { \"\\uE000\" = \"a.jsonl\", \"\\U00010000\" = \"b.jsonl\" }")).contains(&refused("\u{e000}")));
+        let frame =
+            GOOD.replace("kind = \"request\"\nmethod = \"info\"\n", "kind = \"frame\"\nformat = \"png\"\nout = \"a.png\"\nparams = { \"\\u00E9\" = 1 }\n");
+        assert!(errors(&frame).contains("T5: step 0, call 0: `frame`: the parameter name \"\u{e9}\" is not ASCII"), "{}", errors(&frame));
+        assert!(!errors(&named("params = { run = { name = \"\\u00E9\" } }")).contains("not ASCII"), "a value outside ASCII is no name");
     }
 
     #[test]

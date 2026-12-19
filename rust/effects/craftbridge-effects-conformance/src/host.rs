@@ -13,6 +13,7 @@ use craftbridge_core::{CraftApp, CraftError, PixelFormat};
 use craftbridge_effects::EffectCraftApp;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -99,7 +100,7 @@ pub(crate) fn run(plan: &str, stdin: &str, container: &Path, config: PathBuf) ->
     }
     let mut printed = String::new();
     for call in &plan.calls {
-        match make(&mut app, call, stdin, container, &hold) {
+        match make(&mut app, call, &printed, stdin, container, &hold) {
             Ok(text) => printed = text,
             Err(Unanswered::Plugin(error)) => return Ok(failure(&error).to_string()),
             Err(Unanswered::Runner(why)) => return Err(why),
@@ -108,10 +109,10 @@ pub(crate) fn run(plan: &str, stdin: &str, container: &Path, config: PathBuf) ->
     Ok(printed)
 }
 
-/// One call's answer as the text its step prints.
-fn make(app: &mut EffectCraftApp, call: &Call, stdin: &str, container: &Path, hold: &Hold) -> Result<String, Unanswered> {
+/// One call's answer as the text its step prints, made after the call that printed `before`.
+fn make(app: &mut EffectCraftApp, call: &Call, before: &str, stdin: &str, container: &Path, hold: &Hold) -> Result<String, Unanswered> {
     match call {
-        Call::Request { method, params, files, progress } => {
+        Call::Request { method, params, files, progress, from_answer } => {
             let mut params = params.clone();
             for (name, path) in files {
                 let text = std::fs::read_to_string(container.join(path)).map_err(|error| CraftError::io(format!("cannot read {path}: {error}")))?;
@@ -120,6 +121,7 @@ fn make(app: &mut EffectCraftApp, call: &Call, stdin: &str, container: &Path, ho
                     None => return Err(CraftError::invalid_params(format!("`{method}`: parameters that take a file must be an object")).into()),
                 };
             }
+            let params = taking(method, params, from_answer, before).map_err(Unanswered::Runner)?;
             match progress {
                 None => Ok(app.request(method, params)?.to_string()),
                 Some(progress) => with_progress(app, method, params, progress, hold).map(|answer| answer.to_string()),
@@ -140,6 +142,29 @@ fn make(app: &mut EffectCraftApp, call: &Call, stdin: &str, container: &Path, ho
         }
         Call::Mcp {} => Ok(stdin.lines().filter_map(|line| app.mcp(line)).collect::<Vec<_>>().join("\n")),
     }
+}
+
+/// `params`, the parameters of the request `method`, with each parameter `from_answer` names given the value at
+/// its pointer in the answer the request before the call printed, `before`, as `conformance/effects/from-answer.toml`
+/// says, which every runner's tests hold it to: the parameters must be a table before any pointer is read, and the
+/// names are taken in the order of their Unicode scalars, which is a `String`'s own order, its UTF-8 bytes'. The
+/// pointer is read by `serde_json`'s own RFC 6901 reader, which names a key by its bytes. A failure is the
+/// runner's, never the plug-in's: the plug-in answered what it answered, and the corpus named a value it does not
+/// hold.
+fn taking(method: &str, mut params: Value, from_answer: &BTreeMap<String, String>, before: &str) -> Result<Value, String> {
+    if from_answer.is_empty() {
+        return Ok(params);
+    }
+    let object = params.as_object_mut().ok_or_else(|| format!("`{method}`: parameters that take from an answer must be a table"))?;
+    let answer = crate::documents::stream(before)?.into_iter().next();
+    for (name, pointer) in from_answer {
+        // `Value`'s own text of a string is a JSON string literal, the one way every runner writes a pointer.
+        let written = Value::from(pointer.as_str());
+        let held = answer.as_ref().ok_or_else(|| format!("there is no answer before the call to take {written} from"))?;
+        let taken = held.pointer(pointer).ok_or_else(|| format!("the answer before the call holds nothing at {written}"))?;
+        object.insert(name.clone(), taken.clone());
+    }
+    Ok(params)
 }
 
 /// A call that runs long: its answer, with the listener of the call told to stop once `progress` says so,
@@ -216,6 +241,76 @@ mod tests {
         let answer = run(&plan("", frame), "", scratch.path(), scratch.path().join(".config")).expect("runs");
         assert_eq!(serde_json::from_str::<Value>(&answer).expect("JSON"), serde_json::json!({"width": 8, "height": 6}));
         assert_eq!(image::open(&out).expect("a PNG").to_rgba8().dimensions(), (8, 6));
+    }
+
+    /// A `run` of two `comp.new` steps answers each step's `{comp}`, the parameters `comp.info` takes, and leaves
+    /// the second composition the active one: a call given the first step's answer as its `params` describes the
+    /// first, where a call that took nothing would describe the active one. A value the answer does not hold
+    /// fails the step as the runner's failure, never as the plug-in's.
+    #[test]
+    fn a_parameter_taken_from_an_answer_is_the_value_the_request_before_answered_there() {
+        let made = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"run\"\nparams = { steps = [{ command = \"comp.new\", params = { name = \"First\", width = 8, height = 6 } }, { command = \"comp.new\", params = { name = \"Second\", width = 8, height = 6 } }] }\n";
+        let info = |pointer: &str| {
+            format!(
+                "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"exec\"\nparams = {{ command = \"comp.info\" }}\nfrom_answer = {{ params = \"{pointer}\" }}\n"
+            )
+        };
+        let (_scratch, answer) = printed("", &format!("{made}{}", info("/0/result")), "");
+        let described: Value = serde_json::from_str(&answer.expect("runs")).expect("JSON");
+        assert_eq!((described["id"].as_u64(), described["name"].as_str()), (Some(1), Some("First")), "{described}");
+        let (_scratch, missing) = printed("", &format!("{made}{}", info("/nope")), "");
+        assert_eq!(missing, Err("the answer before the call holds nothing at \"/nope\"".to_string()));
+        let listed = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"exec\"\nparams = [1]\nfrom_answer = { params = \"\" }\n";
+        let (_scratch, refused) = printed("", &format!("{made}{listed}"), "");
+        assert_eq!(refused, Err("`exec`: parameters that take from an answer must be a table".to_string()));
+    }
+
+    /// Every case of `conformance/effects/from-answer.toml` comes out as it says, word for word, through the
+    /// refusal this runner's corpus reader makes and then its carry: the table the Swift and Kotlin runners' tests
+    /// hold theirs to as well. The answer goes in as the text the request before the call printed, none when no
+    /// request came before it.
+    #[test]
+    fn every_case_of_what_a_call_takes_from_the_answer_before_it_comes_out_as_the_table_says() {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Cases {
+            case: Vec<Case>,
+        }
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Case {
+            name: String,
+            call: Call,
+            answer: Option<Value>,
+            before: Option<String>,
+            sent: Option<Value>,
+            fails: Option<String>,
+        }
+        let file = crate::default_corpus().with_file_name("from-answer.toml");
+        let cases: Cases = toml::from_str(&std::fs::read_to_string(&file).expect("the table reads")).expect("the table parses");
+        assert!(!cases.case.is_empty(), "{} holds no case", file.display());
+        let wrong: Vec<String> = cases
+            .case
+            .iter()
+            .filter_map(|case| {
+                let Call::Request { method, params, from_answer, .. } = &case.call else { return Some(format!("{}: the call is no request", case.name)) };
+                let outcome = match (&case.sent, &case.fails) {
+                    (Some(sent), None) => Ok(sent.clone()),
+                    (None, Some(fails)) => Err(fails.clone()),
+                    _ => return Some(format!("{}: the case names neither or both of `sent` and `fails`", case.name)),
+                };
+                if case.before.as_deref().is_some_and(|kind| kind != "frame" && kind != "mcp") {
+                    return Some(format!("{}: the call before it is a frame or an mcp line, or a request when `before` is not given", case.name));
+                }
+                let before = case.answer.as_ref().map(Value::to_string).unwrap_or_default();
+                // The corpus is refused before any call is made, so what its reader refuses is the case's outcome.
+                let after_request = case.answer.is_some() && case.before.is_none();
+                let refused = crate::corpus::refused_carry(&case.call, after_request).or_else(|| crate::corpus::refused_name(&case.call));
+                let made = refused.map_or_else(|| taking(method, params.clone(), from_answer, &before), Err);
+                (made != outcome).then(|| format!("{}: {made:?}, where the table says {outcome:?}", case.name))
+            })
+            .collect();
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 
     #[test]

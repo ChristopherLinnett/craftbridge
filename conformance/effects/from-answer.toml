@@ -1,0 +1,280 @@
+# What a request of the corpus takes from the answer of the request before it (`from_answer`, which the
+# header of corpus.toml describes), held as data so that every runner takes it alike: the desktop runner's
+# tests (`host.rs`), the Swift tests (`CorpusModelTests`) and the Kotlin device checks
+# (`CorpusModelOnDevice.kt`) each read every case's call as their runner reads the corpus and make it through
+# its own carry, and must give its outcome word for word.
+#
+# [[case]]   name, call (a request, as corpus.toml writes one), answer (what the call just before it in its
+#            step printed; no key when it is the step's first call), before (the kind of that call when it is
+#            no request: "frame" or "mcp"), and one of sent (the parameters the call is then sent with) or
+#            fails (the runner's failure, which ends the step)
+#
+# A pointer is read as RFC 6901 reads it: in each key, `~1` is a slash and then `~0` a tilde; a key of an
+# object is any text, digits with a leading zero among them; and an index into an array is `0` or ASCII
+# digits with no leading zero, never with a sign. Once a call takes anything from an answer its parameters
+# must be a table, which is checked before any pointer is read; the parameters are then taken in the order
+# of their names, and the first whose pointer finds nothing fails the step. A failure writes the pointer as
+# a JSON string literal, as serde_json writes one: Swift's JSONEncoder writes the same once it is told to
+# leave a slash as it is, and kotlinx.serialization writes it so.
+#
+# A runner refuses two things when it reads the corpus, before any call is made, the first of them first.
+# A call that takes from an answer and is not straight after a request in its step, as the corpus writes the
+# step (first in it, or after a frame or a line of MCP): `<method>`: a call takes from an answer only straight
+# after a request. So no runner tells at run time which call answered last, and one that leaves a frame or a
+# line of MCP out of a step cannot reach back past it. And an argument's name outside ASCII, a top key of the
+# call's params, of its from_answer or of its files, whose keys name the parameters the files' texts are
+# given as: `<method>`: the parameter name "<name>" is not ASCII (`frame` for a frame's parameters), the name
+# being the first outside ASCII in the order of its Unicode scalars (UTF-8 byte order) and written as a JSON
+# string literal, as a pointer is. Two ASCII names are one name only when they are the same text, so no
+# platform's map can take two of them for one, which one that compares text by canonical equivalence does
+# with two spellings of an accent. A key inside an argument's value is data, such as a template's control
+# names, and is sent as written. An answer's keys are the engine's data too and may be any text: a pointer is
+# read as its Unicode scalars, as serde_json reads it, so a slash or `~1` before a combining mark is still
+# one, and a token names the member whose key has the same scalars, so a composed and a decomposed accent are
+# two keys. A case that turns on which scalars a text holds writes them with TOML's escapes.
+
+[[case]]
+name = "the empty pointer names the whole answer"
+call = { kind = "request", method = "exec", from_answer = { params = "" } }
+answer = { comp = 1 }
+sent = { params = { comp = 1 } }
+
+[[case]]
+name = "a key names a member of an object, and an index an item of an array"
+call = { kind = "request", method = "exec", from_answer = { at = "/a/b/1/c" } }
+answer = { a = { b = [1, { c = "x" }] } }
+sent = { at = "x" }
+
+[[case]]
+name = "0 is an index"
+call = { kind = "request", method = "exec", from_answer = { at = "/list/0" } }
+answer = { list = [10, 11] }
+sent = { at = 10 }
+
+[[case]]
+name = "digits with no leading zero are an index"
+call = { kind = "request", method = "exec", from_answer = { at = "/list/10" } }
+answer = { list = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10] }
+sent = { at = 10 }
+
+[[case]]
+name = "digits with a leading zero are no index"
+call = { kind = "request", method = "exec", from_answer = { at = "/list/01" } }
+answer = { list = [10, 11] }
+fails = 'the answer before the call holds nothing at "/list/01"'
+
+[[case]]
+name = "00 is no index"
+call = { kind = "request", method = "exec", from_answer = { at = "/list/00" } }
+answer = { list = [10, 11] }
+fails = 'the answer before the call holds nothing at "/list/00"'
+
+[[case]]
+name = "a plus sign is no index"
+call = { kind = "request", method = "exec", from_answer = { at = "/list/+1" } }
+answer = { list = [10, 11] }
+fails = 'the answer before the call holds nothing at "/list/+1"'
+
+[[case]]
+name = "a minus sign is no index, not even before 0"
+call = { kind = "request", method = "exec", from_answer = { at = "/list/-0" } }
+answer = { list = [10, 11] }
+fails = 'the answer before the call holds nothing at "/list/-0"'
+
+[[case]]
+name = "a digit outside ASCII is no index"
+call = { kind = "request", method = "exec", from_answer = { at = "/list/１" } }
+answer = { list = [10, 11] }
+fails = 'the answer before the call holds nothing at "/list/１"'
+
+[[case]]
+name = "the place after the last item, -, names no item"
+call = { kind = "request", method = "exec", from_answer = { at = "/list/-" } }
+answer = { list = [10, 11] }
+fails = 'the answer before the call holds nothing at "/list/-"'
+
+[[case]]
+name = "an index past the last item names nothing"
+call = { kind = "request", method = "exec", from_answer = { at = "/list/2" } }
+answer = { list = [10, 11] }
+fails = 'the answer before the call holds nothing at "/list/2"'
+
+[[case]]
+name = "digits with a leading zero are a key of an object"
+call = { kind = "request", method = "exec", from_answer = { at = "/00", other = "/0" } }
+answer = { "00" = "zero zero", "0" = "zero" }
+sent = { at = "zero zero", other = "zero" }
+
+[[case]]
+name = "~1 is a slash in a key, and ~0 a tilde"
+call = { kind = "request", method = "exec", from_answer = { slash = "/k~1l", tilde = "/m~0n" } }
+answer = { "k/l" = 1, "m~n" = 2 }
+sent = { slash = 1, tilde = 2 }
+
+[[case]]
+name = "~01 is the key ~1, since ~1 is read before ~0"
+call = { kind = "request", method = "exec", from_answer = { at = "/~01" } }
+answer = { "~1" = 6, "/" = 7 }
+sent = { at = 6 }
+
+[[case]]
+name = "an empty key is a key"
+call = { kind = "request", method = "exec", from_answer = { at = "/" } }
+answer = { "" = 3 }
+sent = { at = 3 }
+
+[[case]]
+name = "a key outside ASCII is named by a token of its own scalars"
+call = { kind = "request", method = "exec", from_answer = { at = "/\u00E9" } }
+answer = { "\u00E9" = 1 }
+sent = { at = 1 }
+
+[[case]]
+name = "a decomposed accent names no key spelt with the composed one"
+call = { kind = "request", method = "exec", from_answer = { at = "/e\u0301" } }
+answer = { "\u00E9" = 1 }
+fails = "the answer before the call holds nothing at \"/e\u0301\""
+
+[[case]]
+name = "a slash before a combining mark starts the pointer and parts its keys"
+call = { kind = "request", method = "exec", from_answer = { at = "/\u0301/\u0301" } }
+answer = { "\u0301" = { "\u0301" = 4 } }
+sent = { at = 4 }
+
+[[case]]
+name = "~1 before a combining mark is a slash"
+call = { kind = "request", method = "exec", from_answer = { at = "/~1\u0301" } }
+answer = { "/\u0301" = 5 }
+sent = { at = 5 }
+
+[[case]]
+name = "a key the answer does not hold names nothing"
+call = { kind = "request", method = "exec", from_answer = { at = "/z" } }
+answer = { a = 1 }
+fails = 'the answer before the call holds nothing at "/z"'
+
+[[case]]
+name = "nothing is inside a value that is neither a table nor an array"
+call = { kind = "request", method = "exec", from_answer = { at = "/a/0" } }
+answer = { a = 1 }
+fails = 'the answer before the call holds nothing at "/a/0"'
+
+[[case]]
+name = "a text that does not start with a slash is no pointer"
+call = { kind = "request", method = "exec", from_answer = { at = "a" } }
+answer = { a = 1 }
+fails = 'the answer before the call holds nothing at "a"'
+
+[[case]]
+name = "a value taken from the answer replaces the parameter written under its name"
+call = { kind = "request", method = "exec", params = { layer = 1, keep = true }, from_answer = { layer = "/instance" } }
+answer = { instance = 53 }
+sent = { layer = 53, keep = true }
+
+[[case]]
+name = "the parameters are taken in the order of their names, and the first that finds nothing fails"
+call = { kind = "request", method = "exec", from_answer = { b = "/nope", a = "/gone" } }
+answer = { x = 1 }
+fails = 'the answer before the call holds nothing at "/gone"'
+
+[[case]]
+name = "a name outside ASCII is refused, the first in the order of its scalars: U+E000, which UTF-16 writes after U+10000"
+call = { kind = "request", method = "exec", from_answer = { "\uE000" = "/bmp", "\U00010000" = "/astral" } }
+answer = { x = 1 }
+fails = "`exec`: the parameter name \"\uE000\" is not ASCII"
+
+[[case]]
+name = "a name outside ASCII is refused: the Kelvin sign, which is canonically K, beside Z"
+call = { kind = "request", method = "exec", from_answer = { "\u212A" = "/kelvin", "Z" = "/zed" } }
+answer = { x = 1 }
+fails = "`exec`: the parameter name \"\u212A\" is not ASCII"
+
+[[case]]
+name = "names outside ASCII are taken in the order of their scalars: U+00C0 before the Kelvin sign, which canonical order reads as K"
+call = { kind = "request", method = "exec", from_answer = { "\u212A" = "/kelvin", "\u00C0" = "/a" } }
+answer = { x = 1 }
+fails = "`exec`: the parameter name \"\u00C0\" is not ASCII"
+
+[[case]]
+name = "the Kelvin sign after K, which it equals canonically, is refused, naming the Kelvin sign"
+call = { kind = "request", method = "exec", from_answer = { K = "/k", "\u212A" = "/kelvin" } }
+answer = { x = 1 }
+fails = "`exec`: the parameter name \"\u212A\" is not ASCII"
+
+[[case]]
+name = "two spellings of an accent in one table are refused, naming the decomposed one, the first in scalar order"
+call = { kind = "request", method = "exec", from_answer = { "\u00E9" = "/a", "e\u0301" = "/b" } }
+answer = { a = 1, b = 2 }
+fails = "`exec`: the parameter name \"e\u0301\" is not ASCII"
+
+[[case]]
+name = "a written name and a taken one, only canonically equal, are refused: the decomposed one is first"
+call = { kind = "request", method = "exec", params = { "\u00E9" = 0 }, from_answer = { "e\u0301" = "" } }
+answer = { comp = 1 }
+fails = "`exec`: the parameter name \"e\u0301\" is not ASCII"
+
+[[case]]
+name = "a key outside ASCII inside an argument's value is data, a template's control name, and is sent as written"
+call = { kind = "request", method = "template.open", params = { template = "card.ectemplate", values = { "Caf\u00E9" = "x" } } }
+answer = { x = 1 }
+sent = { template = "card.ectemplate", values = { "Caf\u00E9" = "x" } }
+
+[[case]]
+name = "only the arguments' names are read: the Kelvin sign is refused, and the accent inside its value is data"
+call = { kind = "request", method = "exec", params = { K = {}, "\u212A" = { "\u00E9" = 1 } } }
+answer = { x = 1 }
+fails = "`exec`: the parameter name \"\u212A\" is not ASCII"
+
+[[case]]
+name = "the name of a parameter a file gives is a name too"
+call = { kind = "request", method = "replay", files = { "\u00E9" = "a.jsonl" } }
+answer = { x = 1 }
+fails = "`replay`: the parameter name \"\u00E9\" is not ASCII"
+
+[[case]]
+name = "a value outside ASCII is no name, and is sent as written"
+call = { kind = "request", method = "exec", params = { name = "\u00E9" }, from_answer = { at = "/x" } }
+answer = { x = 1 }
+sent = { name = "\u00E9", at = 1 }
+
+[[case]]
+name = "parameters that are no table are refused before any pointer is read"
+call = { kind = "request", method = "exec", params = [1], from_answer = { params = "/missing" } }
+answer = { x = 1 }
+fails = '`exec`: parameters that take from an answer must be a table'
+
+[[case]]
+name = "a call first in its step is refused when the corpus is read, before its parameters' shape is looked at"
+call = { kind = "request", method = "exec", params = [1], from_answer = { params = "" } }
+fails = "`exec`: a call takes from an answer only straight after a request"
+
+[[case]]
+name = "parameters that take nothing from an answer are sent as written, whatever their shape"
+call = { kind = "request", method = "exec", params = [1] }
+answer = { x = 1 }
+sent = [1]
+
+[[case]]
+name = "a call that takes from an answer is refused first in its step"
+call = { kind = "request", method = "exec", from_answer = { at = "" } }
+fails = "`exec`: a call takes from an answer only straight after a request"
+
+[[case]]
+name = "a call that takes from an answer is refused after a frame, which printed its size"
+call = { kind = "request", method = "exec", params = { command = "comp.new" }, from_answer = { params = "" } }
+answer = { width = 8, height = 6 }
+before = "frame"
+fails = "`exec`: a call takes from an answer only straight after a request"
+
+[[case]]
+name = "a call that takes from an answer is refused after a line of MCP, whatever it replied"
+call = { kind = "request", method = "info", from_answer = { at = "/result" } }
+answer = { jsonrpc = "2.0", id = 1, result = { protocolVersion = "x" } }
+before = "mcp"
+fails = "`info`: a call takes from an answer only straight after a request"
+
+[[case]]
+name = "a failure writes the pointer as a JSON string literal"
+call = { kind = "request", method = "exec", from_answer = { at = "/a\"b\\c\nd\te\u0001f/é" } }
+answer = { x = 1 }
+fails = 'the answer before the call holds nothing at "/a\"b\\c\nd\te\u0001f/é"'
