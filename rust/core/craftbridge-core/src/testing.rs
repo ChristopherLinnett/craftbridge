@@ -312,6 +312,28 @@ impl Scripted {
     }
 }
 
+/// What a maker that panics as it is let go panics with.
+pub(crate) const MAKER_LET_GO: &str = "a maker panicked as it was let go";
+
+/// What a platform's maker can hold, here something that panics as it is let go.
+struct PanicsAsItGoes;
+
+impl Drop for PanicsAsItGoes {
+    fn drop(&mut self) {
+        panic!("{MAKER_LET_GO}");
+    }
+}
+
+/// A platform's call to make a surface that holds what panics as it is let go: let go unrun, or run,
+/// the maker panics with [`MAKER_LET_GO`].
+pub(crate) fn maker_that_panics_as_it_goes() -> SurfaceMaker {
+    let held = PanicsAsItGoes;
+    Box::new(move |_| {
+        let _held = held;
+        Err(crate::error::CraftError::gpu("this maker makes no surface"))
+    })
+}
+
 impl crate::surface::Swapchain for Scripted {
     fn capabilities(&self, _: &wgpu::Adapter) -> wgpu::SurfaceCapabilities {
         let state = self.0.lock().unwrap();

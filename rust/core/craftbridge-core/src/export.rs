@@ -33,7 +33,7 @@
 use crate::Result;
 use crate::app::CraftApp;
 use crate::cancel::CancelToken;
-use crate::engine::{Answering, Message, PreviewTurn, answer_call, guarded};
+use crate::engine::{Answering, Message, PreviewTurn, answer_call, dispose, guarded};
 use crate::error::CraftError;
 use crate::journal::{Claim, Journal, Pending};
 use crate::preview::SurfaceMaker;
@@ -253,13 +253,10 @@ fn answer_queued(inbox: &Receiver<Message>, pending: &mut VecDeque<Message>, inf
 }
 
 /// Answer an attach that asked not to wait busy, into whichever slot it was for. The maker is the
-/// caller's code: dropped inside its call's guard, a panic as it goes is the attach's answer, where
-/// dropped here it would unwind the export this beat runs inside.
+/// caller's code: let go through the disposer inside its call's guard, a panic as it goes is the
+/// attach's answer, where dropped here it would unwind the export this beat runs inside.
 fn busy_attach<T>(answer: Answering<T>, make: SurfaceMaker, method: &str) {
-    answer_call(answer, move || {
-        drop(make);
-        busy(method)
-    });
+    answer_call(answer, move || dispose(Ok(()), move || drop(make)).and_then(|()| busy(method)));
 }
 
 /// The answer of a preview call that asked not to wait, made while the engine runs the job `method`.
@@ -274,7 +271,7 @@ mod tests {
     use crate::frames::{FrameBytes, PixelFormat};
     use crate::gpu::GpuChoice;
     use crate::gpu_lifecycle::Slot;
-    use crate::testing::{DEADLINE, Gate, Scripted, close_begun, eventually, queue_call, recv};
+    use crate::testing::{DEADLINE, Gate, MAKER_LET_GO, Scripted, close_begun, eventually, maker_that_panics_as_it_goes, queue_call, recv};
     use serde_json::json;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
@@ -1010,6 +1007,23 @@ mod tests {
         shared.drop_released.open();
         assert_eq!(closer.join().unwrap(), Ok(()));
         assert!(shared.logged("echo").is_empty(), "a call behind the close ran");
+    }
+
+    /// Attaches an export's beat took out of the inbox behind a close, whose makers panic as they are let
+    /// go, each go through the disposer as the engine ends: the close answers the first such panic, and the
+    /// end goes on to the session's drop. Both attaches, the default and a handled one.
+    #[test]
+    fn attaches_a_beat_took_behind_a_close_go_through_the_disposer_and_the_end_goes_on() {
+        let (engine, shared, _cancel, _progress, answers) = started_export();
+        let racer = engine.racer().unwrap();
+        let closer = close_begun(&engine);
+        let turn = PreviewTurn::InOrder;
+        racer.send(Message::preview_attach(maker_that_panics_as_it_goes(), turn)(oneshot::channel().0)).unwrap();
+        racer.send(Message::preview_attach_slot(maker_that_panics_as_it_goes(), turn)(oneshot::channel().0)).unwrap();
+        shared.open(1);
+        assert_eq!(recv(&answers), Err(CraftError::Cancelled));
+        assert_eq!(closer.join().unwrap(), Err(CraftError::internal(MAKER_LET_GO)), "the close's answer");
+        assert!(shared.dropped.load(Ordering::SeqCst), "the end stopped before the session's drop");
     }
 
     /// A progress listener that fails is dropped and the export runs on: a panic out of the

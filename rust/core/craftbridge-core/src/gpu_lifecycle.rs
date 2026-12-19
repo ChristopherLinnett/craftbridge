@@ -8,7 +8,7 @@
 
 use crate::Result;
 use crate::app::CraftApp;
-use crate::engine::guarded;
+use crate::engine::{dispose, guarded};
 use crate::gpu::{GpuChoice, GpuDevice};
 use crate::gpu_refusal::{need_device, need_surface};
 use crate::preview::{Surface, SurfaceMaker};
@@ -71,9 +71,11 @@ impl GpuLifecycle {
     /// the engine chose the CPU, found no adapter or gave its device up for the background, there is
     /// nothing to preview on and `make` never runs: the app attaches again once it holds a device.
     pub(crate) fn attach_preview(&mut self, make: SurfaceMaker) -> Result<()> {
-        self.preview = None;
-        let device = need_device(self.held.as_ref())?;
-        self.preview = Some(make(device)?);
+        let replaced = self.preview.take();
+        if let Err(failed) = dispose(Ok(()), move || drop(replaced)) {
+            return dispose(Err(failed), move || drop(make));
+        }
+        self.preview = Some(surface_on(self.held.as_ref(), make)?);
         Ok(())
     }
 
@@ -81,7 +83,7 @@ impl GpuLifecycle {
     /// made and refused as [`GpuLifecycle::attach_preview`] makes and refuses the default slot's, and a
     /// refused attach makes no slot. Every other slot keeps its surface.
     pub(crate) fn attach_slot(&mut self, make: SurfaceMaker) -> Result<u64> {
-        let surface = make(need_device(self.held.as_ref())?)?;
+        let surface = surface_on(self.held.as_ref(), make)?;
         let number = self.next_slot;
         self.next_slot = number.wrapping_add(1);
         self.slots.insert(number, surface);
@@ -189,22 +191,24 @@ impl GpuLifecycle {
 
     /// Give the GPU up: the one way it goes, on a suspend, a device loss and the engine's end. Every
     /// surface, the default slot's and each handled one's, and the device leave the lifecycle first, so
-    /// nothing that fails below leaves one held. Then each surface is dropped under a guard of its own, a
-    /// surface being configured on the device: one that panics as it goes neither keeps the rest nor,
-    /// with a second panic while the first unwinds, aborts the process. Then the app takes its own device
-    /// out of the session, whatever the surfaces did, and the engine's handle goes last, so the device
-    /// lives until the app is done with it.
+    /// nothing that fails below leaves one held. Then each surface goes through the disposer, a surface
+    /// being configured on the device, and then the app takes its own device out of the session through
+    /// it too, whatever the surfaces did. The engine's handle goes last, so the device lives until the
+    /// app is done with it.
     ///
     /// # Errors
     ///
-    /// The first surface's panic, as `Internal`, once all of the above has run.
+    /// The first panic as `Internal`, a surface's before the app's, once all of the above has run.
     pub(crate) fn release(&mut self, app: &mut dyn CraftApp) -> Result<()> {
         let surfaces: Vec<Surface> = self.preview.take().into_iter().chain(self.slots.drain().map(|(_, surface)| surface)).collect();
         let device = self.held.take();
-        let dropped = surfaces.into_iter().map(|surface| guarded(move || drop(surface))).fold(Ok(()), Result::and);
-        app.drop_gpu();
+        let mut released = Ok(());
+        for surface in surfaces {
+            released = dispose(released, move || drop(surface));
+        }
+        released = dispose(released, || app.drop_gpu());
         drop(device);
-        dropped
+        released
     }
 
     /// Ask for a device and hand it over, answering the CPU note when no device came. The engine
@@ -223,6 +227,15 @@ impl GpuLifecycle {
     }
 }
 
+/// The surface `make` builds on `device`, or, with no device, the refusal, `make` let go unrun through
+/// the disposer.
+fn surface_on(device: Option<&GpuDevice>, make: SurfaceMaker) -> Result<Surface> {
+    match need_device(device) {
+        Ok(device) => make(device),
+        Err(refused) => dispose(Err(refused), move || drop(make)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -233,7 +246,7 @@ mod tests {
     use crate::gpu::GpuFailure;
     use crate::gpu_refusal::{GpuRefusal, NO_DEVICE};
     use crate::surface::{PreviewTexture, Swapchain};
-    use crate::testing::{Gate, Scripted, refusal, rig, texture};
+    use crate::testing::{Gate, Scripted, maker_that_panics_as_it_goes, refusal, rig, texture};
     use serde_json::{Value, json};
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -251,6 +264,7 @@ mod tests {
         keep_devices: AtomicBool,
         refuse: AtomicBool,
         panic_on_attach: AtomicBool,
+        panic_on_drop_gpu: AtomicBool,
         /// While set, an export stops after its first beat until the test opens `release`, and after
         /// its second until the test opens `finish`, so a test can hand the engine calls mid-export.
         hold_export: AtomicBool,
@@ -378,6 +392,9 @@ mod tests {
         fn drop_gpu(&mut self) {
             self.shared.log("drop_gpu".to_string());
             self.queue = None;
+            if self.shared.panic_on_drop_gpu.load(Ordering::SeqCst) {
+                panic!("{DROP_GPU_PANIC}");
+            }
         }
     }
 
@@ -1156,5 +1173,53 @@ mod tests {
                 assert!(handles.into_iter().all(|handle| holds(&engine, handle) == Ok(false)), "{way}: a handle holds a surface again");
             }
         }
+    }
+
+    /// What the probe app panics with as it drops its GPU, when told to.
+    const DROP_GPU_PANIC: &str = "the app panicked dropping its GPU";
+
+    /// An app whose `drop_gpu` panics keeps nothing held either: a suspend answers its panic, or, when a
+    /// surface panicked as it went before it, the surface's, and the device is let go all the same, so a
+    /// resume hands the app a device again.
+    #[test]
+    fn an_app_that_panics_dropping_its_gpu_keeps_nothing_held() {
+        for (surface_panics, first) in [(false, DROP_GPU_PANIC), (true, LET_GO_PANIC)] {
+            let (app, shared) = Probe::new();
+            let engine = Engine::start(app, GpuChoice::Preferred).expect("the engine starts");
+            shared.panic_on_drop_gpu.store(true, Ordering::SeqCst);
+            if surface_panics {
+                attach_slot(&engine, on_texture_held_by(Box::new(PanicsWhenLetGo(shared.clone()))));
+            }
+            assert_eq!(engine.suspend_gpu(), Err(CraftError::internal(first)), "a surface panicked: {surface_panics}");
+            shared.panic_on_drop_gpu.store(false, Ordering::SeqCst);
+            assert_eq!(engine.resume_gpu(), Ok(None), "a surface panicked: {surface_panics}");
+            let mut gone = vec![attached_host()];
+            gone.extend(surface_panics.then(|| "surface let go".to_string()));
+            gone.extend(["drop_gpu".to_string(), attached_host()]);
+            assert_eq!(shared.events(), gone, "a surface panicked: {surface_panics}: the device was kept, or the app's GPU never dropped");
+        }
+    }
+
+    /// A default attach whose surface before it panics as it is given up answers that panic, and lets its
+    /// own maker go unrun through the disposer, so a maker that panics too aborts nothing; the slot is left
+    /// empty.
+    #[test]
+    fn a_default_attach_whose_old_surface_panics_answers_that_panic_and_lets_its_maker_go() {
+        let (app, shared) = Probe::new();
+        let engine = Engine::start(app, GpuChoice::Preferred).expect("the engine starts");
+        engine.attach_preview(on_texture_held_by(Box::new(PanicsWhenLetGo(shared.clone())))).expect("the first surface attaches");
+        assert_eq!(engine.attach_preview(maker_that_panics_as_it_goes()), Err(CraftError::internal(LET_GO_PANIC)));
+        assert_eq!(engine.has_preview_surface(), Ok(false), "a surface was left in the default slot");
+    }
+
+    /// An attach refused for want of a device lets its maker go unrun through the disposer, so a maker that
+    /// panics as it goes changes nothing of the refusal, the default attach's or a handled one's.
+    #[test]
+    fn an_attach_with_no_device_answers_no_device_whatever_its_maker_does_as_it_goes() {
+        let (app, _) = Probe::new();
+        let engine = Engine::start(app, GpuChoice::CpuOnly).expect("the engine starts");
+        assert_eq!(refusal(engine.attach_preview(maker_that_panics_as_it_goes())), Some(GpuRefusal::NoDevice), "the default attach");
+        let handled = engine.send_attach_preview_slot(maker_that_panics_as_it_goes(), PreviewTurn::InOrder).and_then(Answer::wait);
+        assert_eq!(refusal(handled), Some(GpuRefusal::NoDevice), "a handled attach");
     }
 }
