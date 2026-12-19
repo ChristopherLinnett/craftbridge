@@ -152,8 +152,9 @@ pub trait CraftApp: Send {
     }
 
     /// Take the GPU away: every render runs on the CPU again and `info.gpu` says why (plan §17). The
-    /// engine calls it between two calls once the device's failure notice has its first report, and
-    /// on [`crate::Engine::suspend_gpu`], so the app never checks the notice itself. Dropping a GPU the
+    /// engine calls it between two calls once the device's failure notice has its first report, on
+    /// [`crate::Engine::suspend_gpu`], and as the engine ends, once every preview surface has gone and
+    /// before the session is dropped, so the app never checks the notice itself. Dropping a GPU the
     /// app does not hold is not a failure, so an app with nothing to drop keeps this default, which
     /// does nothing.
     fn drop_gpu(&mut self) {}

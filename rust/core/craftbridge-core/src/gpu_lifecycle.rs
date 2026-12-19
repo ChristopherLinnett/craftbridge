@@ -150,20 +150,24 @@ impl GpuLifecycle {
     /// Drop the GPU if the notice of the device the app holds has a report: the first device-lost
     /// or uncaptured error, which the app's own callbacks wrote there. It runs before every call the
     /// engine makes on the app, so no call runs on a device that already failed, and the render
-    /// goes to the CPU from then on (plan §17, L7). A panic in the app's `drop_gpu` is the app's:
-    /// it is caught, the GPU is gone either way, and the call that follows runs on the session as
-    /// the panic left it.
+    /// goes to the CPU from then on (plan §17, L7). The GPU goes as [`GpuLifecycle::release`] lets it
+    /// go, and a panic there has no caller to answer: it is caught, the GPU is gone either way, and the
+    /// call that follows runs on the session as the panic left it.
     pub(crate) fn settle(&mut self, app: &mut dyn CraftApp) {
         if self.held.as_ref().is_some_and(|device| device.device_failure_notifier().failed()) {
             let _ = guarded(|| self.release(app));
         }
     }
 
-    /// Give up the GPU for the background: every slot's surface, the app's device and the engine's
-    /// own handle, so nothing of the engine holds a device that could take a submission. Every
-    /// render answers on the CPU until [`GpuLifecycle::resume`]. Suspending twice is not an error.
-    pub(crate) fn suspend(&mut self, app: &mut dyn CraftApp) {
-        self.release(app);
+    /// Give up the GPU for the background, as [`GpuLifecycle::release`] does, so nothing of the engine
+    /// holds a device that could take a submission. Every render answers on the CPU until
+    /// [`GpuLifecycle::resume`]. Suspending twice is not an error.
+    ///
+    /// # Errors
+    ///
+    /// What [`GpuLifecycle::release`] answers.
+    pub(crate) fn suspend(&mut self, app: &mut dyn CraftApp) -> Result<()> {
+        self.release(app)
     }
 
     /// Ask for a device again and hand it to `app`, as the start does, answering `None` once the app
@@ -183,15 +187,24 @@ impl GpuLifecycle {
         self.attach(app)
     }
 
-    /// Drop every slot's surface, take the device out of the app, and let go of the engine's handle,
-    /// in that order: a surface is configured on a device, and the handle goes last so the device
-    /// lives until the app has taken its own out of the session. The handles are out of the engine's
-    /// hands before the app's call runs, so a panic in it leaves nothing held.
-    fn release(&mut self, app: &mut dyn CraftApp) {
-        self.preview = None;
-        self.slots.clear();
-        let _held = self.held.take();
+    /// Give the GPU up: the one way it goes, on a suspend, a device loss and the engine's end. Every
+    /// surface, the default slot's and each handled one's, and the device leave the lifecycle first, so
+    /// nothing that fails below leaves one held. Then each surface is dropped under a guard of its own, a
+    /// surface being configured on the device: one that panics as it goes neither keeps the rest nor,
+    /// with a second panic while the first unwinds, aborts the process. Then the app takes its own device
+    /// out of the session, whatever the surfaces did, and the engine's handle goes last, so the device
+    /// lives until the app is done with it.
+    ///
+    /// # Errors
+    ///
+    /// The first surface's panic, as `Internal`, once all of the above has run.
+    pub(crate) fn release(&mut self, app: &mut dyn CraftApp) -> Result<()> {
+        let surfaces: Vec<Surface> = self.preview.take().into_iter().chain(self.slots.drain().map(|(_, surface)| surface)).collect();
+        let device = self.held.take();
+        let dropped = surfaces.into_iter().map(|surface| guarded(move || drop(surface))).fold(Ok(()), Result::and);
         app.drop_gpu();
+        drop(device);
+        dropped
     }
 
     /// Ask for a device and hand it over, answering the CPU note when no device came. The engine
@@ -698,10 +711,16 @@ mod tests {
     /// A platform's call that makes a target of a texture the app owns on the engine's device, kept
     /// alive by a [`Flagged`] holder that flips `dropped` when the target lets it go.
     fn on_texture(dropped: Arc<AtomicBool>) -> SurfaceMaker {
+        on_texture_held_by(Box::new(Flagged(dropped, Arc::default())))
+    }
+
+    /// A platform's call that makes a target of a texture the app owns on the engine's device, kept
+    /// alive by `holder`, which the target lets go when it goes.
+    fn on_texture_held_by(holder: Box<dyn Send>) -> SurfaceMaker {
         Box::new(move |gpu| {
             let (_, device, _) = gpu.parts().expect("a maker runs only on a device");
             let texture = texture(device, (4, 4), 1, PreviewTexture::FORMAT, wgpu::TextureUsages::RENDER_ATTACHMENT);
-            Surface::new_on_texture(texture, Box::new(Flagged(dropped, Arc::default())), gpu)
+            Surface::new_on_texture(texture, holder, gpu)
         })
     }
 
@@ -734,7 +753,7 @@ mod tests {
         lifecycle.settle(&mut app);
         assert!(!dropped.load(Ordering::SeqCst), "a healthy device keeps its surface");
         assert!(lifecycle.held.is_some(), "the engine holds the device it handed over");
-        lifecycle.suspend(&mut app);
+        assert_eq!(lifecycle.suspend(&mut app), Ok(()));
         assert!(dropped.load(Ordering::SeqCst), "the surface is dropped with the device");
         assert!(lifecycle.preview.is_none());
         assert!(lifecycle.held.is_none(), "the engine's own handle to the device is dropped, so nothing of it can submit work");
@@ -832,7 +851,7 @@ mod tests {
         let ways: [(&str, fn(&mut GpuLifecycle, &mut Probe, &Shared)); 4] = [
             ("a detach", |lifecycle, _, _| lifecycle.detach_preview()),
             ("another attach", |lifecycle, _, _| lifecycle.attach_preview(flagged(Arc::default())).expect("another surface attaches")),
-            ("a suspend", |lifecycle, app, _| lifecycle.suspend(app)),
+            ("a suspend", |lifecycle, app, _| lifecycle.suspend(app).expect("the surface goes")),
             ("a device loss", |lifecycle, app, shared| {
                 assert!(shared.notice(0).report("planted device loss".to_string()));
                 lifecycle.settle(app);
@@ -1081,5 +1100,61 @@ mod tests {
         engine.attach_preview(default.clone().maker()).expect("the default slot attaches again");
         assert_eq!(detach(&engine, handle), Ok(()));
         assert_eq!((engine.has_preview_surface(), default.holders()), (Ok(true), 2), "the handled detach let the default slot's surface go");
+    }
+
+    /// What a surface that panics as it is let go panics with.
+    const LET_GO_PANIC: &str = "a surface panicked as it was let go";
+
+    /// What keeps a texture target's memory alive, here a holder that logs in the app's log that it was let
+    /// go, and then panics, as a platform's handle that fails as it goes.
+    struct PanicsWhenLetGo(Arc<Shared>);
+
+    impl Drop for PanicsWhenLetGo {
+        fn drop(&mut self) {
+            self.0.log("surface let go".to_string());
+            panic!("{LET_GO_PANIC}");
+        }
+    }
+
+    /// One way the GPU goes, with what the call that makes it go answers, and what a resume then answers.
+    type Going = (&'static str, fn(&Engine, &Shared) -> Result<()>, Result<()>, Result<Option<String>>);
+
+    /// Every way the GPU goes — a suspend, a reported device loss and the engine's end — lets the default
+    /// slot's surface and every handled one go, though each panics as it goes: none aborts the process or
+    /// keeps another, the app then drops its GPU, and the engine lets its device go, so a resume takes a
+    /// device again. A suspend and the engine's end answer the first surface's panic; a device loss has no
+    /// caller to answer it to, and the call it was settled before answers as it would have.
+    #[test]
+    fn surfaces_that_panic_as_they_go_keep_neither_a_surface_nor_the_device() {
+        let panicked = Err(CraftError::internal(LET_GO_PANIC));
+        let ways: [Going; 3] = [
+            ("a suspend", |engine, _| engine.suspend_gpu(), panicked.clone(), Ok(None)),
+            (
+                "a device loss",
+                |engine, shared| {
+                    assert!(shared.notice(0).report("planted device loss".to_string()));
+                    engine.has_preview_surface().map(drop)
+                },
+                Ok(()),
+                Ok(None),
+            ),
+            ("the engine's end", |engine, _| engine.close(), panicked, Err(CraftError::internal("engine is closed"))),
+        ];
+        for (way, go, answer, resumed) in ways {
+            let (app, shared) = Probe::new();
+            let engine = Engine::start(app, GpuChoice::Preferred).expect("the engine starts");
+            let panicking = || on_texture_held_by(Box::new(PanicsWhenLetGo(shared.clone())));
+            engine.attach_preview(panicking()).expect("the default slot attaches");
+            let handles = [attach_slot(&engine, panicking()), attach_slot(&engine, panicking())];
+            assert_eq!(go(&engine, &shared), answer, "{way}");
+            let mut gone = vec![attached_host()];
+            gone.extend(["surface let go", "surface let go", "surface let go", "drop_gpu"].map(String::from));
+            assert_eq!(shared.events(), gone, "{way}: every surface went, each before the app dropped its GPU");
+            assert_eq!(engine.resume_gpu(), resumed, "{way}: the resume after it");
+            if resumed.is_ok() {
+                assert_eq!(shared.events().last(), Some(&attached_host()), "{way}: the resume took no device, so the engine still held one");
+                assert!(handles.into_iter().all(|handle| holds(&engine, handle) == Ok(false)), "{way}: a handle holds a surface again");
+            }
+        }
     }
 }

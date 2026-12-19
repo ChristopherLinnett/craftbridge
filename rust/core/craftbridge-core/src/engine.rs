@@ -95,6 +95,11 @@ pub enum PreviewTurn {
 /// had. Every handled call refuses a handle of another engine as [`CraftError::InvalidParams`], after
 /// the refusals every call meets: one after close, and one from inside the engine's own calls.
 ///
+/// A slot is reached only through its handle, so an attach whose caller has stopped waiting when
+/// the engine answers it lets its slot go in the same step, before the next call, and no other slot. The
+/// engine cannot tell an answer it sent, and its caller then let go unread, from one read: that slot goes
+/// with the rest, on a suspend, a device lost or the engine's end.
+///
 /// A handle is a value, its two numbers, so it is copied, compared and handed across a boundary as they
 /// are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -474,7 +479,8 @@ impl Engine {
     ///
     /// # Errors
     ///
-    /// What [`Engine::send_request`] refuses, and `Internal` when the app's own `drop_gpu` panicked.
+    /// What [`Engine::send_request`] refuses, and `Internal` when a preview surface panicked as it went,
+    /// or the app's own `drop_gpu` panicked; the GPU is given up either way.
     pub fn suspend_gpu(&self) -> Result<()> {
         self.send_suspend_gpu()?.wait()
     }
@@ -719,7 +725,8 @@ impl Engine {
     }
 
     /// Stop the engine: stop the thread after the calls already accepted, end the session, and join
-    /// the thread. Answers `Internal` when the session's own drop panicked.
+    /// the thread. Answers `Internal` when a preview surface panicked as it went, or the session's own
+    /// drop panicked.
     ///
     /// Idempotent: the close that joins the thread answers with how the session ended, and every
     /// other close `Ok`, each only once the thread has stopped. The exception is a close from inside
@@ -842,16 +849,13 @@ fn run(mut app: Box<dyn CraftApp>, incoming: Receiver<Message>, closing: CancelT
         }
         match message {
             Message::Close => break,
-            Message::SuspendGpu { answer } => answer_call(answer, || {
-                gpu.suspend(&mut *app);
-                Ok(())
-            }),
+            Message::SuspendGpu { answer } => answer_call(answer, || gpu.suspend(&mut *app)),
             Message::ResumeGpu { answer } => answer_call(answer, || gpu.resume(&mut *app)),
             Message::Request { method, params, answer } => answer_call(answer, || app.request(&method, params)),
             Message::Frame { params, format, answer } => answer_call(answer, || app.frame(params, format)),
             Message::Mcp { line, answer } => answer_call(answer, || Ok(app.mcp(&line))),
             Message::PreviewAttach { make, answer, .. } => answer_call(answer, || gpu.attach_preview(make)),
-            Message::PreviewAttachSlot { make, answer, .. } => answer_call(answer, || gpu.attach_slot(make).map(|slot| PreviewHandle { engine: number, slot })),
+            Message::PreviewAttachSlot { make, answer, .. } => answer_attach_slot(&mut gpu, make, answer, number),
             Message::PreviewPresent { slot, params, answer, .. } => answer_call(answer, || gpu.present_preview(slot, &mut *app, params)),
             Message::PreviewPresentShown { slot, params, answer, .. } => answer_call(answer, || gpu.present_shown(slot, &mut *app, params)),
             Message::PreviewDetach { slot, answer, .. } => answer_call(answer, || {
@@ -871,13 +875,23 @@ fn run(mut app: Box<dyn CraftApp>, incoming: Receiver<Message>, closing: CancelT
     // Their callers read the disconnect as `engine is closed`.
     drop(incoming);
     drop(pending);
-    // The surface and the device go with the engine (plan §16 behaviour 4), the surface first, behind
-    // the same guard as a call: letting go of the surface is the platform's code (its layer, window or texture)
-    // and wgpu's, and a panic there is the close's answer rather than a thread that died outside its
-    // guard. The session's drop is app code too, guarded the same way, and runs whatever the surface's did.
-    let gpu = guarded(move || drop(gpu));
+    // The surfaces and the device go with the engine (plan §16 behaviour 4) as every way the GPU goes lets
+    // them go, behind the same guard as a call: letting go of a surface is the platform's code (its layer,
+    // window or texture) and wgpu's, and a panic there is the close's answer rather than a thread that died
+    // outside its guard. The session's drop is app code too, guarded the same way, and runs whatever the
+    // GPU's going did.
+    let gpu = guarded(|| gpu.release(&mut *app)).flatten();
     let session = guarded(move || drop(app));
     gpu.and(session)
+}
+
+/// Run a handled attach and answer it, letting its slot go again in the same step when its caller has
+/// gone, as [`PreviewHandle`] says. That surface's going has no caller to answer, so a panic there is
+/// caught and dropped.
+fn answer_attach_slot(gpu: &mut GpuLifecycle, make: SurfaceMaker, answer: Answering<PreviewHandle>, number: u64) {
+    if let Some(Ok(unreceived)) = answered(answer, || gpu.attach_slot(make).map(|slot| PreviewHandle { engine: number, slot })) {
+        let _ = guarded(|| gpu.detach(Slot::Handled(unreceived.slot)));
+    }
 }
 
 /// Run one call behind the never-crash guard and send what it answered, or the panic it ended in, back
@@ -886,7 +900,13 @@ fn run(mut app: Box<dyn CraftApp>, incoming: Receiver<Message>, closing: CancelT
 /// The caller may already have gone (a UI that stopped waiting); losing the answer is not an error for
 /// the engine — the call still ran, in order, and the next call is answered normally.
 pub(crate) fn answer_call<T>(answer: Answering<T>, call: impl FnOnce() -> Result<T>) {
-    let _ = answer.send(guarded(call).flatten());
+    let _ = answered(answer, call);
+}
+
+/// Run `call` and send its answer as [`answer_call`] does, and hand back the answer its caller, already
+/// gone, will never read.
+fn answered<T>(answer: Answering<T>, call: impl FnOnce() -> Result<T>) -> Option<Result<T>> {
+    answer.send(guarded(call).flatten()).err().map(oneshot::SendError::into_inner)
 }
 
 /// The message to run next: one kept waiting during an export first, in the order it arrived, and
@@ -1515,6 +1535,25 @@ mod tests {
         engine.attach_preview(scripted.maker()).unwrap();
         assert_eq!(engine.close(), Err(CraftError::Internal { message: "the scripted surface panicked as it was dropped".to_string() }));
         assert!(shared.dropped.load(Ordering::SeqCst), "the session was dropped after the surface");
+    }
+
+    /// A handled attach whose caller stopped waiting before the engine answered it lets its slot go in the
+    /// same step: its maker ran and configured the surface, yet no slot holds it by the time the next call
+    /// runs, while the slot attached before it holds its own and draws.
+    #[test]
+    fn a_handled_attach_nobody_waits_for_leaves_no_slot_and_its_sibling_drawing() {
+        let (app, shared) = FakeApp::new();
+        let engine = Arc::new(Engine::start(app, GpuChoice::Preferred).unwrap());
+        let (sibling, unclaimed) = (Scripted::new((8, 8), [wgpu::CurrentSurfaceTexture::Timeout]), Scripted::new((16, 12), []));
+        let kept = engine.send_attach_preview_slot(sibling.clone().maker(), PreviewTurn::InOrder).and_then(Answer::wait).unwrap();
+        let blocked = busy(&engine, &shared);
+        // Handed over while the engine is inside another call, and its answer let go before the engine can send it.
+        drop(engine.send_attach_preview_slot(unclaimed.clone().maker(), PreviewTurn::InOrder).unwrap());
+        shared.released.open();
+        assert_eq!(blocked.join().unwrap(), Ok(Value::Null));
+        let drew = engine.send_present_shown_slot(kept, json!({ "how": "draw" }), PreviewTurn::InOrder).and_then(Answer::wait);
+        assert_eq!((drew, sibling.acquired(), sibling.holders()), (Ok(Presented::Skipped), 1, 2), "the sibling slot stopped drawing");
+        assert_eq!((unclaimed.configured(), unclaimed.holders()), (vec![(16, 12)], 1), "the attach never ran, or a slot kept its surface");
     }
 
     /// An app that keeps the trait's default previews nothing: `Unsupported`, and the engine serves on.
