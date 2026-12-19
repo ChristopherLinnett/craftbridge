@@ -76,6 +76,9 @@ final class FakeEngine: Engine, @unchecked Sendable {
     var gpuRefusal: CraftError?
     /// What a GPU resume answers: nil is a device back, a note is the CPU's reason.
     var resumeNote: String?
+    /// Whether the engine holds a GPU device to preview on: a suspension gives it up, and a resume that answers no
+    /// note brings it back.
+    private(set) var hasDevice = true
 
     init(recording asked: Requests = Requests()) {
         self.asked = asked
@@ -113,12 +116,14 @@ final class FakeEngine: Engine, @unchecked Sendable {
 
     override func presentWithTurn(params: String, turn: PreviewTurn) async throws {
         try takes(turn)
+        try previewsOnADevice()
         await asked.record("present", await asked.read(params))
         _ = await presentedAnswer()
     }
 
     override func presentShownWithTurn(params: String, turn: PreviewTurn) async throws -> Presented {
         try takes(turn)
+        try previewsOnADevice()
         await asked.record("present_shown", await asked.read(params))
         return await presentedAnswer()
     }
@@ -134,6 +139,12 @@ final class FakeEngine: Engine, @unchecked Sendable {
         await asked.record("detachPreview", .null)
         holdsPreview = false
         await ended()
+    }
+
+    /// Refuses a preview call with no device to preview on, in the engine's words, as the engine refuses an attach
+    /// and a present: what a test's stand-in for the engine's attach calls too.
+    func previewsOnADevice() throws {
+        if !hasDevice { throw CraftError.Gpu(detail: "there is no device to preview on") }
     }
 
     /// Records the turn a preview call took, and refuses one that does not wait while a job runs.
@@ -152,11 +163,13 @@ final class FakeEngine: Engine, @unchecked Sendable {
         if let refusal = gpuRefusal { throw refusal }
         // The engine's surface goes with its device.
         holdsPreview = false
+        hasDevice = false
     }
 
     override func resumeGpu() async throws -> String? {
         await asked.record("resumeGpu", .null)
         if let refusal = gpuRefusal { throw refusal }
+        hasDevice = resumeNote == nil
         return resumeNote
     }
 }

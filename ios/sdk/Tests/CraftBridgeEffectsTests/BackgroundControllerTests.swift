@@ -20,6 +20,18 @@ private func controlled(
     return (EffectsEngine(engine: fake, background: policy, host: host), host, fake)
 }
 
+/// An engine over a fake whose preview target attaches as the engine would, refused for want of a device once the
+/// GPU is given up, listening to the host's notifications under the default policy, and the host.
+@MainActor
+private func previewing() -> (engine: EffectsEngine, host: FakeHost, fake: FakeEngine, target: PreviewTarget) {
+    let (fake, host) = (FakeEngine(), FakeHost())
+    let target = PreviewTarget(engine: fake) { _, _ in
+        try fake.previewsOnADevice()
+        fake.holdsPreview = true
+    }
+    return (EffectsEngine(engine: fake, host: host, previewTarget: target), host, fake, target)
+}
+
 @Suite @MainActor struct BackgroundPolicyTests {
     @Test func theDefaultGivesTheGpuUpInTheBackground() {
         #expect(BackgroundPolicy.default == .cpuWhenBackgrounded)
@@ -52,6 +64,48 @@ private func controlled(
         host.post(entering)
         #expect(await eventually { engine.background.lastFailure != nil })
         #expect(engine.background.lastFailure as? CraftError == CraftError.Internal(detail: "the engine is closed"))
+    }
+
+    /// A preview the app makes as it hears it is back in the foreground, before the controller's own resume can
+    /// run, takes the GPU back itself, in its own turn, and is shown: the controller says the app is back in the
+    /// notification's own callback, and its resume that follows finds the GPU taken back and asks for it no more.
+    @Test func aPreviewMadeAsTheAppReturnsTakesTheGpuBackOnceAndIsShown() async throws {
+        let (engine, host, fake, _) = previewing()
+        host.post(entering)
+        #expect(await eventually { await fake.asked.all.map(\.method) == ["suspendGpu"] })
+        await engine.background.settled()
+        host.post(returning)
+        let shown = try await engine.previewShown(into: CAMetalLayer())
+        await engine.background.settled()
+        #expect(shown == .shown)
+        #expect(engine.background.lastFailure == nil)
+        #expect(await fake.asked.all.map(\.method) == ["suspendGpu", "resumeGpu", "present_shown"])
+    }
+
+    /// A preview the app makes while it is still in the background is refused as before, for want of a device, and
+    /// the GPU is not taken back while the app is away.
+    @Test func aPreviewMadeInTheBackgroundIsRefusedAndTakesNothingBack() async throws {
+        let (engine, host, fake, _) = previewing()
+        host.post(entering)
+        #expect(await eventually { await fake.asked.all.map(\.method) == ["suspendGpu"] })
+        await engine.background.settled()
+        let refused = await #expect(throws: CraftError.self) { try await engine.previewShown(into: CAMetalLayer()) }
+        #expect(refused?.gpuRefusal == .noDevice)
+        #expect(await fake.asked.all.map(\.method) == ["suspendGpu"], "the GPU was taken back in the background")
+    }
+
+    /// The engine's resume takes no turn of its own, so a preview that does not wait, made in the foreground while
+    /// the GPU stands given up and a long job runs, is refused as busy before it asks for the GPU back, as its
+    /// attach would be refused.
+    @Test func aPreviewThatDoesNotWaitAsksNothingBackWhileAJobRuns() async throws {
+        let (engine, _, fake, target) = previewing()
+        try await target.suspendGpu()
+        let busyNow = CraftError.Busy(detail: "an export is running")
+        fake.busy = busyNow
+        await #expect(throws: busyNow) {
+            try await engine.preview(into: try pixelBuffer(width: 16, height: 13), turn: .unlessBusy)
+        }
+        #expect(await fake.asked.all.map(\.method) == ["suspendGpu"], "the GPU was asked back behind a running job")
     }
 
     @Test func aCpuNoteAfterTheResumeIsNoFailureAndAttachesNothing() async throws {

@@ -12,8 +12,10 @@ import os
 /// ``PreviewTarget``, the owner of its one preview slot, give the GPU up (``Engine/suspendGpu()``) once the app
 /// has entered the background, and ask for it again (``Engine/resumeGpu()``) when it returns and attach the
 /// layer it remembers, since the engine's surface went with its device: each a step of the target's turn, so
-/// neither lands between an attach of the target and what the target remembers of it. Under
-/// ``BackgroundPolicy/keepGpu`` it does neither.
+/// neither lands between an attach of the target and what the target remembers of it. It tells the target
+/// where the app is in the notification's own callback, before its own steps run, so a preview the app makes as
+/// it returns takes the GPU back itself, as ``PreviewTarget`` says. Under ``BackgroundPolicy/keepGpu`` it does
+/// neither.
 ///
 /// **A running export**, whichever policy, whatever folders the engine was started in. An export holds the
 /// pending-export journal's file lock, and iOS terminates an app that is suspended while it holds a lock
@@ -161,10 +163,16 @@ public final class BackgroundController {
     }
 
     /// What the app returning to the foreground asks of the controller: a device again, and the layer
-    /// back on it.
+    /// back on it, unless a preview made since the return took the device back first.
     package func returnedToForeground() async {
         guard policy == .cpuWhenBackgrounded else { return }
         await next { _ = try await $0.preview.resumeGpu() }
+    }
+
+    /// Tells the preview target whether the app is in the background, from the notification's own callback, on
+    /// whatever thread posts it, before any step of the controller's runs.
+    fileprivate nonisolated func appIsInBackground(_ away: Bool) {
+        preview.appIsInBackground(away)
     }
 
     private func begin(for key: ObjectIdentifier) -> Int? {
@@ -242,8 +250,10 @@ private final class Lifecycle: @unchecked Sendable {
     init(center: NotificationCenter) {
         self.center = center
         tokens = [
-            observe(UIApplication.didEnterBackgroundNotification) { await $0.enteredBackground() },
-            observe(UIApplication.willEnterForegroundNotification) { await $0.returnedToForeground() },
+            observe(UIApplication.didEnterBackgroundNotification, inBackground: true) { await $0.enteredBackground() },
+            observe(UIApplication.willEnterForegroundNotification, inBackground: false) {
+                await $0.returnedToForeground()
+            },
         ]
     }
 
@@ -258,12 +268,17 @@ private final class Lifecycle: @unchecked Sendable {
         target.withLock { $0.controller = controller }
     }
 
+    /// Hands the notification `name` to the controller: where the app now is, `inBackground` or not, at once in
+    /// the callback, since a preview the app makes as it hears the same notification may reach the target before
+    /// a task started here has run; then `event`, from a task on the main actor.
     private func observe(
         _ name: Notification.Name,
+        inBackground: Bool,
         _ event: @escaping @MainActor (BackgroundController) async -> Void
     ) -> any NSObjectProtocol {
         center.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
             guard let controller = self?.target.withLock({ $0.controller }) else { return }
+            controller.appIsInBackground(inBackground)
             Task { @MainActor in await event(controller) }
         }
     }

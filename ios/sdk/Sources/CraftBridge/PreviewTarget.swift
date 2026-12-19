@@ -3,6 +3,7 @@
 import CoreVideo
 import CraftBridgeFFI
 import QuartzCore
+import os
 
 /// How a preview call takes its turn behind a long job the engine runs — an export, a template render, a
 /// fill: ``PreviewTurn/inOrder`` waits for it, ``PreviewTurn/unlessBusy`` is refused with
@@ -26,6 +27,14 @@ public typealias PreviewTurn = CraftBridgeFFI.PreviewTurn
 /// ``reattach()``, its ending, and the ``BackgroundController``'s suspension and resume of the GPU, which it
 /// asks of the target rather than of the engine. So nothing lands between an attach and what the target
 /// remembers of it.
+///
+/// An attach made while the app is in the foreground never finds the GPU given up for the background. The
+/// controller says where the app is the moment the system tells it, in the notification's own callback, before
+/// any step of its own can run. An attach that then finds the GPU given up by the controller's suspension, the
+/// app back in the foreground and the controller's resume not yet run, takes the GPU back first, in its own
+/// step, through the one resume the controller's step makes; that resume, when its turn comes, finds the GPU
+/// taken back and asks the engine for nothing. While the app is in the background an attach takes nothing back,
+/// and is refused for want of a device.
 ///
 /// A pixel buffer attached through ``attach(_:turn:)-(CVPixelBuffer,_)`` takes the slot from the layer, and the target
 /// forgets the layer, so its next layer attach attaches that layer again rather than draw into the buffer, and
@@ -76,10 +85,21 @@ public final class PreviewTarget {
         }
     }
 
+    /// Where the GPU stands with the background policy: held, given up by the controller's suspension, or taken
+    /// back since with the note that resume answered.
+    private enum Hold {
+        case held, givenUp
+        case takenBack(note: String?)
+    }
+
     private let engine: Engine
     private let attachToEngine: @MainActor (Attachment, PreviewTurn) async throws -> Void
     private weak var layer: CAMetalLayer?
     private let turns = Turns()
+    private var gpu = Hold.held
+    /// Whether the app is in the background, as the controller says it from the notification's callback, which
+    /// runs on the thread that posts it.
+    private nonisolated let inBackground = OSAllocatedUnfairLock(initialState: false)
 
     /// A target for previews of `engine`.
     public convenience nonisolated init(engine: Engine) {
@@ -140,7 +160,10 @@ public final class PreviewTarget {
     ///
     /// - Throws: what ``Engine/suspendGpu()`` throws.
     package func suspendGpu() async throws {
-        try await inTurn(.inOrder) { try await self.engine.suspendGpu() }
+        try await inTurn(.inOrder) {
+            try await self.engine.suspendGpu()
+            self.gpu = .givenUp
+        }
     }
 
     /// Asks the engine for its GPU again (``Engine/resumeGpu()``) and, once it holds a device, attaches the layer
@@ -150,10 +173,18 @@ public final class PreviewTarget {
     /// - Throws: what ``Engine/resumeGpu()`` throws, and what ``Engine/attachMetalLayer(_:turn:)`` throws.
     package func resumeGpu() async throws -> String? {
         try await inTurn(.inOrder) {
-            let note = try await self.engine.resumeGpu()
+            let note = try await self.tookBack()
+            self.gpu = .held
             if note == nil { try await self.attachRemembered() }
             return note
         }
+    }
+
+    /// Says whether the app is in the background, as the ``BackgroundController`` hears it from the system: from
+    /// the notification's own callback, on whatever thread posts it, so an attach the app makes as it hears the
+    /// same notification finds it said.
+    package nonisolated func appIsInBackground(_ away: Bool) {
+        inBackground.withLock { $0 = away }
     }
 
     /// Ends the preview: the engine gives its surface up, and the next ``attach(_:turn:)-(CAMetalLayer,_)``
@@ -188,6 +219,7 @@ public final class PreviewTarget {
     /// kind alone decides what the target remembers.
     private func attached(_ attachment: Attachment, turn: PreviewTurn) async throws {
         do {
+            try await takenBackForTheForeground(turn: turn)
             try await attachToEngine(attachment, turn)
         } catch {
             switch error {
@@ -197,6 +229,25 @@ public final class PreviewTarget {
             throw error
         }
         layer = attachment.remembered
+    }
+
+    /// Takes the GPU back before an attach made in the foreground while the GPU stands given up for the background,
+    /// as ``PreviewTarget`` says, through ``tookBack()``. The engine's resume takes no turn, so an attach that does
+    /// not wait first asks the engine on its own turn, which is refused as busy while a long job runs, as the
+    /// attach would be.
+    private func takenBackForTheForeground(turn: PreviewTurn) async throws {
+        guard case .givenUp = gpu, !inBackground.withLock({ $0 }) else { return }
+        if turn == .unlessBusy { _ = try await engine.hasPreviewSurfaceWithTurn(turn: turn) }
+        _ = try await tookBack()
+    }
+
+    /// The one resume of the target's: the GPU asked back from the engine, unless an attach made since the app's
+    /// return already asked, and the note of that resume, nil for a device back and the CPU's reason otherwise.
+    private func tookBack() async throws -> String? {
+        if case .takenBack(let note) = gpu { return note }
+        let note = try await engine.resumeGpu()
+        gpu = .takenBack(note: note)
+        return note
     }
 
     /// Runs `step` once the target's steps asked for before it have ended, waiting for them on `turn` as
