@@ -784,11 +784,17 @@ public func FfiConverterTypeCancelToken_lower(_ value: CancelToken) -> UInt64 {
 public protocol EngineProtocol: AnyObject, Sendable {
 
     /**
-     * Give up the preview surface the app attached, if one is: after this the `present` is the same empty
-     * answer it was before the attach, and detaching nothing answers `Ok`. Like every call it waits its
-     * turn, so ending a preview waits behind a running export.
+     * Give up the default slot's preview surface, if one is attached: after this the `present` is the
+     * same empty answer it was before the attach, and detaching nothing answers `Ok`. Like every call it
+     * waits its turn, so ending a preview waits behind a running export.
      */
     func detachPreview() async throws
+
+    /**
+     * Give up the surface of the slot `handle` names, as [`Engine::detach_preview_with_turn`] gives up the
+     * default slot's, and leave every other slot as it is ([`PreviewHandle`]).
+     */
+    func detachPreviewSlot(handle: PreviewHandle, turn: PreviewTurn) async throws
 
     /**
      * [`Engine::detach_preview`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
@@ -802,9 +808,9 @@ public protocol EngineProtocol: AnyObject, Sendable {
     func frame(params: String, format: PixelFormat) async throws -> FrameBytes
 
     /**
-     * Answer whether the engine holds a preview surface: from an `attach` of the app's layer or
-     * window until `detach_preview` gives it up, or the GPU goes with it — suspended for the
-     * background, or lost. A preview call skips its attach only while this answers yes and the
+     * Answer whether the engine holds a preview surface in its default slot: from an `attach` of the
+     * app's layer or window until `detach_preview` gives it up, or the GPU goes with it — suspended for
+     * the background, or lost. A preview call skips its attach only while this answers yes and the
      * surface held is its own, so one question, asked of the engine that holds the answer, serves
      * both bindings; neither keeps a copy of the fact of its own.
      */
@@ -816,13 +822,20 @@ public protocol EngineProtocol: AnyObject, Sendable {
     func hasPreviewSurfaceWithTurn(turn: PreviewTurn) async throws -> Bool
 
     /**
+     * Answer whether the slot `handle` names holds its surface, as [`Engine::has_preview_surface_with_turn`]
+     * answers for the default slot, and no once the object behind it is gone, without throwing for that
+     * ([`PreviewHandle`]).
+     */
+    func holdsPreviewSlot(handle: PreviewHandle, turn: PreviewTurn) async throws -> Bool
+
+    /**
      * Answer one line of the app's MCP transport with the one line it replies with, or `None` for a
      * line that needs no reply. A closed engine and a caught panic throw, as `request` does.
      */
     func mcp(line: String) async throws -> String?
 
     /**
-     * Draw one frame on the preview surface the app attached, and show it: the parameters are the app's
+     * Draw one frame on the default slot's preview surface, and show it: the parameters are the app's
      * `present` call's, and the frame waits its turn behind a running export as every call does. With no
      * device it throws the `Gpu` an attach throws, and with a device and nothing attached `Gpu` with `no
      * surface`; a surface lost or changed mid-preview throws
@@ -830,6 +843,14 @@ public protocol EngineProtocol: AnyObject, Sendable {
      * again or a new one is attached.
      */
     func present(params: String) async throws
+
+    /**
+     * Draw one frame into the slot `handle` names, as [`Engine::present_shown_with_turn`] draws into the
+     * default slot, and answer what that slot's surface did with it: every answer of that call is this
+     * one's, for this slot alone. [`PreviewHandle`] says what a slot is, and what a handle answers once its
+     * surface was let go or when it names another engine's slot.
+     */
+    func presentInto(handle: PreviewHandle, params: String, turn: PreviewTurn) async throws -> Presented
 
     /**
      * Draw one frame as [`Engine::present`] does, and answer what the surface did with it: `Shown` when the
@@ -909,9 +930,9 @@ public protocol EngineProtocol: AnyObject, Sendable {
     func shutDown() async throws
 
     /**
-     * Give the GPU up for the background: the engine drops its device and the preview surface, so
-     * once this answers nothing is submitted to the GPU until [`Engine::resume_gpu`], and every
-     * render answers on the CPU. It waits its turn as every call does, so one made during an export
+     * Give the GPU up for the background: the engine drops its device and every slot's preview
+     * surface, so once this answers nothing is submitted to the GPU until [`Engine::resume_gpu`], and
+     * every render answers on the CPU. It waits its turn as every call does, so one made during an export
      * answers once the export has ended, which renders on its device until then. Suspending twice is
      * not an error; a closed engine throws `Internal`.
      */
@@ -921,11 +942,21 @@ public protocol EngineProtocol: AnyObject, Sendable {
      * Attach as the preview surface the window the `id` names — the id the JNI call handed out for the
      * app's `Surface` (plan §20). The window leaves the table when the attach begins: after a failed one
      * it is back under its own id, so a retry and a release both still hold; after a successful one its
-     * keep passes to the engine's surface, and [`Self::detach_preview`] gives it up. An id the table
-     * does not hold is `NotFound`, and on a platform with no Android window every call answers
-     * `Unsupported`.
+     * keep passes to the engine's surface, in the engine's default slot, and [`Self::detach_preview`]
+     * gives it up. An id the table does not hold is `NotFound`, a window another slot of the engine holds
+     * is refused with `InvalidParams` naming that slot, and on a platform with no Android window every call
+     * answers `Unsupported`.
      */
     func attachWindow(id: Int64) async throws
+
+    /**
+     * [`Self::attach_window_with_turn`] into a new preview slot of the window's own, beside the default
+     * slot: it answers the slot's [`PreviewHandle`], which [`Self::present_into`],
+     * [`Self::detach_preview_slot`] and [`Self::holds_preview_slot`] name. Every refusal and platform answer
+     * of that call is this one's, and a refused one makes no slot. Its holding check answers no once the
+     * window is gone, its consumer let go by the app.
+     */
+    func attachWindowSlot(id: Int64, alpha: PreviewAlpha, turn: PreviewTurn) async throws -> PreviewHandle
 
     /**
      * Attach the window the `id` names as the engine's preview surface, as [`Self::attach_window`]
@@ -1005,9 +1036,9 @@ open class Engine: EngineProtocol, @unchecked Sendable {
     }
 
     /**
-     * Give up the preview surface the app attached, if one is: after this the `present` is the same empty
-     * answer it was before the attach, and detaching nothing answers `Ok`. Like every call it waits its
-     * turn, so ending a preview waits behind a running export.
+     * Give up the default slot's preview surface, if one is attached: after this the `present` is the
+     * same empty answer it was before the attach, and detaching nothing answers `Ok`. Like every call it
+     * waits its turn, so ending a preview waits behind a running export.
      */
     open func detachPreview() async throws {
         return
@@ -1015,6 +1046,27 @@ open class Engine: EngineProtocol, @unchecked Sendable {
                 rustFutureFunc: {
                     uniffi_craftbridge_core_ffi_fn_method_engine_detach_preview(
                         self.uniffiCloneHandle()
+                    )
+                },
+                pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_void,
+                completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_void,
+                freeFunc: ffi_craftbridge_core_ffi_rust_future_free_void,
+                liftFunc: { $0 },
+                errorHandler: FfiConverterTypeCraftError_lift
+            )
+    }
+
+    /**
+     * Give up the surface of the slot `handle` names, as [`Engine::detach_preview_with_turn`] gives up the
+     * default slot's, and leave every other slot as it is ([`PreviewHandle`]).
+     */
+    open func detachPreviewSlot(handle: PreviewHandle, turn: PreviewTurn) async throws {
+        return
+            try await uniffiRustCallAsync(
+                rustFutureFunc: {
+                    uniffi_craftbridge_core_ffi_fn_method_engine_detach_preview_slot(
+                        self.uniffiCloneHandle(), FfiConverterTypePreviewHandle_lower(handle),
+                        FfiConverterTypePreviewTurn_lower(turn)
                     )
                 },
                 pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_void,
@@ -1066,9 +1118,9 @@ open class Engine: EngineProtocol, @unchecked Sendable {
     }
 
     /**
-     * Answer whether the engine holds a preview surface: from an `attach` of the app's layer or
-     * window until `detach_preview` gives it up, or the GPU goes with it — suspended for the
-     * background, or lost. A preview call skips its attach only while this answers yes and the
+     * Answer whether the engine holds a preview surface in its default slot: from an `attach` of the
+     * app's layer or window until `detach_preview` gives it up, or the GPU goes with it — suspended for
+     * the background, or lost. A preview call skips its attach only while this answers yes and the
      * surface held is its own, so one question, asked of the engine that holds the answer, serves
      * both bindings; neither keeps a copy of the fact of its own.
      */
@@ -1108,6 +1160,28 @@ open class Engine: EngineProtocol, @unchecked Sendable {
     }
 
     /**
+     * Answer whether the slot `handle` names holds its surface, as [`Engine::has_preview_surface_with_turn`]
+     * answers for the default slot, and no once the object behind it is gone, without throwing for that
+     * ([`PreviewHandle`]).
+     */
+    open func holdsPreviewSlot(handle: PreviewHandle, turn: PreviewTurn) async throws -> Bool {
+        return
+            try await uniffiRustCallAsync(
+                rustFutureFunc: {
+                    uniffi_craftbridge_core_ffi_fn_method_engine_holds_preview_slot(
+                        self.uniffiCloneHandle(), FfiConverterTypePreviewHandle_lower(handle),
+                        FfiConverterTypePreviewTurn_lower(turn)
+                    )
+                },
+                pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_i8,
+                completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_i8,
+                freeFunc: ffi_craftbridge_core_ffi_rust_future_free_i8,
+                liftFunc: FfiConverterBool.lift,
+                errorHandler: FfiConverterTypeCraftError_lift
+            )
+    }
+
+    /**
      * Answer one line of the app's MCP transport with the one line it replies with, or `None` for a
      * line that needs no reply. A closed engine and a caught panic throw, as `request` does.
      */
@@ -1128,7 +1202,7 @@ open class Engine: EngineProtocol, @unchecked Sendable {
     }
 
     /**
-     * Draw one frame on the preview surface the app attached, and show it: the parameters are the app's
+     * Draw one frame on the default slot's preview surface, and show it: the parameters are the app's
      * `present` call's, and the frame waits its turn behind a running export as every call does. With no
      * device it throws the `Gpu` an attach throws, and with a device and nothing attached `Gpu` with `no
      * surface`; a surface lost or changed mid-preview throws
@@ -1147,6 +1221,29 @@ open class Engine: EngineProtocol, @unchecked Sendable {
                 completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_void,
                 freeFunc: ffi_craftbridge_core_ffi_rust_future_free_void,
                 liftFunc: { $0 },
+                errorHandler: FfiConverterTypeCraftError_lift
+            )
+    }
+
+    /**
+     * Draw one frame into the slot `handle` names, as [`Engine::present_shown_with_turn`] draws into the
+     * default slot, and answer what that slot's surface did with it: every answer of that call is this
+     * one's, for this slot alone. [`PreviewHandle`] says what a slot is, and what a handle answers once its
+     * surface was let go or when it names another engine's slot.
+     */
+    open func presentInto(handle: PreviewHandle, params: String, turn: PreviewTurn) async throws -> Presented {
+        return
+            try await uniffiRustCallAsync(
+                rustFutureFunc: {
+                    uniffi_craftbridge_core_ffi_fn_method_engine_present_into(
+                        self.uniffiCloneHandle(), FfiConverterTypePreviewHandle_lower(handle),
+                        FfiConverterString.lower(params), FfiConverterTypePreviewTurn_lower(turn)
+                    )
+                },
+                pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_rust_buffer,
+                completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_rust_buffer,
+                freeFunc: ffi_craftbridge_core_ffi_rust_future_free_rust_buffer,
+                liftFunc: FfiConverterTypePresented_lift,
                 errorHandler: FfiConverterTypeCraftError_lift
             )
     }
@@ -1354,9 +1451,9 @@ open class Engine: EngineProtocol, @unchecked Sendable {
     }
 
     /**
-     * Give the GPU up for the background: the engine drops its device and the preview surface, so
-     * once this answers nothing is submitted to the GPU until [`Engine::resume_gpu`], and every
-     * render answers on the CPU. It waits its turn as every call does, so one made during an export
+     * Give the GPU up for the background: the engine drops its device and every slot's preview
+     * surface, so once this answers nothing is submitted to the GPU until [`Engine::resume_gpu`], and
+     * every render answers on the CPU. It waits its turn as every call does, so one made during an export
      * answers once the export has ended, which renders on its device until then. Suspending twice is
      * not an error; a closed engine throws `Internal`.
      */
@@ -1380,9 +1477,10 @@ open class Engine: EngineProtocol, @unchecked Sendable {
      * Attach as the preview surface the window the `id` names — the id the JNI call handed out for the
      * app's `Surface` (plan §20). The window leaves the table when the attach begins: after a failed one
      * it is back under its own id, so a retry and a release both still hold; after a successful one its
-     * keep passes to the engine's surface, and [`Self::detach_preview`] gives it up. An id the table
-     * does not hold is `NotFound`, and on a platform with no Android window every call answers
-     * `Unsupported`.
+     * keep passes to the engine's surface, in the engine's default slot, and [`Self::detach_preview`]
+     * gives it up. An id the table does not hold is `NotFound`, a window another slot of the engine holds
+     * is refused with `InvalidParams` naming that slot, and on a platform with no Android window every call
+     * answers `Unsupported`.
      */
     open func attachWindow(id: Int64) async throws {
         return
@@ -1396,6 +1494,30 @@ open class Engine: EngineProtocol, @unchecked Sendable {
                 completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_void,
                 freeFunc: ffi_craftbridge_core_ffi_rust_future_free_void,
                 liftFunc: { $0 },
+                errorHandler: FfiConverterTypeCraftError_lift
+            )
+    }
+
+    /**
+     * [`Self::attach_window_with_turn`] into a new preview slot of the window's own, beside the default
+     * slot: it answers the slot's [`PreviewHandle`], which [`Self::present_into`],
+     * [`Self::detach_preview_slot`] and [`Self::holds_preview_slot`] name. Every refusal and platform answer
+     * of that call is this one's, and a refused one makes no slot. Its holding check answers no once the
+     * window is gone, its consumer let go by the app.
+     */
+    open func attachWindowSlot(id: Int64, alpha: PreviewAlpha, turn: PreviewTurn) async throws -> PreviewHandle {
+        return
+            try await uniffiRustCallAsync(
+                rustFutureFunc: {
+                    uniffi_craftbridge_core_ffi_fn_method_engine_attach_window_slot(
+                        self.uniffiCloneHandle(), FfiConverterInt64.lower(id),
+                        FfiConverterTypePreviewAlpha_lower(alpha), FfiConverterTypePreviewTurn_lower(turn)
+                    )
+                },
+                pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_rust_buffer,
+                completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_rust_buffer,
+                freeFunc: ffi_craftbridge_core_ffi_rust_future_free_rust_buffer,
+                liftFunc: FfiConverterTypePreviewHandle_lift,
                 errorHandler: FfiConverterTypeCraftError_lift
             )
     }
@@ -2097,6 +2219,55 @@ public func FfiConverterTypeFrameBytes_lift(_ buf: RustBuffer) throws -> FrameBy
 #endif
 public func FfiConverterTypeFrameBytes_lower(_ value: FrameBytes) -> RustBuffer {
     return FfiConverterTypeFrameBytes.lower(value)
+}
+
+public struct PreviewHandle: Equatable, Hashable {
+    public var engine: UInt64
+    public var slot: UInt64
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(engine: UInt64, slot: UInt64) {
+        self.engine = engine
+        self.slot = slot
+    }
+
+}
+
+#if compiler(>=6)
+    extension PreviewHandle: Sendable {}
+#endif
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePreviewHandle: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PreviewHandle {
+        return
+            try PreviewHandle(
+                engine: FfiConverterUInt64.read(from: &buf),
+                slot: FfiConverterUInt64.read(from: &buf)
+            )
+    }
+
+    public static func write(_ value: PreviewHandle, into buf: inout [UInt8]) {
+        FfiConverterUInt64.write(value.engine, into: &buf)
+        FfiConverterUInt64.write(value.slot, into: &buf)
+    }
+}
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+public func FfiConverterTypePreviewHandle_lift(_ buf: RustBuffer) throws -> PreviewHandle {
+    return try FfiConverterTypePreviewHandle.lift(buf)
+}
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+public func FfiConverterTypePreviewHandle_lower(_ value: PreviewHandle) -> RustBuffer {
+    return FfiConverterTypePreviewHandle.lower(value)
 }
 
 /// What the engine's start did about the pending-export journal it found, as the core reports it
@@ -3044,12 +3215,13 @@ public func craftErrorMessage(error: CraftError) -> String {
 /// Attach the app's `CAMetalLayer` as the engine's preview surface (plan §20): Swift passes
 /// `Unmanaged.passUnretained(layer).toOpaque()` as an integer, this takes a retain of its own for as long
 /// as the layer is attached, and the engine draws every later frame onto the layer for Core Animation to
-/// show (see [`Engine::present`]). Attaching replaces whatever surface was previewed;
-/// [`Engine::detach_preview`] gives this one up.
+/// show (see [`Engine::present`]). It takes the engine's default slot, replacing whatever surface the slot
+/// held; [`Engine::detach_preview`] gives this one up.
 ///
-/// A null pointer is refused with `InvalidParams`. Any other address must name a live `CAMetalLayer`,
-/// which the caller keeps alive until the call answers: the address alone keeps nothing, and a stale one
-/// cannot be told from a live one. On a platform with no Core Animation every call answers `Unsupported`.
+/// A null pointer is refused with `InvalidParams`, and so is a layer another slot of the engine holds,
+/// naming that slot. Any other address must name a live `CAMetalLayer`, which the caller keeps alive until
+/// the call answers: the address alone keeps nothing, and a stale one cannot be told from a live one. On a
+/// platform with no Core Animation every call answers `Unsupported`.
 ///
 /// [`Engine::present`]: crate::Engine::present
 public func attachMetalLayer(engine: Engine, layer: UInt64) async throws {
@@ -3064,6 +3236,27 @@ public func attachMetalLayer(engine: Engine, layer: UInt64) async throws {
             completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_void,
             freeFunc: ffi_craftbridge_core_ffi_rust_future_free_void,
             liftFunc: { $0 },
+            errorHandler: FfiConverterTypeCraftError_lift
+        )
+}
+/// [`attach_metal_layer_with_turn`] into a new preview slot of the layer's own, beside the default slot: it
+/// answers the slot's [`PreviewHandle`], which [`Engine::present_into`], [`Engine::detach_preview_slot`] and
+/// [`Engine::holds_preview_slot`] name. Every refusal and platform answer of that call is this one's, and a
+/// refused one makes no slot. The layer is held, as the default slot holds it, until its slot lets the
+/// surface go.
+public func attachMetalLayerSlot(engine: Engine, layer: UInt64, turn: PreviewTurn) async throws -> PreviewHandle {
+    return
+        try await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_craftbridge_core_ffi_fn_func_attach_metal_layer_slot(
+                    FfiConverterTypeEngine_lower(engine), FfiConverterUInt64.lower(layer),
+                    FfiConverterTypePreviewTurn_lower(turn)
+                )
+            },
+            pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_craftbridge_core_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypePreviewHandle_lift,
             errorHandler: FfiConverterTypeCraftError_lift
         )
 }
@@ -3093,19 +3286,21 @@ public func attachMetalLayerWithTurn(engine: Engine, layer: UInt64, turn: Previe
 /// device has dropped it.
 ///
 /// A null pointer, a buffer that is not `kCVPixelFormatType_32BGRA` and one with no IOSurface are refused
-/// with `InvalidParams` before the engine is asked, each naming what it lacks. One whose IOSurface Metal
-/// cannot draw into — a side longer than the device draws, or rows Metal cannot address — is refused once
-/// the engine runs the attach and reads its device, with `Gpu` naming why, whose reason is
+/// with `InvalidParams` before the engine is asked, each naming what it lacks, and a buffer whose IOSurface
+/// another slot of the engine holds is refused with `InvalidParams` naming that slot. One whose IOSurface
+/// Metal cannot draw into — a side longer than the device draws, or rows Metal cannot address — is refused
+/// once the engine runs the attach and reads its device, with `Gpu` naming why, whose reason is
 /// `SurfaceRefused`: the engine has let go of the surface it held by then, as every attach it runs does,
 /// so `InvalidParams` always means the attach ran nothing. Any other address must name a live
 /// `CVPixelBuffer`, which the caller keeps alive until the call answers: the address alone keeps nothing,
 /// and a stale one cannot be told from a live one. An engine with no device answers `Gpu`, as every attach
 /// does, and on a platform with no Core Video every call answers `Unsupported`.
 ///
-/// The engine's one preview slot has one owner. Where an app previews through the SDK's preview target,
-/// that target owns the slot and remembers what it attached, so this export is not called beside it on
-/// the same engine: the buffer would take the slot the target believes it holds, and the target's next
-/// preview of the layer it remembers would draw into this buffer instead.
+/// It takes the engine's default slot, which has one owner. Where an app previews through the SDK's preview
+/// target, that target owns the default slot and remembers what it attached, so this export is not called
+/// beside it on the same engine: the buffer would take the slot the target believes it holds, and the
+/// target's next preview of the layer it remembers would draw into this buffer instead. A caller beside the
+/// target attaches into a slot of its own, with [`attach_pixel_buffer_slot`].
 ///
 /// [`Engine::present`]: crate::Engine::present
 /// [`Engine::detach_preview`]: crate::Engine::detach_preview
@@ -3121,6 +3316,27 @@ public func attachPixelBuffer(engine: Engine, buffer: UInt64) async throws {
             completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_void,
             freeFunc: ffi_craftbridge_core_ffi_rust_future_free_void,
             liftFunc: { $0 },
+            errorHandler: FfiConverterTypeCraftError_lift
+        )
+}
+/// [`attach_pixel_buffer_with_turn`] into a new preview slot of the buffer's own, beside the default slot: it
+/// answers the slot's [`PreviewHandle`], which [`Engine::present_into`], [`Engine::detach_preview_slot`] and
+/// [`Engine::holds_preview_slot`] name. Every refusal and platform answer of that call is this one's, and a
+/// refused one makes no slot. The buffer is held, as the default slot holds it, until its slot lets the
+/// target go.
+public func attachPixelBufferSlot(engine: Engine, buffer: UInt64, turn: PreviewTurn) async throws -> PreviewHandle {
+    return
+        try await uniffiRustCallAsync(
+            rustFutureFunc: {
+                uniffi_craftbridge_core_ffi_fn_func_attach_pixel_buffer_slot(
+                    FfiConverterTypeEngine_lower(engine), FfiConverterUInt64.lower(buffer),
+                    FfiConverterTypePreviewTurn_lower(turn)
+                )
+            },
+            pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_rust_buffer,
+            completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_rust_buffer,
+            freeFunc: ffi_craftbridge_core_ffi_rust_future_free_rust_buffer,
+            liftFunc: FfiConverterTypePreviewHandle_lift,
             errorHandler: FfiConverterTypeCraftError_lift
         )
 }
@@ -3181,13 +3397,19 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_func_craft_error_message() != 64800 {
         return InitializationResult.apiChecksumMismatch
     }
-    if uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer() != 10935 {
+    if uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer() != 51666 {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer_slot() != 4458 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer_with_turn() != 11034 {
         return InitializationResult.apiChecksumMismatch
     }
-    if uniffi_craftbridge_core_ffi_checksum_func_attach_pixel_buffer() != 64215 {
+    if uniffi_craftbridge_core_ffi_checksum_func_attach_pixel_buffer() != 64530 {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if uniffi_craftbridge_core_ffi_checksum_func_attach_pixel_buffer_slot() != 17388 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_func_attach_pixel_buffer_with_turn() != 43528 {
@@ -3202,7 +3424,10 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_method_canceltoken_is_cancelled() != 19283 {
         return InitializationResult.apiChecksumMismatch
     }
-    if uniffi_craftbridge_core_ffi_checksum_method_engine_detach_preview() != 24857 {
+    if uniffi_craftbridge_core_ffi_checksum_method_engine_detach_preview() != 52156 {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if uniffi_craftbridge_core_ffi_checksum_method_engine_detach_preview_slot() != 39469 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_detach_preview_with_turn() != 41628 {
@@ -3211,16 +3436,22 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_method_engine_frame() != 23683 {
         return InitializationResult.apiChecksumMismatch
     }
-    if uniffi_craftbridge_core_ffi_checksum_method_engine_has_preview_surface() != 29847 {
+    if uniffi_craftbridge_core_ffi_checksum_method_engine_has_preview_surface() != 2006 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_has_preview_surface_with_turn() != 45653 {
         return InitializationResult.apiChecksumMismatch
     }
+    if uniffi_craftbridge_core_ffi_checksum_method_engine_holds_preview_slot() != 45687 {
+        return InitializationResult.apiChecksumMismatch
+    }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_mcp() != 14783 {
         return InitializationResult.apiChecksumMismatch
     }
-    if uniffi_craftbridge_core_ffi_checksum_method_engine_present() != 44545 {
+    if uniffi_craftbridge_core_ffi_checksum_method_engine_present() != 49366 {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if uniffi_craftbridge_core_ffi_checksum_method_engine_present_into() != 17054 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_present_shown() != 19799 {
@@ -3250,10 +3481,13 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_method_engine_shut_down() != 47141 {
         return InitializationResult.apiChecksumMismatch
     }
-    if uniffi_craftbridge_core_ffi_checksum_method_engine_suspend_gpu() != 32763 {
+    if uniffi_craftbridge_core_ffi_checksum_method_engine_suspend_gpu() != 39362 {
         return InitializationResult.apiChecksumMismatch
     }
-    if uniffi_craftbridge_core_ffi_checksum_method_engine_attach_window() != 60864 {
+    if uniffi_craftbridge_core_ffi_checksum_method_engine_attach_window() != 58494 {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if uniffi_craftbridge_core_ffi_checksum_method_engine_attach_window_slot() != 19232 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_attach_window_with_alpha() != 2435 {
