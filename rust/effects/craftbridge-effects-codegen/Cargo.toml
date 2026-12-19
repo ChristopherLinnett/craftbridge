@@ -14,6 +14,8 @@ effectcraft-automation.workspace = true
 # A host tool may depend on anything. The surface marks each command the plugin's own door refuses on
 # every path, asked of that door, so no second list of what it withholds is kept here (plan §21).
 craftbridge-effects.workspace = true
+# The probe's child runs guarded, in a process group of its own, so it never outlives the codegen.
+craftbridge-process.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 
