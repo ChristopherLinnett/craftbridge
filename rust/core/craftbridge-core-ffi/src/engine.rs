@@ -8,11 +8,11 @@ use crate::frames::{FrameBytes, PixelFormat};
 use crate::native_reply::NativeReply;
 use crate::progress::ProgressListener;
 use crate::recovery::Recovery;
-use craftbridge_core::SurfaceMaker;
+use craftbridge_core::{Answer, Attaching};
 use serde_json::Value;
 use std::sync::Arc;
 
-pub use craftbridge_core::{Presented, PreviewTurn};
+pub use craftbridge_core::{Presented, PreviewHandle, PreviewTurn};
 
 // Exported as the core defines it, as the error is (see `error.rs`).
 #[uniffi::remote(Enum)]
@@ -27,6 +27,26 @@ pub enum PreviewTurn {
     InOrder,
     UnlessBusy,
 }
+
+// Exported as the core defines it, as `PreviewTurn` is: a handle crosses as the value it is, its two numbers,
+// and the core's doc of it says what a slot is.
+#[uniffi::remote(Record)]
+pub struct PreviewHandle {
+    pub engine: u64,
+    pub slot: u64,
+}
+
+/// Which slot an attach fills, named by the core's own call that attaches into it: [`DEFAULT_SLOT`] or
+/// [`NEW_SLOT`]. Each platform makes its object's [`Attaching`] once and hands it to either, so both forms of
+/// an attach share every check the platform makes.
+pub(crate) type AttachInto<T> = fn(&craftbridge_core::Engine, Attaching, PreviewTurn) -> craftbridge_core::Result<Answer<T>>;
+
+/// The default slot, which every call that names no handle acts on: its attach answers nothing.
+pub(crate) const DEFAULT_SLOT: AttachInto<()> = craftbridge_core::Engine::send_attach_preview_of;
+
+/// A new slot beside the default slot, which only the calls naming its handle reach: its attach answers the
+/// slot's [`PreviewHandle`].
+pub(crate) const NEW_SLOT: AttachInto<PreviewHandle> = craftbridge_core::Engine::send_attach_preview_slot_of;
 
 /// A handle to one engine. Every call but `recovery` is `async`, and every call throws [`CraftError`].
 /// A call reaches the engine as it is first polled, which the foreign caller does as it makes the call,
@@ -48,11 +68,12 @@ impl Engine {
         Arc::new(Self { core: Arc::new(core), limits: Limits::BOUNDARY })
     }
 
-    /// Hand the surface the platform modules made to the engine thread to attach (plan §20), to take its
-    /// turn as `turn` says: the surface is the platform's own kind, but the call it crosses on is this one,
-    /// and it is made there, where the engine's device lives.
-    pub(crate) async fn attach_surface(&self, make: SurfaceMaker, turn: PreviewTurn) -> Result<(), CraftError> {
-        self.core.send_attach_preview(make, turn)?.answered().await
+    /// Hand the attach the platform modules made to the engine thread (plan §20), into the slot `into`
+    /// names, to take its turn as `turn` says: the surface is the platform's own kind, made of the object
+    /// `attaching` names, but the call it crosses on is this one, and it is made there, where the engine's
+    /// device lives.
+    pub(crate) async fn attach_surface<T>(&self, attaching: Attaching, turn: PreviewTurn, into: AttachInto<T>) -> Result<T, CraftError> {
+        into(&self.core, attaching, turn)?.answered().await
     }
 
     /// A request's answer as the JSON text that crosses, refused when the boundary cannot carry it.
@@ -117,9 +138,9 @@ impl Engine {
         carry(Crossing::McpLine, reply, len, self.limits)
     }
 
-    /// Give the GPU up for the background: the engine drops its device and the preview surface, so
-    /// once this answers nothing is submitted to the GPU until [`Engine::resume_gpu`], and every
-    /// render answers on the CPU. It waits its turn as every call does, so one made during an export
+    /// Give the GPU up for the background: the engine drops its device and every slot's preview
+    /// surface, so once this answers nothing is submitted to the GPU until [`Engine::resume_gpu`], and
+    /// every render answers on the CPU. It waits its turn as every call does, so one made during an export
     /// answers once the export has ended, which renders on its device until then. Suspending twice is
     /// not an error; a closed engine throws `Internal`.
     pub async fn suspend_gpu(&self) -> Result<(), CraftError> {
@@ -135,7 +156,7 @@ impl Engine {
         self.core.send_resume_gpu()?.answered().await
     }
 
-    /// Draw one frame on the preview surface the app attached, and show it: the parameters are the app's
+    /// Draw one frame on the default slot's preview surface, and show it: the parameters are the app's
     /// `present` call's, and the frame waits its turn behind a running export as every call does. With no
     /// device it throws the `Gpu` an attach throws, and with a device and nothing attached `Gpu` with `no
     /// surface`; a surface lost or changed mid-preview throws
@@ -166,9 +187,9 @@ impl Engine {
         self.core.send_present_shown(parse(&params)?, turn)?.answered().await
     }
 
-    /// Give up the preview surface the app attached, if one is: after this the `present` is the same empty
-    /// answer it was before the attach, and detaching nothing answers `Ok`. Like every call it waits its
-    /// turn, so ending a preview waits behind a running export.
+    /// Give up the default slot's preview surface, if one is attached: after this the `present` is the
+    /// same empty answer it was before the attach, and detaching nothing answers `Ok`. Like every call it
+    /// waits its turn, so ending a preview waits behind a running export.
     pub async fn detach_preview(&self) -> Result<(), CraftError> {
         self.detach_preview_with_turn(PreviewTurn::default()).await
     }
@@ -178,9 +199,9 @@ impl Engine {
         self.core.send_detach_preview(turn)?.answered().await
     }
 
-    /// Answer whether the engine holds a preview surface: from an `attach` of the app's layer or
-    /// window until `detach_preview` gives it up, or the GPU goes with it — suspended for the
-    /// background, or lost. A preview call skips its attach only while this answers yes and the
+    /// Answer whether the engine holds a preview surface in its default slot: from an `attach` of the
+    /// app's layer or window until `detach_preview` gives it up, or the GPU goes with it — suspended for
+    /// the background, or lost. A preview call skips its attach only while this answers yes and the
     /// surface held is its own, so one question, asked of the engine that holds the answer, serves
     /// both bindings; neither keeps a copy of the fact of its own.
     pub async fn has_preview_surface(&self) -> Result<bool, CraftError> {
@@ -190,6 +211,27 @@ impl Engine {
     /// [`Engine::has_preview_surface`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
     pub async fn has_preview_surface_with_turn(&self, turn: PreviewTurn) -> Result<bool, CraftError> {
         self.core.send_has_preview_surface(turn)?.answered().await
+    }
+
+    /// Draw one frame into the slot `handle` names, as [`Engine::present_shown_with_turn`] draws into the
+    /// default slot, and answer what that slot's surface did with it: every answer of that call is this
+    /// one's, for this slot alone. [`PreviewHandle`] says what a slot is, and what a handle answers once its
+    /// surface was let go or when it names another engine's slot.
+    pub async fn present_into(&self, handle: PreviewHandle, params: String, turn: PreviewTurn) -> Result<Presented, CraftError> {
+        self.core.send_present_shown_slot(handle, parse(&params)?, turn)?.answered().await
+    }
+
+    /// Give up the surface of the slot `handle` names, as [`Engine::detach_preview_with_turn`] gives up the
+    /// default slot's, and leave every other slot as it is ([`PreviewHandle`]).
+    pub async fn detach_preview_slot(&self, handle: PreviewHandle, turn: PreviewTurn) -> Result<(), CraftError> {
+        self.core.send_detach_preview_slot(handle, turn)?.answered().await
+    }
+
+    /// Answer whether the slot `handle` names holds its surface, as [`Engine::has_preview_surface_with_turn`]
+    /// answers for the default slot, and no once the object behind it is gone, without throwing for that
+    /// ([`PreviewHandle`]).
+    pub async fn holds_preview_slot(&self, handle: PreviewHandle, turn: PreviewTurn) -> Result<bool, CraftError> {
+        self.core.send_has_preview_surface_slot(handle, turn)?.answered().await
     }
 
     /// Stop the engine after the calls it has accepted. Stopping twice is not an error.

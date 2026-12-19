@@ -11,12 +11,12 @@
 //! device and handed to the core's texture target, which holds the buffer as what keeps the texture's
 //! memory alive.
 
-use crate::engine::{Engine, PreviewTurn};
+use crate::engine::{AttachInto, Engine, PreviewTurn};
 use crate::error::CraftError;
 use crate::platform::{Held, OnSurface};
 use craftbridge_core::gpu::validated;
 use craftbridge_core::gpu_refusal::{BUFFER_UNMADE, LAYER_UNMADE, need_device};
-use craftbridge_core::{CraftError as CoreError, GpuDevice, PreviewTexture, Surface, SurfaceMaker};
+use craftbridge_core::{Attaching, CraftError as CoreError, GpuDevice, PreviewTexture, Surface, SurfaceMaker};
 use objc2::rc::Retained;
 use objc2_core_foundation::CFRetained;
 use objc2_core_video::{CVPixelBuffer, CVPixelBufferGetIOSurface, CVPixelBufferGetPixelFormatType, kCVPixelFormatType_32BGRA};
@@ -69,20 +69,19 @@ fn preview(gpu: &GpuDevice, layer: AppLayer) -> craftbridge_core::Result<OnSurfa
     Ok(OnSurface { surface, holder: layer })
 }
 
-/// The attach `attach_metal_layer_with_turn` makes on a platform with Core Animation: retain the layer the
-/// pointer names, and hand the engine the call that makes its surface on the engine's device, on the turn
-/// `turn` takes.
-pub(super) async fn attach(engine: &Engine, layer: u64, turn: PreviewTurn) -> Result<(), CraftError> {
+/// The attach `attach_metal_layer_with_turn` and `attach_metal_layer_slot` make on a platform with Core
+/// Animation: retain the layer the pointer names, and hand the engine the call that makes its surface on the
+/// engine's device, named by the layer's address, into the slot `into` fills, on the turn `turn` takes.
+pub(super) async fn attach<T>(engine: &Engine, layer: u64, turn: PreviewTurn, into: AttachInto<T>) -> Result<T, CraftError> {
     let pointer = layer as *mut CAMetalLayer;
     // SAFETY: `retain` asks for a pointer that is null or names a live object of the type it is read as.
     // The app made this one with `passUnretained` from the `CAMetalLayer` it passes, and keeps that layer
     // alive across the call (§20); `retain` takes a retain of our own from it, which the surface's holder
     // gives back when the preview ends. `passUnretained` hands over no retain, so taking ownership of
     // one (`from_raw`) would release the app's own reference when the preview ends.
-    let layer = unsafe { Retained::retain(pointer) }.ok_or_else(|| CraftError::invalid_params("that pointer names no layer"))?;
-    let layer = AppLayer(layer);
-    let make: SurfaceMaker = Box::new(move |gpu: &GpuDevice| Surface::new(Box::new(preview(gpu, layer)?), gpu));
-    engine.attach_surface(make, turn).await
+    let held = AppLayer(unsafe { Retained::retain(pointer) }.ok_or_else(|| CraftError::invalid_params("that pointer names no layer"))?);
+    let make: SurfaceMaker = Box::new(move |gpu: &GpuDevice| Surface::new(Box::new(preview(gpu, held)?), gpu));
+    engine.attach_surface(Attaching::of(layer, make), turn, into).await
 }
 
 /// The app's pixel buffer and the IOSurface behind it, retained once each: checked on the caller's
@@ -204,27 +203,29 @@ fn texture_over(device: &wgpu::Device, surface: &IOSurfaceRef) -> craftbridge_co
     })
 }
 
-/// The attach `attach_pixel_buffer_with_turn` makes on a platform with Core Video: retain and check the
-/// buffer the pointer names, and hand the engine the call that makes its target on the engine's device,
-/// on the turn `turn` takes.
-pub(super) async fn attach_buffer(engine: &Engine, buffer: u64, turn: PreviewTurn) -> Result<(), CraftError> {
+/// The attach `attach_pixel_buffer_with_turn` and `attach_pixel_buffer_slot` make on a platform with Core
+/// Video: retain and check the buffer the pointer names, and hand the engine the call that makes its target
+/// on the engine's device, named by the address of the buffer's IOSurface, the memory the target writes,
+/// into the slot `into` fills, on the turn `turn` takes.
+pub(super) async fn attach_buffer<T>(engine: &Engine, buffer: u64, turn: PreviewTurn, into: AttachInto<T>) -> Result<T, CraftError> {
     let buffer = AppPixelBuffer::retained(buffer)?;
+    let surface = CFRetained::as_ptr(&buffer.surface).as_ptr().addr() as u64;
     let make: SurfaceMaker = Box::new(move |gpu: &GpuDevice| on_buffer(gpu, buffer));
-    engine.attach_surface(make, turn).await
+    engine.attach_surface(Attaching::of(surface, make), turn, into).await
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::CancelToken;
     use crate::error::{GpuRefusal, craft_error_gpu_refusal};
-    use crate::platform::{attach_metal_layer, attach_pixel_buffer, attach_pixel_buffer_with_turn};
+    use crate::platform::{attach_metal_layer, attach_metal_layer_slot, attach_pixel_buffer, attach_pixel_buffer_slot, attach_pixel_buffer_with_turn};
     use crate::surface_tests::{
         Heard, SOFT_FRAME, SOFT_FRAME_SIZE, a_preview_follows_the_gpu, empty_preview_keeps_the_session, engine, engine_on_a_device,
-        engine_on_a_device_exporting_held, first_poll,
+        engine_on_a_device_exporting_held, first_poll, held_in, holds, present_into,
     };
-    use craftbridge_core::GpuChoice;
+    use crate::{CancelToken, PreviewHandle};
     use craftbridge_core::frames::swizzle_and_premultiply_to_bgra;
+    use craftbridge_core::{GpuChoice, Presented};
     use objc2::runtime::NSObjectProtocol;
     use objc2_core_foundation::{CFDictionary, CFNumber, CFString, CFType, CGPoint, CGRect, CGSize};
     use objc2_core_video::{
@@ -378,9 +379,14 @@ mod tests {
         let properties = CFDictionary::<CFString, CFNumber>::from_slices(&keys, &values.each_ref().map(|value| &**value));
         // SAFETY: the properties are numbers under IOSurface's own keys, as `IOSurfaceCreate` reads them.
         let surface = unsafe { IOSurfaceRef::new(properties.as_ref()) }.expect("the IOSurface is made");
+        pixel_buffer_over(&surface)
+    }
+
+    /// A pixel buffer over `surface`, which writes the memory every other buffer over it writes.
+    fn pixel_buffer_over(surface: &IOSurfaceRef) -> CFRetained<CVPixelBuffer> {
         let mut made: *mut CVPixelBuffer = std::ptr::null_mut();
         // SAFETY: the surface is live for the call, no attributes are given, and the new buffer is written to `made`.
-        let status = unsafe { CVPixelBufferCreateWithIOSurface(None, &surface, None, NonNull::from(&mut made)) };
+        let status = unsafe { CVPixelBufferCreateWithIOSurface(None, surface, None, NonNull::from(&mut made)) };
         assert_eq!(status, kCVReturnSuccess, "the pixel buffer is made over the surface");
         // SAFETY: a `Create` function returns its object retained once, and `CFRetained` takes that over.
         unsafe { CFRetained::from_raw(NonNull::new(made).unwrap()) }
@@ -417,6 +423,28 @@ mod tests {
         pollster::block_on(attach_pixel_buffer(engine.clone(), address(buffer)))
     }
 
+    /// Attach `buffer` in a new slot of the engine's, through the export.
+    fn buffer_slot(engine: &Arc<Engine>, buffer: &CVPixelBuffer) -> Result<PreviewHandle, CraftError> {
+        pollster::block_on(attach_pixel_buffer_slot(engine.clone(), address(buffer), PreviewTurn::InOrder))
+    }
+
+    /// Attach `layer` in a new slot of the engine's, through the export.
+    fn layer_slot(engine: &Arc<Engine>, layer: &CAMetalLayer) -> Result<PreviewHandle, CraftError> {
+        pollster::block_on(attach_metal_layer_slot(engine.clone(), std::ptr::from_ref(layer) as u64, PreviewTurn::InOrder))
+    }
+
+    /// What a 4 by 6 buffer holds, row by row, after a present of each of the probe's frames: the opaque one
+    /// on rows 1 to 4, and the soft one on rows 2 and 3 as the premultiplied conversion of its straight bytes
+    /// in the buffer's BGRA order, every other pixel cleared.
+    fn four_by_six_pictures() -> [[Vec<u8>; 6]; 2] {
+        let (clear, red) = ([0; 4].repeat(4), [0, 0, 255, 255].repeat(4));
+        let mut soft = SOFT_FRAME.concat();
+        swizzle_and_premultiply_to_bgra(&mut soft).unwrap();
+        let (top, bottom) = soft.split_at(usize::try_from(SOFT_FRAME_SIZE.0 * 4).unwrap());
+        let pictures: [[&[u8]; 6]; 2] = [[&clear, &red, &red, &red, &red, &clear], [&clear, &clear, top, bottom, &clear, &clear]];
+        pictures.map(|rows| rows.map(<[u8]>::to_vec))
+    }
+
     /// A pixel buffer of another aspect than the frames takes every present, read through its own memory
     /// right after the present answers, with no wait of the test's own: an opaque frame first, which lands
     /// on rows 1 to 4, then the probe's soft one, which lands on rows 2 and 3 as the premultiplied
@@ -429,15 +457,11 @@ mod tests {
         let buffer = pixel_buffer(4, 6, kCVPixelFormatType_32BGRA, true);
         locked(&buffer, CVPixelBufferLockFlags(0), |bytes, _, _| bytes.fill(9));
         assert_eq!(attached(&engine, &buffer), Ok(()), "the app's pixel buffer attached as the preview target");
-        let (clear, red) = ([0; 4].repeat(4), [0, 0, 255, 255].repeat(4));
-        let picture = |rows: [&[u8]; 6]| rows.map(<[u8]>::to_vec);
+        let [opaque, soft] = four_by_six_pictures();
         assert_eq!(pollster::block_on(engine.present("null".into())), Ok(()), "the opaque frame was drawn");
-        assert_eq!(rows(&buffer), picture([&clear, &red, &red, &red, &red, &clear]));
+        assert_eq!(rows(&buffer), opaque);
         assert_eq!(pollster::block_on(engine.present("\"soft\"".into())), Ok(()), "the soft frame was drawn");
-        let mut soft = SOFT_FRAME.concat();
-        swizzle_and_premultiply_to_bgra(&mut soft).unwrap();
-        let (top, bottom) = soft.split_at(usize::try_from(SOFT_FRAME_SIZE.0 * 4).unwrap());
-        assert_eq!(rows(&buffer), picture([&clear, &clear, top, bottom, &clear, &clear]));
+        assert_eq!(rows(&buffer), soft);
     }
 
     /// The buffer arrives as Swift's `passUnretained` hands it, with no retain of its own: the attach
@@ -566,5 +590,90 @@ mod tests {
         for padded in [alignment * 4, alignment * 16] {
             assert_eq!(attached(&engine, &pixel_buffer_over_rows(4, padded)), Ok(()), "a buffer whose rows are {padded} bytes apart attaches");
         }
+    }
+
+    /// Two layers attached by handle, each drawn by presents that alternate between the handles with no
+    /// attach between them: a present reads its own layer's live size, so once one layer is resized only its
+    /// own handle's present answers the outdated `Gpu`, the other's draws, and the resized one's next frame
+    /// draws. Each layer is resized in turn.
+    #[test]
+    fn two_layers_attached_by_handle_each_draw_into_their_own_through_presents_that_alternate() {
+        let engine = engine_on_a_device();
+        let layers = [layer_of_side(32.0), layer_of_side(32.0)];
+        let handles = layers.each_ref().map(|layer| layer_slot(&engine, layer).expect("the layer attaches in a slot of its own"));
+        assert_ne!(handles[0], handles[1], "each attach answers a slot of its own");
+        let outdated = Err(CraftError::gpu("the preview surface changed size or format; it is configured again, so the next frame draws"));
+        for (resized, other) in [(0, 1), (1, 0)] {
+            layers[resized].setBounds(CGRect { origin: CGPoint { x: 0.0, y: 0.0 }, size: CGSize { width: 24.0, height: 24.0 } });
+            assert_eq!(present_into(&engine, handles[other], "null"), Ok(Presented::Shown), "layer {other} draws at its own size");
+            assert_eq!(present_into(&engine, handles[resized], "null"), outdated, "layer {resized}'s own present answers its resize");
+            assert_eq!(present_into(&engine, handles[resized], "null"), Ok(Presented::Shown), "and its next frame draws");
+        }
+    }
+
+    /// Two pixel buffers attached by handle each hold their own present's pixels, read through their memory
+    /// right after the present answers, with no wait of the test's own: the opaque frame drawn through the
+    /// first handle is in the first buffer alone, and the soft one drawn through the second is in the second
+    /// alone, the first still holding the opaque one.
+    #[test]
+    fn two_pixel_buffers_attached_by_handle_each_hold_their_own_present_once_it_answers() {
+        let engine = engine_on_a_device();
+        let buffers = [(); 2].map(|()| pixel_buffer(4, 6, kCVPixelFormatType_32BGRA, true));
+        let handles = buffers.each_ref().map(|buffer| {
+            locked(buffer, CVPixelBufferLockFlags(0), |bytes, _, _| bytes.fill(9));
+            buffer_slot(&engine, buffer).expect("the buffer attaches in a slot of its own")
+        });
+        let unwritten = rows(&buffers[1]);
+        let [opaque, soft] = four_by_six_pictures().map(Vec::from);
+        assert_eq!(present_into(&engine, handles[0], "null"), Ok(Presented::Shown));
+        assert_eq!([rows(&buffers[0]), rows(&buffers[1])], [opaque.clone(), unwritten], "the first handle's frame is in the first buffer alone");
+        assert_eq!(present_into(&engine, handles[1], "\"soft\""), Ok(Presented::Shown));
+        assert_eq!([rows(&buffers[0]), rows(&buffers[1])], [opaque, soft], "the second handle's frame is in the second buffer alone");
+    }
+
+    /// One object, one slot, the default slot counted: a layer a handled slot holds is refused a second
+    /// handle and the default slot, and a layer the default slot holds is refused a handle, each with
+    /// `InvalidParams` naming the slot that holds it, and every refused attach gives its retain back. A pixel
+    /// buffer is known by its IOSurface, so a second buffer over the surface a slot holds is refused the same.
+    #[test]
+    fn an_object_another_slot_holds_is_refused_naming_that_slot() {
+        let engine = engine_on_a_device();
+        let (handled, default) = (layer_of_side(16.0), layer_of_side(16.0));
+        let first = layer_slot(&engine, &handled).expect("the layer attaches in a slot of its own");
+        assert_eq!(pollster::block_on(attach_metal_layer(engine.clone(), Retained::as_ptr(&default) as u64)), Ok(()));
+        let retains = || [handled.retainCount(), default.retainCount()];
+        let held = retains();
+        assert_eq!(layer_slot(&engine, &handled), Err(held_in(first)), "a second handle");
+        assert_eq!(pollster::block_on(attach_metal_layer(engine.clone(), Retained::as_ptr(&handled) as u64)), Err(held_in(first)), "the default slot");
+        let in_default = CraftError::invalid_params("the object is attached already, in the default slot");
+        assert_eq!(layer_slot(&engine, &default), Err(in_default), "a handle of the default slot's layer");
+        assert_eq!(retains(), held, "every refused attach gave its retain back");
+        let buffer = pixel_buffer(4, 6, kCVPixelFormatType_32BGRA, true);
+        let first = buffer_slot(&engine, &buffer).expect("the buffer attaches in a slot of its own");
+        let twin = pixel_buffer_over(&CVPixelBufferGetIOSurface(Some(&buffer)).expect("the buffer is made over an IOSurface"));
+        assert_eq!(buffer_slot(&engine, &twin), Err(held_in(first)), "a second buffer over the surface a slot holds");
+    }
+
+    /// After `suspend_gpu`, a layer's handle and a pixel buffer's both answer not held, and each object's
+    /// retain is back where it was before its attach; once the GPU is back, a new attach of each draws, the
+    /// buffer's frame read through its memory.
+    #[test]
+    fn after_a_suspend_both_handles_answer_not_held_each_retain_is_back_and_a_new_attach_draws() {
+        let engine = engine_on_a_device();
+        let (layer, buffer) = (layer_of_side(16.0), pixel_buffer(4, 6, kCVPixelFormatType_32BGRA, true));
+        let retains = || (layer.retainCount(), buffer.retain_count());
+        let before = retains();
+        let attach = || [layer_slot(&engine, &layer), buffer_slot(&engine, &buffer)].map(|handle| handle.expect("each attaches in a slot of its own"));
+        let drawn = |handles: [PreviewHandle; 2]| handles.map(|handle| present_into(&engine, handle, "null"));
+        let handles = attach();
+        assert_eq!(drawn(handles), [Ok(Presented::Shown), Ok(Presented::Shown)]);
+        assert_eq!(handles.map(|handle| holds(&engine, handle)), [Ok(true), Ok(true)]);
+        assert_eq!(pollster::block_on(engine.suspend_gpu()), Ok(()));
+        assert_eq!(handles.map(|handle| holds(&engine, handle)), [Ok(false), Ok(false)], "both handles answer not held");
+        assert_eq!(retains(), before, "every retain the attaches took is back");
+        assert_eq!(pollster::block_on(engine.resume_gpu()), Ok(None));
+        locked(&buffer, CVPixelBufferLockFlags(0), |bytes, _, _| bytes.fill(9));
+        assert_eq!(drawn(attach()), [Ok(Presented::Shown), Ok(Presented::Shown)], "a new attach of each draws");
+        assert_eq!(rows(&buffer), four_by_six_pictures()[0], "the new attach's frame is in the buffer's memory");
     }
 }
