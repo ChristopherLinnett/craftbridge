@@ -18,11 +18,14 @@ import io.github.christopherlinnett.craftbridge.ffi.core.GpuRefusal
 import io.github.christopherlinnett.craftbridge.ffi.core.NativeReply
 import io.github.christopherlinnett.craftbridge.ffi.core.PixelFormat
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewAlpha
+import io.github.christopherlinnett.craftbridge.ffi.core.PreviewHandle
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewTurn
 import io.github.christopherlinnett.craftbridge.ffi.core.ProgressListener
 import io.github.christopherlinnett.craftbridge.ffi.core.attachMetalLayer
+import io.github.christopherlinnett.craftbridge.ffi.core.attachMetalLayerSlot
 import io.github.christopherlinnett.craftbridge.ffi.core.attachMetalLayerWithTurn
 import io.github.christopherlinnett.craftbridge.ffi.core.attachPixelBuffer
+import io.github.christopherlinnett.craftbridge.ffi.core.attachPixelBufferSlot
 import io.github.christopherlinnett.craftbridge.ffi.core.attachPixelBufferWithTurn
 import io.github.christopherlinnett.craftbridge.ffi.core.craftErrorGpuRefusal
 import io.github.christopherlinnett.craftbridge.ffi.core.craftErrorMessage
@@ -239,11 +242,32 @@ internal val boundarySmokeChecks: List<Case> =
                                 )
                             },
                     )
-                for ((waited, made) in turns) {
+                // The handled calls, each refused before it reaches a slot: an attach into a slot of its own as
+                // its default form is, and a call naming a handle no engine of this process gave out as one of
+                // another engine's, in the core's words.
+                val foreign = PreviewHandle(ULong.MAX_VALUE, 0uL)
+                val anotherEngine = CraftException.InvalidParams("the preview handle names a slot of another engine")
+                val handled: List<Pair<Throwable?, suspend () -> Any>> =
+                    listOf(
+                        noAlphaWindow to
+                            suspend {
+                                called.made("Engine.attach_window_slot") {
+                                    boundary.attachWindowSlot(NO_SUCH_ID, PreviewAlpha.OPAQUE, unlessBusy)
+                                }
+                            },
+                        noLayer to suspend { called.made("attach_metal_layer_slot") { attachMetalLayerSlot(boundary, 0uL, unlessBusy) } },
+                        noBuffer to
+                            suspend { called.made("attach_pixel_buffer_slot") { attachPixelBufferSlot(boundary, 0uL, unlessBusy) } },
+                        anotherEngine to
+                            suspend { called.made("Engine.present_into") { boundary.presentInto(foreign, "{}", unlessBusy) } },
+                        anotherEngine to
+                            suspend { called.made("Engine.detach_preview_slot") { boundary.detachPreviewSlot(foreign, unlessBusy) } },
+                        anotherEngine to
+                            suspend { called.made("Engine.holds_preview_slot") { boundary.holdsPreviewSlot(foreign, unlessBusy) } },
+                    )
+                for ((waited, made) in turns + handled) {
                     val answered = runCatching { made() }.exceptionOrNull()
-                    require(
-                        answered?.toString() == waited?.toString(),
-                    ) { "a call that does not wait answered $answered, the call that waits $waited" }
+                    require(answered?.toString() == waited?.toString()) { "a call answered $answered, where $waited was due" }
                 }
 
                 // The GPU: an engine started for the CPU suspends and resumes, and the resume answers

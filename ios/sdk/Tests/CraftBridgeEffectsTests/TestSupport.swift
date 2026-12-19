@@ -70,6 +70,8 @@ final class FakeEngine: Engine, @unchecked Sendable {
     /// plain present reads it too and drops the answer, so a test that watches the moment a present arrives
     /// watches both.
     var presentedAnswer: @Sendable () async -> Presented = { .shown }
+    /// What an ending of the preview does once it has reached the engine and been recorded as `detachPreview`.
+    var ended: @Sendable () async -> Void = {}
     /// What a GPU suspend and resume throw, when a test sets it.
     var gpuRefusal: CraftError?
     /// What a GPU resume answers: nil is a device back, a note is the CPU's reason.
@@ -125,6 +127,13 @@ final class FakeEngine: Engine, @unchecked Sendable {
         try takes(turn)
         guard let holdsPreview else { throw CraftError.Internal(detail: "the engine is closed") }
         return holdsPreview
+    }
+
+    override func detachPreviewWithTurn(turn: PreviewTurn) async throws {
+        try takes(turn)
+        await asked.record("detachPreview", .null)
+        holdsPreview = false
+        await ended()
     }
 
     /// Records the turn a preview call took, and refuses one that does not wait while a job runs.

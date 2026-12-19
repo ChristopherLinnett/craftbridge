@@ -14,7 +14,8 @@ public final class EffectsEngine: Sendable {
     /// The owner of the engine's one preview slot, which every preview attaches its layer or buffer through.
     let previewTarget: PreviewTarget
 
-    /// The previews of this engine, each attaching its layer or buffer and presenting its frame as one step.
+    /// The previews of this engine, each attaching its layer or buffer and presenting its frame as one step, and the
+    /// ending of the preview, which gives the surface up between two previews and never inside one.
     let previewTurns = Turns()
 
     /// What the engine does with the GPU and with a running export when the app leaves the foreground:

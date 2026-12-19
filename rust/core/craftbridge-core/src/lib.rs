@@ -41,7 +41,7 @@ pub use gpu::{GpuChoice, GpuDevice, GpuFailure, Platform};
 pub use gpu_refusal::GpuRefusal;
 pub use journal::{JOURNAL_FILE, Recovery};
 pub use platform::memory::available_memory;
-pub use preview::{Surface, SurfaceMaker};
+pub use preview::{Attaching, Surface, SurfaceMaker};
 pub use surface::{Presented, PreviewAlpha, PreviewSurface, PreviewTexture};
 pub use tasks::TaskListener;
 

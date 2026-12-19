@@ -59,6 +59,13 @@ private actor Held {
     func presented(into drawn: ObjectIdentifier?) { presentedInto.append(drawn) }
 }
 
+/// What happened, in the order it happened.
+private actor Order {
+    private(set) var events: [String] = []
+
+    func add(_ event: String) { events.append(event) }
+}
+
 /// An engine over a stand-in no layer or buffer can be attached to, and its preview target, which gives way once
 /// before each attach, so another call has its chance to come between, and then records what it attached in
 /// `held`, or refuses it as `held` says.
@@ -550,6 +557,33 @@ private func words(_ call: () async throws -> Void) async -> String {
         #expect(
             drawn.count == 2 && Set(drawn.compactMap { $0 }) == [first.object, second.object],
             "a frame was drawn into the target of another call: \(drawn)")
+    }
+
+    /// An ending of the preview asked while a preview's attach is held is answered only after that preview's
+    /// present, which draws into the surface the attach made: the ending comes after the preview, never between
+    /// its attach and its present. The stand-in's attach asks for the ending and gives it every chance to enter
+    /// before the attach ends, and its present gives it every chance again, and answers by whether the engine
+    /// still holds a surface when it is done.
+    @Test func anEndingAskedDuringAPreviewsAttachWaitsForItsPresent() async throws {
+        let (fake, log) = (FakeEngine(), Order())
+        var engine: EffectsEngine?
+        var ending: Task<Void, any Error>?
+        let target = PreviewTarget(engine: fake) { _, _ in
+            ending = Task { try await engine?.endPreview() }
+            for _ in 0..<200 { await Task.yield() }
+            fake.holdsPreview = true
+        }
+        engine = EffectsEngine(engine: fake, host: FakeHost(), previewTarget: target)
+        fake.presentedAnswer = {
+            for _ in 0..<200 { await Task.yield() }
+            await log.add("presented")
+            return fake.holdsPreview == true ? .shown : .skipped
+        }
+        fake.ended = { await log.add("ended") }
+        let shown = try await engine?.previewShown(into: try pixelBuffer(width: 16, height: 13))
+        try await ending?.value
+        #expect(shown == .shown, "the ending took the surface between the attach and the present")
+        #expect(await log.events == ["presented", "ended"], "the ending was answered before the present")
     }
 
     /// A preview into a buffer attaches it on every call, the one the engine holds already included, where a

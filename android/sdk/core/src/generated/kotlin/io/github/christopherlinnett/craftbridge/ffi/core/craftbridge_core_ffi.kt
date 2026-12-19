@@ -736,9 +736,13 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer(
     ): Int
+    external fun uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer_slot(
+    ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer_with_turn(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_func_attach_pixel_buffer(
+    ): Int
+    external fun uniffi_craftbridge_core_ffi_checksum_func_attach_pixel_buffer_slot(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_func_attach_pixel_buffer_with_turn(
     ): Int
@@ -750,6 +754,8 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_detach_preview(
     ): Int
+    external fun uniffi_craftbridge_core_ffi_checksum_method_engine_detach_preview_slot(
+    ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_detach_preview_with_turn(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_frame(
@@ -758,11 +764,15 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_has_preview_surface_with_turn(
     ): Int
+    external fun uniffi_craftbridge_core_ffi_checksum_method_engine_holds_preview_slot(
+    ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_listen_for_tasks(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_mcp(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_present(
+    ): Int
+    external fun uniffi_craftbridge_core_ffi_checksum_method_engine_present_into(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_present_shown(
     ): Int
@@ -785,6 +795,8 @@ internal object IntegrityCheckingUniffiLib {
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_suspend_gpu(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_attach_window(
+    ): Int
+    external fun uniffi_craftbridge_core_ffi_checksum_method_engine_attach_window_slot(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_engine_attach_window_with_alpha(
     ): Int
@@ -840,6 +852,8 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_detach_preview(`ptr`: Long,
     ): Long
+    external fun uniffi_craftbridge_core_ffi_fn_method_engine_detach_preview_slot(`ptr`: Long,`handle`: RustBuffer.ByValue,`turn`: RustBuffer.ByValue,
+    ): Long
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_detach_preview_with_turn(`ptr`: Long,`turn`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_frame(`ptr`: Long,`params`: RustBuffer.ByValue,`format`: RustBuffer.ByValue,
@@ -848,11 +862,15 @@ internal object UniffiLib {
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_has_preview_surface_with_turn(`ptr`: Long,`turn`: RustBuffer.ByValue,
     ): Long
+    external fun uniffi_craftbridge_core_ffi_fn_method_engine_holds_preview_slot(`ptr`: Long,`handle`: RustBuffer.ByValue,`turn`: RustBuffer.ByValue,
+    ): Long
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_listen_for_tasks(`ptr`: Long,`listener`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_mcp(`ptr`: Long,`line`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_present(`ptr`: Long,`params`: RustBuffer.ByValue,
+    ): Long
+    external fun uniffi_craftbridge_core_ffi_fn_method_engine_present_into(`ptr`: Long,`handle`: RustBuffer.ByValue,`params`: RustBuffer.ByValue,`turn`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_present_shown(`ptr`: Long,`params`: RustBuffer.ByValue,
     ): Long
@@ -875,6 +893,8 @@ internal object UniffiLib {
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_suspend_gpu(`ptr`: Long,
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_attach_window(`ptr`: Long,`id`: Long,
+    ): Long
+    external fun uniffi_craftbridge_core_ffi_fn_method_engine_attach_window_slot(`ptr`: Long,`id`: Long,`alpha`: RustBuffer.ByValue,`turn`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_method_engine_attach_window_with_alpha(`ptr`: Long,`id`: Long,`alpha`: RustBuffer.ByValue,
     ): Long
@@ -914,9 +934,13 @@ internal object UniffiLib {
     ): RustBuffer.ByValue
     external fun uniffi_craftbridge_core_ffi_fn_func_attach_metal_layer(`engine`: Long,`layer`: Long,
     ): Long
+    external fun uniffi_craftbridge_core_ffi_fn_func_attach_metal_layer_slot(`engine`: Long,`layer`: Long,`turn`: RustBuffer.ByValue,
+    ): Long
     external fun uniffi_craftbridge_core_ffi_fn_func_attach_metal_layer_with_turn(`engine`: Long,`layer`: Long,`turn`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_func_attach_pixel_buffer(`engine`: Long,`buffer`: Long,
+    ): Long
+    external fun uniffi_craftbridge_core_ffi_fn_func_attach_pixel_buffer_slot(`engine`: Long,`buffer`: Long,`turn`: RustBuffer.ByValue,
     ): Long
     external fun uniffi_craftbridge_core_ffi_fn_func_attach_pixel_buffer_with_turn(`engine`: Long,`buffer`: Long,`turn`: RustBuffer.ByValue,
     ): Long
@@ -1050,13 +1074,19 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_func_craft_error_message() and 0xFFFF) != 64800) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer() and 0xFFFF) != 10935) {
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer() and 0xFFFF) != 51666) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer_slot() and 0xFFFF) != 4458) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer_with_turn() and 0xFFFF) != 11034) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_craftbridge_core_ffi_checksum_func_attach_pixel_buffer() and 0xFFFF) != 64215) {
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_func_attach_pixel_buffer() and 0xFFFF) != 64530) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_func_attach_pixel_buffer_slot() and 0xFFFF) != 17388) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_func_attach_pixel_buffer_with_turn() and 0xFFFF) != 43528) {
@@ -1071,7 +1101,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_canceltoken_is_cancelled() and 0xFFFF) != 19283) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_detach_preview() and 0xFFFF) != 24857) {
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_detach_preview() and 0xFFFF) != 52156) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_detach_preview_slot() and 0xFFFF) != 39469) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_detach_preview_with_turn() and 0xFFFF) != 41628) {
@@ -1080,10 +1113,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_frame() and 0xFFFF) != 23683) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_has_preview_surface() and 0xFFFF) != 29847) {
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_has_preview_surface() and 0xFFFF) != 2006) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_has_preview_surface_with_turn() and 0xFFFF) != 45653) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_holds_preview_slot() and 0xFFFF) != 45687) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_listen_for_tasks() and 0xFFFF) != 37222) {
@@ -1092,7 +1128,10 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_mcp() and 0xFFFF) != 14783) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_present() and 0xFFFF) != 44545) {
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_present() and 0xFFFF) != 49366) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_present_into() and 0xFFFF) != 17054) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_present_shown() and 0xFFFF) != 19799) {
@@ -1122,10 +1161,13 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_shut_down() and 0xFFFF) != 47141) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_suspend_gpu() and 0xFFFF) != 32763) {
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_suspend_gpu() and 0xFFFF) != 39362) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_attach_window() and 0xFFFF) != 60864) {
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_attach_window() and 0xFFFF) != 58494) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_attach_window_slot() and 0xFFFF) != 19232) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_attach_window_with_alpha() and 0xFFFF) != 2435) {
@@ -1956,11 +1998,17 @@ public object FfiConverterTypeCancelToken: FfiConverter<CancelToken, Long> {
 public interface EngineInterface {
     
     /**
-     * Give up the preview surface the app attached, if one is: after this the `present` is the same empty
-     * answer it was before the attach, and detaching nothing answers `Ok`. Like every call it waits its
-     * turn, so ending a preview waits behind a running export.
+     * Give up the default slot's preview surface, if one is attached: after this the `present` is the
+     * same empty answer it was before the attach, and detaching nothing answers `Ok`. Like every call it
+     * waits its turn, so ending a preview waits behind a running export.
      */
     suspend fun `detachPreview`()
+    
+    /**
+     * Give up the surface of the slot `handle` names, as [`Engine::detach_preview_with_turn`] gives up the
+     * default slot's, and leave every other slot as it is ([`PreviewHandle`]).
+     */
+    suspend fun `detachPreviewSlot`(`handle`: PreviewHandle, `turn`: PreviewTurn)
     
     /**
      * [`Engine::detach_preview`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
@@ -1974,9 +2022,9 @@ public interface EngineInterface {
     suspend fun `frame`(`params`: kotlin.String, `format`: PixelFormat): FrameBytes
     
     /**
-     * Answer whether the engine holds a preview surface: from an `attach` of the app's layer or
-     * window until `detach_preview` gives it up, or the GPU goes with it — suspended for the
-     * background, or lost. A preview call skips its attach only while this answers yes and the
+     * Answer whether the engine holds a preview surface in its default slot: from an `attach` of the
+     * app's layer or window until `detach_preview` gives it up, or the GPU goes with it — suspended for
+     * the background, or lost. A preview call skips its attach only while this answers yes and the
      * surface held is its own, so one question, asked of the engine that holds the answer, serves
      * both bindings; neither keeps a copy of the fact of its own.
      */
@@ -1986,6 +2034,13 @@ public interface EngineInterface {
      * [`Engine::has_preview_surface`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
      */
     suspend fun `hasPreviewSurfaceWithTurn`(`turn`: PreviewTurn): kotlin.Boolean
+    
+    /**
+     * Answer whether the slot `handle` names holds its surface, as [`Engine::has_preview_surface_with_turn`]
+     * answers for the default slot, and no once the object behind it is gone, without throwing for that
+     * ([`PreviewHandle`]).
+     */
+    suspend fun `holdsPreviewSlot`(`handle`: PreviewHandle, `turn`: PreviewTurn): kotlin.Boolean
     
     /**
      * Tell `listener` of each background task that lands from now on, in place of the listener told so far,
@@ -2001,7 +2056,7 @@ public interface EngineInterface {
     suspend fun `mcp`(`line`: kotlin.String): kotlin.String?
     
     /**
-     * Draw one frame on the preview surface the app attached, and show it: the parameters are the app's
+     * Draw one frame on the default slot's preview surface, and show it: the parameters are the app's
      * `present` call's, and the frame waits its turn behind a running export as every call does. With no
      * device it throws the `Gpu` an attach throws, and with a device and nothing attached `Gpu` with `no
      * surface`; a surface lost or changed mid-preview throws
@@ -2009,6 +2064,14 @@ public interface EngineInterface {
      * again or a new one is attached.
      */
     suspend fun `present`(`params`: kotlin.String)
+    
+    /**
+     * Draw one frame into the slot `handle` names, as [`Engine::present_shown_with_turn`] draws into the
+     * default slot, and answer what that slot's surface did with it: every answer of that call is this
+     * one's, for this slot alone. [`PreviewHandle`] says what a slot is, and what a handle answers once its
+     * surface was let go or when it names another engine's slot.
+     */
+    suspend fun `presentInto`(`handle`: PreviewHandle, `params`: kotlin.String, `turn`: PreviewTurn): Presented
     
     /**
      * Draw one frame as [`Engine::present`] does, and answer what the surface did with it: `Shown` when the
@@ -2087,9 +2150,9 @@ public interface EngineInterface {
     suspend fun `shutDown`()
     
     /**
-     * Give the GPU up for the background: the engine drops its device and the preview surface, so
-     * once this answers nothing is submitted to the GPU until [`Engine::resume_gpu`], and every
-     * render answers on the CPU. It waits its turn as every call does, so one made during an export
+     * Give the GPU up for the background: the engine drops its device and every slot's preview
+     * surface, so once this answers nothing is submitted to the GPU until [`Engine::resume_gpu`], and
+     * every render answers on the CPU. It waits its turn as every call does, so one made during an export
      * answers once the export has ended, which renders on its device until then. Suspending twice is
      * not an error; a closed engine throws `Internal`.
      */
@@ -2099,11 +2162,21 @@ public interface EngineInterface {
      * Attach as the preview surface the window the `id` names — the id the JNI call handed out for the
      * app's `Surface` (plan §20). The window leaves the table when the attach begins: after a failed one
      * it is back under its own id, so a retry and a release both still hold; after a successful one its
-     * keep passes to the engine's surface, and [`Self::detach_preview`] gives it up. An id the table
-     * does not hold is `NotFound`, and on a platform with no Android window every call answers
-     * `Unsupported`.
+     * keep passes to the engine's surface, in the engine's default slot, and [`Self::detach_preview`]
+     * gives it up. An id the table does not hold is `NotFound`, a window another slot of the engine holds
+     * is refused with `InvalidParams` naming that slot, and on a platform with no Android window every call
+     * answers `Unsupported`.
      */
     suspend fun `attachWindow`(`id`: kotlin.Long)
+    
+    /**
+     * [`Self::attach_window_with_turn`] into a new preview slot of the window's own, beside the default
+     * slot: it answers the slot's [`PreviewHandle`], which [`Self::present_into`],
+     * [`Self::detach_preview_slot`] and [`Self::holds_preview_slot`] name. Every refusal and platform answer
+     * of that call is this one's, and a refused one makes no slot. Its holding check answers no once the
+     * window is gone, its consumer let go by the app.
+     */
+    suspend fun `attachWindowSlot`(`id`: kotlin.Long, `alpha`: PreviewAlpha, `turn`: PreviewTurn): PreviewHandle
     
     /**
      * Attach the window the `id` names as the engine's preview surface, as [`Self::attach_window`]
@@ -2239,9 +2312,9 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
 
     
     /**
-     * Give up the preview surface the app attached, if one is: after this the `present` is the same empty
-     * answer it was before the attach, and detaching nothing answers `Ok`. Like every call it waits its
-     * turn, so ending a preview waits behind a running export.
+     * Give up the default slot's preview surface, if one is attached: after this the `present` is the
+     * same empty answer it was before the attach, and detaching nothing answers `Ok`. Like every call it
+     * waits its turn, so ending a preview waits behind a running export.
      */
     @Throws(CraftException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
@@ -2251,6 +2324,34 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
             UniffiLib.uniffi_craftbridge_core_ffi_fn_method_engine_detach_preview(
                 uniffiHandle,
                 
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_poll_void(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_complete_void(future, continuation) },
+        { future -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_free_void(future) },
+        // lift function
+        { },
+        
+        // Error FFI converter
+        CraftException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * Give up the surface of the slot `handle` names, as [`Engine::detach_preview_with_turn`] gives up the
+     * default slot's, and leave every other slot as it is ([`PreviewHandle`]).
+     */
+    @Throws(CraftException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `detachPreviewSlot`(`handle`: PreviewHandle, `turn`: PreviewTurn) {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_craftbridge_core_ffi_fn_method_engine_detach_preview_slot(
+                uniffiHandle,
+                
+        FfiConverterTypePreviewHandle.lower(`handle`),
+        FfiConverterTypePreviewTurn.lower(`turn`),
             )
         },
         { future, callback, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_poll_void(future, callback, continuation) },
@@ -2319,9 +2420,9 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
 
     
     /**
-     * Answer whether the engine holds a preview surface: from an `attach` of the app's layer or
-     * window until `detach_preview` gives it up, or the GPU goes with it — suspended for the
-     * background, or lost. A preview call skips its attach only while this answers yes and the
+     * Answer whether the engine holds a preview surface in its default slot: from an `attach` of the
+     * app's layer or window until `detach_preview` gives it up, or the GPU goes with it — suspended for
+     * the background, or lost. A preview call skips its attach only while this answers yes and the
      * surface held is its own, so one question, asked of the engine that holds the answer, serves
      * both bindings; neither keeps a copy of the fact of its own.
      */
@@ -2357,6 +2458,34 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
             UniffiLib.uniffi_craftbridge_core_ffi_fn_method_engine_has_preview_surface_with_turn(
                 uniffiHandle,
                 
+        FfiConverterTypePreviewTurn.lower(`turn`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_poll_i8(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_complete_i8(future, continuation) },
+        { future -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_free_i8(future) },
+        // lift function
+        { FfiConverterBoolean.lift(it) },
+        // Error FFI converter
+        CraftException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * Answer whether the slot `handle` names holds its surface, as [`Engine::has_preview_surface_with_turn`]
+     * answers for the default slot, and no once the object behind it is gone, without throwing for that
+     * ([`PreviewHandle`]).
+     */
+    @Throws(CraftException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `holdsPreviewSlot`(`handle`: PreviewHandle, `turn`: PreviewTurn) : kotlin.Boolean {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_craftbridge_core_ffi_fn_method_engine_holds_preview_slot(
+                uniffiHandle,
+                
+        FfiConverterTypePreviewHandle.lower(`handle`),
         FfiConverterTypePreviewTurn.lower(`turn`),
             )
         },
@@ -2426,7 +2555,7 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
 
     
     /**
-     * Draw one frame on the preview surface the app attached, and show it: the parameters are the app's
+     * Draw one frame on the default slot's preview surface, and show it: the parameters are the app's
      * `present` call's, and the frame waits its turn behind a running export as every call does. With no
      * device it throws the `Gpu` an attach throws, and with a device and nothing attached `Gpu` with `no
      * surface`; a surface lost or changed mid-preview throws
@@ -2450,6 +2579,36 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
         // lift function
         { },
         
+        // Error FFI converter
+        CraftException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * Draw one frame into the slot `handle` names, as [`Engine::present_shown_with_turn`] draws into the
+     * default slot, and answer what that slot's surface did with it: every answer of that call is this
+     * one's, for this slot alone. [`PreviewHandle`] says what a slot is, and what a handle answers once its
+     * surface was let go or when it names another engine's slot.
+     */
+    @Throws(CraftException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `presentInto`(`handle`: PreviewHandle, `params`: kotlin.String, `turn`: PreviewTurn) : Presented {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_craftbridge_core_ffi_fn_method_engine_present_into(
+                uniffiHandle,
+                
+        FfiConverterTypePreviewHandle.lower(`handle`),
+        FfiConverterString.lower(`params`),
+        FfiConverterTypePreviewTurn.lower(`turn`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypePresented.lift(it) },
         // Error FFI converter
         CraftException.ErrorHandler,
     )
@@ -2714,9 +2873,9 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
 
     
     /**
-     * Give the GPU up for the background: the engine drops its device and the preview surface, so
-     * once this answers nothing is submitted to the GPU until [`Engine::resume_gpu`], and every
-     * render answers on the CPU. It waits its turn as every call does, so one made during an export
+     * Give the GPU up for the background: the engine drops its device and every slot's preview
+     * surface, so once this answers nothing is submitted to the GPU until [`Engine::resume_gpu`], and
+     * every render answers on the CPU. It waits its turn as every call does, so one made during an export
      * answers once the export has ended, which renders on its device until then. Suspending twice is
      * not an error; a closed engine throws `Internal`.
      */
@@ -2746,9 +2905,10 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
      * Attach as the preview surface the window the `id` names — the id the JNI call handed out for the
      * app's `Surface` (plan §20). The window leaves the table when the attach begins: after a failed one
      * it is back under its own id, so a retry and a release both still hold; after a successful one its
-     * keep passes to the engine's surface, and [`Self::detach_preview`] gives it up. An id the table
-     * does not hold is `NotFound`, and on a platform with no Android window every call answers
-     * `Unsupported`.
+     * keep passes to the engine's surface, in the engine's default slot, and [`Self::detach_preview`]
+     * gives it up. An id the table does not hold is `NotFound`, a window another slot of the engine holds
+     * is refused with `InvalidParams` naming that slot, and on a platform with no Android window every call
+     * answers `Unsupported`.
      */
     @Throws(CraftException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
@@ -2767,6 +2927,37 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
         // lift function
         { },
         
+        // Error FFI converter
+        CraftException.ErrorHandler,
+    )
+    }
+
+    
+    /**
+     * [`Self::attach_window_with_turn`] into a new preview slot of the window's own, beside the default
+     * slot: it answers the slot's [`PreviewHandle`], which [`Self::present_into`],
+     * [`Self::detach_preview_slot`] and [`Self::holds_preview_slot`] name. Every refusal and platform answer
+     * of that call is this one's, and a refused one makes no slot. Its holding check answers no once the
+     * window is gone, its consumer let go by the app.
+     */
+    @Throws(CraftException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+    override suspend fun `attachWindowSlot`(`id`: kotlin.Long, `alpha`: PreviewAlpha, `turn`: PreviewTurn) : PreviewHandle {
+        return uniffiRustCallAsync(
+        callWithHandle { uniffiHandle ->
+            UniffiLib.uniffi_craftbridge_core_ffi_fn_method_engine_attach_window_slot(
+                uniffiHandle,
+                
+        FfiConverterLong.lower(`id`),
+        FfiConverterTypePreviewAlpha.lower(`alpha`),
+        FfiConverterTypePreviewTurn.lower(`turn`),
+            )
+        },
+        { future, callback, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypePreviewHandle.lift(it) },
         // Error FFI converter
         CraftException.ErrorHandler,
     )
@@ -4034,6 +4225,44 @@ public object FfiConverterTypeFrameBytes: FfiConverterRustBuffer<FrameBytes> {
 
 
 
+data class PreviewHandle (
+    var `engine`: kotlin.ULong
+    , 
+    var `slot`: kotlin.ULong
+    
+){
+    
+
+    
+
+    
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePreviewHandle: FfiConverterRustBuffer<PreviewHandle> {
+    override fun read(buf: ByteBuffer): PreviewHandle {
+        return PreviewHandle(
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+        )
+    }
+
+    override fun allocationSize(value: PreviewHandle) = (
+            FfiConverterULong.allocationSize(value.`engine`) +
+            FfiConverterULong.allocationSize(value.`slot`)
+    )
+
+    override fun write(value: PreviewHandle, buf: ByteBuffer) {
+            FfiConverterULong.write(value.`engine`, buf)
+            FfiConverterULong.write(value.`slot`, buf)
+    }
+}
+
+
+
 /**
  * What the engine's start did about the pending-export journal it found, as the core reports it
  * ([`craftbridge_core::Recovery`]) with every path as text: Swift and Kotlin hold paths as strings.
@@ -4906,12 +5135,13 @@ public object FfiConverterSequenceTypeRecoveryNote: FfiConverterRustBuffer<List<
          * Attach the app's `CAMetalLayer` as the engine's preview surface (plan §20): Swift passes
          * `Unmanaged.passUnretained(layer).toOpaque()` as an integer, this takes a retain of its own for as long
          * as the layer is attached, and the engine draws every later frame onto the layer for Core Animation to
-         * show (see [`Engine::present`]). Attaching replaces whatever surface was previewed;
-         * [`Engine::detach_preview`] gives this one up.
+         * show (see [`Engine::present`]). It takes the engine's default slot, replacing whatever surface the slot
+         * held; [`Engine::detach_preview`] gives this one up.
          *
-         * A null pointer is refused with `InvalidParams`. Any other address must name a live `CAMetalLayer`,
-         * which the caller keeps alive until the call answers: the address alone keeps nothing, and a stale one
-         * cannot be told from a live one. On a platform with no Core Animation every call answers `Unsupported`.
+         * A null pointer is refused with `InvalidParams`, and so is a layer another slot of the engine holds,
+         * naming that slot. Any other address must name a live `CAMetalLayer`, which the caller keeps alive until
+         * the call answers: the address alone keeps nothing, and a stale one cannot be told from a live one. On a
+         * platform with no Core Animation every call answers `Unsupported`.
          *
          * [`Engine::present`]: crate::Engine::present
          */
@@ -4928,6 +5158,31 @@ public object FfiConverterSequenceTypeRecoveryNote: FfiConverterRustBuffer<List<
         // lift function
         { },
         
+        // Error FFI converter
+        CraftException.ErrorHandler,
+    )
+    }
+
+        /**
+         * [`attach_metal_layer_with_turn`] into a new preview slot of the layer's own, beside the default slot: it
+         * answers the slot's [`PreviewHandle`], which [`Engine::present_into`], [`Engine::detach_preview_slot`] and
+         * [`Engine::holds_preview_slot`] name. Every refusal and platform answer of that call is this one's, and a
+         * refused one makes no slot. The layer is held, as the default slot holds it, until its slot lets the
+         * surface go.
+         */
+    @Throws(CraftException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+     suspend fun `attachMetalLayerSlot`(`engine`: Engine, `layer`: kotlin.ULong, `turn`: PreviewTurn) : PreviewHandle {
+        return uniffiRustCallAsync(
+        UniffiLib.uniffi_craftbridge_core_ffi_fn_func_attach_metal_layer_slot(
+        FfiConverterTypeEngine.lower(`engine`),
+        FfiConverterULong.lower(`layer`),
+        FfiConverterTypePreviewTurn.lower(`turn`),),
+        { future, callback, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypePreviewHandle.lift(it) },
         // Error FFI converter
         CraftException.ErrorHandler,
     )
@@ -4965,19 +5220,21 @@ public object FfiConverterSequenceTypeRecoveryNote: FfiConverterRustBuffer<List<
          * device has dropped it.
          *
          * A null pointer, a buffer that is not `kCVPixelFormatType_32BGRA` and one with no IOSurface are refused
-         * with `InvalidParams` before the engine is asked, each naming what it lacks. One whose IOSurface Metal
-         * cannot draw into — a side longer than the device draws, or rows Metal cannot address — is refused once
-         * the engine runs the attach and reads its device, with `Gpu` naming why, whose reason is
+         * with `InvalidParams` before the engine is asked, each naming what it lacks, and a buffer whose IOSurface
+         * another slot of the engine holds is refused with `InvalidParams` naming that slot. One whose IOSurface
+         * Metal cannot draw into — a side longer than the device draws, or rows Metal cannot address — is refused
+         * once the engine runs the attach and reads its device, with `Gpu` naming why, whose reason is
          * `SurfaceRefused`: the engine has let go of the surface it held by then, as every attach it runs does,
          * so `InvalidParams` always means the attach ran nothing. Any other address must name a live
          * `CVPixelBuffer`, which the caller keeps alive until the call answers: the address alone keeps nothing,
          * and a stale one cannot be told from a live one. An engine with no device answers `Gpu`, as every attach
          * does, and on a platform with no Core Video every call answers `Unsupported`.
          *
-         * The engine's one preview slot has one owner. Where an app previews through the SDK's preview target,
-         * that target owns the slot and remembers what it attached, so this export is not called beside it on
-         * the same engine: the buffer would take the slot the target believes it holds, and the target's next
-         * preview of the layer it remembers would draw into this buffer instead.
+         * It takes the engine's default slot, which has one owner. Where an app previews through the SDK's preview
+         * target, that target owns the default slot and remembers what it attached, so this export is not called
+         * beside it on the same engine: the buffer would take the slot the target believes it holds, and the
+         * target's next preview of the layer it remembers would draw into this buffer instead. A caller beside the
+         * target attaches into a slot of its own, with [`attach_pixel_buffer_slot`].
          *
          * [`Engine::present`]: crate::Engine::present
          * [`Engine::detach_preview`]: crate::Engine::detach_preview
@@ -4995,6 +5252,31 @@ public object FfiConverterSequenceTypeRecoveryNote: FfiConverterRustBuffer<List<
         // lift function
         { },
         
+        // Error FFI converter
+        CraftException.ErrorHandler,
+    )
+    }
+
+        /**
+         * [`attach_pixel_buffer_with_turn`] into a new preview slot of the buffer's own, beside the default slot: it
+         * answers the slot's [`PreviewHandle`], which [`Engine::present_into`], [`Engine::detach_preview_slot`] and
+         * [`Engine::holds_preview_slot`] name. Every refusal and platform answer of that call is this one's, and a
+         * refused one makes no slot. The buffer is held, as the default slot holds it, until its slot lets the
+         * target go.
+         */
+    @Throws(CraftException::class)
+    @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
+     suspend fun `attachPixelBufferSlot`(`engine`: Engine, `buffer`: kotlin.ULong, `turn`: PreviewTurn) : PreviewHandle {
+        return uniffiRustCallAsync(
+        UniffiLib.uniffi_craftbridge_core_ffi_fn_func_attach_pixel_buffer_slot(
+        FfiConverterTypeEngine.lower(`engine`),
+        FfiConverterULong.lower(`buffer`),
+        FfiConverterTypePreviewTurn.lower(`turn`),),
+        { future, callback, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_poll_rust_buffer(future, callback, continuation) },
+        { future, continuation -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_complete_rust_buffer(future, continuation) },
+        { future -> UniffiLib.ffi_craftbridge_core_ffi_rust_future_free_rust_buffer(future) },
+        // lift function
+        { FfiConverterTypePreviewHandle.lift(it) },
         // Error FFI converter
         CraftException.ErrorHandler,
     )

@@ -253,12 +253,14 @@ extension EffectsEngine {
     }
 
     /// Ends the preview: the engine gives its surface up, and the next preview attaches its layer or buffer
-    /// afresh. Ending a preview nobody started is not an error. The ending takes `turn`, as ``PreviewTurn`` says.
+    /// afresh. Ending a preview nobody started is not an error. The ending is a step of the same turns as the
+    /// previews, so it comes before or after another preview's attach and present, never between them, and it
+    /// takes `turn`, as ``PreviewTurn`` says, so it is refused as busy behind a long job as they are.
     ///
     /// - Throws: ``CraftError/Internal(detail:)`` when the engine has been shut down.
     @MainActor
     public func endPreview(turn: PreviewTurn = .inOrder) async throws {
-        try await previewTarget.detach(turn: turn)
+        try await previewTurns.attempt(on: turn, of: handle) { try await self.previewTarget.detach(turn: turn) }
     }
 
     /// Fits a preview of `comp` — the active composition when left out — at `time` — the current time when

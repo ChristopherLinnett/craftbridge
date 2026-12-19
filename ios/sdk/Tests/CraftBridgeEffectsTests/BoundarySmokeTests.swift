@@ -248,6 +248,41 @@ struct BoundarySmokeTests {
             }
         }
 
+        // The handled calls. Each attach into a slot of its own is refused as its default form is, and a handle
+        // no engine of this process gave out is refused by each call that names one before it reaches a slot.
+        await #expect(throws: CraftError.Unsupported(detail: noWindow)) {
+            _ = try await calls.made("Engine.attach_window_slot") {
+                try await engine.attachWindowSlot(id: 999_999, alpha: .opaque, turn: .inOrder)
+            }
+        }
+        await #expect(throws: CraftError.InvalidParams(detail: "that pointer names no layer")) {
+            _ = try await calls.made("attach_metal_layer_slot") {
+                try await attachMetalLayerSlot(engine: engine, layer: 0, turn: .inOrder)
+            }
+        }
+        await #expect(throws: CraftError.InvalidParams(detail: "that pointer names no pixel buffer")) {
+            _ = try await calls.made("attach_pixel_buffer_slot") {
+                try await attachPixelBufferSlot(engine: engine, buffer: 0, turn: .inOrder)
+            }
+        }
+        let foreign = PreviewHandle(engine: .max, slot: 0)
+        let anotherEngine = CraftError.InvalidParams(detail: "the preview handle names a slot of another engine")
+        await #expect(throws: anotherEngine) {
+            _ = try await calls.made("Engine.present_into") {
+                try await engine.presentInto(handle: foreign, params: "{}", turn: .inOrder)
+            }
+        }
+        await #expect(throws: anotherEngine) {
+            try await calls.made("Engine.detach_preview_slot") {
+                try await engine.detachPreviewSlot(handle: foreign, turn: .inOrder)
+            }
+        }
+        await #expect(throws: anotherEngine) {
+            _ = try await calls.made("Engine.holds_preview_slot") {
+                try await engine.holdsPreviewSlot(handle: foreign, turn: .inOrder)
+            }
+        }
+
         // The GPU: an engine started for the CPU suspends and resumes, and the resume answers the
         // CPU's own reason, which is what the core says it answers when no device came.
         try await calls.made("Engine.suspend_gpu") { try await engine.suspendGpu() }
