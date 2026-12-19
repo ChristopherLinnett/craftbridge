@@ -367,6 +367,9 @@ pub struct PreviewSurface<S: Swapchain = Box<dyn Swapchain + Send>> {
     /// How long a configure is waited for: [`CONFIGURE_BOUND`], which a test lengthens to tell a call
     /// that waits a bound of its own for a configure from one that waits only the configure's.
     configure_bound: Duration,
+    /// A configure's failure that a question which does not wait took ([`Self::gone`]), kept for the next
+    /// call that waits for the configure, as though that call had taken it.
+    unread_failure: Option<CraftError>,
 }
 
 impl<S: Swapchain + Send + 'static> PreviewSurface<S> {
@@ -395,8 +398,17 @@ impl<S: Swapchain + Send + 'static> PreviewSurface<S> {
         let choice = Choice::from_capabilities_with_alpha(platform, &swapchain.capabilities(adapter), alpha)?;
         let blit = Blit::new_with_alpha(device, choice.format, choice.output, alpha)?;
         let max_side = device.limits().max_texture_dimension_2d;
-        let mut surface =
-            Self { swapchain: Holding::InHand(swapchain), choice, blit, size, max_side, configured_at: None, lost: false, configure_bound: CONFIGURE_BOUND };
+        let mut surface = Self {
+            swapchain: Holding::InHand(swapchain),
+            choice,
+            blit,
+            size,
+            max_side,
+            configured_at: None,
+            lost: false,
+            configure_bound: CONFIGURE_BOUND,
+            unread_failure: None,
+        };
         // A configure the platform holds past its bound leaves the surface attached, and its presents
         // skip until the platform answers.
         surface.reconfigure(device)?;
@@ -471,11 +483,20 @@ impl<S: Swapchain + Send + 'static> PreviewSurface<S> {
     /// only looked at after, so no call waits on the platform for one configure longer than
     /// [`CONFIGURE_BOUND`], and the calls after the one that began it do not wait for it at all.
     fn settled(&mut self) -> Result<bool> {
+        if let Some(failed) = self.unread_failure.take() {
+            return Err(failed);
+        }
+        self.answered(|until| until.saturating_duration_since(Instant::now()))
+    }
+
+    /// Take a configure's answer once it has come within the wait `wait` gives from its deadline, as
+    /// [`Self::settled`] says: a zero wait takes an answer already sent and waits for none.
+    fn answered(&mut self, wait: impl FnOnce(Instant) -> Duration) -> Result<bool> {
         let Holding::Configuring { answer, until, size } = &self.swapchain else {
             return if matches!(self.swapchain, Holding::InHand(_)) { Ok(true) } else { Err(Fault::Lost.error()) };
         };
         let size = *size;
-        match answer.recv_timeout(until.saturating_duration_since(Instant::now())) {
+        match answer.recv_timeout(wait(*until)) {
             Ok((swapchain, configured)) => {
                 self.swapchain = Holding::InHand(swapchain);
                 configured?;
@@ -494,10 +515,16 @@ impl<S: Swapchain + Send + 'static> PreviewSurface<S> {
     }
 
     /// Whether the object behind the surface is gone: the surface found lost, gone with a configure that
-    /// never handed it back, or gone as the platform's swapchain says ([`Swapchain::gone`]). A surface the
-    /// platform holds for a configure is not asked, so the question never waits on the platform, and it
-    /// reads as not gone.
-    pub fn gone(&self) -> bool {
+    /// never handed it back, or gone as the platform's swapchain says ([`Swapchain::gone`]). A configure's
+    /// answer already sent is taken first, without waiting, and a failure it carries is kept for the next
+    /// call that waits for the configure, which answers it. A surface the platform still holds for a
+    /// configure is not asked, so the question never waits on the platform, and it reads as not gone.
+    pub fn gone(&mut self) -> bool {
+        if matches!(self.swapchain, Holding::Configuring { .. })
+            && let Err(failed) = self.answered(|_| Duration::ZERO)
+        {
+            self.unread_failure = Some(failed);
+        }
         self.lost
             || match &self.swapchain {
                 Holding::InHand(swapchain) => swapchain.gone(),
@@ -1216,6 +1243,26 @@ pub(crate) mod tests {
             refusal(answer) == Some(GpuRefusal::DeviceError)
         });
         assert!(refused, "the configure's late failure never refused a present as DeviceError");
+    }
+
+    /// The gone question takes a configure's answer already sent, without waiting for one not yet sent: a
+    /// configure answered past the bound for an object since gone reads as gone with no present between, and
+    /// one answered with a device error still refuses the next present as `DeviceError`.
+    #[test]
+    fn the_gone_question_reads_a_configure_s_late_answer() {
+        let rig = rig();
+        let (gone, platform, mut surface) = resized_while_held(&rig, []);
+        assert!(!surface.gone(), "a surface the platform holds read as gone");
+        gone.set_gone();
+        platform.open();
+        assert!(eventually(|| surface.gone()), "the configure's answer, sent, was never read");
+        let (failing, platform, mut surface) = resized_while_held(&rig, []);
+        failing.refuse_configures(Some(rig.device.clone()));
+        platform.open();
+        let taken = eventually(|| !surface.gone() && matches!(surface.swapchain, Holding::InHand(_)));
+        assert!(taken, "the configure's answer, sent, was never read");
+        failing.refuse_configures(None);
+        assert_eq!(refusal(present_on(&rig, &mut surface)), Some(GpuRefusal::DeviceError), "the gone question lost the configure's failure");
     }
 
     /// A configure that failed configured nothing, so the next present configures again before it asks for

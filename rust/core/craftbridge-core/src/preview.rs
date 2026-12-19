@@ -22,14 +22,18 @@ use crate::surface::{Backing, Choice, Presented, PreviewAlpha, PreviewSurface, P
 /// answers the surface to preview into, or the reason there is none.
 pub type SurfaceMaker = Box<dyn FnOnce(&GpuDevice) -> Result<Surface> + Send>;
 
-/// What an attach hands the engine: the platform's call that makes the surface and, when the platform
-/// names it, the identity of the object the surface is made of, such as the address of the window, the
-/// layer or the pixel buffer. One object previews into one slot at a time, as Vulkan makes one surface of
-/// an Android window at a time: an attach of an object a live surface of another slot of the engine was
-/// made of, the default slot's counted, is refused as [`CraftError::InvalidParams`], naming that slot,
-/// before its maker runs. A slot attached into is not counted against itself, so the default slot
-/// attached again with its own object attaches, and a surface whose object is gone, as the platform says
-/// ([`Swapchain::gone`]), holds nothing. A maker on its own names no object, and attaches as it always has.
+/// What an attach hands the engine ([`crate::Engine::send_attach_preview_of`] and
+/// [`crate::Engine::send_attach_preview_slot_of`]): the platform's call that makes the surface and, when the
+/// platform names it, the identity of the object the surface is made of, such as the address of the
+/// window, the layer or the pixel buffer. One object previews into one slot at a time, as Vulkan makes one
+/// surface of an Android window at a time. An attach of an object another slot's surface of the engine
+/// was made of, the default slot's counted, is refused as [`CraftError::InvalidParams`], naming that slot,
+/// before its maker runs, while that surface is live or its liveness cannot be told (the platform's
+/// [`Swapchain::gone`] panicked). A surface found lost, or whose object the platform says is gone, is let
+/// go first instead, as a detach lets it go, so the new surface is made with no other on its object, and
+/// that slot's handle answers as one let go. A slot attached into is not counted against itself, so the
+/// default slot attached again with its own object attaches. A maker on its own names no object, and
+/// attaches as it always has.
 pub struct Attaching {
     pub(crate) make: SurfaceMaker,
     pub(crate) identity: Option<u64>,
@@ -198,8 +202,8 @@ impl Surface {
 
     /// Whether the object behind the surface is gone, as [`PreviewSurface::gone`] answers for a
     /// swapchain. A texture the app owns is never gone to the engine, which holds what keeps its memory.
-    pub(crate) fn gone(&self) -> bool {
-        match &self.target {
+    pub(crate) fn gone(&mut self) -> bool {
+        match &mut self.target {
             Target::Swapchain(surface) => surface.gone(),
             Target::Texture(_) => false,
         }

@@ -12,7 +12,7 @@ use crate::gpu::GpuChoice;
 use crate::gpu_lifecycle::{GpuLifecycle, Slot};
 use crate::journal::{Journal, Recovery};
 use crate::platform::cpu;
-use crate::preview::Attaching;
+use crate::preview::{Attaching, SurfaceMaker};
 use crate::surface::Presented;
 use serde_json::Value;
 use std::collections::VecDeque;
@@ -638,8 +638,9 @@ impl Engine {
     /// [`Engine::suspend_gpu`], and an app attaches it again once the device is back. It waits its
     /// turn as any call does, and a call made from inside one of this engine's own calls is refused
     /// with `Internal` at once, as [`Engine::request`] does. An attach that names the object its surface is
-    /// made of is refused while another slot holds that object, as [`Attaching`] says.
-    pub fn attach_preview(&self, make: impl Into<Attaching>) -> Result<()> {
+    /// made of ([`Engine::send_attach_preview_of`]) is refused while another slot holds it, as [`Attaching`]
+    /// says.
+    pub fn attach_preview(&self, make: SurfaceMaker) -> Result<()> {
         self.send_attach_preview(make, PreviewTurn::default())?.wait()
     }
 
@@ -650,8 +651,18 @@ impl Engine {
     /// # Errors
     ///
     /// What [`Engine::send_request`] refuses.
-    pub fn send_attach_preview(&self, make: impl Into<Attaching>, turn: PreviewTurn) -> Result<Answer<()>> {
-        self.send(Message::preview_attach(make, turn))
+    pub fn send_attach_preview(&self, make: SurfaceMaker, turn: PreviewTurn) -> Result<Answer<()>> {
+        self.send_attach_preview_of(make.into(), turn)
+    }
+
+    /// Hand [`Engine::send_attach_preview`]'s attach to the engine for the object `attaching` names, as
+    /// [`Attaching`] says.
+    ///
+    /// # Errors
+    ///
+    /// What [`Engine::send_request`] refuses.
+    pub fn send_attach_preview_of(&self, attaching: Attaching, turn: PreviewTurn) -> Result<Answer<()>> {
+        self.send(Message::preview_attach(attaching, turn))
     }
 
     /// Draw one preview frame and wait for the engine's answer (plan §14, §16, §17). The call runs
@@ -752,8 +763,18 @@ impl Engine {
     /// # Errors
     ///
     /// What [`Engine::send_request`] refuses.
-    pub fn send_attach_preview_slot(&self, make: impl Into<Attaching>, turn: PreviewTurn) -> Result<Answer<PreviewHandle>> {
-        Ok(Answer { waiting: Waiting::Receipt(self.submit(Message::preview_attach_slot(make, turn))?, Receipt::read) })
+    pub fn send_attach_preview_slot(&self, make: SurfaceMaker, turn: PreviewTurn) -> Result<Answer<PreviewHandle>> {
+        self.send_attach_preview_slot_of(make.into(), turn)
+    }
+
+    /// Hand [`Engine::send_attach_preview_slot`]'s attach to the engine for the object `attaching` names,
+    /// as [`Attaching`] says.
+    ///
+    /// # Errors
+    ///
+    /// What [`Engine::send_request`] refuses.
+    pub fn send_attach_preview_slot_of(&self, attaching: Attaching, turn: PreviewTurn) -> Result<Answer<PreviewHandle>> {
+        Ok(Answer { waiting: Waiting::Receipt(self.submit(Message::preview_attach_slot(attaching, turn))?, Receipt::read) })
     }
 
     /// Hand [`Engine::send_present`]'s call to the engine on the slot `handle` names, as
@@ -1803,6 +1824,20 @@ mod tests {
         assert_eq!(engine.close(), Ok(()), "the close");
         let refusals = [refused.recv_timeout(DEADLINE), refused.recv_timeout(DEADLINE)];
         assert_eq!(refusals, [Ok(Some(closed())), Ok(Some(closed()))], "a call landed in the inbox after its drain");
+    }
+
+    /// Every attach that takes a maker takes a closure boxed where it is written, its argument untyped, as it
+    /// always has, and runs it on the engine's device.
+    #[test]
+    fn every_attach_that_takes_a_maker_takes_a_boxed_closure() {
+        let (app, _shared) = FakeApp::new();
+        let engine = Engine::start(app, GpuChoice::Preferred).unwrap();
+        let unavailable = Err(CraftError::gpu("unavailable"));
+        assert_eq!(engine.attach_preview(Box::new(|_| Err(CraftError::gpu("unavailable")))), unavailable, "attach_preview");
+        let sent = engine.send_attach_preview(Box::new(|_| Err(CraftError::gpu("unavailable"))), PreviewTurn::InOrder).and_then(Answer::wait);
+        assert_eq!(sent, unavailable, "send_attach_preview");
+        let slot = engine.send_attach_preview_slot(Box::new(|_| Err(CraftError::gpu("unavailable"))), PreviewTurn::InOrder).and_then(Answer::wait);
+        assert_eq!(slot.map(drop), unavailable, "send_attach_preview_slot");
     }
 
     /// An app that keeps the trait's default previews nothing: `Unsupported`, and the engine serves on.
