@@ -4,7 +4,7 @@
 use crate::crossing::Limits;
 use crate::{
     CancelToken, CraftError, Engine, Folders, FrameBytes, GpuChoice, GpuRefusal, PixelFormat, PreviewHandle, PreviewTurn, ProgressListener, Recovery,
-    RecoveryNote, craft_error_gpu_refusal,
+    RecoveryNote, TaskListener, craft_error_gpu_refusal,
 };
 use craftbridge_core::{CraftApp, Presented, Surface};
 use serde_json::{Value, json};
@@ -18,9 +18,11 @@ use std::time::Duration;
 
 /// The session behind the engine: it answers what a call names, and blows up when told to. Told to
 /// with `drop_panicking`, it panics as the engine ends it; `count` answers, from every kind of call,
-/// how many `count` calls it ran before this one, which is the order the engine ran them in.
+/// how many `count` calls it ran before this one, which is the order the engine ran them in; `land`
+/// lands its parameters as a task's record at the tick after it.
 struct Probe {
     panics_on_drop: bool,
+    landing: Option<Value>,
     counted: u64,
     /// Whether the probe takes the device it is offered, as an app that previews does; otherwise it
     /// renders on no GPU and refuses one.
@@ -32,7 +34,7 @@ struct Probe {
 
 impl Probe {
     fn new(takes_gpu: bool) -> Self {
-        Self { panics_on_drop: false, counted: 0, takes_gpu, held: None }
+        Self { panics_on_drop: false, landing: None, counted: 0, takes_gpu, held: None }
     }
 }
 
@@ -61,6 +63,7 @@ impl CraftApp for Probe {
                 Ok(Value::Null)
             }
             "panic" => panic!("request blew up"),
+            "land" => Ok(self.landing.insert(params).clone()),
             _ => Err(CraftError::not_found(format!("no method {method}"))),
         }
     }
@@ -120,6 +123,11 @@ impl CraftApp for Probe {
             "count" => self.request("count", Value::Null).ok().map(|ran| ran.to_string()),
             _ => Some(format!("reply to {line}")),
         }
+    }
+
+    fn tick(&mut self, landed: &mut dyn FnMut(Value)) -> bool {
+        self.landing.take().into_iter().for_each(landed);
+        false
     }
 
     /// The probe takes the CPU note, and a device only when it is told to.
@@ -572,8 +580,37 @@ fn every_call_on_a_closed_engine_throws_internal_and_none_answers_a_reply() {
     assert_eq!(pollster::block_on(engine.frame("{}".into(), PixelFormat::Png)), Err(closed.clone()));
     assert_eq!(pollster::block_on(engine.mcp("ping".into())), Err(closed.clone()));
     assert_eq!(pollster::block_on(engine.suspend_gpu()), Err(closed.clone()));
-    assert_eq!(pollster::block_on(engine.resume_gpu()), Err(closed));
+    assert_eq!(pollster::block_on(engine.resume_gpu()), Err(closed.clone()));
+    assert_eq!(pollster::block_on(engine.listen_for_tasks(None)), Err(closed));
     assert_eq!(pollster::block_on(engine.shut_down()), Ok(()), "shutting down twice is no error");
+}
+
+/// A listener that keeps the records it is told.
+#[derive(Default)]
+struct Landed(Mutex<Vec<String>>);
+
+impl TaskListener for Landed {
+    fn landed(&self, record: String) {
+        self.0.lock().expect("the list is not poisoned").push(record);
+    }
+}
+
+/// A task that lands reaches the foreign listener as the JSON text of its record, and once the call that sets
+/// the listener aside has answered, it hears nothing more.
+#[test]
+fn a_task_that_lands_reaches_the_listener_as_json_text_until_it_is_set_aside() {
+    let engine = engine();
+    let landed = Arc::new(Landed::default());
+    assert_eq!(pollster::block_on(engine.listen_for_tasks(Some(landed.clone()))), Ok(()));
+    let land = |record: &str| {
+        pollster::block_on(engine.request("land".into(), record.into())).expect("the probe lands it");
+        // Answered after the tick that followed the landing call, so the listener has heard what it will.
+        pollster::block_on(engine.request("echo".into(), "1".into())).expect("the engine answers on");
+    };
+    land(r#"{"id":"task:1","status":"done"}"#);
+    assert_eq!(pollster::block_on(engine.listen_for_tasks(None)), Ok(()));
+    land(r#"{"id":"task:2","status":"done"}"#);
+    assert_eq!(*landed.0.lock().expect("the list is not poisoned"), [r#"{"id":"task:1","status":"done"}"#]);
 }
 
 #[test]

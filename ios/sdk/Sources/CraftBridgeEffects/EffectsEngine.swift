@@ -7,8 +7,8 @@ import CraftBridgeFFI
 public final class EffectsEngine: Sendable {
     /// The engine as the UniFFI bindings hand it. Every call of this API is one call on it: the requests
     /// below go through ``requestJSON(_:params:)`` (``request(_:_:)`` is built on it), an export through
-    /// ``ExportJob``, a frame and an MCP line through the bindings' own calls. Named `handle` because the
-    /// generated namespaces take `engine`.
+    /// ``ExportJob``, a frame, an MCP line and a task listener through the bindings' own calls. Named `handle`
+    /// because the generated namespaces take `engine`.
     let handle: Engine
 
     /// The owner of the engine's one preview slot, which every preview attaches its layer or buffer through.
@@ -102,6 +102,15 @@ public final class EffectsEngine: Sendable {
     ///   down.
     public func frameJSON(params: String, format: PixelFormat) async throws -> FrameBytes {
         try await handle.frame(params: params, format: format)
+    }
+
+    /// Hands `handler` the record of each background task that lands from now on, in place of the handler
+    /// handed so far; `nil` hands them to nobody. What lands, and when and how the handler hears it, is the iOS
+    /// guide's "Background tasks".
+    ///
+    /// - Throws: ``CraftError/Internal(detail:)`` once the engine has been shut down.
+    public func listenForTasks(_ handler: TaskHandler?) async throws {
+        try await handle.listenForTasks(listener: handler.map(ClosureTaskListener.init))
     }
 
     /// Runs the command `id` with the keys the caller typed in `params` over the untyped ones in `extra`,

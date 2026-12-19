@@ -310,6 +310,27 @@ struct BoundarySmokeTests {
             Issue.record("the MCP tools/list answered no list of tools: \(answered)")
         }
 
+        // A background import lands with no call: the handler the SDK hands the engine hears its one record,
+        // and the project lists the file. The listener is the library's to call: what it heard is its record.
+        let photo = URL(filePath: folders.cache).appending(path: "swift-landed.png")
+        try picture(.red, to: photo)
+        let (records, told) = AsyncStream.makeStream(of: String.self)
+        try await calls.made("Engine.listen_for_tasks") { try await sdk.listenForTasks { told.yield($0) } }
+        let importing = """
+            {"command":"file.import","params":{"background":true,"paths":["\(photo.path(percentEncoded: false))"]}}
+            """
+        let started = try JSONValue(jsonText: try await engine.request(method: "exec", params: importing))
+        var heard = records.makeAsyncIterator()
+        let record = try JSONValue(jsonText: try #require(await heard.next(), "the background import was never told"))
+        calls.heard("TaskListener.landed")
+        #expect(
+            record.value(at: "/id") == started.value(at: "/job") && record.value(at: "/status") == "done",
+            "the background import's record: \(record)")
+        let project = try await engine.mcp(
+            line: #"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_project","arguments":{}}}"#)
+        #expect(project?.contains("swift-landed.png") == true, "get_project does not list the file the import landed")
+        try await sdk.listenForTasks(nil)
+
         // The export, with its listener and its token. The core reports on its beat, every progress
         // interval, while there is work: a report before the render has counted its frames says none of
         // none, and an export a fast machine ends inside one beat may never say more, so each report counts
