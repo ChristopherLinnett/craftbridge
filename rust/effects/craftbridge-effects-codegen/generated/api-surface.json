@@ -22456,10 +22456,645 @@
     }
   ],
   "engineVersion": "0.26.0",
+  "methods": [
+    {
+      "changesDocument": false,
+      "keys": [
+        {
+          "doc": "",
+          "name": "filter",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "enabledOnly",
+          "required": false,
+          "type": "bool"
+        },
+        {
+          "doc": "",
+          "name": "schemas",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "name": "commands",
+      "progress": false
+    },
+    {
+      "changesDocument": true,
+      "keys": [
+        {
+          "doc": "layer?",
+          "name": "layer",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "method?: object|surface|edgeBlend",
+          "name": "method",
+          "required": false,
+          "type": "enum",
+          "values": [
+            "object",
+            "surface",
+            "edgeBlend"
+          ]
+        },
+        {
+          "doc": "range?: workArea|entire",
+          "name": "range",
+          "required": false,
+          "type": "enum",
+          "values": [
+            "workArea",
+            "entire"
+          ]
+        },
+        {
+          "doc": "alphaExpansion? (px)",
+          "name": "alphaExpansion",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "lightingCorrection?: none|subtle|moderate|strong",
+          "name": "lightingCorrection",
+          "required": false,
+          "type": "enum",
+          "values": [
+            "none",
+            "subtle",
+            "moderate",
+            "strong"
+          ]
+        },
+        {
+          "doc": "referenceLayer?",
+          "name": "referenceLayer",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "referenceTime? (s)",
+          "name": "referenceTime",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "outputDir?",
+          "name": "outputDir",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "wait?: bool",
+          "name": "wait",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "name": "contentFill.generate",
+      "progress": true
+    },
+    {
+      "changesDocument": true,
+      "keys": [
+        {
+          "doc": "",
+          "name": "command",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "params",
+          "required": false,
+          "type": "json"
+        }
+      ],
+      "name": "exec",
+      "progress": false
+    },
+    {
+      "changesDocument": true,
+      "keys": [
+        {
+          "doc": "",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
+        },
+        {
+          "doc": "",
+          "name": "output",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "format",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "start",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "end",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "workArea",
+          "required": false,
+          "type": "bool"
+        },
+        {
+          "doc": "",
+          "name": "fps",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "resolution",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "",
+          "name": "scale",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "",
+          "name": "quality",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "channels",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "jpegQuality",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "bitrate",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "prores",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "audio",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "profile",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "level",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "rateControl",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "videoQuality",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "keyint",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "webmCodec",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "audioBitrate",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "opusApp",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "exrCompression",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "exrDepth",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "queue",
+          "required": false,
+          "type": "bool"
+        },
+        {
+          "doc": "",
+          "name": "hardware",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "name": "export",
+      "progress": true
+    },
+    {
+      "changesDocument": false,
+      "keys": [
+        {
+          "doc": "",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
+        },
+        {
+          "doc": "",
+          "name": "layer",
+          "required": false,
+          "type": "ref"
+        },
+        {
+          "doc": "",
+          "name": "path",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "time",
+          "required": false,
+          "type": "number"
+        }
+      ],
+      "name": "get",
+      "progress": false
+    },
+    {
+      "changesDocument": false,
+      "keys": [],
+      "name": "info",
+      "progress": false
+    },
+    {
+      "changesDocument": true,
+      "keys": [],
+      "name": "new",
+      "progress": false
+    },
+    {
+      "changesDocument": true,
+      "keys": [
+        {
+          "doc": "",
+          "name": "path",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "name": "open",
+      "progress": false
+    },
+    {
+      "changesDocument": false,
+      "keys": [
+        {
+          "doc": "",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
+        },
+        {
+          "doc": "",
+          "name": "time",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "width",
+          "required": true,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "height",
+          "required": true,
+          "type": "number"
+        }
+      ],
+      "name": "previewRequest",
+      "progress": false
+    },
+    {
+      "changesDocument": false,
+      "keys": [
+        {
+          "doc": "",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
+        },
+        {
+          "doc": "",
+          "name": "layer",
+          "required": false,
+          "type": "ref"
+        },
+        {
+          "doc": "",
+          "name": "flat",
+          "required": false,
+          "type": "bool"
+        },
+        {
+          "doc": "",
+          "name": "time",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "depth",
+          "required": false,
+          "type": "number"
+        }
+      ],
+      "name": "props",
+      "progress": false
+    },
+    {
+      "changesDocument": true,
+      "keys": [
+        {
+          "doc": "",
+          "name": "script",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "keepGoing",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "name": "replay",
+      "progress": false
+    },
+    {
+      "changesDocument": true,
+      "keys": [
+        {
+          "doc": "",
+          "name": "steps",
+          "required": true,
+          "type": "json"
+        }
+      ],
+      "name": "run",
+      "progress": false
+    },
+    {
+      "changesDocument": true,
+      "keys": [
+        {
+          "doc": "",
+          "name": "path",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "name": "save",
+      "progress": false
+    },
+    {
+      "changesDocument": true,
+      "keys": [
+        {
+          "doc": "",
+          "name": "path",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "name": "saveAs",
+      "progress": false
+    },
+    {
+      "changesDocument": true,
+      "keys": [
+        {
+          "doc": "",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
+        },
+        {
+          "doc": "",
+          "name": "layer",
+          "required": false,
+          "type": "ref"
+        },
+        {
+          "doc": "",
+          "name": "path",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "value",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "",
+          "name": "time",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "expression",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "name": "set",
+      "progress": false
+    },
+    {
+      "changesDocument": true,
+      "keys": [
+        {
+          "doc": "",
+          "name": "template",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "values",
+          "required": false,
+          "type": "json"
+        }
+      ],
+      "name": "template.open",
+      "progress": false
+    },
+    {
+      "changesDocument": true,
+      "keys": [
+        {
+          "doc": "",
+          "name": "template",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "values",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "",
+          "name": "output",
+          "required": true,
+          "type": "json"
+        }
+      ],
+      "name": "template.render",
+      "progress": true
+    },
+    {
+      "changesDocument": true,
+      "keys": [
+        {
+          "doc": "",
+          "name": "comp",
+          "required": true,
+          "type": "ref"
+        },
+        {
+          "doc": "",
+          "name": "layer",
+          "required": true,
+          "type": "ref"
+        },
+        {
+          "doc": "",
+          "name": "control",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "path",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "name": "template.setMedia",
+      "progress": false
+    },
+    {
+      "changesDocument": false,
+      "keys": [
+        {
+          "doc": "",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
+        },
+        {
+          "doc": "",
+          "name": "time",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "scale",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "runs",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "play",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "gpu",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "name": "timings",
+      "progress": false
+    }
+  ],
   "pin": "c466af1130f08336da8545949154e0c1af0bbfb6",
   "tools": [
     {
       "bridgeOnly": false,
+      "changesDocument": true,
       "description": "Apply an effect to a layer and optionally set its parameters in one undoable call. `effect` is an id (`ec.blur.gaussian`) or After Effects name (`Gaussian Blur`; see list_effects); `values` maps parameter ids to values, e.g. {\"blurriness\": 12}. One undo step; if a value fails, nothing is applied. Returns the instance `path` (`effects/#n`, for set_property / add_keyframe) and its parameters with their paths and current values.",
       "inputSchema": {
         "additionalProperties": false,
@@ -22499,6 +23134,7 @@
     },
     {
       "bridgeOnly": false,
+      "changesDocument": true,
       "description": "Add keyframes to a property (turns the stopwatch on): one with `time` (+ optional `value`, default the current value) or many with `keys: [{time, value}]`, then optionally set their `interpolation`: linear, bezier, hold, easyEase, easyEaseIn, easyEaseOut. Example: {\"layer\":1,\"path\":\"transform/position\",\"keys\":[{\"time\":0,\"value\":[0,540]},{\"time\":2,\"value\":[1920,540]}],\"interpolation\":\"easyEase\"}.",
       "inputSchema": {
         "additionalProperties": false,
@@ -22577,6 +23213,7 @@
     },
     {
       "bridgeOnly": false,
+      "changesDocument": false,
       "description": "Where this app opens and saves files for agents. Put files the app should open in read_folder (or a folder below it) and find what it saves in write_folder. Both are usually the app's agent folder in Documents/ArtCraft/Agents; the person may have set others. null means the app has no such folder now.",
       "inputSchema": {
         "additionalProperties": false,
@@ -22589,6 +23226,7 @@
     },
     {
       "bridgeOnly": false,
+      "changesDocument": true,
       "description": "Run several engine commands in one call as ONE undo step (engine.batch). Later steps can use earlier results: a string param \"$N\" or \"$N.key\" is step N's result (1-based), e.g. create a layer, then key and style it: {\"steps\":[{\"command\":\"layer.newText\",\"params\":{\"text\":\"Hi\",\"name\":\"Title\"}},{\"command\":\"prop.addKey\",\"params\":{\"layer\":\"$1.layer\",\"path\":\"transform/opacity\",\"time\":0,\"value\":0}},{\"command\":\"effect.apply\",\"params\":{\"layer\":\"$1.layer\",\"effect\":\"Glow\"}}]}. Returns {steps, results}. If a step fails the whole batch is rolled back (unless atomic: false) and the error names the step.",
       "inputSchema": {
         "additionalProperties": false,
@@ -22630,6 +23268,7 @@
     },
     {
       "bridgeOnly": false,
+      "changesDocument": true,
       "description": "Run commands in order, returning each result or error. Stop at the first error by default; stop_on_error: false continues. Each edit has its own undo step; use batch for an atomic undo group.",
       "inputSchema": {
         "additionalProperties": false,
@@ -22666,6 +23305,7 @@
     },
     {
       "bridgeOnly": false,
+      "changesDocument": false,
       "description": "List engine commands: id, label, menu path, shortcut, `params` doc (e.g. `{name?, width?, height?, frameRate?, duration? (s)}`) and whether it can run now (`why` if not). Every menu item, shortcut and panel gesture maps to one of these ids; run them with execute_command. Narrow with `filter` (e.g. `layer.new`, `keys`, `effect`); `compact: true` lists only ids and labels.",
       "inputSchema": {
         "additionalProperties": false,
@@ -22695,6 +23335,7 @@
     },
     {
       "bridgeOnly": false,
+      "changesDocument": true,
       "description": "Run any engine command by id with JSON params; edits are undoable. Examples: comp.new {\"name\":\"Main\",\"width\":1920,\"height\":1080,\"frameRate\":30,\"duration\":5}; layer.newText {\"text\":\"Hello\",\"size\":120,\"fill\":\"#ffffff\"} (returns {\"layer\":id}); layer.newSolid {\"color\":\"#3366ff\"}; layer.newShape; effect.apply {\"layer\":3,\"effect\":\"Gaussian Blur\"}; time.set {\"time\":2.5}; layer.select {\"layers\":[3]}. Layers are referenced by id, \"#n\" or name; times are seconds.",
       "inputSchema": {
         "additionalProperties": false,
@@ -22719,6 +23360,7 @@
     },
     {
       "bridgeOnly": true,
+      "changesDocument": true,
       "description": "Call any control-channel method (docs/control-protocol.md) with its params, e.g. ui.menu.list, ui.menu.invoke {id}, ui.panel.show {panel}, ui.scroll, ui.viewer.locate {x,y}, ui.timeline.locate {layer,time}, ui.playback {action}, ui.resize.",
       "inputSchema": {
         "additionalProperties": false,
@@ -22741,6 +23383,7 @@
     },
     {
       "bridgeOnly": false,
+      "changesDocument": false,
       "description": "One command in full: id, label, menu path, shortcut, the `params` doc, a JSON Schema of its parameters (`schema`: properties, required, additionalProperties) and whether it can run now (`why` if not). Use before execute_command when unsure of the parameters; execute_command rejects unknown keys.",
       "inputSchema": {
         "additionalProperties": false,
@@ -22762,6 +23405,7 @@
     },
     {
       "bridgeOnly": false,
+      "changesDocument": false,
       "description": "Inspect the project overview and active composition (null when no composition is active).",
       "inputSchema": {
         "additionalProperties": false,
@@ -22774,6 +23418,7 @@
     },
     {
       "bridgeOnly": false,
+      "changesDocument": true,
       "description": "Run any engine command by id with JSON params; edits are undoable. Examples: comp.new {\"name\":\"Main\",\"width\":1920,\"height\":1080,\"frameRate\":30,\"duration\":5}; layer.newText {\"text\":\"Hello\",\"size\":120,\"fill\":\"#ffffff\"} (returns {\"layer\":id}); layer.newSolid {\"color\":\"#3366ff\"}; layer.newShape; effect.apply {\"layer\":3,\"effect\":\"Gaussian Blur\"}; time.set {\"time\":2.5}; layer.select {\"layers\":[3]}. Layers are referenced by id, \"#n\" or name; times are seconds.",
       "inputSchema": {
         "additionalProperties": false,
@@ -22800,6 +23445,7 @@
     },
     {
       "bridgeOnly": false,
+      "changesDocument": false,
       "description": "A composition: id, name, size, frame rate, duration, work area, background and its layers top to bottom (id, index, name, type, in/out/start seconds, blend mode, parent, track matte, switches). Layer ids feed get_layer, get_property/set_property and commands.",
       "inputSchema": {
         "additionalProperties": false,
@@ -22820,6 +23466,7 @@
     },
     {
       "bridgeOnly": false,
+      "changesDocument": false,
       "description": "A layer's property tree (transform, masks, effects, text, shape contents, ...): leaf properties have a `path` usable with get_property/set_property/add_keyframe, plus uid, match id, name, type, value at `time`, keyframes and expression; popup (enum) properties add `options` ([{value, label}]). Groups contain children; inspect them here, then select a leaf path. `flat: true` returns just a list of {path, type, value, keys, expression, options} (compact).",
       "inputSchema": {
         "additionalProperties": false,
@@ -22861,6 +23508,7 @@
     },
     {
       "bridgeOnly": false,
+      "changesDocument": false,
       "description": "Project overview: file path, dirty flag, bit depth, every item (id, name, type Composition/Footage/Solid/Folder, size, duration, layer count), the active comp id, current time (s), selected layers and the undo stack.",
       "inputSchema": {
         "additionalProperties": false,
@@ -22873,6 +23521,7 @@
     },
     {
       "bridgeOnly": false,
+      "changesDocument": false,
       "description": "Read one property: type, value at `time` (comp seconds; default the current time), whether it is animated, its keyframes (time, value, in/out interpolation) and expression. Popup (enum) properties add `options`: [{value, label}], the values set_property takes.",
       "inputSchema": {
         "additionalProperties": false,
@@ -22911,6 +23560,7 @@
     },
     {
       "bridgeOnly": false,
+      "changesDocument": false,
       "description": "Where things stand: the editor state (active comp, current time, selected layers/keys/items, open comps, tool, work area) plus what this build can do (`app`: version, command and effect counts, GPU effects, import/export formats, After Effects parity summary). Cheap; call it to re-orient after a series of edits.",
       "inputSchema": {
         "additionalProperties": false,
@@ -22923,6 +23573,7 @@
     },
     {
       "bridgeOnly": false,
+      "changesDocument": true,
       "description": "The branching undo history (History panel): without arguments lists every state {index, id, label, parent, depth (0 = working line, >0 = branch), current, future}; undoing and then editing keeps the undone states as a branch. With `goto` (an index or id from the listing) jumps to that state, on any branch, without losing the others. A state's id is never given to another state of the session. With `expect` (the id of the state you think is current) the jump is made only while that state is the current one.",
       "inputSchema": {
         "additionalProperties": false,
@@ -22947,6 +23598,7 @@
     },
     {
       "bridgeOnly": false,
+      "changesDocument": false,
       "description": "List engine commands: id, label, menu path, shortcut, `params` doc (e.g. `{name?, width?, height?, frameRate?, duration? (s)}`) and whether it can run now (`why` if not). Every menu item, shortcut and panel gesture maps to one of these ids; run them with execute_command. Narrow with `filter` (e.g. `layer.new`, `keys`, `effect`); `compact: true` lists only ids and labels.",
       "inputSchema": {
         "additionalProperties": false,
@@ -22976,6 +23628,7 @@
     },
     {
       "bridgeOnly": false,
+      "changesDocument": false,
       "description": "The effect registry: id, After Effects name, category, GPU and 32-bpc support. Narrow with `filter` (id, name or category text); `compact: true` lists only ids, names and categories. Apply with add_effect.",
       "inputSchema": {
         "additionalProperties": false,
@@ -22997,6 +23650,7 @@
     },
     {
       "bridgeOnly": false,
+      "changesDocument": false,
       "description": "The font families text layers can use, bundled and installed on this machine: family, styles, origin (bundled / system / user), whether it is a variable font and the name in the font's own language. Narrow with `query` and `variable`; `rescan` picks up fonts installed since launch. Set one with execute_command `layer.setText {\"layer\", \"font\", \"style\"}`.",
       "inputSchema": {
         "additionalProperties": false,
@@ -23022,6 +23676,7 @@
     },
     {
       "bridgeOnly": false,
+      "changesDocument": true,
       "description": "Open a project: `path` to an .ecproj file, `demo: true` for the built-in demo project, or `new: true` for an empty project. Returns the project overview.",
       "inputSchema": {
         "additionalProperties": false,
@@ -23045,6 +23700,7 @@
     },
     {
       "bridgeOnly": false,
+      "changesDocument": true,
       "description": "Redo `steps` undone edits (default 1) in one engine command. Returns {steps (how many were redone: fewer than asked when the history ran out), undoStack}. With `expect` (a state id from `history`) the call is refused, changing nothing, when that state is not the current one; it is checked once, before the first step, and no edit can come between the steps.",
       "inputSchema": {
         "additionalProperties": false,
@@ -23066,6 +23722,7 @@
     },
     {
       "bridgeOnly": false,
+      "changesDocument": true,
       "description": "Render a composition frame (default: the active comp at the current time) and return it as a PNG image, longest side `max_side` (default 960, 0 = full size). With `times` (up to 64 comp times) it renders each and returns ONE contact-sheet PNG tiling them in that order: `columns` (default near-square), `max_side` per cell (default 320), `labels` (default true) draws each cell's time; the metadata gives comp, times, columns, rows, cellWidth, cellHeight, width and height. `path` also writes the PNG (or sheet) to disk; `inline: false` returns only the metadata. Use it to check your work, and `times` to check motion in one call.",
       "inputSchema": {
         "additionalProperties": false,
@@ -23124,6 +23781,7 @@
     },
     {
       "bridgeOnly": false,
+      "changesDocument": false,
       "description": "Render a composition frame (default: the active comp at the current time) and return it as a PNG image, longest side `max_side` (default 960, 0 = full size). With `times` (up to 64 comp times) it renders each and returns ONE contact-sheet PNG tiling them in that order: `columns` (default near-square), `max_side` per cell (default 320), `labels` (default true) draws each cell's time; the metadata gives comp, times, columns, rows, cellWidth, cellHeight, width and height. Use it to check your work, and `times` to check motion in one call.",
       "inputSchema": {
         "additionalProperties": false,
@@ -23174,6 +23832,7 @@
     },
     {
       "bridgeOnly": false,
+      "changesDocument": true,
       "description": "Run JavaScript with an After Effects-style scripting object model (app, app.project, items.addComp, comp.layers.addSolid/addText/addShape/addNull/addCamera/addLight, layer.property(\"ADBE Transform Group\").property(\"ADBE Position\").setValueAtTime(t, v), Effects.addProperty(\"ADBE Gaussian Blur 2\"), expressions, markers, renderQueue…). Every edit is an undoable engine command; app.beginUndoGroup/endUndoGroup make one undo step. Returns {ok, result (last expression value), output (writeLn/$.writeln/alert text), error: {message, line, column} | null}. File access is limited to the project folder unless the user allows scripts to write files.",
       "inputSchema": {
         "additionalProperties": false,
@@ -23197,6 +23856,7 @@
     },
     {
       "bridgeOnly": false,
+      "changesDocument": true,
       "description": "Save the project to its current file, or to `path` (Save As, .ecproj).",
       "inputSchema": {
         "additionalProperties": false,
@@ -23214,6 +23874,7 @@
     },
     {
       "bridgeOnly": true,
+      "changesDocument": true,
       "description": "Screenshot of the live app window, or one panel (`Composition`, `Timeline`, `EffectControls`, `Project`, ...) or element id, as PNG (longest side `max_side`, default 1600). Use it to check what the UI looks like after an action.",
       "inputSchema": {
         "additionalProperties": false,
@@ -23242,6 +23903,7 @@
     },
     {
       "bridgeOnly": false,
+      "changesDocument": true,
       "description": "Drive ScriptUI windows that scripts opened (dialogs, palettes, dockable panels). action `list` (default): open windows; `get`: a window's control tree (type, name, text, value, checked, items, selection, bounds); `click`: press a button / toggle a checkbox / pick a radio button; `set`: type text, move a slider, pick a list item (index or text); `close`: close a window (`result` for a dialog's show(), default 2 = Cancel). Controls by id, \"#id\", properties.name or text. A dialog's script resumes when the dialog closes.",
       "inputSchema": {
         "additionalProperties": false,
@@ -23286,6 +23948,7 @@
     },
     {
       "bridgeOnly": false,
+      "changesDocument": true,
       "description": "Set a property. Without `time`: sets the static value (or a key at the current time if already animated). With `time`: adds/replaces a keyframe there, turning the stopwatch on. `expression` sets an After Effects-style JS expression (\"\" removes it). Returns the property as get_property does. Examples: {\"layer\":3,\"path\":\"transform/opacity\",\"value\":50}; {\"layer\":\"Title\",\"path\":\"transform/position\",\"value\":[200,540],\"time\":0}; {\"layer\":3,\"path\":\"transform/rotation\",\"expression\":\"time*90\"}.",
       "inputSchema": {
         "additionalProperties": false,
@@ -23339,6 +24002,7 @@
     },
     {
       "bridgeOnly": true,
+      "changesDocument": true,
       "description": "Click an element by `id` (from ui_elements) or at `x`,`y` (points). `button`: left|right|middle, `count`: 2 for double-click, `modifiers`: {shift, alt, command, ctrl}.",
       "inputSchema": {
         "additionalProperties": false,
@@ -23375,6 +24039,7 @@
     },
     {
       "bridgeOnly": true,
+      "changesDocument": true,
       "description": "Press-move-release from `from` to `to`; each is {\"id\": element} (add fx/fy 0-1 for a spot inside it) or {\"x\",\"y\"}. Moves layers in the viewer, drags layer bars/keyframes/the CTI (`timeline.cti`), scrubs values, draws shapes with a shape tool.",
       "inputSchema": {
         "additionalProperties": false,
@@ -23403,6 +24068,7 @@
     },
     {
       "bridgeOnly": true,
+      "changesDocument": false,
       "description": "Interactive elements drawn in the last frame: id, label, rect [x,y,w,h] in points. Stable ids such as `tools.Selection`, `panel.Timeline`, `panel.tab.EffectControls`, `project.item.<id>`, `viewer.comp`, `timeline.layer.<id>.bar`, `timeline.prop.<uid>.stopwatch`, `timeline.cti`, `effects.item.<name>`. Filter with `prefix`.",
       "inputSchema": {
         "additionalProperties": false,
@@ -23420,6 +24086,7 @@
     },
     {
       "bridgeOnly": true,
+      "changesDocument": false,
       "description": "UI state: window size, tool, workspace, panels, viewer and timeline view state, playback, active comp, selection, open dialog, render time.",
       "inputSchema": {
         "additionalProperties": false,
@@ -23432,6 +24099,7 @@
     },
     {
       "bridgeOnly": true,
+      "changesDocument": true,
       "description": "Press a key or shortcut: `Space` (play), `F9` (Easy Ease), `Cmd+Z`, `Cmd+N`, `PageDown`, `Escape`, `Enter` (`Cmd` = Ctrl off macOS).",
       "inputSchema": {
         "additionalProperties": false,
@@ -23450,6 +24118,7 @@
     },
     {
       "bridgeOnly": true,
+      "changesDocument": true,
       "description": "Set UI state directly: tool, workspace, theme (dark|darker|light), focused panel, viewer {zoom, res, pan, grid, rulers, safeMargins, transparencyGrid}, timeline {pps, start, graphEditor, showModes, openLayers, openGroups}, menuBar, home.",
       "inputSchema": {
         "additionalProperties": false,
@@ -23487,6 +24156,7 @@
     },
     {
       "bridgeOnly": true,
+      "changesDocument": true,
       "description": "Type text into the focused field (text layer editing, search boxes, value fields).",
       "inputSchema": {
         "additionalProperties": false,
@@ -23505,6 +24175,7 @@
     },
     {
       "bridgeOnly": false,
+      "changesDocument": true,
       "description": "Undo the last `steps` edits (default 1) in one engine command. Returns {steps (how many were undone: fewer than asked when the history ran out), undoStack}. With `expect` (a state id from `history`) the call is refused, changing nothing, when that state is not the current one, so an edit another controller made meanwhile is not taken back; it is checked once, before the first step, and no edit can come between the steps.",
       "inputSchema": {
         "additionalProperties": false,

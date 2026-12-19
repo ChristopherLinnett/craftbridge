@@ -1,4 +1,4 @@
-//! The diff of two API surfaces: which commands, keys and tools were added, removed or changed, and
+//! The diff of two API surfaces: which commands, keys, tools and methods were added, removed or changed, and
 //! whether any change breaks an app written against the old facade.
 //!
 //! # What breaks an app
@@ -35,6 +35,10 @@
 //! no call to it, and nothing that becomes of it breaks an app — its removal, a change to its keys or its
 //! input, its release, or another mark. Its changes are still listed.
 //!
+//! - A method or a tool that came to change the document (`changesDocument`), or a method that came to
+//!   report progress: a caller that kept a view of the document without a re-read, or that waits on the
+//!   call as a plain one, is wrong. A method's keys are judged as a command's are.
+//!
 //! Everything else is compatible and still listed: a new command, a new optional key wherever it stands, a
 //! new enum word, a key that became optional, a new tool, a changed label, `journal` flag, `params` text or
 //! description, a refusal or a withholding that was lifted — a changed `params` text is not listed beside a
@@ -42,7 +46,7 @@
 //! compatible only while the facades give an enum key a type no Swift `switch` or Kotlin `when` covers
 //! exhaustively, and a new optional key before another only while every Kotlin call names its arguments.
 
-use crate::model::{Command, Key, Surface, Tool};
+use crate::model::{Command, Key, Method, Surface, Tool};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -60,6 +64,7 @@ pub(crate) enum Kind {
     Command,
     Key,
     Tool,
+    Method,
 }
 
 /// One difference between two surfaces. The field order is the report's sort order.
@@ -94,11 +99,13 @@ pub(crate) fn compare(old: &Surface, new: &Surface) -> Vec<Change> {
     // Each struct of the surface is taken apart whole here and in the functions below, never with `..`:
     // a field the surface gains then stops the build until the diff judges it. The header (the app, the
     // engine's version, the pin) names the two surfaces, not their API, so it is no change an app sees.
-    let Surface { app: _, engine_version: _, pin: _, commands: _, tools: _ } = old;
+    let Surface { app: _, engine_version: _, pin: _, commands: _, tools: _, methods: _ } = old;
     let commands = Entries::<Command> { kind: Kind::Command, name: |command| &command.id, callable: Command::callable, compare: compare_command };
     let tools = Entries::<Tool> { kind: Kind::Tool, name: |tool| &tool.name, callable: Tool::callable, compare: compare_tool };
+    let methods = Entries::<Method> { kind: Kind::Method, name: |method| &method.name, callable: |_| true, compare: compare_method };
     let mut changes = commands.changes(&old.commands, &new.commands);
     changes.extend(tools.changes(&old.tools, &new.tools));
+    changes.extend(methods.changes(&old.methods, &new.methods));
     changes.sort();
     changes
 }
@@ -154,20 +161,7 @@ fn pairs<'a, T>(old: &BTreeMap<&'a str, &'a T>, new: &BTreeMap<&'a str, &'a T>) 
 /// What changed of a command both surfaces have, each change judged as it breaks an app that calls it.
 fn compare_command(old: &Command, new: &Command) -> Vec<Change> {
     let Command { id: _, label: _, params: _, journal: _, refused_under_confinement: _, withheld_by_plugin: _, keys: _ } = old;
-    let mut changes = Vec::new();
-    let (old_keys, new_keys) = (by(&old.keys, |key| &key.name), by(&new.keys, |key| &key.name));
-    for (name, pair) in pairs(&old_keys, &new_keys) {
-        let subject = format!("{}:{name}", old.id);
-        match pair {
-            (Some(_), None) => changes.push(Change::presence(Kind::Key, &subject, Verb::Removed, true)),
-            (None, Some(key)) => changes.push(Change::presence(Kind::Key, &subject, Verb::Added, key.required)),
-            (Some(before), Some(after)) => compare_key(&subject, before, after, &mut changes),
-            (None, None) => {}
-        }
-    }
-    if let Some(detail) = reordered(&old.keys, &new.keys) {
-        changes.push(Change::changed(Kind::Command, &old.id, detail, true));
-    }
+    let mut changes = compare_keys(Kind::Command, &old.id, &old.keys, &new.keys);
     let keys_changed = !changes.is_empty();
     for (what, was, is) in [("label", &old.label, &new.label), ("params", &old.params, &new.params)] {
         // The `params` text is where the keys come from, so it changes whenever they do.
@@ -178,6 +172,42 @@ fn compare_command(old: &Command, new: &Command) -> Vec<Change> {
     changes.extend(flipped(Kind::Command, &old.id, "journal", (old.journal, new.journal), false));
     changes.extend(flipped(Kind::Command, &old.id, "refusedUnderConfinement", (old.refused_under_confinement, new.refused_under_confinement), true));
     changes.extend(flipped(Kind::Command, &old.id, "withheldByPlugin", (old.withheld_by_plugin, new.withheld_by_plugin), true));
+    changes
+}
+
+/// What changed of the keys of one command or method, each judged as it breaks a call written for the old
+/// ones: the keys that came or went, those that changed, and their order.
+fn compare_keys(kind: Kind, id: &str, old: &[Key], new: &[Key]) -> Vec<Change> {
+    let mut changes = Vec::new();
+    let (old_keys, new_keys) = (by(old, |key| &key.name), by(new, |key| &key.name));
+    for (name, pair) in pairs(&old_keys, &new_keys) {
+        let subject = format!("{id}:{name}");
+        match pair {
+            (Some(_), None) => changes.push(Change::presence(Kind::Key, &subject, Verb::Removed, true)),
+            (None, Some(key)) => changes.push(Change::presence(Kind::Key, &subject, Verb::Added, key.required)),
+            (Some(before), Some(after)) => compare_key(&subject, before, after, &mut changes),
+            (None, None) => {}
+        }
+    }
+    if let Some(detail) = reordered(old, new) {
+        changes.push(Change::changed(kind, id, detail, true));
+    }
+    changes
+}
+
+/// What changed of a method both surfaces have: its keys as a command's are judged, whether it reports
+/// progress (a caller that waits on it differently), and whether it can change the document.
+fn compare_method(old: &Method, new: &Method) -> Vec<Change> {
+    let Method { name: _, progress: _, changes_document: _, keys: _ } = old;
+    let mut changes = compare_keys(Kind::Method, &old.name, &old.keys, &new.keys);
+    changes.extend(flipped(Kind::Method, &old.name, "progress", (old.progress, new.progress), true));
+    changes.extend(flipped(
+        Kind::Method,
+        &old.name,
+        "changesDocument",
+        (old.changes_document, new.changes_document),
+        !old.changes_document && new.changes_document,
+    ));
     changes
 }
 
@@ -243,7 +273,7 @@ fn flipped(kind: Kind, subject: &str, flag: &str, (was, is): (bool, bool), break
 
 /// What changed of a tool both surfaces have, each change judged as it breaks an app that calls it.
 fn compare_tool(old: &Tool, new: &Tool) -> Vec<Change> {
-    let Tool { name: _, description: _, bridge_only: _, refused_under_confinement: _, input_schema: _ } = old;
+    let Tool { name: _, description: _, bridge_only: _, refused_under_confinement: _, changes_document: _, input_schema: _ } = old;
     let subject = old.name.as_str();
     let mut changes = Vec::new();
     if old.description != new.description {
@@ -251,6 +281,14 @@ fn compare_tool(old: &Tool, new: &Tool) -> Vec<Change> {
     }
     changes.extend(flipped(Kind::Tool, subject, "bridgeOnly", (old.bridge_only, new.bridge_only), true));
     changes.extend(flipped(Kind::Tool, subject, "refusedUnderConfinement", (old.refused_under_confinement, new.refused_under_confinement), true));
+    // A tool that came to change the document breaks a caller that kept its view of it without a re-read.
+    changes.extend(flipped(
+        Kind::Tool,
+        subject,
+        "changesDocument",
+        (old.changes_document, new.changes_document),
+        !old.changes_document && new.changes_document,
+    ));
     for (detail, breaking) in schema_changes(&old.input_schema, &new.input_schema) {
         changes.push(Change::changed(Kind::Tool, subject, format!("input {detail}"), breaking));
     }
@@ -350,7 +388,7 @@ fn quoted(text: &str) -> String {
 }
 
 /// The report: one line per change, then one line that counts them. Fields are separated by a tab, in the
-/// order `breaking` or `compatible`, `added`, `removed` or `changed`, `command`, `key` or `tool`, the
+/// order `breaking` or `compatible`, `added`, `removed` or `changed`, `command`, `key`, `tool` or `method`, the
 /// subject (a key as `<command id>:<key name>`) and the detail, which is empty unless the thing changed.
 /// A line that starts with `#` is a comment, the count; every other line is a change.
 pub(crate) fn report(changes: &[Change]) -> String {
@@ -366,6 +404,7 @@ pub(crate) fn report(changes: &[Change]) -> String {
             Kind::Command => "command",
             Kind::Key => "key",
             Kind::Tool => "tool",
+            Kind::Method => "method",
         };
         // The detail is escaped where it is made: it quotes text of its own (`label "…"`).
         text.push_str(&format!("{severity}\t{verb}\t{kind}\t{}\t{}\n", escaped(&change.subject), change.detail));

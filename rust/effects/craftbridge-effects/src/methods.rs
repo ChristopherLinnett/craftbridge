@@ -8,6 +8,8 @@
 use std::borrow::Cow;
 use std::path::Path;
 
+use crate::shape::{Kind, Param, names};
+
 use craftbridge_core::{CraftError, Result};
 use effectcraft_automation::tools::{self, Reply};
 use effectcraft_automation::{Backend, Error};
@@ -17,10 +19,22 @@ use effectcraft_engine::{EngineError, find_command};
 use serde_json::Value;
 use serde_json::map::Map;
 
+/// What `commands` takes.
+pub(crate) const COMMANDS: [Param; 3] = [Param::new("filter", Kind::Str), Param::new("enabledOnly", Kind::Bool), Param::new("schemas", Kind::Bool)];
+
+/// What `exec` takes, and what each step of `run` takes.
+pub(crate) const STEP: [Param; 2] = [Param::new("command", Kind::Str).required(), Param::new("params", Kind::Json)];
+
+/// What `run` takes.
+pub(crate) const RUN: [Param; 1] = [Param::new("steps", Kind::Json).required()];
+
+/// What `info` and `new` take.
+pub(crate) const NONE: [Param; 0] = [];
+
 /// `commands`: the command catalogue, filtered the way the tool filters it.
 pub(crate) fn commands(backend: &mut Backend, params: &Value) -> Result<Value> {
     let obj = object_params(params, "commands")?;
-    reject_unknown(&obj, "commands", &["filter", "enabledOnly", "schemas"])?;
+    reject_unknown(&obj, "commands", &names(&COMMANDS))?;
     let filter = string_param(&obj, "filter", "commands")?;
     let enabled_only = bool_param(&obj, "enabledOnly", "commands")?.unwrap_or(false);
     let schemas = bool_param(&obj, "schemas", "commands")?.unwrap_or(false);
@@ -33,7 +47,7 @@ pub(crate) fn commands(backend: &mut Backend, params: &Value) -> Result<Value> {
 /// folder, and answer its result, once an opening has checked the project's media ([`crate::open_check`]).
 pub(crate) fn exec(backend: &mut Backend, folder: &Path, params: &Value) -> Result<Value> {
     let obj = object_params(params, "exec")?;
-    reject_unknown(&obj, "exec", &["command", "params"])?;
+    reject_unknown(&obj, "exec", &names(&STEP))?;
     let command = string_param(&obj, "command", "exec")?.ok_or_else(|| CraftError::invalid_params("`exec`: needs a `command`"))?;
     let params = step_params(&obj);
     let answered = execute(backend, Some(folder), command, params.clone(), None);
@@ -47,7 +61,7 @@ pub(crate) fn exec(backend: &mut Backend, folder: &Path, params: &Value) -> Resu
 /// step checks the project's media once, after its last step ([`crate::open_check`]).
 pub(crate) fn run(backend: &mut Backend, folder: &Path, params: &Value) -> Result<Value> {
     let obj = object_params(params, "run")?;
-    reject_unknown(&obj, "run", &["steps"])?;
+    reject_unknown(&obj, "run", &names(&RUN))?;
     let steps = obj.get("steps").and_then(Value::as_array).ok_or_else(|| CraftError::invalid_params("`run`: needs a `steps` array"))?;
     if steps.is_empty() {
         return Err(CraftError::invalid_params("`run`: `steps` names no steps"));
@@ -58,7 +72,7 @@ pub(crate) fn run(backend: &mut Backend, folder: &Path, params: &Value) -> Resul
     for (index, step) in steps.iter().enumerate() {
         let what = format!("step {index} of `run`");
         let obj = object_params(step, &what)?;
-        reject_unknown(&obj, &what, &["command", "params"])?;
+        reject_unknown(&obj, &what, &names(&STEP))?;
         let command = string_param(&obj, "command", &what)?.ok_or_else(|| CraftError::invalid_params(format!("`{what}`: needs a `command`")))?;
         parsed.push((command.to_string(), step_params(&obj)));
     }
@@ -472,9 +486,15 @@ pub(crate) fn object_params<'a>(params: &'a Value, method: &str) -> Result<Cow<'
     }
 }
 
+/// Refuse a key outside `known`, reciting `known` so the caller reads what the method takes from the
+/// refusal: the list the parser refuses by is the list the API surface describes ([`crate::shape`]).
 pub(crate) fn reject_unknown(obj: &Map<String, Value>, method: &str, known: &[&str]) -> Result<()> {
     let unknown: Vec<&str> = obj.keys().filter(|key| !known.contains(&key.as_str())).map(String::as_str).collect();
-    if unknown.is_empty() { Ok(()) } else { Err(CraftError::invalid_params(format!("`{method}`: unknown parameter(s) `{}`", unknown.join("`, `")))) }
+    if unknown.is_empty() {
+        return Ok(());
+    }
+    let takes = if known.is_empty() { "none".to_string() } else { format!("`{}`", known.join("`, `")) };
+    Err(CraftError::invalid_params(format!("`{method}`: unknown parameter(s) `{}`; it takes {takes}", unknown.join("`, `"))))
 }
 
 pub(crate) fn string_param<'a>(obj: &'a Map<String, Value>, key: &str, method: &str) -> Result<Option<&'a str>> {

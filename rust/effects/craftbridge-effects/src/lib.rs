@@ -55,6 +55,7 @@ mod replay;
 mod requests;
 mod runner;
 mod session;
+mod shape;
 mod staging;
 mod templates;
 #[cfg(test)]
@@ -66,3 +67,4 @@ pub use app::EffectCraftApp;
 // every path from the door's own answer and never from a list of its own.
 pub use methods::withheld_outright;
 pub use requests::{CompRef, RenderRequest, Resolution};
+pub use shape::{Described, Kind, Param, Takes, methods, tool_changes_document};

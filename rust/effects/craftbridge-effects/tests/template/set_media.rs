@@ -264,7 +264,7 @@ fn a_set_media_call_the_method_cannot_read_is_refused_before_anything_runs() {
     };
     let cases = [
         (json!(5), "`template.setMedia`: its parameters must be a JSON object"),
-        (changed("nope", Some(json!(1))), "`template.setMedia`: unknown parameter(s) `nope`"),
+        (changed("nope", Some(json!(1))), "`template.setMedia`: unknown parameter(s) `nope`; it takes `comp`, `layer`, `control`, `path`"),
         (changed("comp", None), "`template.setMedia`: needs a `comp`"),
         (changed("layer", Some(Value::Null)), "`template.setMedia`: needs a `layer`"),
         (changed("control", None), "`template.setMedia`: needs a `control`"),
