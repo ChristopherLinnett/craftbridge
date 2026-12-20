@@ -433,7 +433,7 @@ private suspend fun EffectsEngine.makeCardTemplate(
 }
 
 /** An 8 by 8 picture of one colour as a PNG: a photo the app's picker could hand over. */
-private fun solidPng(
+internal fun solidPng(
     red: Int,
     green: Int,
     blue: Int,

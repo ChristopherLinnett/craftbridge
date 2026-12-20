@@ -1,13 +1,15 @@
 //! The API surface: every command and tool of the pinned engine, with each command's keys typed by
 //! [`crate::types`], each entry marked refused if the confined engine refuses it ([`crate::refused`]),
-//! and each command marked withheld if the plugin's own door refuses it whatever it is given, as the
-//! JSON `generated/api-surface.json` holds.
+//! each command marked withheld if the plugin's own door refuses it whatever it is given, and each
+//! command marked if the engine's batch refuses a step of it, as the JSON `generated/api-surface.json`
+//! holds.
 //!
 //! Everything is read from EffectCraft's own registry through its public functions, never from its
 //! sources: `command_specs` for the commands, `params_schema` for the keys a command takes and which of
 //! them are required, and the automation crate's tool catalogue. The refusal marks are read the same
 //! way — through the refusal itself, which EffectCraft answers publicly for a command or a tool it
-//! withholds while confined — never from a list of refused names, which EffectCraft keeps private; and
+//! withholds while confined, or for a step its batch refuses — never from a list of refused names, which
+//! EffectCraft keeps private; and
 //! the plugin's mark is its door's own answer (`craftbridge_effects::withheld_outright`), never a list
 //! kept here. The door withholds no tool by name: it reads the commands a tool call runs. The output is
 //! a pure function of the pinned engine, the plugin and the pin, so a regeneration is byte for byte the
@@ -69,7 +71,8 @@ pub(crate) fn commands() -> Result<Vec<Command>, String> {
 /// answer it.
 fn commands_of(specs: &[CommandSpec]) -> Result<Vec<Command>, String> {
     let confinement = crate::refused::confinement()?;
-    let mut commands = specs.iter().map(|spec| command_of(spec, &confinement)).collect::<Vec<_>>();
+    let mut batch = crate::refused::Batch::open();
+    let mut commands = specs.iter().map(|spec| command_of(spec, &confinement, &mut batch)).collect::<Result<Vec<_>, _>>()?;
     commands.sort_by(|left, right| left.id.cmp(&right.id));
     Ok(commands)
 }
@@ -94,16 +97,17 @@ pub(crate) fn check_pin(pin: &str) -> Result<(), String> {
     }
 }
 
-fn command_of(spec: &CommandSpec, confinement: &Confinement) -> Command {
-    Command {
+fn command_of(spec: &CommandSpec, confinement: &Confinement, batch: &mut crate::refused::Batch) -> Result<Command, String> {
+    Ok(Command {
         id: spec.id.to_string(),
         label: spec.label.to_string(),
         params: spec.params.to_string(),
         journal: spec.journal,
         refused_under_confinement: crate::refused::command_refused(confinement, spec.id),
         withheld_by_plugin: craftbridge_effects::withheld_outright(spec.id),
+        refused_in_batch: batch.refuses(spec.id)?,
         keys: keys_of(spec),
-    }
+    })
 }
 
 /// A command's keys in the order its `params` text lists them, which a typed method keeps for its
@@ -188,8 +192,9 @@ mod tests {
     /// Every mark on the surface is the pinned engine's own answer to the same question, asked afresh
     /// here: a mark written from any list of names held here instead of read from the refusals would
     /// part from the engine's answers the moment EffectCraft moved one of its lists. A command is asked
-    /// of the confinement's own check, not through the function the surface asks it with, which a list
-    /// could stand in for; a tool's mark is shown to be the backend's answer in [`crate::refused`].
+    /// of the confinement's own check, and its step of the batch itself, not through the functions the
+    /// surface asks them with, which a list could stand in for; a tool's mark is shown to be the backend's
+    /// answer in [`crate::refused`].
     #[test]
     fn every_mark_is_the_engines_own_answer() {
         let surface = surface();
@@ -198,6 +203,14 @@ mod tests {
             let answer = confinement.check_command(&command.id, &json!({})).err().map(|error| error.to_string());
             assert_eq!(command.refused_under_confinement, answer == Some(crate::refused::refusal(&command.id)), "`{}`", command.id);
         }
+        let mut session = effectcraft_engine::Session::default();
+        for command in &surface.commands {
+            let answer =
+                session.execute_checked("engine.batch", json!({"steps": [{"command": command.id, "params": "$1"}]})).err().map(|error| error.to_string());
+            assert_eq!(command.refused_in_batch, answer == Some(crate::refused::batch_refusal(&command.id)), "`{}`", command.id);
+        }
+        assert!(command(&surface, "engine.batch").refused_in_batch, "the batch's refusal of a batch as its step is unmarked");
+        assert!(!command(&surface, "layer.newText").refused_in_batch, "a step the batch takes is marked refused");
         let mut prober = crate::refused::Tools::open().unwrap();
         for tool in &surface.tools {
             let asked = tools::find(&tool.name).is_some_and(|def| prober.refused(def).unwrap());
@@ -300,7 +313,7 @@ mod tests {
             .and_then(Value::as_array)
             .and_then(|commands| commands.iter().find(|c| c.get("id") == Some(&json!("layer.newText"))))
             .unwrap();
-        for field in ["id", "label", "params", "keys", "journal", "refusedUnderConfinement", "withheldByPlugin"] {
+        for field in ["id", "label", "params", "keys", "journal", "refusedUnderConfinement", "withheldByPlugin", "refusedInBatch"] {
             assert!(command.get(field).is_some(), "layer.newText lacks {field}");
         }
         for key in command.get("keys").and_then(Value::as_array).unwrap() {

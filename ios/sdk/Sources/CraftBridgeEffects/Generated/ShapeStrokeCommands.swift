@@ -94,6 +94,51 @@ extension EffectsEngine.ShapeStrokeCommands {
         )
     }
 
+    /// Stroke Taper. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, prop?: stroke uid, units?: pixels|percent, startLength?, endLength?, startWidth? (%), endWidth? (%), startEase? (%), endEase? (%)}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - prop: The key `prop`: prop?: stroke uid
+    ///   - units: The key `units`: units?: pixels|percent
+    ///   - startLength: The key `startLength`: startLength?
+    ///   - endLength: The key `endLength`: endLength?
+    ///   - startWidth: The key `startWidth`: startWidth? (%)
+    ///   - endWidth: The key `endWidth`: endWidth? (%)
+    ///   - startEase: The key `startEase`: startEase? (%)
+    ///   - endEase: The key `endEase`: endEase? (%)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func taperStep(
+        layer: JSONValue? = nil,
+        prop: JSONValue? = nil,
+        units: TaperUnits? = nil,
+        startLength: JSONValue? = nil,
+        endLength: JSONValue? = nil,
+        startWidth: Double? = nil,
+        endWidth: Double? = nil,
+        startEase: Double? = nil,
+        endEase: Double? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "shape.stroke.taper",
+            [
+                "layer": layer?.jsonValue,
+                "prop": prop?.jsonValue,
+                "units": units?.jsonValue,
+                "startLength": startLength?.jsonValue,
+                "endLength": endLength?.jsonValue,
+                "startWidth": startWidth?.jsonValue,
+                "endWidth": endWidth?.jsonValue,
+                "startEase": startEase?.jsonValue,
+                "endEase": endEase?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Stroke Wave.
     ///
     /// The engine describes its parameters as: {layer?, prop?: stroke uid, amount? (%), units?: pixels|cycles, wavelength?, cycles?, phase? (°)}
@@ -120,6 +165,45 @@ extension EffectsEngine.ShapeStrokeCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "shape.stroke.wave",
+            [
+                "layer": layer?.jsonValue,
+                "prop": prop?.jsonValue,
+                "amount": amount?.jsonValue,
+                "units": units?.jsonValue,
+                "wavelength": wavelength?.jsonValue,
+                "cycles": cycles?.jsonValue,
+                "phase": phase?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Stroke Wave. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, prop?: stroke uid, amount? (%), units?: pixels|cycles, wavelength?, cycles?, phase? (°)}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - prop: The key `prop`: prop?: stroke uid
+    ///   - amount: The key `amount`: amount? (%)
+    ///   - units: The key `units`: units?: pixels|cycles
+    ///   - wavelength: The key `wavelength`: wavelength?
+    ///   - cycles: The key `cycles`: cycles?
+    ///   - phase: The key `phase`: phase? (°)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func waveStep(
+        layer: JSONValue? = nil,
+        prop: JSONValue? = nil,
+        amount: Double? = nil,
+        units: WaveUnits? = nil,
+        wavelength: JSONValue? = nil,
+        cycles: JSONValue? = nil,
+        phase: Double? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "shape.stroke.wave",
             [
                 "layer": layer?.jsonValue,

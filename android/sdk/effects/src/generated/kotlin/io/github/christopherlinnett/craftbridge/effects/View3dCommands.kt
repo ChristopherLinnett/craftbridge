@@ -277,4 +277,263 @@ public class View3dCommands internal constructor(
             extra,
             "comp" to comp?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Active Camera. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {comp?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun activeCameraStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.3d.activeCamera",
+                extra,
+                "comp" to comp?.jsonValue,
+            )
+
+        /**
+         * Back. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun backStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.3d.back",
+                extra,
+                "comp" to comp?.jsonValue,
+            )
+
+        /**
+         * Bottom. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun bottomStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.3d.bottom",
+                extra,
+                "comp" to comp?.jsonValue,
+            )
+
+        /**
+         * Custom View 1. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {comp?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun custom1Step(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.3d.custom1",
+                extra,
+                "comp" to comp?.jsonValue,
+            )
+
+        /**
+         * Custom View 2. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {comp?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun custom2Step(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.3d.custom2",
+                extra,
+                "comp" to comp?.jsonValue,
+            )
+
+        /**
+         * Custom View 3. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {comp?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun custom3Step(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.3d.custom3",
+                extra,
+                "comp" to comp?.jsonValue,
+            )
+
+        /**
+         * Default. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun defaultStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.3d.default",
+                extra,
+                "comp" to comp?.jsonValue,
+            )
+
+        /**
+         * Front. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun frontStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.3d.front",
+                extra,
+                "comp" to comp?.jsonValue,
+            )
+
+        /**
+         * Switch to Last 3D View. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
+         *
+         * The engine describes its parameters as: {comp?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun lastStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.3d.last",
+                extra,
+                "comp" to comp?.jsonValue,
+            )
+
+        /**
+         * Left. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun leftStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.3d.left",
+                extra,
+                "comp" to comp?.jsonValue,
+            )
+
+        /**
+         * Right. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun rightStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.3d.right",
+                extra,
+                "comp" to comp?.jsonValue,
+            )
+
+        /**
+         * Top. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun topStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.3d.top",
+                extra,
+                "comp" to comp?.jsonValue,
+            )
+    }
 }

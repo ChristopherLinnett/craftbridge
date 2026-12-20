@@ -21,6 +21,7 @@ import io.github.christopherlinnett.craftbridge.ffi.core.PreviewAlpha
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewHandle
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewTurn
 import io.github.christopherlinnett.craftbridge.ffi.core.ProgressListener
+import io.github.christopherlinnett.craftbridge.ffi.core.TaskEvent
 import io.github.christopherlinnett.craftbridge.ffi.core.attachMetalLayer
 import io.github.christopherlinnett.craftbridge.ffi.core.attachMetalLayerSlot
 import io.github.christopherlinnett.craftbridge.ffi.core.attachMetalLayerWithTurn
@@ -35,6 +36,8 @@ import io.github.christopherlinnett.craftbridge.ffi.effects.startEffectsEngine
 import org.json.JSONObject
 import java.io.File
 import java.util.Collections
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
 import io.github.christopherlinnett.craftbridge.ffi.core.Engine as BoundaryEngine
 
 /** The manifest's path among the test APK's assets: the corpus folder's own `generated` subfolder. */
@@ -286,6 +289,26 @@ internal val boundarySmokeChecks: List<Case> =
                 val tools = reply?.let { JSONObject(it).optJSONObject("result")?.optJSONArray("tools") }
                 val named = tools != null && tools.length() > 0 && (0 until tools.length()).all { tools.getJSONObject(it).has("name") }
                 require(named) { "the MCP tools/list answered no named tools: $reply" }
+
+                // A background import lands with no call: the handler the SDK hands the engine hears its one
+                // record, and the project lists the file. The listener is the library's to call: what it heard is
+                // its record.
+                val photo = exportInto(context, "kotlin-landed.png").apply { writeBytes(solidPng(0xFF, 0x00, 0x00)) }
+                val events = LinkedBlockingQueue<TaskEvent>()
+                called.made("Engine.listen_for_tasks") { engine.listenForTasks { events.put(it) } }
+                val importing = mapOf("command" to "file.import", "params" to mapOf("background" to true, "paths" to listOf(photo.path)))
+                val started = JSONObject(boundary.request("exec", JSONObject(importing).toString()))
+                val event = events.poll(1, TimeUnit.MINUTES) ?: error("the background import was never told")
+                called += "TaskListener.told"
+                val record = JSONObject((event as? TaskEvent.Landed)?.record ?: error("the background import was told as $event"))
+                require(record.getString("id") == started.getString("job") && record.getString("status") == "done") {
+                    "the background import's record: $record"
+                }
+                val getProject = """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_project","arguments":{}}}"""
+                val project = boundary.mcp(getProject)
+                require(project?.contains(photo.name) == true) { "get_project does not list the file the import landed: $project" }
+                engine.listenForTasks(null)
+                photo.delete()
 
                 // The export, with its listener and its token. The core reports on its beat, every
                 // progress interval, while there is work: a report before the render has counted its

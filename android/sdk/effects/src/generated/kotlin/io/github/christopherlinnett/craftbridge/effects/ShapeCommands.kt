@@ -382,4 +382,236 @@ public class ShapeCommands internal constructor(
             "strokeWidth" to strokeWidth?.jsonValue,
             "reset" to reset?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Fill and Stroke. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {layers?, fillType?: none|solid|linear|radial, strokeType?, fill?: color, stroke?:
+         *  color, strokeWidth?, merge?} → {fill, stroke, strokeWidth, fillType, strokeType} (first layer)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layers The key `layers`: layers?
+         * @param fillType The key `fillType`: fillType?: none|solid|linear|radial
+         * @param strokeType The key `strokeType`: strokeType?
+         * @param fill The key `fill`: fill?: color
+         * @param stroke The key `stroke`: stroke?: color
+         * @param strokeWidth The key `strokeWidth`: strokeWidth?
+         * @param merge The key `merge`: merge?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun fillStrokeStep(
+            vararg namedOnly: NamedArguments,
+            layers: JSONValue? = null,
+            fillType: FillStrokeFillType? = null,
+            strokeType: JSONValue? = null,
+            fill: JSONValue? = null,
+            stroke: JSONValue? = null,
+            strokeWidth: JSONValue? = null,
+            merge: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "shape.fillStroke",
+                extra,
+                "layers" to layers?.jsonValue,
+                "fillType" to fillType?.jsonValue,
+                "strokeType" to strokeType?.jsonValue,
+                "fill" to fill?.jsonValue,
+                "stroke" to stroke?.jsonValue,
+                "strokeWidth" to strokeWidth?.jsonValue,
+                "merge" to merge?.jsonValue,
+            )
+
+        /**
+         * Pen Tool (Shape Path). The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
+         *
+         * The engine describes its parameters as: {layer?, vertices: [[x,y]…], inTangents?, outTangents?, closed?, space?: comp|layer,
+         *  fill?: [r,g,b]|#hex|false, fillType?, fillBlend?, fillOpacity?, stroke?, strokeType?, strokeBlend?, strokeOpacity?,
+         *  strokeWidth? (default the Tools bar's, shape.toolOptions), name?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param vertices The key `vertices`: vertices: [[x,y]…]
+         * @param inTangents The key `inTangents`: inTangents?
+         * @param outTangents The key `outTangents`: outTangents?
+         * @param closed The key `closed`: closed?
+         * @param space The key `space`: space?: comp|layer
+         * @param fill The key `fill`: fill?: [r,g,b]|#hex|false
+         * @param fillType The key `fillType`: fillType?
+         * @param fillBlend The key `fillBlend`: fillBlend?
+         * @param fillOpacity The key `fillOpacity`: fillOpacity?
+         * @param stroke The key `stroke`: stroke?
+         * @param strokeType The key `strokeType`: strokeType?
+         * @param strokeBlend The key `strokeBlend`: strokeBlend?
+         * @param strokeOpacity The key `strokeOpacity`: strokeOpacity?
+         * @param strokeWidth The key `strokeWidth`: strokeWidth? (default the Tools bar's, shape.toolOptions)
+         * @param name The key `name`: name?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun newPathStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            vertices: JSONValue,
+            inTangents: JSONValue? = null,
+            outTangents: JSONValue? = null,
+            closed: JSONValue? = null,
+            space: NewPathSpace? = null,
+            fill: JSONValue? = null,
+            fillType: JSONValue? = null,
+            fillBlend: JSONValue? = null,
+            fillOpacity: JSONValue? = null,
+            stroke: JSONValue? = null,
+            strokeType: JSONValue? = null,
+            strokeBlend: JSONValue? = null,
+            strokeOpacity: JSONValue? = null,
+            strokeWidth: JSONValue? = null,
+            name: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "shape.newPath",
+                extra,
+                "layer" to layer?.jsonValue,
+                "vertices" to vertices.jsonValue,
+                "inTangents" to inTangents?.jsonValue,
+                "outTangents" to outTangents?.jsonValue,
+                "closed" to closed?.jsonValue,
+                "space" to space?.jsonValue,
+                "fill" to fill?.jsonValue,
+                "fillType" to fillType?.jsonValue,
+                "fillBlend" to fillBlend?.jsonValue,
+                "fillOpacity" to fillOpacity?.jsonValue,
+                "stroke" to stroke?.jsonValue,
+                "strokeType" to strokeType?.jsonValue,
+                "strokeBlend" to strokeBlend?.jsonValue,
+                "strokeOpacity" to strokeOpacity?.jsonValue,
+                "strokeWidth" to strokeWidth?.jsonValue,
+                "name" to name?.jsonValue,
+            )
+
+        /**
+         * Shape Tool. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {layer?, kind?: rect|rounded|ellipse|polygon|star, size? [w,h], position? [x,y] (the
+         *  centre), space?: comp|layer, name? (a new layer's), fill?, fillType?, fillBlend?, fillOpacity?, stroke?, strokeType?,
+         *  strokeBlend?, strokeOpacity?, strokeWidth? (default the Tools bar's, shape.toolOptions)} → {layer, group}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param kind The key `kind`: kind?: rect|rounded|ellipse|polygon|star
+         * @param size The key `size`: size? [w,h]
+         * @param position The key `position`: position? [x,y] (the centre)
+         * @param space The key `space`: space?: comp|layer
+         * @param name The key `name`: name? (a new layer's)
+         * @param fill The key `fill`: fill?
+         * @param fillType The key `fillType`: fillType?
+         * @param fillBlend The key `fillBlend`: fillBlend?
+         * @param fillOpacity The key `fillOpacity`: fillOpacity?
+         * @param stroke The key `stroke`: stroke?
+         * @param strokeType The key `strokeType`: strokeType?
+         * @param strokeBlend The key `strokeBlend`: strokeBlend?
+         * @param strokeOpacity The key `strokeOpacity`: strokeOpacity?
+         * @param strokeWidth The key `strokeWidth`: strokeWidth? (default the Tools bar's, shape.toolOptions)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun newShapeStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            kind: NewShapeKind? = null,
+            size: JSONValue? = null,
+            position: Vec2? = null,
+            space: NewShapeSpace? = null,
+            name: JSONValue? = null,
+            fill: JSONValue? = null,
+            fillType: JSONValue? = null,
+            fillBlend: JSONValue? = null,
+            fillOpacity: JSONValue? = null,
+            stroke: JSONValue? = null,
+            strokeType: JSONValue? = null,
+            strokeBlend: JSONValue? = null,
+            strokeOpacity: JSONValue? = null,
+            strokeWidth: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "shape.newShape",
+                extra,
+                "layer" to layer?.jsonValue,
+                "kind" to kind?.jsonValue,
+                "size" to size?.jsonValue,
+                "position" to position?.jsonValue,
+                "space" to space?.jsonValue,
+                "name" to name?.jsonValue,
+                "fill" to fill?.jsonValue,
+                "fillType" to fillType?.jsonValue,
+                "fillBlend" to fillBlend?.jsonValue,
+                "fillOpacity" to fillOpacity?.jsonValue,
+                "stroke" to stroke?.jsonValue,
+                "strokeType" to strokeType?.jsonValue,
+                "strokeBlend" to strokeBlend?.jsonValue,
+                "strokeOpacity" to strokeOpacity?.jsonValue,
+                "strokeWidth" to strokeWidth?.jsonValue,
+            )
+
+        /**
+         * Shape Tool Options. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {createsMask?: bool (Tool Creates Mask with a shape layer selected), fill?:
+         *  [r,g,b]|#hex|false, fillType?: none|solid|linear|radial, fillBlend?: blend mode, fillOpacity? %, stroke?, strokeType?,
+         *  strokeBlend?, strokeOpacity?, strokeWidth? px, reset?} → the options
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param createsMask The key `createsMask`: createsMask?: bool (Tool Creates Mask with a shape layer selected)
+         * @param fill The key `fill`: fill?: [r,g,b]|#hex|false
+         * @param fillType The key `fillType`: fillType?: none|solid|linear|radial
+         * @param fillBlend The key `fillBlend`: fillBlend?: blend mode
+         * @param fillOpacity The key `fillOpacity`: fillOpacity? %
+         * @param stroke The key `stroke`: stroke?
+         * @param strokeType The key `strokeType`: strokeType?
+         * @param strokeBlend The key `strokeBlend`: strokeBlend?
+         * @param strokeOpacity The key `strokeOpacity`: strokeOpacity?
+         * @param strokeWidth The key `strokeWidth`: strokeWidth? px
+         * @param reset The key `reset`: reset?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun toolOptionsStep(
+            vararg namedOnly: NamedArguments,
+            createsMask: Boolean? = null,
+            fill: JSONValue? = null,
+            fillType: ToolOptionsFillType? = null,
+            fillBlend: JSONValue? = null,
+            fillOpacity: JSONValue? = null,
+            stroke: JSONValue? = null,
+            strokeType: JSONValue? = null,
+            strokeBlend: JSONValue? = null,
+            strokeOpacity: JSONValue? = null,
+            strokeWidth: Double? = null,
+            reset: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "shape.toolOptions",
+                extra,
+                "createsMask" to createsMask?.jsonValue,
+                "fill" to fill?.jsonValue,
+                "fillType" to fillType?.jsonValue,
+                "fillBlend" to fillBlend?.jsonValue,
+                "fillOpacity" to fillOpacity?.jsonValue,
+                "stroke" to stroke?.jsonValue,
+                "strokeType" to strokeType?.jsonValue,
+                "strokeBlend" to strokeBlend?.jsonValue,
+                "strokeOpacity" to strokeOpacity?.jsonValue,
+                "strokeWidth" to strokeWidth?.jsonValue,
+                "reset" to reset?.jsonValue,
+            )
+    }
 }

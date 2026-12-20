@@ -44,4 +44,36 @@ public class EngineCommands internal constructor(
             "label" to label?.jsonValue,
             "atomic" to atomic?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Run Commands (Batch). The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {steps: [{command, params?}], label? (undo step name, default Batch), atomic?: bool
+         *  (default true: a failing step rolls the whole batch back)} → {steps, results: [each step's result]}; a string param "$N" or
+         *  "$N.key.0" is step N's result (1-based), e.g. {"layer": "$1.layer"}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param steps The key `steps`: steps: [{command, params?}]
+         * @param label The key `label`: label? (undo step name, default Batch)
+         * @param atomic The key `atomic`: atomic?: bool (default true: a failing step rolls the whole batch back)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` takes: `engine.batch` refuses this command as a step when it reaches it.
+         */
+        public fun batchStep(
+            vararg namedOnly: NamedArguments,
+            steps: JSONValue,
+            label: JSONValue? = null,
+            atomic: Boolean? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "engine.batch",
+                extra,
+                "steps" to steps.jsonValue,
+                "label" to label?.jsonValue,
+                "atomic" to atomic?.jsonValue,
+            )
+    }
 }

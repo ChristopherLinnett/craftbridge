@@ -14,6 +14,7 @@ import android.view.Surface
 import io.github.christopherlinnett.craftbridge.core.CraftException
 import io.github.christopherlinnett.craftbridge.core.GpuException
 import io.github.christopherlinnett.craftbridge.core.InvalidParamsException
+import io.github.christopherlinnett.craftbridge.core.JSONValue
 import io.github.christopherlinnett.craftbridge.core.NotFoundException
 import io.github.christopherlinnett.craftbridge.core.UnsupportedException
 import io.github.christopherlinnett.craftbridge.core.jsonValue
@@ -413,4 +414,44 @@ internal val typedCallChecks: List<Case> =
                 }
             }
         },
+        Case("a run of typed steps, and one that mixes them with hand-made ones, run against the engine") { context ->
+            withEffects(context, GpuChoice.CPU_ONLY) { engine ->
+                val typed =
+                    engine.run(
+                        listOf(
+                            CompCommands.newStep(
+                                name = "Steps".jsonValue,
+                                width = 320.0.jsonValue,
+                                height = 180.0.jsonValue,
+                                duration = 2.0,
+                            ),
+                            LayerCommands.newSolidStep(name = "Bg".jsonValue),
+                            CompCommands.openStep(comp = ItemReference.Name("Steps")),
+                        ),
+                    )
+                require(runRepliesOf(typed) == 3) { "a run of typed steps answered $typed" }
+                val mixed =
+                    engine.run(
+                        listOf(
+                            LayerCommands.newTextStep(text = "Hello".jsonValue, name = "Title".jsonValue),
+                            RunStep("layer.newSolid", mapOf("name" to "Second".jsonValue)),
+                            PropCommands.setStep(layer = "Title".jsonValue, path = "transform/opacity".jsonValue, value = 40.0.jsonValue),
+                        ),
+                    )
+                require(runRepliesOf(mixed) == 3) { "a run mixing typed and hand-made steps answered $mixed" }
+                val batch =
+                    engine.engine.batchSteps(
+                        steps = listOf(LayerCommands.newSolidStep(name = "Batched".jsonValue), RunStep("layer.newSolid")),
+                        label = "Typed".jsonValue,
+                    )
+                require(batchResultsOf(batch) == 2) { "the batch command over typed steps answered $batch" }
+            }
+        },
     )
+
+/** How many steps a `run` answered, whose reply is the list of their replies, or -1 for a reply of another shape. */
+private fun runRepliesOf(reply: JSONValue): Int = (reply as? JSONValue.Array)?.values?.size ?: -1
+
+/** How many results the batch command answered, or -1 for a reply of another shape. */
+private fun batchResultsOf(reply: JSONValue): Int =
+    ((reply as? JSONValue.Object)?.entries?.get("results") as? JSONValue.Array)?.values?.size ?: -1

@@ -17,4 +17,6 @@ dependencies {
     // The instrumented checks read the conformance corpus, which is TOML. The corpus itself is packaged
     // into the test APK by the convention plugin, from where it is.
     androidTestImplementation(libs.tomlj)
+    // The unit tests read the corpus's command names, to hold a step to its call for each.
+    testImplementation(libs.tomlj)
 }

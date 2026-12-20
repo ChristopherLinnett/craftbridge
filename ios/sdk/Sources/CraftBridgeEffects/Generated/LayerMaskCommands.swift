@@ -135,6 +135,33 @@ extension EffectsEngine.LayerMaskCommands {
         )
     }
 
+    /// Feather Falloff. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, mask?, mode: smooth|linear}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - mask: The key `mask`: mask?
+    ///   - mode: The key `mode`: mode: smooth|linear
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func featherFalloffStep(
+        layer: JSONValue? = nil,
+        mask: JSONValue? = nil,
+        mode: FeatherFalloffMode,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.mask.featherFalloff",
+            [
+                "layer": layer?.jsonValue,
+                "mask": mask?.jsonValue,
+                "mode": mode.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Hide Locked Masks.
     ///
     /// The engine describes its parameters as: {value?}
@@ -149,6 +176,27 @@ extension EffectsEngine.LayerMaskCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.mask.hideLocked",
+            [
+                "value": value?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Hide Locked Masks. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {value?}
+    ///
+    /// - Parameters:
+    ///   - value: The key `value`: value?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func hideLockedStep(
+        value: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.mask.hideLocked",
             [
                 "value": value?.jsonValue
@@ -175,6 +223,33 @@ extension EffectsEngine.LayerMaskCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.mask.invert",
+            [
+                "layer": layer?.jsonValue,
+                "mask": mask?.jsonValue,
+                "value": value?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Inverted. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, mask?, value?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - mask: The key `mask`: mask?
+    ///   - value: The key `value`: value?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func invertStep(
+        layer: JSONValue? = nil,
+        mask: JSONValue? = nil,
+        value: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.mask.invert",
             [
                 "layer": layer?.jsonValue,
@@ -213,6 +288,33 @@ extension EffectsEngine.LayerMaskCommands {
         )
     }
 
+    /// Locked. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, mask?, value?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - mask: The key `mask`: mask?
+    ///   - value: The key `value`: value?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func lockStep(
+        layer: JSONValue? = nil,
+        mask: JSONValue? = nil,
+        value: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.mask.lock",
+            [
+                "layer": layer?.jsonValue,
+                "mask": mask?.jsonValue,
+                "value": value?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Lock Other Masks.
     ///
     /// The engine describes its parameters as: {layer?, mask?}
@@ -229,6 +331,30 @@ extension EffectsEngine.LayerMaskCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.mask.lockOthers",
+            [
+                "layer": layer?.jsonValue,
+                "mask": mask?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Lock Other Masks. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, mask?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - mask: The key `mask`: mask?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func lockOthersStep(
+        layer: JSONValue? = nil,
+        mask: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.mask.lockOthers",
             [
                 "layer": layer?.jsonValue,
@@ -256,6 +382,33 @@ extension EffectsEngine.LayerMaskCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.mask.mode",
+            [
+                "layer": layer?.jsonValue,
+                "mask": mask?.jsonValue,
+                "mode": mode.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Mask Mode. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, mask?, mode: None|Add|Subtract|Intersect|Lighten|Darken|Difference}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - mask: The key `mask`: mask?
+    ///   - mode: The key `mode`: mode: None|Add|Subtract|Intersect|Lighten|Darken|Difference
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func modeStep(
+        layer: JSONValue? = nil,
+        mask: JSONValue? = nil,
+        mode: ModeMode,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.mask.mode",
             [
                 "layer": layer?.jsonValue,
@@ -294,6 +447,33 @@ extension EffectsEngine.LayerMaskCommands {
         )
     }
 
+    /// Motion Blur. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, mask?, mode: sameAsLayer|on|off}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - mask: The key `mask`: mask?
+    ///   - mode: The key `mode`: mode: sameAsLayer|on|off
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func motionBlurStep(
+        layer: JSONValue? = nil,
+        mask: JSONValue? = nil,
+        mode: MotionBlurMode,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.mask.motionBlur",
+            [
+                "layer": layer?.jsonValue,
+                "mask": mask?.jsonValue,
+                "mode": mode.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Remove Mask.
     ///
     /// The engine describes its parameters as: {layer?, mask?}
@@ -319,6 +499,30 @@ extension EffectsEngine.LayerMaskCommands {
         )
     }
 
+    /// Remove Mask. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, mask?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - mask: The key `mask`: mask?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func removeStep(
+        layer: JSONValue? = nil,
+        mask: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.mask.remove",
+            [
+                "layer": layer?.jsonValue,
+                "mask": mask?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Remove All Masks.
     ///
     /// The engine describes its parameters as: {layers?}
@@ -333,6 +537,27 @@ extension EffectsEngine.LayerMaskCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.mask.removeAll",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Remove All Masks. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func removeAllStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.mask.removeAll",
             [
                 "layers": layers?.jsonValue
@@ -366,6 +591,30 @@ extension EffectsEngine.LayerMaskCommands {
         )
     }
 
+    /// Reset Mask. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, mask?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - mask: The key `mask`: mask?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func resetStep(
+        layer: JSONValue? = nil,
+        mask: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.mask.reset",
+            [
+                "layer": layer?.jsonValue,
+                "mask": mask?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Select Next Mask.
     ///
     /// The engine describes its parameters as: {layer?}
@@ -380,6 +629,27 @@ extension EffectsEngine.LayerMaskCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.mask.selectNext",
+            [
+                "layer": layer?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Select Next Mask. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func selectNextStep(
+        layer: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.mask.selectNext",
             [
                 "layer": layer?.jsonValue
@@ -410,6 +680,27 @@ extension EffectsEngine.LayerMaskCommands {
         )
     }
 
+    /// Select Previous Mask. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func selectPreviousStep(
+        layer: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.mask.selectPrevious",
+            [
+                "layer": layer?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Mask Settings.
     ///
     /// The engine describes its parameters as: {layer?, mask?, field: feather|opacity|expansion, value}
@@ -430,6 +721,36 @@ extension EffectsEngine.LayerMaskCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.mask.set",
+            [
+                "layer": layer?.jsonValue,
+                "mask": mask?.jsonValue,
+                "field": field.jsonValue,
+                "value": value.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Mask Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, mask?, field: feather|opacity|expansion, value}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - mask: The key `mask`: mask?
+    ///   - field: The key `field`: field: feather|opacity|expansion
+    ///   - value: The key `value`: value
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setStep(
+        layer: JSONValue? = nil,
+        mask: JSONValue? = nil,
+        field: SetField,
+        value: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.mask.set",
             [
                 "layer": layer?.jsonValue,
@@ -472,6 +793,36 @@ extension EffectsEngine.LayerMaskCommands {
         )
     }
 
+    /// Mask Shape. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, mask?, rect: [x, y, w, h], shape?: rect|ellipse}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - mask: The key `mask`: mask?
+    ///   - rect: The key `rect`: rect: [x, y, w, h]
+    ///   - shape: The key `shape`: shape?: rect|ellipse
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func shapeStep(
+        layer: JSONValue? = nil,
+        mask: JSONValue? = nil,
+        rect: JSONValue,
+        shape: ShapeShape? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.mask.shape",
+            [
+                "layer": layer?.jsonValue,
+                "mask": mask?.jsonValue,
+                "rect": rect.jsonValue,
+                "shape": shape?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Unlock All Masks.
     ///
     /// The engine describes its parameters as: {layers?}
@@ -486,6 +837,27 @@ extension EffectsEngine.LayerMaskCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "layer.mask.unlockAll",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Unlock All Masks. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func unlockAllStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "layer.mask.unlockAll",
             [
                 "layers": layers?.jsonValue

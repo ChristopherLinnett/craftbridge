@@ -5,12 +5,12 @@
 //! Every call of an [`Engine`] — `request`, `request_to_native`, `request_with_progress`, `frame`, `mcp`,
 //! `suspend_gpu`, `resume_gpu`, `present`, `present_shown`, `detach_preview`, `has_preview_surface`, the
 //! `_with_turn` form of each of those four, `present_into`, `detach_preview_slot`, `holds_preview_slot`,
-//! `attach_window`, `attach_window_with_alpha`, `attach_window_with_turn`, `attach_window_slot` and
-//! `shut_down` — and `attach_metal_layer`, `attach_pixel_buffer` and the `_with_turn` and `_slot` form of
-//! each, which take the engine, is an `async` function that fails by throwing
-//! [`CraftError`], never by answering with one: a closed engine and a panic the engine caught throw as
-//! `request` does, so a reply the app never wrote is never read as one, and an `mcp` line that needs no
-//! reply answers `None`.
+//! `attach_window`, `attach_window_with_alpha`, `attach_window_with_turn`, `attach_window_slot`,
+//! `listen_for_tasks` and `shut_down` — and `attach_metal_layer`, `attach_pixel_buffer` and the
+//! `_with_turn` and `_slot` form of each, which take the engine, is an `async` function that fails by
+//! throwing [`CraftError`], never by answering with one: a closed engine and a panic the engine caught
+//! throw as `request` does, so a reply the app never wrote is never read as one, and an `mcp` line that
+//! needs no reply answers `None`.
 //!
 //! `recovery` answers at once with what the start cleaned up after an export the system killed,
 //! [`craft_error_message`] with the words a [`CraftError`] shows the app's user, and
@@ -46,6 +46,7 @@ mod progress;
 mod recovery;
 #[cfg(test)]
 mod surface_tests;
+mod tasks;
 
 pub use cancel::CancelToken;
 pub use codecs::{CodecInfo, set_device_codecs};
@@ -59,5 +60,6 @@ pub use native_reply::NativeReply;
 pub use platform::PreviewAlpha;
 pub use progress::ProgressListener;
 pub use recovery::{Recovery, RecoveryNote};
+pub use tasks::{TaskEvent, TaskListener};
 
 uniffi::setup_scaffolding!();

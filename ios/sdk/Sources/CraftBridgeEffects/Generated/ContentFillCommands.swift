@@ -105,4 +105,40 @@ extension EffectsEngine.ContentFillCommands {
             extra: extra
         )
     }
+
+    /// Content-Aware Fill Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {method?: object|surface|edgeBlend, range?: workArea|entire, alphaExpansion? (px), lightingCorrection?: none|subtle|moderate|strong, referenceLayer?: layer|null, referenceTime? (s)}
+    ///
+    /// - Parameters:
+    ///   - method: The key `method`: method?: object|surface|edgeBlend
+    ///   - range: The key `range`: range?: workArea|entire
+    ///   - alphaExpansion: The key `alphaExpansion`: alphaExpansion? (px)
+    ///   - lightingCorrection: The key `lightingCorrection`: lightingCorrection?: none|subtle|moderate|strong
+    ///   - referenceLayer: The key `referenceLayer`: referenceLayer?: layer|null
+    ///   - referenceTime: The key `referenceTime`: referenceTime? (s)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setStep(
+        method: SetMethod? = nil,
+        range: SetRange? = nil,
+        alphaExpansion: Double? = nil,
+        lightingCorrection: SetLightingCorrection? = nil,
+        referenceLayer: JSONValue? = nil,
+        referenceTime: Double? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "contentFill.set",
+            [
+                "method": method?.jsonValue,
+                "range": range?.jsonValue,
+                "alphaExpansion": alphaExpansion?.jsonValue,
+                "lightingCorrection": lightingCorrection?.jsonValue,
+                "referenceLayer": referenceLayer?.jsonValue,
+                "referenceTime": referenceTime?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
 }

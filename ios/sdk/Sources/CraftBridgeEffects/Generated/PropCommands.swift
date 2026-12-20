@@ -85,6 +85,42 @@ extension EffectsEngine.PropCommands {
         )
     }
 
+    /// Add Keyframe. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, path|prop, time? (layer s by default), timeBase?: layer|comp, value?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - path: The key `path`: path|prop
+    ///   - prop: The key `prop`: path|prop
+    ///   - time: The key `time`: time? (layer s by default)
+    ///   - timeBase: The key `timeBase`: timeBase?: layer|comp
+    ///   - value: The key `value`: value?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func addKeyStep(
+        layer: JSONValue? = nil,
+        path: JSONValue? = nil,
+        prop: JSONValue? = nil,
+        time: JSONValue? = nil,
+        timeBase: AddKeyTimeBase? = nil,
+        value: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "prop.addKey",
+            [
+                "layer": layer?.jsonValue,
+                "path": path?.jsonValue,
+                "prop": prop?.jsonValue,
+                "time": time?.jsonValue,
+                "timeBase": timeBase?.jsonValue,
+                "value": value?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Convert Expression to Keyframes.
     ///
     /// The engine describes its parameters as: {layer?, path|prop}
@@ -103,6 +139,33 @@ extension EffectsEngine.PropCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "prop.convertExpressionToKeyframes",
+            [
+                "layer": layer?.jsonValue,
+                "path": path?.jsonValue,
+                "prop": prop?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Convert Expression to Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, path|prop}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - path: The key `path`: path|prop
+    ///   - prop: The key `prop`: path|prop
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func convertExpressionToKeyframesStep(
+        layer: JSONValue? = nil,
+        path: JSONValue? = nil,
+        prop: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "prop.convertExpressionToKeyframes",
             [
                 "layer": layer?.jsonValue,
@@ -141,6 +204,33 @@ extension EffectsEngine.PropCommands {
         )
     }
 
+    /// Deselect Property. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, path|prop}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - path: The key `path`: path|prop
+    ///   - prop: The key `prop`: path|prop
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func deselectStep(
+        layer: JSONValue? = nil,
+        path: JSONValue? = nil,
+        prop: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "prop.deselect",
+            [
+                "layer": layer?.jsonValue,
+                "path": path?.jsonValue,
+                "prop": prop?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Duplicate Property Group.
     ///
     /// The engine describes its parameters as: {layer?, prop: uid} → {prop: new uid}
@@ -157,6 +247,30 @@ extension EffectsEngine.PropCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "prop.duplicateGroup",
+            [
+                "layer": layer?.jsonValue,
+                "prop": prop.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Duplicate Property Group. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, prop: uid} → {prop: new uid}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - prop: The key `prop`: prop: uid
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func duplicateGroupStep(
+        layer: JSONValue? = nil,
+        prop: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "prop.duplicateGroup",
             [
                 "layer": layer?.jsonValue,
@@ -186,6 +300,36 @@ extension EffectsEngine.PropCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "prop.editGradient",
+            [
+                "layer": layer?.jsonValue,
+                "path": path?.jsonValue,
+                "prop": prop?.jsonValue,
+                "comp": comp?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Edit Gradient. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, path|prop, comp?} — a gradient property; opens the Gradient Editor at the current time
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - path: The key `path`: path|prop
+    ///   - prop: The key `prop`: path|prop
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func editGradientStep(
+        layer: JSONValue? = nil,
+        path: JSONValue? = nil,
+        prop: JSONValue? = nil,
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "prop.editGradient",
             [
                 "layer": layer?.jsonValue,
@@ -228,6 +372,36 @@ extension EffectsEngine.PropCommands {
         )
     }
 
+    /// Get Property. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, path|prop, time? (comp s)}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - path: The key `path`: path|prop
+    ///   - prop: The key `prop`: path|prop
+    ///   - time: The key `time`: time? (comp s)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func getStep(
+        layer: JSONValue? = nil,
+        path: JSONValue? = nil,
+        prop: JSONValue? = nil,
+        time: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "prop.get",
+            [
+                "layer": layer?.jsonValue,
+                "path": path?.jsonValue,
+                "prop": prop?.jsonValue,
+                "time": time?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Reorder Property Group.
     ///
     /// The engine describes its parameters as: {layer?, prop: uid, parent?: destination shape Contents uid, index (1-based in destination; siblings when parent omitted)}
@@ -248,6 +422,36 @@ extension EffectsEngine.PropCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "prop.moveGroup",
+            [
+                "layer": layer?.jsonValue,
+                "prop": prop.jsonValue,
+                "parent": parent?.jsonValue,
+                "index": index.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Reorder Property Group. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, prop: uid, parent?: destination shape Contents uid, index (1-based in destination; siblings when parent omitted)}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - prop: The key `prop`: prop: uid
+    ///   - parent: The key `parent`: parent?: destination shape Contents uid
+    ///   - index: The key `index`: index (1-based in destination; siblings when parent omitted)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func moveGroupStep(
+        layer: JSONValue? = nil,
+        prop: JSONValue,
+        parent: JSONValue? = nil,
+        index: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "prop.moveGroup",
             [
                 "layer": layer?.jsonValue,
@@ -299,6 +503,45 @@ extension EffectsEngine.PropCommands {
         )
     }
 
+    /// Pick Whip (Link Property). The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, path|prop, target: {layer, path|prop, dimension?}, expression?, range?: [start, end], byIndex?: bool} → sets an AE reference expression (`dimension`: one of the target's values, `position[0]`; with `expression`: inserts it there, replacing the characters in `range`, default the end; `byIndex`: an effect's properties by their index, `effect("Color Control")(1)`, as an Alt pick whip does)
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - path: The key `path`: path|prop
+    ///   - prop: The key `prop`: path|prop
+    ///   - target: The key `target`: target: {layer, path|prop, dimension?}
+    ///   - expression: The key `expression`: expression?
+    ///   - range: The key `range`: range?: [start, end]
+    ///   - byIndex: The key `byIndex`: byIndex?: bool
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func pickWhipStep(
+        layer: JSONValue? = nil,
+        path: JSONValue? = nil,
+        prop: JSONValue? = nil,
+        target: JSONValue,
+        expression: JSONValue? = nil,
+        range: JSONValue? = nil,
+        byIndex: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "prop.pickWhip",
+            [
+                "layer": layer?.jsonValue,
+                "path": path?.jsonValue,
+                "prop": prop?.jsonValue,
+                "target": target.jsonValue,
+                "expression": expression?.jsonValue,
+                "range": range?.jsonValue,
+                "byIndex": byIndex?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Delete Property Group.
     ///
     /// The engine describes its parameters as: {layer?, prop: uid}
@@ -315,6 +558,30 @@ extension EffectsEngine.PropCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "prop.removeGroup",
+            [
+                "layer": layer?.jsonValue,
+                "prop": prop.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Delete Property Group. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, prop: uid}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - prop: The key `prop`: prop: uid
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func removeGroupStep(
+        layer: JSONValue? = nil,
+        prop: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "prop.removeGroup",
             [
                 "layer": layer?.jsonValue,
@@ -352,6 +619,33 @@ extension EffectsEngine.PropCommands {
         )
     }
 
+    /// Rename Property Group. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, prop: uid, name}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - prop: The key `prop`: prop: uid
+    ///   - name: The key `name`: name
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func renameGroupStep(
+        layer: JSONValue? = nil,
+        prop: JSONValue,
+        name: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "prop.renameGroup",
+            [
+                "layer": layer?.jsonValue,
+                "prop": prop.jsonValue,
+                "name": name.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Reset Property.
     ///
     /// The engine describes its parameters as: {layer?, path|prop, default?} → removes the expression; the value becomes `default`, else the property's own (an effect parameter's, a Transform property's), as a keyframe at the current time when the property is animated
@@ -372,6 +666,36 @@ extension EffectsEngine.PropCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "prop.reset",
+            [
+                "layer": layer?.jsonValue,
+                "path": path?.jsonValue,
+                "prop": prop?.jsonValue,
+                "default": defaultValue?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Reset Property. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, path|prop, default?} → removes the expression; the value becomes `default`, else the property's own (an effect parameter's, a Transform property's), as a keyframe at the current time when the property is animated
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - path: The key `path`: path|prop
+    ///   - prop: The key `prop`: path|prop
+    ///   - defaultValue: The key `default`: default?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func resetStep(
+        layer: JSONValue? = nil,
+        path: JSONValue? = nil,
+        prop: JSONValue? = nil,
+        `default` defaultValue: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "prop.reset",
             [
                 "layer": layer?.jsonValue,
@@ -417,6 +741,39 @@ extension EffectsEngine.PropCommands {
         )
     }
 
+    /// Select Property. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, path|prop, add?, selectKeys?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - path: The key `path`: path|prop
+    ///   - prop: The key `prop`: path|prop
+    ///   - add: The key `add`: add?
+    ///   - selectKeys: The key `selectKeys`: selectKeys?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func selectStep(
+        layer: JSONValue? = nil,
+        path: JSONValue? = nil,
+        prop: JSONValue? = nil,
+        add: JSONValue? = nil,
+        selectKeys: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "prop.select",
+            [
+                "layer": layer?.jsonValue,
+                "path": path?.jsonValue,
+                "prop": prop?.jsonValue,
+                "add": add?.jsonValue,
+                "selectKeys": selectKeys?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Separate Dimensions.
     ///
     /// The engine describes its parameters as: {layer?, value?}
@@ -433,6 +790,30 @@ extension EffectsEngine.PropCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "prop.separateDimensions",
+            [
+                "layer": layer?.jsonValue,
+                "value": value?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Separate Dimensions. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, value?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - value: The key `value`: value?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func separateDimensionsStep(
+        layer: JSONValue? = nil,
+        value: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "prop.separateDimensions",
             [
                 "layer": layer?.jsonValue,
@@ -503,6 +884,66 @@ extension EffectsEngine.PropCommands {
         )
     }
 
+    /// Set Property Value. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, path|prop, value, time? (layer s by default), timeBase?: layer|comp, merge?, selected? (also the other selected layers), offset? (them by the same change), proportional? (with offset: Proportional Scrubbing, each layer by its share in selection order, the first none, the last all), dims? (with selected, a typed value: the components edited, e.g. [2] for Z; the other layers keep the rest of their own value), follow? (with dims: components that move on each other layer by the change its first typed component takes), factor? (with selected, a typed `*` or `/`: the other layers take their own value times it, in the dims components of a vector), addend? (the same for a typed `+`: their own value plus it)}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - path: The key `path`: path|prop
+    ///   - prop: The key `prop`: path|prop
+    ///   - value: The key `value`: value
+    ///   - time: The key `time`: time? (layer s by default)
+    ///   - timeBase: The key `timeBase`: timeBase?: layer|comp
+    ///   - merge: The key `merge`: merge?
+    ///   - selected: The key `selected`: selected? (also the other selected layers)
+    ///   - offset: The key `offset`: offset? (them by the same change)
+    ///   - proportional: The key `proportional`: proportional? (with offset: Proportional Scrubbing, each layer by its share in selection order, the first none, the last all)
+    ///   - dims: The key `dims`: dims? (with selected, a typed value: the components edited, e.g. [2] for Z; the other layers keep the rest of their own value)
+    ///   - follow: The key `follow`: follow? (with dims: components that move on each other layer by the change its first typed component takes)
+    ///   - factor: The key `factor`: factor? (with selected, a typed `*` or `/`: the other layers take their own value times it, in the dims components of a vector)
+    ///   - addend: The key `addend`: addend? (the same for a typed `+`: their own value plus it)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setStep(
+        layer: JSONValue? = nil,
+        path: JSONValue? = nil,
+        prop: JSONValue? = nil,
+        value: JSONValue,
+        time: JSONValue? = nil,
+        timeBase: SetTimeBase? = nil,
+        merge: JSONValue? = nil,
+        selected: JSONValue? = nil,
+        offset: JSONValue? = nil,
+        proportional: JSONValue? = nil,
+        dims: JSONValue? = nil,
+        follow: JSONValue? = nil,
+        factor: JSONValue? = nil,
+        addend: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "prop.set",
+            [
+                "layer": layer?.jsonValue,
+                "path": path?.jsonValue,
+                "prop": prop?.jsonValue,
+                "value": value.jsonValue,
+                "time": time?.jsonValue,
+                "timeBase": timeBase?.jsonValue,
+                "merge": merge?.jsonValue,
+                "selected": selected?.jsonValue,
+                "offset": offset?.jsonValue,
+                "proportional": proportional?.jsonValue,
+                "dims": dims?.jsonValue,
+                "follow": follow?.jsonValue,
+                "factor": factor?.jsonValue,
+                "addend": addend?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Add Expression.
     ///
     /// The engine describes its parameters as: {layer?, path|prop?, expression?, enabled?} (no path/prop: the selected properties)
@@ -537,6 +978,39 @@ extension EffectsEngine.PropCommands {
         )
     }
 
+    /// Add Expression. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, path|prop?, expression?, enabled?} (no path/prop: the selected properties)
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - path: The key `path`: path|prop?
+    ///   - prop: The key `prop`: path|prop?
+    ///   - expression: The key `expression`: expression?
+    ///   - enabled: The key `enabled`: enabled?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setExpressionStep(
+        layer: JSONValue? = nil,
+        path: JSONValue? = nil,
+        prop: JSONValue? = nil,
+        expression: JSONValue? = nil,
+        enabled: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "prop.setExpression",
+            [
+                "layer": layer?.jsonValue,
+                "path": path?.jsonValue,
+                "prop": prop?.jsonValue,
+                "expression": expression?.jsonValue,
+                "enabled": enabled?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Enable Property Group.
     ///
     /// The engine describes its parameters as: {layer?, prop: uid, value?}
@@ -555,6 +1029,33 @@ extension EffectsEngine.PropCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "prop.setGroupEnabled",
+            [
+                "layer": layer?.jsonValue,
+                "prop": prop.jsonValue,
+                "value": value?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Enable Property Group. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, prop: uid, value?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - prop: The key `prop`: prop: uid
+    ///   - value: The key `value`: value?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setGroupEnabledStep(
+        layer: JSONValue? = nil,
+        prop: JSONValue,
+        value: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "prop.setGroupEnabled",
             [
                 "layer": layer?.jsonValue,
@@ -602,6 +1103,42 @@ extension EffectsEngine.PropCommands {
         )
     }
 
+    /// Toggle Stopwatch. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, path|prop, value?, merge?, selected?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - path: The key `path`: path|prop
+    ///   - prop: The key `prop`: path|prop
+    ///   - value: The key `value`: value?
+    ///   - merge: The key `merge`: merge?
+    ///   - selected: The key `selected`: selected?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func toggleAnimationStep(
+        layer: JSONValue? = nil,
+        path: JSONValue? = nil,
+        prop: JSONValue? = nil,
+        value: JSONValue? = nil,
+        merge: JSONValue? = nil,
+        selected: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "prop.toggleAnimation",
+            [
+                "layer": layer?.jsonValue,
+                "path": path?.jsonValue,
+                "prop": prop?.jsonValue,
+                "value": value?.jsonValue,
+                "merge": merge?.jsonValue,
+                "selected": selected?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Add or Remove Keyframe at Current Time.
     ///
     /// The engine describes its parameters as: {layer?, path|prop, selected?}
@@ -622,6 +1159,36 @@ extension EffectsEngine.PropCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "prop.toggleKey",
+            [
+                "layer": layer?.jsonValue,
+                "path": path?.jsonValue,
+                "prop": prop?.jsonValue,
+                "selected": selected?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Add or Remove Keyframe at Current Time. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, path|prop, selected?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - path: The key `path`: path|prop
+    ///   - prop: The key `prop`: path|prop
+    ///   - selected: The key `selected`: selected?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func toggleKeyStep(
+        layer: JSONValue? = nil,
+        path: JSONValue? = nil,
+        prop: JSONValue? = nil,
+        selected: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "prop.toggleKey",
             [
                 "layer": layer?.jsonValue,

@@ -662,4 +662,608 @@ public class PropCommands internal constructor(
             "prop" to prop?.jsonValue,
             "selected" to selected?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Add Keyframe. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {layer?, path|prop, time? (layer s by default), timeBase?: layer|comp, value?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param path The key `path`: path|prop
+         * @param prop The key `prop`: path|prop
+         * @param time The key `time`: time? (layer s by default)
+         * @param timeBase The key `timeBase`: timeBase?: layer|comp
+         * @param value The key `value`: value?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun addKeyStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            path: JSONValue? = null,
+            prop: JSONValue? = null,
+            time: JSONValue? = null,
+            timeBase: AddKeyTimeBase? = null,
+            value: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "prop.addKey",
+                extra,
+                "layer" to layer?.jsonValue,
+                "path" to path?.jsonValue,
+                "prop" to prop?.jsonValue,
+                "time" to time?.jsonValue,
+                "timeBase" to timeBase?.jsonValue,
+                "value" to value?.jsonValue,
+            )
+
+        /**
+         * Convert Expression to Keyframes. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, path|prop}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param path The key `path`: path|prop
+         * @param prop The key `prop`: path|prop
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun convertExpressionToKeyframesStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            path: JSONValue? = null,
+            prop: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "prop.convertExpressionToKeyframes",
+                extra,
+                "layer" to layer?.jsonValue,
+                "path" to path?.jsonValue,
+                "prop" to prop?.jsonValue,
+            )
+
+        /**
+         * Deselect Property. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {layer?, path|prop}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param path The key `path`: path|prop
+         * @param prop The key `prop`: path|prop
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun deselectStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            path: JSONValue? = null,
+            prop: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "prop.deselect",
+                extra,
+                "layer" to layer?.jsonValue,
+                "path" to path?.jsonValue,
+                "prop" to prop?.jsonValue,
+            )
+
+        /**
+         * Duplicate Property Group. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
+         *
+         * The engine describes its parameters as: {layer?, prop: uid} → {prop: new uid}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param prop The key `prop`: prop: uid
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun duplicateGroupStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            prop: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "prop.duplicateGroup",
+                extra,
+                "layer" to layer?.jsonValue,
+                "prop" to prop.jsonValue,
+            )
+
+        /**
+         * Edit Gradient. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {layer?, path|prop, comp?} — a gradient property; opens the Gradient Editor at the
+         *  current time
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param path The key `path`: path|prop
+         * @param prop The key `prop`: path|prop
+         * @param comp The key `comp`: comp?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun editGradientStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            path: JSONValue? = null,
+            prop: JSONValue? = null,
+            comp: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "prop.editGradient",
+                extra,
+                "layer" to layer?.jsonValue,
+                "path" to path?.jsonValue,
+                "prop" to prop?.jsonValue,
+                "comp" to comp?.jsonValue,
+            )
+
+        /**
+         * Get Property. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {layer?, path|prop, time? (comp s)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param path The key `path`: path|prop
+         * @param prop The key `prop`: path|prop
+         * @param time The key `time`: time? (comp s)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun getStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            path: JSONValue? = null,
+            prop: JSONValue? = null,
+            time: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "prop.get",
+                extra,
+                "layer" to layer?.jsonValue,
+                "path" to path?.jsonValue,
+                "prop" to prop?.jsonValue,
+                "time" to time?.jsonValue,
+            )
+
+        /**
+         * Reorder Property Group. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
+         *
+         * The engine describes its parameters as: {layer?, prop: uid, parent?: destination shape Contents uid, index (1-based in
+         *  destination; siblings when parent omitted)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param prop The key `prop`: prop: uid
+         * @param parent The key `parent`: parent?: destination shape Contents uid
+         * @param index The key `index`: index (1-based in destination; siblings when parent omitted)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun moveGroupStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            prop: JSONValue,
+            parent: JSONValue? = null,
+            index: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "prop.moveGroup",
+                extra,
+                "layer" to layer?.jsonValue,
+                "prop" to prop.jsonValue,
+                "parent" to parent?.jsonValue,
+                "index" to index.jsonValue,
+            )
+
+        /**
+         * Pick Whip (Link Property). The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
+         *
+         * The engine describes its parameters as: {layer?, path|prop, target: {layer, path|prop, dimension?}, expression?, range?:
+         *  [start, end], byIndex?: bool} → sets an AE reference expression (`dimension`: one of the target's values, `position[0]`;
+         *  with `expression`: inserts it there, replacing the characters in `range`, default the end; `byIndex`: an effect's properties
+         *  by their index, `effect("Color Control")(1)`, as an Alt pick whip does)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param path The key `path`: path|prop
+         * @param prop The key `prop`: path|prop
+         * @param target The key `target`: target: {layer, path|prop, dimension?}
+         * @param expression The key `expression`: expression?
+         * @param range The key `range`: range?: [start, end]
+         * @param byIndex The key `byIndex`: byIndex?: bool
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun pickWhipStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            path: JSONValue? = null,
+            prop: JSONValue? = null,
+            target: JSONValue,
+            expression: JSONValue? = null,
+            range: JSONValue? = null,
+            byIndex: Boolean? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "prop.pickWhip",
+                extra,
+                "layer" to layer?.jsonValue,
+                "path" to path?.jsonValue,
+                "prop" to prop?.jsonValue,
+                "target" to target.jsonValue,
+                "expression" to expression?.jsonValue,
+                "range" to range?.jsonValue,
+                "byIndex" to byIndex?.jsonValue,
+            )
+
+        /**
+         * Delete Property Group. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
+         *
+         * The engine describes its parameters as: {layer?, prop: uid}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param prop The key `prop`: prop: uid
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun removeGroupStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            prop: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "prop.removeGroup",
+                extra,
+                "layer" to layer?.jsonValue,
+                "prop" to prop.jsonValue,
+            )
+
+        /**
+         * Rename Property Group. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
+         *
+         * The engine describes its parameters as: {layer?, prop: uid, name}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param prop The key `prop`: prop: uid
+         * @param name The key `name`: name
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun renameGroupStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            prop: JSONValue,
+            name: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "prop.renameGroup",
+                extra,
+                "layer" to layer?.jsonValue,
+                "prop" to prop.jsonValue,
+                "name" to name.jsonValue,
+            )
+
+        /**
+         * Reset Property. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {layer?, path|prop, default?} → removes the expression; the value becomes `default`,
+         *  else the property's own (an effect parameter's, a Transform property's), as a keyframe at the current time when the property
+         *  is animated
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param path The key `path`: path|prop
+         * @param prop The key `prop`: path|prop
+         * @param default The key `default`: default?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun resetStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            path: JSONValue? = null,
+            prop: JSONValue? = null,
+            default: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "prop.reset",
+                extra,
+                "layer" to layer?.jsonValue,
+                "path" to path?.jsonValue,
+                "prop" to prop?.jsonValue,
+                "default" to default?.jsonValue,
+            )
+
+        /**
+         * Select Property. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {layer?, path|prop, add?, selectKeys?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param path The key `path`: path|prop
+         * @param prop The key `prop`: path|prop
+         * @param add The key `add`: add?
+         * @param selectKeys The key `selectKeys`: selectKeys?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun selectStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            path: JSONValue? = null,
+            prop: JSONValue? = null,
+            add: JSONValue? = null,
+            selectKeys: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "prop.select",
+                extra,
+                "layer" to layer?.jsonValue,
+                "path" to path?.jsonValue,
+                "prop" to prop?.jsonValue,
+                "add" to add?.jsonValue,
+                "selectKeys" to selectKeys?.jsonValue,
+            )
+
+        /**
+         * Separate Dimensions. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {layer?, value?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param value The key `value`: value?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun separateDimensionsStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            value: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "prop.separateDimensions",
+                extra,
+                "layer" to layer?.jsonValue,
+                "value" to value?.jsonValue,
+            )
+
+        /**
+         * Set Property Value. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {layer?, path|prop, value, time? (layer s by default), timeBase?: layer|comp, merge?,
+         *  selected? (also the other selected layers), offset? (them by the same change), proportional? (with offset: Proportional
+         *  Scrubbing, each layer by its share in selection order, the first none, the last all), dims? (with selected, a typed value:
+         *  the components edited, e.g. [2] for Z; the other layers keep the rest of their own value), follow? (with dims: components
+         *  that move on each other layer by the change its first typed component takes), factor? (with selected, a typed `*` or `/`:
+         *  the other layers take their own value times it, in the dims components of a vector), addend? (the same for a typed `+`:
+         *  their own value plus it)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param path The key `path`: path|prop
+         * @param prop The key `prop`: path|prop
+         * @param value The key `value`: value
+         * @param time The key `time`: time? (layer s by default)
+         * @param timeBase The key `timeBase`: timeBase?: layer|comp
+         * @param merge The key `merge`: merge?
+         * @param selected The key `selected`: selected? (also the other selected layers)
+         * @param offset The key `offset`: offset? (them by the same change)
+         * @param proportional The key `proportional`: proportional? (with offset: Proportional Scrubbing, each layer by its share in
+         *  selection order, the first none, the last all)
+         * @param dims The key `dims`: dims? (with selected, a typed value: the components edited, e.g. [2] for Z; the other layers keep the
+         *  rest of their own value)
+         * @param follow The key `follow`: follow? (with dims: components that move on each other layer by the change its first typed
+         *  component takes)
+         * @param factor The key `factor`: factor? (with selected, a typed `*` or `/`: the other layers take their own value times it, in
+         *  the dims components of a vector)
+         * @param addend The key `addend`: addend? (the same for a typed `+`: their own value plus it)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            path: JSONValue? = null,
+            prop: JSONValue? = null,
+            value: JSONValue,
+            time: JSONValue? = null,
+            timeBase: SetTimeBase? = null,
+            merge: JSONValue? = null,
+            selected: JSONValue? = null,
+            offset: JSONValue? = null,
+            proportional: JSONValue? = null,
+            dims: JSONValue? = null,
+            follow: JSONValue? = null,
+            factor: JSONValue? = null,
+            addend: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "prop.set",
+                extra,
+                "layer" to layer?.jsonValue,
+                "path" to path?.jsonValue,
+                "prop" to prop?.jsonValue,
+                "value" to value.jsonValue,
+                "time" to time?.jsonValue,
+                "timeBase" to timeBase?.jsonValue,
+                "merge" to merge?.jsonValue,
+                "selected" to selected?.jsonValue,
+                "offset" to offset?.jsonValue,
+                "proportional" to proportional?.jsonValue,
+                "dims" to dims?.jsonValue,
+                "follow" to follow?.jsonValue,
+                "factor" to factor?.jsonValue,
+                "addend" to addend?.jsonValue,
+            )
+
+        /**
+         * Add Expression. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {layer?, path|prop?, expression?, enabled?} (no path/prop: the selected properties)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param path The key `path`: path|prop?
+         * @param prop The key `prop`: path|prop?
+         * @param expression The key `expression`: expression?
+         * @param enabled The key `enabled`: enabled?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setExpressionStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            path: JSONValue? = null,
+            prop: JSONValue? = null,
+            expression: JSONValue? = null,
+            enabled: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "prop.setExpression",
+                extra,
+                "layer" to layer?.jsonValue,
+                "path" to path?.jsonValue,
+                "prop" to prop?.jsonValue,
+                "expression" to expression?.jsonValue,
+                "enabled" to enabled?.jsonValue,
+            )
+
+        /**
+         * Enable Property Group. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
+         *
+         * The engine describes its parameters as: {layer?, prop: uid, value?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param prop The key `prop`: prop: uid
+         * @param value The key `value`: value?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setGroupEnabledStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            prop: JSONValue,
+            value: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "prop.setGroupEnabled",
+                extra,
+                "layer" to layer?.jsonValue,
+                "prop" to prop.jsonValue,
+                "value" to value?.jsonValue,
+            )
+
+        /**
+         * Toggle Stopwatch. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {layer?, path|prop, value?, merge?, selected?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param path The key `path`: path|prop
+         * @param prop The key `prop`: path|prop
+         * @param value The key `value`: value?
+         * @param merge The key `merge`: merge?
+         * @param selected The key `selected`: selected?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun toggleAnimationStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            path: JSONValue? = null,
+            prop: JSONValue? = null,
+            value: JSONValue? = null,
+            merge: JSONValue? = null,
+            selected: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "prop.toggleAnimation",
+                extra,
+                "layer" to layer?.jsonValue,
+                "path" to path?.jsonValue,
+                "prop" to prop?.jsonValue,
+                "value" to value?.jsonValue,
+                "merge" to merge?.jsonValue,
+                "selected" to selected?.jsonValue,
+            )
+
+        /**
+         * Add or Remove Keyframe at Current Time. The same step as a call of this command makes: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, path|prop, selected?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param path The key `path`: path|prop
+         * @param prop The key `prop`: path|prop
+         * @param selected The key `selected`: selected?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun toggleKeyStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            path: JSONValue? = null,
+            prop: JSONValue? = null,
+            selected: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "prop.toggleKey",
+                extra,
+                "layer" to layer?.jsonValue,
+                "path" to path?.jsonValue,
+                "prop" to prop?.jsonValue,
+                "selected" to selected?.jsonValue,
+            )
+    }
 }

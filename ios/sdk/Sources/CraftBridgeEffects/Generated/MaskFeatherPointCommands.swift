@@ -58,6 +58,45 @@ extension EffectsEngine.MaskFeatherPointCommands {
         )
     }
 
+    /// Add Mask Feather Point. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, mask, segment?, t?: 0..1, point?: [x,y] (layer space), radius? (px, negative = inner), tension? (%)} → {index}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - mask: The key `mask`: mask
+    ///   - segment: The key `segment`: segment?
+    ///   - t: The key `t`: t?: 0..1
+    ///   - point: The key `point`: point?: [x,y] (layer space)
+    ///   - radius: The key `radius`: radius? (px, negative = inner)
+    ///   - tension: The key `tension`: tension? (%)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func addStep(
+        layer: JSONValue? = nil,
+        mask: JSONValue,
+        segment: JSONValue? = nil,
+        t: JSONValue? = nil,
+        point: Vec2? = nil,
+        radius: JSONValue? = nil,
+        tension: Double? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "mask.featherPoint.add",
+            [
+                "layer": layer?.jsonValue,
+                "mask": mask.jsonValue,
+                "segment": segment?.jsonValue,
+                "t": t?.jsonValue,
+                "point": point?.jsonValue,
+                "radius": radius?.jsonValue,
+                "tension": tension?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Mask Feather Points.
     ///
     /// The engine describes its parameters as: {layer?, mask}
@@ -74,6 +113,30 @@ extension EffectsEngine.MaskFeatherPointCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "mask.featherPoint.list",
+            [
+                "layer": layer?.jsonValue,
+                "mask": mask.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Mask Feather Points. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, mask}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - mask: The key `mask`: mask
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func listStep(
+        layer: JSONValue? = nil,
+        mask: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "mask.featherPoint.list",
             [
                 "layer": layer?.jsonValue,
@@ -103,6 +166,36 @@ extension EffectsEngine.MaskFeatherPointCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "mask.featherPoint.remove",
+            [
+                "layer": layer?.jsonValue,
+                "mask": mask.jsonValue,
+                "index": index?.jsonValue,
+                "all": all?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Delete Mask Feather Point. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, mask, index? | all?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - mask: The key `mask`: mask
+    ///   - index: The key `index`: index? | all?
+    ///   - all: The key `all`: index? | all?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func removeStep(
+        layer: JSONValue? = nil,
+        mask: JSONValue,
+        index: JSONValue? = nil,
+        all: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "mask.featherPoint.remove",
             [
                 "layer": layer?.jsonValue,
@@ -146,6 +239,54 @@ extension EffectsEngine.MaskFeatherPointCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "mask.featherPoint.set",
+            [
+                "layer": layer?.jsonValue,
+                "mask": mask.jsonValue,
+                "index": index.jsonValue,
+                "segment": segment?.jsonValue,
+                "t": t?.jsonValue,
+                "point": point?.jsonValue,
+                "radius": radius?.jsonValue,
+                "toward": toward?.jsonValue,
+                "tension": tension?.jsonValue,
+                "merge": merge?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Move Mask Feather Point. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, mask, index, segment?, t?, point? (slide along the path), radius?, toward?: [x,y] (radius from the drag point, layer space), tension? (%), merge?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - mask: The key `mask`: mask
+    ///   - index: The key `index`: index
+    ///   - segment: The key `segment`: segment?
+    ///   - t: The key `t`: t?
+    ///   - point: The key `point`: point? (slide along the path)
+    ///   - radius: The key `radius`: radius?
+    ///   - toward: The key `toward`: toward?: [x,y] (radius from the drag point, layer space)
+    ///   - tension: The key `tension`: tension? (%)
+    ///   - merge: The key `merge`: merge?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setStep(
+        layer: JSONValue? = nil,
+        mask: JSONValue,
+        index: JSONValue,
+        segment: JSONValue? = nil,
+        t: JSONValue? = nil,
+        point: JSONValue? = nil,
+        radius: JSONValue? = nil,
+        toward: Vec2? = nil,
+        tension: Double? = nil,
+        merge: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "mask.featherPoint.set",
             [
                 "layer": layer?.jsonValue,
