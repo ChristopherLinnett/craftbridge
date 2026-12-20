@@ -23,8 +23,8 @@
 //! defaults of the keys a file lacks.
 
 use crate::facade::{
-    ENGINE, EXTRA, EXTRA_DOC, EnumCase, EnumType, FROM_WORD_DOC, Method, Namespace, Param, REFERENCE_FORMS, RETURNS_DOC, Reading, ReferenceForm, Shape,
-    THROWS_DOC, WORD_DOC, sdk_type,
+    ENGINE, EXTRA, EXTRA_DOC, EnumCase, EnumType, FROM_WORD_DOC, Method, Namespace, Param, REFERENCE_FORMS, REFERENCE_FORMS_PIN, RETURNS_DOC, Reading,
+    ReferenceForm, Shape, THROWS_DOC, WORD_DOC, sdk_type,
 };
 use crate::model::Surface;
 use crate::types::KeyType;
@@ -42,6 +42,19 @@ pub(crate) const FILE: &str = "facade-model.json";
 /// otherwise — a key added, renamed or dropped, or one coming to mean something else — raises it, here
 /// and in the schema, so a reader built for an earlier shape refuses the file by this number.
 pub(crate) const SCHEMA_VERSION: u32 = 2;
+
+/// Whether `surface` is of the pin the reference forms were read at ([`REFERENCE_FORMS_PIN`]), refused naming
+/// both when it is not: the model would otherwise say how an engine reads a reference that the engine it names
+/// does not. A pin spelt shorter, as the schema allows, is the same commit when it starts the other.
+pub(crate) fn check_pin(surface: &Surface) -> Result<(), String> {
+    let (pin, read) = (surface.pin.as_str(), REFERENCE_FORMS_PIN);
+    if pin.len() >= 8 && (read.starts_with(pin) || pin.starts_with(read)) {
+        return Ok(());
+    }
+    Err(format!(
+        "the surface is of EffectCraft `{pin}`, but the reference forms were read at `{read}`: read the engine's resolvers at the new pin and update them first"
+    ))
+}
 
 /// The model's text: `namespaces`, the plan of `surface`'s commands, in the shape the schema describes —
 /// pretty-printed, objects with their keys in sorted order, ending in one newline, exactly as
@@ -368,6 +381,19 @@ mod tests {
             let described: BTreeSet<String> = level["properties"].as_object().unwrap().keys().cloned().collect();
             assert_eq!(keys(&level["required"]), required.iter().map(|key| key.to_string()).collect::<BTreeSet<_>>(), "required at {path:?}");
             assert_eq!(described, required.iter().chain(optional).map(|key| key.to_string()).collect::<BTreeSet<_>>(), "described at {path:?}");
+        }
+    }
+
+    /// The reference forms are one pin's: that pin, in the full spelling or a prefix the schema allows, is
+    /// accepted, and any other, or one too short to name a commit, is refused with both pins in the words.
+    #[test]
+    fn a_surface_is_taken_only_at_the_pin_the_reference_forms_were_read_at() {
+        let at = |pin: &str| check_pin(&Surface { pin: pin.to_string(), ..fixture() });
+        assert_eq!(at(REFERENCE_FORMS_PIN), Ok(()));
+        assert_eq!(at(&REFERENCE_FORMS_PIN[..12]), Ok(()));
+        for other in ["665bfac0b339", "0123abcd", &REFERENCE_FORMS_PIN[..4]] {
+            let error = at(other).unwrap_err();
+            assert!(error.contains(&format!("`{other}`")) && error.contains(REFERENCE_FORMS_PIN), "{error}");
         }
     }
 

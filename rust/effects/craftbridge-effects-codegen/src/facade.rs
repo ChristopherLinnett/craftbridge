@@ -450,6 +450,12 @@ const fn reading(item: ItemKind, reads: Reads, otherwise: Option<Otherwise>) -> 
     Reading { item, reads, otherwise }
 }
 
+/// The EffectCraft commit [`REFERENCE_FORMS`] were read at. The table describes this engine and no other, since
+/// a resolver changes between revisions (one earlier revision reads `@` and digits as a layer's name): the
+/// facade model refuses a surface of another pin, and a pin that moves is a reason to read the resolvers
+/// again and write the new commit here.
+pub(crate) const REFERENCE_FORMS_PIN: &str = "c466af1130f08336da8545949154e0c1af0bbfb6";
+
 /// The forms of an item reference and what the pinned engine reads each as, from its resolvers: a
 /// composition by `comp_id` (`cmd/params.rs`), a layer by `resolve_layer` (the same file), a tracker by
 /// `current` (`cmd/track.rs`), an effect by `find_fx` (`cmd/effect.rs`) and a mask by `mask_index`
