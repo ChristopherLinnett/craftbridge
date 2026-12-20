@@ -163,22 +163,32 @@ private final class Redraw {
         #expect(try await turns.attempt(on: .unlessBusy, of: fake) { true })
     }
 
-    /// Two notifications whose callbacks run at once on two threads, the first held between its two reservations
-    /// while the second takes both of its own, still take both lines in one order: both hand-overs end, and a
-    /// preview made after them is shown. The first is held only for a bound, since a second that waits for it to
-    /// take its pair would otherwise wait on a first that waits for the second.
+    /// Two notifications whose callbacks run at once on two threads take a hand-over's two places as one step, so
+    /// both lines are taken in one order and neither hand-over waits on the other. The first callback is held
+    /// between its two reservations, and the second is let in. A second that got in there would take both its
+    /// places inside the first's pair, the two lines in the other order, and the hand-overs would wait on each
+    /// other for ever; the first is let go only once the second has taken both, so that order is the one taken.
+    /// With the pair taken as one step the second cannot get in, and the first is let go at the end of a
+    /// two-second hold instead. The verdict is the order the checkpoint heard the stages in: the second's either
+    /// come between the first's two or after both. No delay can make a pair taken as one step fail, and a second
+    /// that can get in is caught whenever it takes its two places within the first's hold. After the two
+    /// hand-overs a preview is shown.
     @Test func twoCallbacksAtOnceTakeBothLinesInOneOrder() async throws {
         let (engine, host, fake) = previewing()
-        let (reached, letGo, firstCall) = (DispatchSemaphore(value: 0), DispatchSemaphore(value: 0), Once())
-        let missedHook = Once()
-        engine.background.betweenReservations.withLock {
-            $0 = {
-                guard firstCall.take() else {
-                    _ = letGo.signal()
-                    return
+        let (firstHeld, secondTookBoth) = (DispatchSemaphore(value: 0), DispatchSemaphore(value: 0))
+        let heard = OSAllocatedUnfairLock<[BackgroundController.ReservationStage]>(initialState: [])
+        engine.background.reservationCheckpoint.withLock {
+            $0 = { stage in
+                let first = heard.withLock { stages in
+                    stages.append(stage)
+                    return stages == [.betweenLines]
                 }
-                reached.signal()
-                _ = letGo.wait(timeout: .now() + .milliseconds(500))
+                if first {
+                    firstHeld.signal()
+                    _ = secondTookBoth.wait(timeout: .now() + .seconds(2))
+                } else if stage == .afterBoth {
+                    secondTookBoth.signal()
+                }
             }
         }
         // Sendable, so that the main actor these tests run on is not assumed where the posting threads run them.
@@ -186,16 +196,16 @@ private final class Redraw {
             let both = DispatchGroup()
             DispatchQueue.global().async(group: both) { @Sendable in host.post(entering) }
             DispatchQueue.global().async(group: both) { @Sendable in
-                // Bounded, so that a first callback that never reaches the hook fails the test below by name
-                // rather than waiting for it for ever: the return is posted either way.
-                if reached.wait(timeout: .now() + .seconds(5)) == .timedOut {
-                    _ = missedHook.take()
-                }
+                // Bounded, so that a first callback that never reaches its checkpoint fails the test below by name
+                // rather than holding it: the return is posted either way.
+                _ = firstHeld.wait(timeout: .now() + .seconds(5))
                 host.post(returning)
             }
             both.notify(queue: .global()) { @Sendable in posted.resume() }
         }
-        #expect(!missedHook.taken, "the first callback never reached the hook between its reservations")
+        #expect(
+            heard.withLock { $0 } == [.betweenLines, .afterBoth, .betweenLines, .afterBoth],
+            "the two callbacks did not each take both places in turn")
         let ended = Once()
         Task { @MainActor in
             await engine.background.settled()

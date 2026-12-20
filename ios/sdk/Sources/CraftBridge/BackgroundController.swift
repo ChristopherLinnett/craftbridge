@@ -67,8 +67,18 @@ public final class BackgroundController {
     /// Held while a hand-over takes its two places, so every hand-over takes them in one order, whatever threads
     /// their callbacks run on: two hand-overs that took them in opposite orders would each wait for the other.
     private nonisolated let reserving = OSAllocatedUnfairLock()
-    /// What runs between a hand-over's two reservations: nothing, unless a test makes two callbacks meet there.
-    package nonisolated let betweenReservations = OSAllocatedUnfairLock<@Sendable () -> Void>(initialState: {})
+    /// What runs at each stage of a hand-over taking its two places, under ``reserving``: nothing, unless a test
+    /// places two callbacks there to see whether one can take its places inside the other's pair.
+    package nonisolated let reservationCheckpoint = OSAllocatedUnfairLock<@Sendable (ReservationStage) -> Void>(
+        initialState: { _ in })
+
+    /// How far a hand-over has gone in taking its two places, as ``reservationCheckpoint`` hears it.
+    package enum ReservationStage: Sendable {
+        /// Its place in the controller's own line is taken, and its place in the preview target's turn not yet.
+        case betweenLines
+        /// Both its places are taken.
+        case afterBoth
+    }
     private let host: any BackgroundHost
     private let lifecycle: Lifecycle
     private var running: [ObjectIdentifier: Running] = [:]
@@ -176,9 +186,12 @@ public final class BackgroundController {
     fileprivate nonisolated func handOverPlace() -> HandOverPlace? {
         guard policy == .cpuWhenBackgrounded else { return nil }
         return reserving.withLock {
+            let checkpoint = reservationCheckpoint.withLock { $0 }
             let controller = transitions.reserve()
-            betweenReservations.withLock { $0 }()
-            return HandOverPlace(controller: controller, target: preview.reservePlace())
+            checkpoint(.betweenLines)
+            let target = preview.reservePlace()
+            checkpoint(.afterBoth)
+            return HandOverPlace(controller: controller, target: target)
         }
     }
 
