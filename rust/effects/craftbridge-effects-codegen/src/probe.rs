@@ -42,16 +42,19 @@
 //!   names no path still writes there: Enable Logging opens its log in the system's temporary folder
 //!   (`crates/engine/src/cmd/app_more.rs`:384-395), and a content-aware fill makes its output folder
 //!   there (`crates/engine/src/cmd/content_fill.rs`:139-153). So the codegen reads the registry in a
-//!   child process of its own ([`contained`]), whose temporary folder is a scratch folder removed when
-//!   the reading ends, and whatever a command writes past the confinement goes with it, which command
-//!   it is apart. The temporary folder is the one place outside its roots a run of the probe was
-//!   measured to write to.
+//!   child process of its own ([`contained`]), whose temporary folder lies in the probe's scratch
+//!   folder, one fixed folder beside the codegen in the build's target folder, cleared as each reading
+//!   starts and removed as it ends, and whatever a command writes past the confinement goes with it,
+//!   which command it is apart. The temporary folder is the one place outside its roots a run of the
+//!   probe was measured to write to.
 
 use effectcraft_automation::Backend;
 use effectcraft_engine::project::{ItemId, Project};
 use effectcraft_engine::{CommandSpec, EditorState, History, Session, command_specs};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
+use std::ffi::OsString;
+use std::fs::{File, OpenOptions};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
@@ -59,8 +62,9 @@ use std::sync::Arc;
 /// The key the shared setup's last step is made under, which a send that reads its folding names.
 const MERGE_KEY: &str = "probe";
 
-/// The reason given for a command whose sends read differently when sent again.
-const UNREPEATED: &str = "its sends read differently when sent again, so its readings cannot show what `comp` does";
+/// The reason given for a command whose sends read differently when sent again, of where it acts and of
+/// whether it folds.
+const UNREPEATED: &str = "its sends read differently when sent again, so its readings show nothing of what `comp` or `merge` does";
 
 /// The reason given for a command the confinement refuses outright.
 pub(crate) const REFUSED: &str = "refused under confinement";
@@ -162,45 +166,72 @@ pub(crate) fn engine_door(backend: &mut Backend, spec: &CommandSpec, params: Val
     backend.exec(spec.id, params).map_err(|error| error.to_string())
 }
 
-/// The codegen's command that is the child [`contained`] starts: it reads the pinned registry and writes
-/// what it read to the file [`FINDINGS`] names ([`write_findings`]).
-pub(crate) const COMMAND: &str = "probe";
+/// The codegen's internal command that is the probe's worker, the child [`contained`] starts. It is no
+/// command of the codegen's own command line: it runs only in the scratch folder its parent made
+/// ([`work`]), where what it writes past the confinement is contained.
+pub(crate) const WORKER: &str = "probe-worker";
 
-/// The variable through which [`contained`] names the file its child writes the findings to.
-const FINDINGS: &str = "CRAFTBRIDGE_PROBE_FINDINGS";
+/// The name of the probe's scratch folder, beside the running codegen ([`scratch_folder`]).
+const SCRATCH: &str = "craftbridge-effects-codegen-probe";
 
-/// What the probe reads of the pinned registry, read by the child process `child` starts, with its
-/// temporary folder (`TMPDIR`) a folder of its own inside a scratch folder made in `temp`. The scratch
-/// folder is removed when the reading ends, the child's failure included, so nothing a command wrote
-/// there outlives the reading (module docs). The child runs guarded, so it never outlives the codegen.
-pub(crate) fn contained(child: &mut Command, temp: &Path) -> Result<Probe, String> {
-    let scratch = scratch_in(temp)?;
-    let read = read_in_child(child, &scratch);
-    let removed = std::fs::remove_dir_all(&scratch).map_err(|error| format!("cannot remove the probe's scratch folder {}: {error}", scratch.display()));
-    match (read, removed) {
+/// The file in the scratch folder the worker writes its findings to.
+const FINDINGS: &str = "findings.json";
+
+/// The probe's scratch folder: one fixed folder beside the running program, which runs from the build's
+/// target folder, so the folder lies there too. Every reading clears it as it starts and removes it as it
+/// ends ([`contained`]), so what a stopped reading left there stays only until the next one.
+pub(crate) fn scratch_folder() -> Result<PathBuf, String> {
+    let program = std::env::current_exe().map_err(|error| format!("cannot find the running codegen, beside which the probe's scratch folder lies: {error}"))?;
+    let folder = program.parent().ok_or_else(|| format!("the running codegen {} lies in no folder", program.display()))?;
+    Ok(folder.join(SCRATCH))
+}
+
+/// What the probe reads of the pinned registry, read by the child `child` starts, given `scratch` as its
+/// last argument and running with its temporary folder (`TMPDIR`) inside it. One reading at a time holds
+/// the folder: the system's lock on a file beside it, which is let go however its holder ends. The folder
+/// is cleared as the reading starts, which takes back what a stopped reading left, and removed as it ends,
+/// the child's failure included, so nothing a command wrote there outlives the reading (module docs). The
+/// child runs guarded, so it never outlives the codegen.
+pub(crate) fn contained(child: &mut Command, scratch: &Path) -> Result<Probe, String> {
+    let _turn = locked(scratch)?;
+    cleared(scratch)?;
+    std::fs::create_dir(scratch).map_err(|error| format!("cannot make the probe's scratch folder {}: {error}", scratch.display()))?;
+    let read = read_in_child(child, scratch);
+    match (read, cleared(scratch)) {
         (Ok(probe), Ok(())) => Ok(probe),
         (Err(error), Ok(())) | (Ok(_), Err(error)) => Err(error),
         (Err(error), Err(left)) => Err(format!("{error}; and {left}")),
     }
 }
 
-/// A new, empty scratch folder in `temp`, named for this process and its count of readings, so two
-/// readings at once never share one. A folder of that name can only be left by an ended process whose
-/// number this one now has, so it is removed first.
-fn scratch_in(temp: &Path) -> Result<PathBuf, String> {
-    static MADE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let count = MADE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-    let scratch = temp.join(format!("craftbridge-probe-{}-{count}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&scratch);
-    std::fs::create_dir(&scratch).map_err(|error| format!("cannot make the probe's scratch folder {}: {error}", scratch.display()))?;
-    Ok(scratch)
+/// The lock on the file beside `scratch`, held for as long as the returned file is kept.
+fn locked(scratch: &Path) -> Result<File, String> {
+    let mut name = scratch.as_os_str().to_owned();
+    name.push(".lock");
+    let lock = PathBuf::from(name);
+    OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(false)
+        .open(&lock)
+        .and_then(|file| file.lock().map(|()| file))
+        .map_err(|error| format!("cannot lock {}: {error}", lock.display()))
 }
 
-/// Run `child` with its temporary folder and its findings' file inside `scratch`, and read the findings.
+/// Remove `scratch` with all it holds; one that is not there is cleared already.
+fn cleared(scratch: &Path) -> Result<(), String> {
+    match std::fs::remove_dir_all(scratch) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(format!("cannot clear the probe's scratch folder {}: {error}", scratch.display())),
+        _ => Ok(()),
+    }
+}
+
+/// Run `child` with `scratch` as its last argument and its temporary folder inside it, and read the
+/// findings it wrote there.
 fn read_in_child(child: &mut Command, scratch: &Path) -> Result<Probe, String> {
-    let (temp, findings) = (scratch.join("temp"), scratch.join("findings.json"));
+    let (temp, findings) = (scratch.join("temp"), scratch.join(FINDINGS));
     std::fs::create_dir(&temp).map_err(|error| format!("cannot make {}: {error}", temp.display()))?;
-    let output = craftbridge_process::guarded_output_of(child.env("TMPDIR", &temp).env(FINDINGS, &findings))?;
+    let output = craftbridge_process::guarded_output_of(child.arg(scratch).env("TMPDIR", &temp))?;
     if !output.status.success() {
         return Err(format!("the probe's child ended with {}: {}", output.status, String::from_utf8_lossy(&output.stderr).trim()));
     }
@@ -208,33 +239,46 @@ fn read_in_child(child: &mut Command, scratch: &Path) -> Result<Probe, String> {
     serde_json::from_str(&text).map_err(|error| format!("the probe's findings {} do not read: {error}", findings.display()))
 }
 
-/// The child's side of [`contained`]: read the pinned registry and write what it read to the file
-/// [`FINDINGS`] names.
-pub(crate) fn write_findings() -> Result<String, String> {
-    let file = std::env::var_os(FINDINGS)
-        .map(PathBuf::from)
-        .ok_or_else(|| format!("`{COMMAND}` writes its findings to the file {FINDINGS} names, and none is named"))?;
+/// The worker's side of [`contained`]: given `args`, the one argument its parent hands it, read the pinned
+/// registry and write what it read to the scratch folder. It refuses, writing nothing, unless that
+/// argument is the probe's scratch folder ([`scratch_folder`]), made, and its temporary folder lies
+/// inside it: run any other way, a command's writes past the confinement would land outside the folder
+/// a reading removes.
+pub(crate) fn work(args: &[OsString]) -> Result<String, String> {
+    let scratch = scratch_folder()?;
+    let given = match args {
+        [given] => Some(Path::new(given)),
+        _ => None,
+    };
+    if given != Some(scratch.as_path()) || !scratch.is_dir() || !std::env::temp_dir().starts_with(&scratch) {
+        return Err(format!(
+            "`{WORKER}` is the probe's worker, which only `surface` starts: it runs given the scratch folder its parent made, {}, with its temporary folder inside it",
+            scratch.display()
+        ));
+    }
     let probe = read(command_specs(), engine_door)?;
     let text = serde_json::to_string(&probe).map_err(|error| format!("the probe's findings do not serialize: {error}"))?;
+    let file = scratch.join(FINDINGS);
     std::fs::write(&file, text).map_err(|error| format!("cannot write {}: {error}", file.display()))?;
     Ok(format!("{} holds what the probe read of {} commands", file.display(), probe.findings.len()))
 }
 
-/// The child the codegen starts to probe: the running codegen itself, with [`COMMAND`].
+/// The child the codegen starts to probe: the running codegen itself, as its [`WORKER`].
 #[cfg(not(test))]
 pub(crate) fn child() -> Result<Command, String> {
     let program = std::env::current_exe().map_err(|error| format!("cannot find the running codegen to start the probe's child: {error}"))?;
     let mut child = Command::new(program);
-    child.arg(COMMAND);
+    child.arg(WORKER);
     Ok(child)
 }
 
 /// In this crate's own tests the running program is the test binary, so the child is that binary
-/// running the one ignored test that is the probe's child.
+/// running the one ignored test that is the probe's worker. The scratch folder [`contained`] adds as
+/// the last argument names no test, so the test binary runs that test alone.
 #[cfg(test)]
 pub(crate) fn child() -> Result<Command, String> {
     let mut child = Command::new(std::env::current_exe().map_err(|error| error.to_string())?);
-    child.args(["--exact", "probe::tests::the_child_of_the_tests", "--ignored", "--test-threads=1"]);
+    child.args(["--exact", "probe::tests::the_worker_of_the_tests", "--ignored", "--test-threads=1"]);
     Ok(child)
 }
 
@@ -416,8 +460,13 @@ impl Snapshot {
     fn finding(&self, door: Door, spec: &CommandSpec, idle: &Reading) -> Result<Finding, String> {
         let sends = self.sends(door, spec)?;
         let verdict = classify(idle, &sends);
-        let Sends { active, backend, .. } = sends;
-        let fold = self.fold(door, spec, &active, backend)?;
+        // Readings that do not repeat show nothing of `merge` either: a fold read from them could list a
+        // command that only seemed to fold.
+        let Sends { active, backend, repeated, .. } = sends;
+        let fold = match repeated {
+            true => self.fold(door, spec, &active, backend)?,
+            false => Fold::Undecided(UNREPEATED.to_string()),
+        };
         Ok(Finding { id: spec.id.to_string(), verdict, fold })
     }
 
@@ -597,7 +646,7 @@ mod tests {
     /// One command of each kind the rule must tell apart; one of each kind it leaves undecided, for its
     /// reason; and one with the id of a command the confinement refuses outright, which must never be
     /// sent.
-    fn registry() -> [CommandSpec; 14] {
+    fn registry() -> [CommandSpec; 15] {
         [
             command("probe.named", |session, params| rotate(session, params, &["comp", "merge"])),
             command("probe.active", |session, params| rotate(session, params, &[])),
@@ -606,6 +655,11 @@ mod tests {
             command("probe.undo", |session, _| session.execute("edit.undo", json!({}))),
             command("probe.failing", |_, _| Err(EngineError::Other("needs a footage layer".to_string()))),
             command("probe.unrepeatable", |_, _| Ok(Value::from(SENT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)))),
+            command("probe.restless", |session, params| {
+                let answer = rotate(session, params, &["merge"])?;
+                session.state.last_effect = Some(SENT.fetch_add(1, std::sync::atomic::Ordering::Relaxed).to_string());
+                Ok(answer)
+            }),
             command("probe.idle", |_, _| Ok(Value::Null)),
             command("probe.refusing", |session, params| rotate_unless(session, params, true, "`comp` must be the active composition")),
             command("probe.needing", |session, params| rotate_unless(session, params, false, "no composition named")),
@@ -711,6 +765,18 @@ mod tests {
         assert_eq!(verdict_of("probe.split"), Verdict::Undecided("its answer and project read named, its editor state active".to_string()));
     }
 
+    /// A command whose editor state differs between rounds, though its answer and project repeat and its
+    /// step folds under `merge`, is undecided for folding too, with the same reason, and the report lists
+    /// it under no fold: readings that do not repeat show nothing, of `merge` as of `comp`.
+    #[test]
+    fn a_command_whose_readings_do_not_repeat_is_undecided_for_folding_too() {
+        let restless = finding_of("probe.restless");
+        assert_eq!((restless.verdict, restless.fold), (Verdict::Undecided(UNREPEATED.to_string()), Fold::Undecided(UNREPEATED.to_string())));
+        let report = read(&registry(), test_door).unwrap().report();
+        let folds = report.lines().find_map(|line| line.strip_prefix("folds its steps under one `merge` key: ")).unwrap();
+        assert!(!folds.split(", ").any(|id| id == "probe.restless"), "{folds}");
+    }
+
     /// The bound: a command the confinement refuses outright is never sent (its test command panics if
     /// it is), and reads as refused.
     #[test]
@@ -752,27 +818,56 @@ mod tests {
         assert_ne!(item(&sends.named.project, snapshot.other), item(&snapshot.before, snapshot.other), "the active composition did not change");
     }
 
-    /// The probe's child as this crate's tests start it ([`child`]).
+    /// The probe's worker as this crate's tests start it ([`child`]): it is given the scratch folder its
+    /// parent made, which, being the same program, it finds where its parent did.
     #[test]
-    #[ignore = "the child the tests' probe starts, with the variables it sets"]
-    fn the_child_of_the_tests() {
-        write_findings().unwrap();
+    #[ignore = "the worker the tests' probe starts, in the scratch folder its parent made"]
+    fn the_worker_of_the_tests() {
+        work(&[scratch_folder().unwrap().into_os_string()]).unwrap();
     }
 
-    /// The scratch folder goes when a reading ends, with what the child wrote in its temporary folder,
-    /// whether the child succeeds or fails, and the child's temporary folder is inside it.
+    /// The scratch folder is cleared as a reading starts, so what a stopped reading left there is gone
+    /// before the child runs, and removed as the reading ends, with what the child wrote in its temporary
+    /// folder, whether the child succeeds or fails. The child is given the folder as an argument and
+    /// compares it as data, so a folder named with `$` or `"` is read as it is named.
     #[test]
-    fn the_scratch_folder_goes_with_what_the_child_wrote_however_the_child_ends() {
-        let temp = std::env::temp_dir().join(format!("craftbridge-probe-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&temp);
-        std::fs::create_dir_all(&temp).unwrap();
-        let script = |end: &str| format!("case \"$TMPDIR\" in \"{}\"/*) ;; *) exit 9 ;; esac; mkdir \"$TMPDIR/Logs\"; {end}", temp.display());
-        let succeeding = script(&format!("printf '{{\"findings\":[]}}' > \"${FINDINGS}\""));
-        assert_eq!(contained(Command::new("sh").args(["-c", &succeeding]), &temp), Ok(Probe { findings: vec![] }));
-        let failing = contained(Command::new("sh").args(["-c", &script("echo gone >&2; exit 3")]), &temp).unwrap_err();
-        assert!(failing.starts_with("the probe's child ended with exit status: 3: gone"), "{failing}");
-        assert_eq!(std::fs::read_dir(&temp).unwrap().count(), 0, "a scratch folder was left");
-        std::fs::remove_dir(&temp).unwrap();
+    fn the_scratch_folder_is_cleared_as_a_reading_starts_and_removed_as_it_ends() {
+        let base = std::env::temp_dir().join(format!("craftbridge-probe-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let scratch = base.join("scratch-$HOME-\"q");
+        let script = |end: &str| format!("case \"$TMPDIR\" in \"$1\"/*) ;; *) exit 9 ;; esac; [ ! -e \"$1/stale\" ] || exit 7; mkdir \"$TMPDIR/Logs\"; {end}");
+        let child = |end: &str| {
+            let mut child = Command::new("sh");
+            child.args(["-c", &script(end), "sh"]);
+            child
+        };
+        let succeeding = child(&format!("printf '{{\"findings\":[]}}' > \"$1/{FINDINGS}\""));
+        for (mut child, succeeds) in [(succeeding, true), (child("echo gone >&2; exit 3"), false)] {
+            std::fs::create_dir_all(scratch.join("stale")).unwrap();
+            let read = contained(&mut child, &scratch);
+            match succeeds {
+                true => assert_eq!(read, Ok(Probe { findings: vec![] })),
+                false => assert!(read.as_ref().is_err_and(|error| error.starts_with("the probe's child ended with exit status: 3: gone")), "{read:?}"),
+            }
+            assert!(!scratch.exists(), "the scratch folder was left");
+        }
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    /// The worker refuses, writing nothing, when it is not given the scratch folder its parent made, with
+    /// its temporary folder inside it, and says what it needs.
+    #[test]
+    fn the_worker_refuses_to_run_outside_its_parents_scratch_folder() {
+        let scratch = scratch_folder().unwrap();
+        let needs = format!(
+            "`probe-worker` is the probe's worker, which only `surface` starts: it runs given the scratch folder its parent made, {}, with its temporary folder inside it",
+            scratch.display()
+        );
+        for args in [vec![], vec![OsString::from("/")], vec![scratch.clone().into_os_string(), OsString::from("more")]] {
+            assert_eq!(work(&args), Err(needs.clone()), "{args:?}");
+        }
+        // Its own scratch folder, given while its temporary folder is the system's, is refused alike.
+        assert_eq!(work(&[scratch.into_os_string()]), Err(needs));
     }
 
     /// The report says what the probe read in these words: the counts, the two lists of where commands
