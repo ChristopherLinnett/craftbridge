@@ -151,8 +151,8 @@ public class ViewResCommands internal constructor(
 
     public companion object {
         /**
-         * Resolution: Auto. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Resolution: Auto. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {comp?}
          *
@@ -173,8 +173,7 @@ public class ViewResCommands internal constructor(
             )
 
         /**
-         * Custom. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Custom. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {factor?: 1..40 (render every n-th pixel), comp?}
          *
@@ -198,8 +197,7 @@ public class ViewResCommands internal constructor(
             )
 
         /**
-         * Full. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same
-         *  way, with no call made.
+         * Full. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {comp?}
          *
@@ -220,8 +218,7 @@ public class ViewResCommands internal constructor(
             )
 
         /**
-         * Half. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same
-         *  way, with no call made.
+         * Half. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {comp?}
          *
@@ -242,8 +239,7 @@ public class ViewResCommands internal constructor(
             )
 
         /**
-         * Quarter. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Quarter. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {comp?}
          *
@@ -264,8 +260,7 @@ public class ViewResCommands internal constructor(
             )
 
         /**
-         * Third. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Third. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {comp?}
          *

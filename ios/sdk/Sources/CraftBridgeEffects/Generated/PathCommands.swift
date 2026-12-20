@@ -49,7 +49,7 @@ extension EffectsEngine.PathCommands {
         )
     }
 
-    /// Convert To Bezier Path. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Convert To Bezier Path. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, layers?, mask?, items?: [uid]}
     ///
@@ -119,7 +119,7 @@ extension EffectsEngine.PathCommands {
         )
     }
 
-    /// Free Transform Points. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Free Transform Points. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, mask?, scale?: % | [x%, y%], rotation?: deg, offset?: [dx, dy], anchor?: [x, y], merge?: string}
     ///
@@ -183,7 +183,7 @@ extension EffectsEngine.PathCommands {
         )
     }
 
-    /// Group Shapes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Group Shapes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, items?: [uid]}
     ///
@@ -235,7 +235,7 @@ extension EffectsEngine.PathCommands {
         )
     }
 
-    /// RotoBezier. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// RotoBezier. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, mask?, value?}
     ///
@@ -290,7 +290,7 @@ extension EffectsEngine.PathCommands {
         )
     }
 
-    /// Set First Vertex. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Set First Vertex. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, mask?: uid, index?}
     ///
@@ -334,7 +334,7 @@ extension EffectsEngine.PathCommands {
         )
     }
 
-    /// Closed. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Closed. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -375,7 +375,7 @@ extension EffectsEngine.PathCommands {
         )
     }
 
-    /// Ungroup Shapes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Ungroup Shapes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, items?: [group uid]}
     ///

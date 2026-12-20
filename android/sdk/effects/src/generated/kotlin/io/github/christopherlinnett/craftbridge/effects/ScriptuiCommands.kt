@@ -104,8 +104,8 @@ public class ScriptuiCommands internal constructor(
 
     public companion object {
         /**
-         * Script File Dialogs. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Script File Dialogs. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {} → [{id, host, kind: open|save|folder, prompt, exts, label, any, many, start,
          *  shown}]: the file dialogs scripts wait on (File.openDialog, File.saveDialog, Folder.selectDialog…)
@@ -124,8 +124,8 @@ public class ScriptuiCommands internal constructor(
             )
 
         /**
-         * Script Window Controls. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Script Window Controls. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {window?: id | title} → {id, title, kind, root: {id, type, name, text, value,
          *  checked, items, selection, bounds, enabled, draw (onDraw paint list), children…}}
@@ -147,8 +147,8 @@ public class ScriptuiCommands internal constructor(
             )
 
         /**
-         * List Script Windows. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * List Script Windows. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {} → [{window, title, kind: dialog|palette|window|panel, script, modal, size}]
          *
@@ -166,8 +166,8 @@ public class ScriptuiCommands internal constructor(
             )
 
         /**
-         * Resize Script Window. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Resize Script Window. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {window?, size: [width, height] (pixels)} → the window takes the size, lays itself
          *  out again and its onResizing / onResize run (a docked ScriptUI panel gets its dock's size)

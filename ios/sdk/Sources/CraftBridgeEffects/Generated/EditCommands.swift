@@ -40,7 +40,7 @@ extension EffectsEngine.EditCommands {
         )
     }
 
-    /// Clear. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Clear. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -83,7 +83,7 @@ extension EffectsEngine.EditCommands {
         )
     }
 
-    /// Copy. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Copy. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?} (layers in selection order; keyframes, effects or shape items when they are selected)
     ///
@@ -121,7 +121,7 @@ extension EffectsEngine.EditCommands {
         )
     }
 
-    /// Copy Expression Only. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Copy Expression Only. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -159,7 +159,7 @@ extension EffectsEngine.EditCommands {
         )
     }
 
-    /// Copy with Property Links. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Copy with Property Links. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?} (selected properties, or layers, as expressions linking to the originals)
     ///
@@ -202,7 +202,7 @@ extension EffectsEngine.EditCommands {
         )
     }
 
-    /// Copy with Relative Property Links. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Copy with Relative Property Links. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?} (like Copy with Property Links, using thisComp)
     ///
@@ -245,7 +245,7 @@ extension EffectsEngine.EditCommands {
         )
     }
 
-    /// Cut. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Cut. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?} (layers in selection order; keyframes, effects or shape items when they are selected)
     ///
@@ -283,7 +283,7 @@ extension EffectsEngine.EditCommands {
         )
     }
 
-    /// Deselect All. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Deselect All. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -324,7 +324,7 @@ extension EffectsEngine.EditCommands {
         )
     }
 
-    /// Duplicate. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Duplicate. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?, merge?} (without layers: during a text edit the edited layer, else the selected effects, shape items or text animators, else the selected layers)
     ///
@@ -370,7 +370,7 @@ extension EffectsEngine.EditCommands {
         )
     }
 
-    /// Extract Work Area. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Extract Work Area. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -419,7 +419,7 @@ extension EffectsEngine.EditCommands {
         )
     }
 
-    /// History. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// History. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {steps?: n (undo n steps), redo?: n, expect?: state id (refused when it is not the current state)}
     ///
@@ -477,7 +477,7 @@ extension EffectsEngine.EditCommands {
         )
     }
 
-    /// Label. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Label. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {label: Red|Yellow|Aqua|…, layers?, keys?, target?: layers}
     ///
@@ -529,7 +529,7 @@ extension EffectsEngine.EditCommands {
         )
     }
 
-    /// Lift Work Area. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Lift Work Area. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -567,7 +567,7 @@ extension EffectsEngine.EditCommands {
         )
     }
 
-    /// Paste. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Paste. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {} (layers above the topmost selected layer, in copy order; keyframes at the CTI, effects, shape items into the selected shape layers, or property links / expressions)
     ///
@@ -614,7 +614,7 @@ extension EffectsEngine.EditCommands {
         )
     }
 
-    /// Paste Reversed Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Paste Reversed Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?, prop?|path?, time?}
     ///
@@ -672,7 +672,7 @@ extension EffectsEngine.EditCommands {
         )
     }
 
-    /// Paste SVG as Shapes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Paste SVG as Shapes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {svg: SVG markup, name?, comp?} → {layer, skipped} (Edit ▸ Paste runs it for SVG on the system clipboard)
     ///
@@ -721,7 +721,7 @@ extension EffectsEngine.EditCommands {
         )
     }
 
-    /// Paste Text Formatting Only. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Paste Text Formatting Only. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?} (the copied text's formatting on the selected text or text layers)
     ///
@@ -764,7 +764,7 @@ extension EffectsEngine.EditCommands {
         )
     }
 
-    /// Paste Text and Match Formatting. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Paste Text and Match Formatting. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {text?} (the clipboard's text in the style at the caret)
     ///
@@ -807,7 +807,7 @@ extension EffectsEngine.EditCommands {
         )
     }
 
-    /// Purge. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Purge. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {what?: all|memoryAndDisk|memory|disk|3d|image|snapshot}
     ///
@@ -845,7 +845,7 @@ extension EffectsEngine.EditCommands {
         )
     }
 
-    /// Undo. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Undo. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -886,7 +886,7 @@ extension EffectsEngine.EditCommands {
         )
     }
 
-    /// Redo. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Redo. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {steps?: how many (default 1; stops early when nothing is left to redo, the answer counts them), expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current state)}
     ///
@@ -927,7 +927,7 @@ extension EffectsEngine.EditCommands {
         )
     }
 
-    /// Select All. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Select All. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -960,7 +960,7 @@ extension EffectsEngine.EditCommands {
         )
     }
 
-    /// Select Label Group. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Select Label Group. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -998,7 +998,7 @@ extension EffectsEngine.EditCommands {
         )
     }
 
-    /// Split Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Split Layer. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -1044,7 +1044,7 @@ extension EffectsEngine.EditCommands {
         )
     }
 
-    /// Undo. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Undo. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {steps?: how many (default 1; stops early when the history runs out, the answer counts them), expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current state)}
     ///

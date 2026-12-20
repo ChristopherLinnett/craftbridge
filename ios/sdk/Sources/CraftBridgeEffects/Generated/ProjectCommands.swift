@@ -40,7 +40,7 @@ extension EffectsEngine.ProjectCommands {
         )
     }
 
-    /// Delete Project Items. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Delete Project Items. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {items?: [id|name] (default: selected)} (folders with their contents; layers using the items go too)
     ///
@@ -78,7 +78,7 @@ extension EffectsEngine.ProjectCommands {
         )
     }
 
-    /// Delete Project Items Without Confirmation. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Delete Project Items Without Confirmation. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {} — the Project panel's selection, with the layers that use it; one undo step
     ///
@@ -116,7 +116,7 @@ extension EffectsEngine.ProjectCommands {
         )
     }
 
-    /// Duplicate Project Items. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Duplicate Project Items. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {items?: [id|name] (default: selected)} → {items}
     ///
@@ -162,7 +162,7 @@ extension EffectsEngine.ProjectCommands {
         )
     }
 
-    /// Move to Folder. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Move to Folder. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {items?: [id|name] (default: selected), folder: id|name|null (root)}
     ///
@@ -214,7 +214,7 @@ extension EffectsEngine.ProjectCommands {
         )
     }
 
-    /// New Folder. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// New Folder. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {name?, parent?, items?: [id|name] (moved into it)}
     ///
@@ -266,7 +266,7 @@ extension EffectsEngine.ProjectCommands {
         )
     }
 
-    /// Rename Item. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Rename Item. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {item?: id|name (default: selected), name}
     ///
@@ -315,7 +315,7 @@ extension EffectsEngine.ProjectCommands {
         )
     }
 
-    /// Select Project Items. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Select Project Items. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {items: [id|name], add?}
     ///
@@ -364,7 +364,7 @@ extension EffectsEngine.ProjectCommands {
         )
     }
 
-    /// Item Comment. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Item Comment. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {items?, comment}
     ///
@@ -413,7 +413,7 @@ extension EffectsEngine.ProjectCommands {
         )
     }
 
-    /// Item Label. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Item Label. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {items?, label: name|index}
     ///
@@ -459,7 +459,7 @@ extension EffectsEngine.ProjectCommands {
         )
     }
 
-    /// Project Comment. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Project Comment. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comment}
     ///
@@ -497,7 +497,7 @@ extension EffectsEngine.ProjectCommands {
         )
     }
 
-    /// Project Summary. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Project Summary. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -535,7 +535,7 @@ extension EffectsEngine.ProjectCommands {
         )
     }
 
-    /// Project Item Usage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Project Item Usage. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {items?: [id|name] (default: selected)} → {items, layers, comps} that deleting them removes
     ///
@@ -578,7 +578,7 @@ extension EffectsEngine.ProjectCommands {
         )
     }
 
-    /// Project Item Used In. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Project Item Used In. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {item?: id|name (default: selected)} → {item, count, comps: [{id, name, layers}]}
     ///

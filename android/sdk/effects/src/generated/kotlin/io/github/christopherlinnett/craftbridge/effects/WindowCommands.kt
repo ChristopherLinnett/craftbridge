@@ -295,8 +295,8 @@ public class WindowCommands internal constructor(
 
     public companion object {
         /**
-         * Assign Shortcut to Workspace. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
-         *  the call, written the same way, with no call made.
+         * Assign Shortcut to Workspace. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {slot: Shift+F10|Shift+F11|Shift+F12, workspace?}
          *
@@ -320,8 +320,8 @@ public class WindowCommands internal constructor(
             )
 
         /**
-         * Edit Workspaces. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Edit Workspaces. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {name, rename?: new name, delete?: bool}
          *
@@ -348,8 +348,8 @@ public class WindowCommands internal constructor(
             )
 
         /**
-         * Show Panel. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Show Panel. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {panel:
          * project|effectControls|composition|layer|timeline|info|audio|preview|effectsPresets|properties|character|paragraph|align|
@@ -376,8 +376,8 @@ public class WindowCommands internal constructor(
             )
 
         /**
-         * Reset to Saved Layout. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Reset to Saved Layout. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -395,8 +395,8 @@ public class WindowCommands internal constructor(
             )
 
         /**
-         * Save Changes to this Workspace. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
-         *  the call, written the same way, with no call made.
+         * Save Changes to this Workspace. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -414,8 +414,8 @@ public class WindowCommands internal constructor(
             )
 
         /**
-         * Save as New Workspace. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Save as New Workspace. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {name}
          *
@@ -436,8 +436,7 @@ public class WindowCommands internal constructor(
             )
 
         /**
-         * Workspace. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Workspace. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {name: Default|Standard|Small Screen|Animation|Effects|Motion
          *  Tracking|Paint|Text|Minimal|All Panels}

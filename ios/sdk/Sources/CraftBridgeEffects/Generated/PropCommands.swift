@@ -85,7 +85,7 @@ extension EffectsEngine.PropCommands {
         )
     }
 
-    /// Add Keyframe. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Add Keyframe. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, path|prop, time? (layer s by default), timeBase?: layer|comp, value?}
     ///
@@ -149,7 +149,7 @@ extension EffectsEngine.PropCommands {
         )
     }
 
-    /// Convert Expression to Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Convert Expression to Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, path|prop}
     ///
@@ -204,7 +204,7 @@ extension EffectsEngine.PropCommands {
         )
     }
 
-    /// Deselect Property. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Deselect Property. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, path|prop}
     ///
@@ -256,7 +256,7 @@ extension EffectsEngine.PropCommands {
         )
     }
 
-    /// Duplicate Property Group. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Duplicate Property Group. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, prop: uid} → {prop: new uid}
     ///
@@ -311,7 +311,7 @@ extension EffectsEngine.PropCommands {
         )
     }
 
-    /// Edit Gradient. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Edit Gradient. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, path|prop, comp?} — a gradient property; opens the Gradient Editor at the current time
     ///
@@ -372,7 +372,7 @@ extension EffectsEngine.PropCommands {
         )
     }
 
-    /// Get Property. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Get Property. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, path|prop, time? (comp s)}
     ///
@@ -433,7 +433,7 @@ extension EffectsEngine.PropCommands {
         )
     }
 
-    /// Reorder Property Group. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Reorder Property Group. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, prop: uid, parent?: destination shape Contents uid, index (1-based in destination; siblings when parent omitted)}
     ///
@@ -503,7 +503,7 @@ extension EffectsEngine.PropCommands {
         )
     }
 
-    /// Pick Whip (Link Property). The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Pick Whip (Link Property). The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, path|prop, target: {layer, path|prop, dimension?}, expression?, range?: [start, end], byIndex?: bool} → sets an AE reference expression (`dimension`: one of the target's values, `position[0]`; with `expression`: inserts it there, replacing the characters in `range`, default the end; `byIndex`: an effect's properties by their index, `effect("Color Control")(1)`, as an Alt pick whip does)
     ///
@@ -567,7 +567,7 @@ extension EffectsEngine.PropCommands {
         )
     }
 
-    /// Delete Property Group. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Delete Property Group. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, prop: uid}
     ///
@@ -619,7 +619,7 @@ extension EffectsEngine.PropCommands {
         )
     }
 
-    /// Rename Property Group. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Rename Property Group. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, prop: uid, name}
     ///
@@ -677,7 +677,7 @@ extension EffectsEngine.PropCommands {
         )
     }
 
-    /// Reset Property. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Reset Property. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, path|prop, default?} → removes the expression; the value becomes `default`, else the property's own (an effect parameter's, a Transform property's), as a keyframe at the current time when the property is animated
     ///
@@ -741,7 +741,7 @@ extension EffectsEngine.PropCommands {
         )
     }
 
-    /// Select Property. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Select Property. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, path|prop, add?, selectKeys?}
     ///
@@ -799,7 +799,7 @@ extension EffectsEngine.PropCommands {
         )
     }
 
-    /// Separate Dimensions. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Separate Dimensions. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, value?}
     ///
@@ -884,7 +884,7 @@ extension EffectsEngine.PropCommands {
         )
     }
 
-    /// Set Property Value. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Set Property Value. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, path|prop, value, time? (layer s by default), timeBase?: layer|comp, merge?, selected? (also the other selected layers), offset? (them by the same change), proportional? (with offset: Proportional Scrubbing, each layer by its share in selection order, the first none, the last all), dims? (with selected, a typed value: the components edited, e.g. [2] for Z; the other layers keep the rest of their own value), follow? (with dims: components that move on each other layer by the change its first typed component takes), factor? (with selected, a typed `*` or `/`: the other layers take their own value times it, in the dims components of a vector), addend? (the same for a typed `+`: their own value plus it)}
     ///
@@ -978,7 +978,7 @@ extension EffectsEngine.PropCommands {
         )
     }
 
-    /// Add Expression. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Add Expression. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, path|prop?, expression?, enabled?} (no path/prop: the selected properties)
     ///
@@ -1039,7 +1039,7 @@ extension EffectsEngine.PropCommands {
         )
     }
 
-    /// Enable Property Group. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Enable Property Group. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, prop: uid, value?}
     ///
@@ -1103,7 +1103,7 @@ extension EffectsEngine.PropCommands {
         )
     }
 
-    /// Toggle Stopwatch. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Toggle Stopwatch. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, path|prop, value?, merge?, selected?}
     ///
@@ -1170,7 +1170,7 @@ extension EffectsEngine.PropCommands {
         )
     }
 
-    /// Add or Remove Keyframe at Current Time. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Add or Remove Keyframe at Current Time. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, path|prop, selected?}
     ///

@@ -215,8 +215,8 @@ public class PathCommands internal constructor(
 
     public companion object {
         /**
-         * Convert To Bezier Path. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Convert To Bezier Path. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {layer?, layers?, mask?, items?: [uid]}
          *
@@ -246,8 +246,8 @@ public class PathCommands internal constructor(
             )
 
         /**
-         * Free Transform Points. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Free Transform Points. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {layer?, mask?, scale?: % | [x%, y%], rotation?: deg, offset?: [dx, dy], anchor?: [x,
          *  y], merge?: string}
@@ -287,8 +287,8 @@ public class PathCommands internal constructor(
             )
 
         /**
-         * Group Shapes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Group Shapes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, items?: [uid]}
          *
@@ -312,8 +312,8 @@ public class PathCommands internal constructor(
             )
 
         /**
-         * RotoBezier. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * RotoBezier. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, mask?, value?}
          *
@@ -340,8 +340,8 @@ public class PathCommands internal constructor(
             )
 
         /**
-         * Set First Vertex. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Set First Vertex. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, mask?: uid, index?}
          *
@@ -368,8 +368,7 @@ public class PathCommands internal constructor(
             )
 
         /**
-         * Closed. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Closed. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -387,8 +386,8 @@ public class PathCommands internal constructor(
             )
 
         /**
-         * Ungroup Shapes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Ungroup Shapes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, items?: [group uid]}
          *

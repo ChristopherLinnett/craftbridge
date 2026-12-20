@@ -439,8 +439,8 @@ public class PaintCommands internal constructor(
 
     public companion object {
         /**
-         * Brush Preset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Brush Preset. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {preset?: index | name}
          *
@@ -461,8 +461,8 @@ public class PaintCommands internal constructor(
             )
 
         /**
-         * Paint Options. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Paint Options. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {color?, background?, opacity?, flow?, mode?, channels?, durationMode?,
          *  customFrames?, eraseMode?, diameter?, angle?, roundness?, hardness?, spacing?, preset?, sizePressure?, minSize?,
@@ -576,8 +576,8 @@ public class PaintCommands internal constructor(
             )
 
         /**
-         * Brush Presets. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Brush Presets. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {}
          *
@@ -595,8 +595,8 @@ public class PaintCommands internal constructor(
             )
 
         /**
-         * Delete Paint Stroke. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Delete Paint Stroke. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, stroke: uid | name}
          *
@@ -620,8 +620,8 @@ public class PaintCommands internal constructor(
             )
 
         /**
-         * Set Clone Source. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Set Clone Source. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, point: [x,y]}
          *
@@ -645,8 +645,8 @@ public class PaintCommands internal constructor(
             )
 
         /**
-         * Paint Stroke. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Paint Stroke. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, kind?: brush|clone|eraser, points: [[x,y,pressure?],…] (effect space), time?
          *  (s) | frame?, duration? (s, drawing time for Write On), color?: [r,g,b,a], diameter?, angle?, hardness?, roundness?,

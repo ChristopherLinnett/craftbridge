@@ -14,8 +14,7 @@
 //! Swift stages read it for: no force unwrap, `try!` or `fatalError`, so a call that fails throws.
 
 use crate::facade::{
-    Dialect, ENGINE, EXTRA, EXTRA_DOC, EnumType, FROM_WORD_DOC, Method, Namespace, Param, RETURNS_DOC, STEP_DOC, STEP_RETURNS_DOC, STEP_TYPE, THROWS_DOC,
-    WORD_DOC, first_clash,
+    Dialect, ENGINE, EXTRA, EXTRA_DOC, EnumType, FROM_WORD_DOC, Method, Namespace, Param, RETURNS_DOC, STEP_TYPE, THROWS_DOC, WORD_DOC, first_clash,
 };
 
 /// The words Swift refuses as a name, without backticks, in at least one place the facade writes one: a
@@ -238,8 +237,8 @@ fn method_block(dialect: &dyn Dialect, method: &Method) -> String {
 /// The command's step: a value of the SDK's step type holding the id and the keys a call of the method
 /// sends, written by the same lines, so a step and a call given the same arguments cannot differ.
 fn step_block(dialect: &dyn Dialect, method: &Method) -> String {
-    let mut text = parameters_doc(dialect, method, &format!("{} {STEP_DOC}", method.summary));
-    text.push_str(&format!("    /// - Returns: {STEP_RETURNS_DOC}\n"));
+    let mut text = parameters_doc(dialect, method, &method.step_summary());
+    text.push_str(&format!("    /// - Returns: {}\n", method.step_returns_doc()));
     text.push_str(&format!("    public static func {}(\n", method.step));
     text.push_str(&parameter_list(dialect, method));
     text.push_str(&format!("\n    ) -> {STEP_TYPE} {{\n        {STEP_TYPE}(\n"));
@@ -374,6 +373,11 @@ mod tests {
             assert!(text.contains(wanted), "missing {wanted:?} in\n{text}");
         }
         assert_eq!(text.matches(call_body).count(), 2, "the call and the step are made of the same lines: {text}");
+        let refused = Command { refused_in_batch: true, ..Command::of("layer.batch", "Batch.", vec![]) };
+        let text = text_of(&[Command::of("layer.newText", "New Text.", vec![]), refused], "LayerCommands.swift");
+        let run_only = format!("    /// - Returns: {}\n    public static func batchStep(", crate::facade::RUN_ONLY_STEP_RETURNS_DOC);
+        assert!(text.contains(&run_only), "a step the batch refuses is for `run` alone: {text}");
+        assert_eq!(text.matches(crate::facade::RUN_ONLY_STEP_RETURNS_DOC).count(), 1, "only the refused step says so: {text}");
     }
 
     #[test]

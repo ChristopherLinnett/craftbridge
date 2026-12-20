@@ -40,7 +40,7 @@ extension EffectsEngine.ItemCommands {
         )
     }
 
-    /// Metadata. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Metadata. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {item?: id|name}
     ///

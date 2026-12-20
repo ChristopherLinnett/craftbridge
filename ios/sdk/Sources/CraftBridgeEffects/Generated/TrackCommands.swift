@@ -274,7 +274,7 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
-    /// Analyze. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Analyze. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, tracker?, direction?: forward|backward|frameForward|frameBackward, start? (s), end? (s), wait?: block until done}
     ///
@@ -338,7 +338,7 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
-    /// Apply. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Apply. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, tracker?, dimensions?: xy|x|y}
     ///
@@ -408,7 +408,7 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
-    /// Track Camera. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Track Camera. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, shotType?: fixed|variable|specify, aov?: degrees, solveMethod?: auto|typical|flat|tripod, detailed?, lensDistortion?: solve k1/k2, undistort?: render undistorted, wait?}
     ///
@@ -475,7 +475,7 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
-    /// Delete Tracker. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Delete Tracker. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, tracker?}
     ///
@@ -516,7 +516,7 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
-    /// Edit Target. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Edit Target. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -554,7 +554,7 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
-    /// Extract & Copy Face Measurements. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Extract & Copy Face Measurements. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?} → keys a Face Measurements effect from the layer's Face Track Points (one key per tracked frame) and copies those keys
     ///
@@ -615,7 +615,7 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
-    /// Track Mask. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Track Mask. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, mask?: uid|index|name, method?: position|positionScale|positionScaleRotation|positionScaleRotationSkew|perspective|faceOutline|faceDetailed, direction?: forward|backward|frameForward|frameBackward, start? (s), end? (s), wait?: block until done}
     ///
@@ -676,7 +676,7 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
-    /// Mask Tracking Method. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Mask Tracking Method. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {method: position|positionScale|positionScaleRotation|positionScaleRotationSkew|perspective|faceOutline|faceDetailed}
     ///
@@ -719,7 +719,7 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
-    /// Track Motion. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Track Motion. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?}
     ///
@@ -777,7 +777,7 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
-    /// New Tracker. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// New Tracker. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, kind?: transform|stabilize|affine|perspective|raw, position?, rotation?, scale?, target?: layer}
     ///
@@ -865,7 +865,7 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
-    /// Motion Tracker Options. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Motion Tracker Options. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, tracker?, name?, channel?: rgb|luminance|saturation, blur? (px, 0 = off), enhance?, subpixel?, adaptEveryFrame?, threshold? (%), action?: continue|stop|extrapolate|adapt, trackShape?}
     ///
@@ -933,7 +933,7 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
-    /// Options. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Options. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -974,7 +974,7 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
-    /// Track this Property. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Track this Property. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, source?: layer}
     ///
@@ -1023,7 +1023,7 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
-    /// Reset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Reset. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, tracker?}
     ///
@@ -1072,7 +1072,7 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
-    /// Current Track. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Current Track. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, tracker?: uid|name|#n}
     ///
@@ -1145,7 +1145,7 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
-    /// Move Track Point. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Move Track Point. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, tracker?, point: n (1-based), center?: [x,y], featureSize?: [w,h], searchOffset?: [x,y], searchSize?: [w,h], attachOffset?: [x,y], move?: [dx,dy], time? (s)}
     ///
@@ -1221,7 +1221,7 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
-    /// Edit Target. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Edit Target. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, tracker?, target: layer|null}
     ///
@@ -1285,7 +1285,7 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
-    /// Track Type. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Track Type. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, tracker?, kind?: transform|stabilize|affine|perspective|raw, position?, rotation?, scale?}
     ///
@@ -1343,7 +1343,7 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
-    /// Stabilize Motion. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Stabilize Motion. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?}
     ///
@@ -1389,7 +1389,7 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
-    /// Tracker Status. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Tracker Status. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, tracker?}
     ///
@@ -1430,7 +1430,7 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
-    /// Stop Analysis. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Stop Analysis. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -1471,7 +1471,7 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
-    /// Warp Stabilizer VFX. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Warp Stabilizer VFX. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, wait?}
     ///

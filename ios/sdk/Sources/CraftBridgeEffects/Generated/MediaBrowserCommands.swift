@@ -40,7 +40,7 @@ extension EffectsEngine.MediaBrowserCommands {
         )
     }
 
-    /// Media Browser Action. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Media Browser Action. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {action}: an action from mediaBrowser.list's `actions` (web: openFolder, addFiles, uploadFolder)
     ///
@@ -83,7 +83,7 @@ extension EffectsEngine.MediaBrowserCommands {
         )
     }
 
-    /// Add to Favorites. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Add to Favorites. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path?}
     ///
@@ -126,7 +126,7 @@ extension EffectsEngine.MediaBrowserCommands {
         )
     }
 
-    /// File Info. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// File Info. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path}
     ///
@@ -172,7 +172,7 @@ extension EffectsEngine.MediaBrowserCommands {
         )
     }
 
-    /// Go to Folder. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Go to Folder. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path?: folder | "..", importableOnly?}
     ///
@@ -233,7 +233,7 @@ extension EffectsEngine.MediaBrowserCommands {
         )
     }
 
-    /// Import. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Import. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {paths, sequence? (default true: a numbered still brings its image sequence), addToComp?, time?, index?, position? (where the layers go, as in layer.addItem)}
     ///
@@ -297,7 +297,7 @@ extension EffectsEngine.MediaBrowserCommands {
         )
     }
 
-    /// List Folder. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// List Folder. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path?, importableOnly?, collapseSequences?: each image sequence as one entry}
     ///
@@ -346,7 +346,7 @@ extension EffectsEngine.MediaBrowserCommands {
         )
     }
 
-    /// Remove from Favorites. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Remove from Favorites. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path?}
     ///

@@ -61,7 +61,7 @@ extension EffectsEngine.PlaybackCommands {
         )
     }
 
-    /// Audio. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Audio. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {value?: include audio in previews}
     ///
@@ -104,7 +104,7 @@ extension EffectsEngine.PlaybackCommands {
         )
     }
 
-    /// Cache Frames When Idle. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Cache Frames When Idle. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {value?}
     ///
@@ -147,7 +147,7 @@ extension EffectsEngine.PlaybackCommands {
         )
     }
 
-    /// Scrub Audio. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Scrub Audio. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {time? (s, default the current time)} — plays one frame of the comp's audio there (Ctrl/Cmd-drag the current time)
     ///
@@ -190,7 +190,7 @@ extension EffectsEngine.PlaybackCommands {
         )
     }
 
-    /// Play Current Preview. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Play Current Preview. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {shortcut?: spacebar|shiftSpacebar|numpad0|shiftNumpad0|altNumpad0 (whose Preview panel options to use; default spacebar)}
     ///

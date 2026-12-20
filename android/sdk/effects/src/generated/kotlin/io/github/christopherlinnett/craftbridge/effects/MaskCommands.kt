@@ -591,8 +591,8 @@ public class MaskCommands internal constructor(
 
     public companion object {
         /**
-         * Add Mask Vertex. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Add Mask Vertex. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, mask, point: [x,y], in?, out?, index?}
          *
@@ -628,8 +628,8 @@ public class MaskCommands internal constructor(
             )
 
         /**
-         * Convert Vertex. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Convert Vertex. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, mask: uid (mask or shape Path item), index, smooth?}
          *
@@ -659,8 +659,8 @@ public class MaskCommands internal constructor(
             )
 
         /**
-         * Delete Mask Vertices. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Delete Mask Vertices. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {vertices?}
          *
@@ -681,8 +681,8 @@ public class MaskCommands internal constructor(
             )
 
         /**
-         * Add Vertex. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Add Vertex. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, mask: uid (mask or shape Path item), segment, t?: 0..1}
          *
@@ -712,8 +712,8 @@ public class MaskCommands internal constructor(
             )
 
         /**
-         * Apply Mask Interpolation. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Apply Mask Interpolation. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {layer?, mask?, times?: [from, to] (s; default the selected Mask Path keys),
          *  keyframeRate?: n|auto, keyframeFields?, linearVertexPaths?, bendingResistance? (0-100), quality? (0-100), addVertices?:
@@ -772,8 +772,8 @@ public class MaskCommands internal constructor(
             )
 
         /**
-         * Mask Interpolation Options. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Mask Interpolation Options. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {keyframeRate?: n|auto, keyframeFields?, linearVertexPaths?, bendingResistance?,
          *  quality?, addVertices?: n|false, addVerticesUnit?: pixels|total|percent, matchingMethod?: auto|curve|polyline, oneToOne?,
@@ -823,8 +823,8 @@ public class MaskCommands internal constructor(
             )
 
         /**
-         * Move Mask Vertices. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Move Mask Vertices. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {vertices?: [{layer, mask, index}], delta: [dx,dy], merge?}
          *
@@ -851,8 +851,8 @@ public class MaskCommands internal constructor(
             )
 
         /**
-         * New Mask from Points. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * New Mask from Points. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, vertices: [[x,y]…], inTangents?, outTangents?, closed?, mode?}
          *
@@ -888,8 +888,8 @@ public class MaskCommands internal constructor(
             )
 
         /**
-         * Remove Mask. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Remove Mask. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, mask}
          *
@@ -913,8 +913,8 @@ public class MaskCommands internal constructor(
             )
 
         /**
-         * Remove All Masks. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Remove All Masks. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?}
          *
@@ -935,8 +935,8 @@ public class MaskCommands internal constructor(
             )
 
         /**
-         * Select Mask Vertices. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Select Mask Vertices. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {vertices: [{layer, mask, index}], add?, toggle?}
          *
@@ -963,8 +963,7 @@ public class MaskCommands internal constructor(
             )
 
         /**
-         * Closed. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Closed. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {layer?, mask, closed?}
          *
@@ -991,8 +990,8 @@ public class MaskCommands internal constructor(
             )
 
         /**
-         * Set Mask Roundness. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Set Mask Roundness. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, mask, roundness (corner radius in px; 0 = square)}
          *
@@ -1019,8 +1018,8 @@ public class MaskCommands internal constructor(
             )
 
         /**
-         * Set Mask Vertex. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Set Mask Vertex. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, mask, index, point?, in?, out?, merge?}
          *

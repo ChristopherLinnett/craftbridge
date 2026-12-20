@@ -810,7 +810,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Add Footage to Comp. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Add Footage to Comp. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {item: id|name, time? (s, where the layer starts), index? (1-based stack position; default above the selected layer), position? ([x, y] comp px; default the centre), duration? (s, for a still), in? (s, the In point in comp time; default the start), out? (s, the Out point; default the end of the footage or the comp; in must be before out), anchor? ([x, y] layer px; default the centre)}
     ///
@@ -880,7 +880,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Add Marker. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Add Marker. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?, time?, comment?}
     ///
@@ -944,7 +944,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// New Mask. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// New Mask. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, shape?: rect|ellipse|rounded|polygon|star, rect? [x,y,w,h] (layer space; a polygon or star fits its width), fitToLayer? (use the full image or video layer bounds instead of rect), roundness? (a rounded rectangle's corner radius in px; default 20), mode?}
     ///
@@ -1011,7 +1011,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Add (Shape). The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Add (Shape). The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, kind: group|rect|ellipse|star|polygon|path|fill|stroke|gfill|gstroke|trim|repeater|round|offset|pucker|twist|zigzag|wiggle|wiggler|merge|frontColor|bevelColor|sideColor|backColor, group?: uid|path, paint?: bool} → {uid, path} (frontColor…backColor: the group's Front / Bevel / Side / Back item, which colours that surface of every extruded paint in the group in Advanced 3D; merge with paint: Mode Add, below the last path or group, with the Tools bar's Stroke and Fill below it if no paint is there)
     ///
@@ -1069,7 +1069,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Animate Text. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Animate Text. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, properties: [anchor|position|scale|skew|rotation|opacity|transformAll|lineAnchor|lineSpacing|characterOffset|characterValue|blur|fillColor|fillHue|fillSaturation|fillBrightness|fillOpacity|strokeColor|strokeHue|strokeSaturation|strokeBrightness|strokeOpacity|strokeWidth|tracking|frontColor|bevelColor|sideColor|backColor|perChar3d], name?}
     ///
@@ -1124,7 +1124,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Add Property. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Add Property. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, animator?: uid|index (1-based; a uid match wins over an index), property: (see layer.addTextAnimator)}
     ///
@@ -1179,7 +1179,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Add Text Selector. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Add Text Selector. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, animator?: uid|index (1-based; a uid match wins over an index), kind: range|wiggly|expression}
     ///
@@ -1234,7 +1234,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Align Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Align Layers. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {edge: left|hcenter|right|top|vcenter|bottom, to?: composition|selection (default composition), layers?}
     ///
@@ -1295,7 +1295,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Align Video to Data. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Align Video to Data. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, data?: data footage id|name, key?: time field, videoStart?: ISO date-time | hh:mm:ss | timecode | seconds (default: file creation time), dataStart? (comp s of the first sample, 0)}
     ///
@@ -1353,7 +1353,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Apply Text Animation Preset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Apply Text Animation Preset. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, preset: typewriter|fadeUpCharacters|bounceInWords|trackingIn|scramble|blurIn|jitter|dropInLines}
     ///
@@ -1408,7 +1408,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Arrange. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Arrange. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?, to: front|forward|backward|back, index?, above?: layer}
     ///
@@ -1463,7 +1463,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Auto-Orient. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Auto-Orient. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {mode: off|alongPath|towardsCamera|towardsPointOfInterest, layers?}
     ///
@@ -1536,7 +1536,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Auto-trace. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Auto-trace. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, timeSpan?: currentFrame|workArea, channel?: alpha|red|green|blue|luminance, invert?, blur? (px, 1), tolerance? (px, 1), threshold? (%, 50), minimumArea? (px, 10), cornerRoundness? (%, 50), applyToNewLayer?}
     ///
@@ -1645,7 +1645,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Camera Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Camera Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, name?, type?, preset?, zoom?, focalLength?, angleOfView?, dof?, focusDistance?, aperture?, fStop?, blurLevel?, position?, poi?}
     ///
@@ -1730,7 +1730,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Casts Shadows. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Casts Shadows. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?, value?}
     ///
@@ -1776,7 +1776,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Center Anchor Point in Layer Content. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Center Anchor Point in Layer Content. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -1819,7 +1819,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Layer Channels. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Layer Channels. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?} → {channels: [name], layers: [{name, rgba: [r, g, b, a channel]}]} — a multi-layer OpenEXR layer's channels (EXtractoR's red / green / blue / alpha take these names)
     ///
@@ -1865,7 +1865,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Create. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Create. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {op: editableText|shapesFromText|masksFromText|shapesFromVector|instance3d, layers?}
     ///
@@ -1911,7 +1911,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Delete All Markers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Delete All Markers. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -1957,7 +1957,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Distribute Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Distribute Layers. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {mode: left|hcenter|right|top|vcenter|bottom (edges or centres), layers?}
     ///
@@ -2009,7 +2009,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Enable Per-character 3D. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Enable Per-character 3D. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, enabled?: bool, toggle?: bool}
     ///
@@ -2061,7 +2061,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Enable Time Remapping. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Enable Time Remapping. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?, value?}
     ///
@@ -2110,7 +2110,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Environment Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Environment Layer. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?, on?}
     ///
@@ -2159,7 +2159,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Enable/Disable Expressions. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Enable/Disable Expressions. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?, enabled: bool}
     ///
@@ -2200,7 +2200,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Extend Selection to Next Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Extend Selection to Next Layer. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -2233,7 +2233,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Extend Selection to Previous Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Extend Selection to Previous Layer. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -2274,7 +2274,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Frame Blending. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Frame Blending. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?, mode: off|frameMix|pixelMotion}
     ///
@@ -2320,7 +2320,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Freeze Frame. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Freeze Frame. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -2363,7 +2363,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Freeze On Last Frame. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Freeze On Last Frame. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -2406,7 +2406,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Hide Other Video. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Hide Other Video. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -2491,7 +2491,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Light Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Light Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, name?, kind?: Parallel|Spot|Point|Ambient|Environment (changing to Environment switches a Classic 3D comp to Advanced 3D), color?, intensity?, coneAngle?, coneFeather?, falloff?, radius?, falloffDistance?, castsShadows?, shadowDarkness?, shadowDiffusion?, position?, poi?}
     ///
@@ -2579,7 +2579,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Lock Markers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Lock Markers. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?, value?}
     ///
@@ -2625,7 +2625,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Move Layers 1 Frame Earlier. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Move Layers 1 Frame Earlier. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -2668,7 +2668,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Move Layers 10 Frames Earlier. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Move Layers 10 Frames Earlier. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -2711,7 +2711,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Move Layer In Point to Beginning of Comp. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Move Layer In Point to Beginning of Comp. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -2754,7 +2754,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Move Layers 1 Frame Later. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Move Layers 1 Frame Later. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -2797,7 +2797,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Move Layers 10 Frames Later. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Move Layers 10 Frames Later. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -2840,7 +2840,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Move Layer Out Point to End of Comp. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Move Layer Out Point to End of Comp. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -2931,7 +2931,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// 3D Primitive. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// 3D Primitive. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {kind: cube|sphere|plane|torus|cone|cylinder, name?, width?, height?, depth?, radius?, tubeRadius?, segments?, rings?, position? [x,y,z], baseColor?, metallic?, roughness?, emissive?, castsShadows?, acceptsShadows?, acceptsLights?}; switches a Classic 3D comp to Advanced 3D
     ///
@@ -3022,7 +3022,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Adjustment Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Adjustment Layer. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {name?}
     ///
@@ -3104,7 +3104,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Camera. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Camera. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {name?, type?: oneNode|twoNode (default twoNode), preset?: 15mm|20mm|24mm|28mm|35mm|50mm|80mm|135mm|200mm, zoom?, focalLength? mm, angleOfView? deg, dof?, focusDistance?, aperture?, fStop?, blurLevel?, lockToZoom?, position? [x,y,z], poi? [x,y,z]}
     ///
@@ -3225,7 +3225,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Light. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Light. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {kind?: Parallel|Spot|Point|Ambient|Environment (default Spot; Environment lights and reflects from an equirectangular image layer: prop.set its lightOptions/source to that layer's id, or leave it empty for the comp's Environment Layer or a flat default environment of its colour and intensity, see layer.environment; an Environment light switches a Classic 3D comp to Advanced 3D), name?, color?, intensity?, coneAngle?, coneFeather?, falloff?: None|Smooth|Inverse Square Clamped, radius?, falloffDistance?, castsShadows?, shadowDarkness?, shadowDiffusion?, position? [x,y,z], poi? [x,y,z]}
     ///
@@ -3322,7 +3322,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// 3D Model Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// 3D Model Layer. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {item?: id or name of a 3D model footage item, path?: a .gltf, .glb, .obj, .stl or .fbx file to import, name?, time? (s), index? (1-based stack position), position? ([x, y] comp px)}; switches a Classic 3D comp to Advanced 3D
     ///
@@ -3380,7 +3380,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Null Object. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Null Object. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {name?}
     ///
@@ -3471,7 +3471,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// New 3D Primitive. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// New 3D Primitive. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {kind: cube|sphere|plane|torus|cone|cylinder, name?, width?, height?, depth?, radius?, tubeRadius?, segments?, rings?, position? [x,y,z], baseColor?, metallic?, roughness?, emissive?, castsShadows?, acceptsShadows?, acceptsLights?}; switches a Classic 3D comp to Advanced 3D
     ///
@@ -3598,7 +3598,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Shape Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Shape Layer. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {kind?: rect|rounded|ellipse|star|polygon|none, name?, size?, fill?, fillType?, fillBlend?, fillOpacity?, stroke?, strokeType?, strokeBlend?, strokeOpacity?, strokeWidth?, position?}
     ///
@@ -3689,7 +3689,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Solid. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Solid. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {name?, color? #hex|[r,g,b], width?, height?, pixelAspect?}
     ///
@@ -3861,7 +3861,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Text. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Text. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {text?, name? (layer name; default the text, which the name then follows; a given name stays), position? [x,y], box? [x,y,w,h] (paragraph text, comp space), vertical?, edit? (start editing), font?, style?, size?, fill?, stroke?, applyFill?, applyStroke?, strokeWidth?, tracking?, leading?, baselineShift?, hScale?, vScale?, tsume?, fauxBold?, fauxItalic?, allCaps?, smallCaps?, baseline?, superscript?, subscript?, kerning?, ligatures?, justify?, indentLeft?, indentRight?, indentFirst?, spaceBefore?, spaceAfter?, direction?, composer?, hangingPunctuation?, strokeOverFill?, lineJoin?} (attributes as layer.setText)
     ///
@@ -4030,7 +4030,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Nudge Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Nudge Layers. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {x?, y? (comp pixels), layers?, merge?}
     ///
@@ -4082,7 +4082,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Open Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Open Layer. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?}
     ///
@@ -4137,7 +4137,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Pre-compose. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Pre-compose. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?, name?, mode?: move|leave, adjustDuration?, open?}
     ///
@@ -4195,7 +4195,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Quality. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Quality. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?, quality: best|draft|wireframe}
     ///
@@ -4250,7 +4250,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Quick Offset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Quick Offset. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {delta (comp s: the last layer's move), layers? (in order; default the selection), merge?, fromStart?: bool (with merge: delta is the whole drag)}
     ///
@@ -4305,7 +4305,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Quick Set Anchor. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Quick Set Anchor. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {point: topLeft|top|topRight|left|center|right|bottomLeft|bottom|bottomRight, layers?} → {layers}: moves the Anchor Point of 2D layers to that point of their content and compensates Position (and its keys); skips 3D and locked layers and those with an animated Anchor Point, Scale or Rotation
     ///
@@ -4354,7 +4354,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Rename. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Rename. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, name} — a text layer's name follows its text until renamed; an empty name follows it again
     ///
@@ -4412,7 +4412,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Replace Layer Source. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Replace Layer Source. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, layers?, layer?, item?: id|name (default the Project panel selection), fixExpressions?: bool (accepted for After Effects compatibility)} → {layers, item}
     ///
@@ -4476,7 +4476,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Reset Camera Pose at Current Time. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Reset Camera Pose at Current Time. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, comp?, time?: seconds, frame?}: resets camera position, point of interest, orientation and rotation at the target time using the current lens
     ///
@@ -4528,7 +4528,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Reveal Expression Errors. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Reveal Expression Errors. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?}
     ///
@@ -4571,7 +4571,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Reveal in Finder. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Reveal in Finder. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?}
     ///
@@ -4614,7 +4614,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Reveal Layer Source in Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Reveal Layer Source in Project. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -4663,7 +4663,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Sampling. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Sampling. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?, sampling: bilinear|bicubic, toggle?}
     ///
@@ -4721,7 +4721,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Scene Edit Detection. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Scene Edit Detection. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, mode?: markers|split|splitPrecompose, threshold? (0…1, 0.25), wait?: bool}
     ///
@@ -4779,7 +4779,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Select Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Select Layers. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or toggle appends), add?, toggle?}
     ///
@@ -4828,7 +4828,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Select Next Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Select Next Layer. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {add?}
     ///
@@ -4871,7 +4871,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Select Previous Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Select Previous Layer. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {add?}
     ///
@@ -4923,7 +4923,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Sequence Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Sequence Layers. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers? (in order), overlap?: bool, duration? (s), transition?: off|dissolveFront|crossDissolve}
     ///
@@ -4981,7 +4981,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Blending Mode. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Blending Mode. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?, mode?: Normal|Multiply|Screen|…, step?: ±1}
     ///
@@ -5033,7 +5033,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Layer Comment. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Layer Comment. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?, comment}
     ///
@@ -5088,7 +5088,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Mask Mode. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Mask Mode. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, mask: index|uid|@uid|name, mode?, inverted?}
     ///
@@ -5146,7 +5146,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Parent. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Parent. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?, parent: layer|null, compensate?: bool}
     ///
@@ -5207,7 +5207,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Layer Switch. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Layer Switch. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?, switch: video|audio|solo|lock|shy|collapse|quality|fx|frameBlend|motionBlur|adjustment|threeD|guide|preserveTransparency, value?, merge?, others? (the named layers alone: the other layers get the opposite state, or come back)}
     ///
@@ -5481,7 +5481,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Edit Text. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Edit Text. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, selected? (every selected, unlocked text layer, none if no layer qualifies; if `layer` names a layer outside the selection, only that layer; not with a range), layers?: [layer] (those of them that are unlocked text layers, whatever is selected; not with a range), range?: [start, end] (characters of one layer; default all), text? (also renames a text layer whose name still follows its text), font?, style?, size?, fill?, stroke?, applyFill?, applyStroke?, strokeWidth?, tracking?, leading?: px|"auto", baselineShift? px, hScale? %, vScale? %, tsume? %, fauxBold?, fauxItalic?, allCaps?, smallCaps?, baseline?: normal|superscript|subscript, superscript?, subscript?, kerning?: metrics|optical|number, ligatures?, discretionaryLigatures? (OpenType), contextualAlternates?, stylisticAlternates?, stylisticSets?: [1–20], ss01?, ss02?, ss03?, ss04?, ss05?, ss06?, ss07?, ss08?, ss09?, ss10?, ss11?, ss12?, ss13?, ss14?, ss15?, ss16?, ss17?, ss18?, ss19?, ss20?, swash?, titling?, ordinals?, fractions?, allSmallCaps?, figureStyle?: default|lining|oldStyle, figureWidth?: default|proportional|tabular, figures?, variations?: {tag: value} (variable font axes; null resets), justify?: left|center|right|justifyLeft|justifyCenter|justifyRight|justifyAll, indentLeft?, indentRight?, indentFirst?, spaceBefore?, spaceAfter?, direction?: ltr|rtl, composer?: everyLine|singleLine, hangingPunctuation?, strokeOverFill?, lineJoin?: miter|round|bevel, box?: [x,y,w,h]|null (layer space), vertical?}
     ///
@@ -5752,7 +5752,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Track Matte. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Track Matte. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers? | layer?, matte: layer|null, kind?: alpha|alphaInverted|luma|lumaInverted|preserve}
     ///
@@ -5810,7 +5810,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Transform Value. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Transform Value. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?, prop: anchor|position|scale|orientation|rotation|opacity, value}
     ///
@@ -5877,7 +5877,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Layer Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Layer Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, name? (an empty name makes a text layer's name follow its text again), color?, width?, height?, pixelAspect?, affectAll?: bool (default true; false gives this layer its own copy of a solid other layers use)} → {layer, solid?}
     ///
@@ -5938,7 +5938,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Show All Video. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Show All Video. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?}
     ///
@@ -5990,7 +5990,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Slip Edit. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Slip Edit. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?, delta? (seconds) | frames?, merge?} → {requested, slipped: [{layer, delta, clamped}]}
     ///
@@ -6042,7 +6042,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Slip Edit 1 Frame Earlier. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Slip Edit 1 Frame Earlier. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -6085,7 +6085,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Slip Edit 1 Frame Later. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Slip Edit 1 Frame Later. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -6128,7 +6128,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Stretch Layer In Point to Current Time. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Stretch Layer In Point to Current Time. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -6171,7 +6171,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Stretch Layer Out Point to Current Time. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Stretch Layer Out Point to Current Time. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -6214,7 +6214,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Time-Reverse Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Time-Reverse Layer. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -6269,7 +6269,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Time Stretch. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Time Stretch. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?, percent?|duration? (s), hold?: in|current|out, op?: reverse}
     ///
@@ -6348,7 +6348,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Layer Timing. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Layer Timing. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?, op?: moveInToTime|moveOutToTime|moveInToStart|moveOutToEnd|trimInToTime|trimOutToTime, delta?, start?, in?, out?, inDelta?, outDelta? (seconds, per layer), merge?}
     ///
@@ -6418,7 +6418,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Track Matte. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Track Matte. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?, op: none|alpha|alphaInverted|luma|lumaInverted|above|below}
     ///
@@ -6476,7 +6476,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Transform. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Transform. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, layers?, op: reset|center|fit|fitWidth|fitHeight|flipH|flipV|offsetPosition, delta? [x,y,z] (offsetPosition translates Position and every key in parent space), merge?}
     ///
@@ -6540,7 +6540,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Layer Property Tree. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Layer Property Tree. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, comp?, depth?, time? (comp s)} → nodes with `path`
     ///
@@ -6592,7 +6592,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Unlock All Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Unlock All Layers. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?}
     ///
@@ -6641,7 +6641,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Un-precompose. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Un-precompose. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, force?, dryRun?} → {layers, warnings}: expands the selected pre-comp layer into its composition's layers (copies, in order, with timing and position carried over). A locked pre-comp layer is refused, changing nothing. What would change the picture (the pre-comp layer has a parent, matte, effects, masks, layer styles, a non-default Scale/Rotation/Opacity, an animated transform, time remap/stretch, a blending mode, Video/Audio off, Solo/Guide on, is 3D/collapsing/adjustment, is used by another layer or named in another layer's expression; or the nested comp has cameras, lights, adjustment, 3D, collapsing, soloed or blend-mode / Preserve Transparency layers, preserves another frame rate, has another motion-blur shutter, or has Position expressions the move can't reach) is an error listing the reasons, changing nothing, unless `force`: then it unpacks anyway in one undo step, drops what the pre-comp layer carried, removes other layers' parent/matte/property links to it and lists the reasons as `warnings`. `dryRun` returns {dryRun, warnings} and changes nothing
     ///
@@ -6690,7 +6690,7 @@ extension EffectsEngine.LayerCommands {
         )
     }
 
-    /// Update Markers From Source. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Update Markers From Source. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///

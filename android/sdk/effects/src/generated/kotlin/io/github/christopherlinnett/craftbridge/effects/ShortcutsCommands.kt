@@ -234,8 +234,8 @@ public class ShortcutsCommands internal constructor(
 
     public companion object {
         /**
-         * Keyboard Shortcut Conflicts. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Keyboard Shortcut Conflicts. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -253,8 +253,8 @@ public class ShortcutsCommands internal constructor(
             )
 
         /**
-         * Export Keyboard Shortcuts. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Export Keyboard Shortcuts. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {preset?, path?}
          *
@@ -278,8 +278,8 @@ public class ShortcutsCommands internal constructor(
             )
 
         /**
-         * Import Keyboard Shortcuts. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Import Keyboard Shortcuts. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {path? | preset?: exported document, name?}
          *
@@ -306,8 +306,8 @@ public class ShortcutsCommands internal constructor(
             )
 
         /**
-         * List Keyboard Shortcuts. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * List Keyboard Shortcuts. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {query?, keys?, assigned?: bool}
          *
@@ -334,8 +334,8 @@ public class ShortcutsCommands internal constructor(
             )
 
         /**
-         * Keyboard Shortcut Preset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Keyboard Shortcut Preset. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {op: select|new|duplicate|delete|rename, name?, from?, newName?}
          *
@@ -365,8 +365,8 @@ public class ShortcutsCommands internal constructor(
             )
 
         /**
-         * Reset Keyboard Shortcuts. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Reset Keyboard Shortcuts. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {command?, params?}
          *
@@ -390,8 +390,8 @@ public class ShortcutsCommands internal constructor(
             )
 
         /**
-         * Set Keyboard Shortcut. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Set Keyboard Shortcut. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {command, params?, keys: "Cmd+Shift+K" | [keys] | null}
          *

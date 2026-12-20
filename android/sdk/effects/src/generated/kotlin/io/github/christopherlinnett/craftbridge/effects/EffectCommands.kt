@@ -580,8 +580,8 @@ public class EffectCommands internal constructor(
 
     public companion object {
         /**
-         * Apply Effect. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Apply Effect. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {effect: id|name (e.g. Gaussian Blur), layers?}
          *
@@ -605,8 +605,8 @@ public class EffectCommands internal constructor(
             )
 
         /**
-         * Last Effect. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Last Effect. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -627,8 +627,8 @@ public class EffectCommands internal constructor(
             )
 
         /**
-         * Copy Effects. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Copy Effects. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, effect? | effects?: [uid|name|index]} (default: the selected effects)
          *
@@ -655,8 +655,8 @@ public class EffectCommands internal constructor(
             )
 
         /**
-         * Cryptomatte At. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Cryptomatte At. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, effect?: index|uid|name, x, y (effect space), scale?, time?, probeOnly?:
          *  bool (don't build the probe)} → {name, hash, layer, selected} | {pending} | null — the Cryptomatte ID under the point
@@ -696,8 +696,8 @@ public class EffectCommands internal constructor(
             )
 
         /**
-         * Duplicate Effect. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Duplicate Effect. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, effect}
          *
@@ -721,8 +721,8 @@ public class EffectCommands internal constructor(
             )
 
         /**
-         * Edit Dropdown Menu. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Edit Dropdown Menu. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer, path?|prop?, items: [string]}
          *
@@ -752,8 +752,8 @@ public class EffectCommands internal constructor(
             )
 
         /**
-         * List Effects. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * List Effects. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {filter?} → [{params: [{id, name, type, default, options?, min?, max?, sliderMin?,
          *  sliderMax?, decimals?}]}]; popup indices are zero-based (JSX uses one-based values)
@@ -775,8 +775,8 @@ public class EffectCommands internal constructor(
             )
 
         /**
-         * Manage Effects. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Manage Effects. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {}
          *
@@ -794,8 +794,8 @@ public class EffectCommands internal constructor(
             )
 
         /**
-         * Paste Effects. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Paste Effects. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers?} — adds the copied effects to the layers
          *
@@ -816,8 +816,8 @@ public class EffectCommands internal constructor(
             )
 
         /**
-         * Pick Effect Colour. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Pick Effect Colour. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, effect?: index|uid|name, param: id (e.g. screenColour) | prop: uid, x, y
          *  (effect space), average?: bool (5×5), time?} — the colour of the effect's input there
@@ -857,8 +857,8 @@ public class EffectCommands internal constructor(
             )
 
         /**
-         * Pick Cryptomatte. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Pick Cryptomatte. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, effect?: index|uid|name, x, y (effect space), mode?: replace|add|remove
          *  (default replace), scale? (preview resolution, default 1), time?, probeOnly?} → {name, hash, layer, selection, changed,
@@ -902,8 +902,8 @@ public class EffectCommands internal constructor(
             )
 
         /**
-         * Remove Effect. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Remove Effect. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, effect: index|uid|name}
          *
@@ -927,8 +927,8 @@ public class EffectCommands internal constructor(
             )
 
         /**
-         * Remove All. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Remove All. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -949,8 +949,8 @@ public class EffectCommands internal constructor(
             )
 
         /**
-         * Reorder Effect. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Reorder Effect. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, effect, index}
          *
@@ -977,8 +977,8 @@ public class EffectCommands internal constructor(
             )
 
         /**
-         * Reset Effect. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Reset Effect. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, effect}
          *
@@ -1002,8 +1002,8 @@ public class EffectCommands internal constructor(
             )
 
         /**
-         * Effect Label. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Effect Label. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, effect, label: name|index 0-16 (None clears)}
          *
@@ -1030,8 +1030,8 @@ public class EffectCommands internal constructor(
             )
 
         /**
-         * Swap Tint Colors. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Swap Tint Colors. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {comp?, layer?, effect?: index|uid|name} — swaps Tint's Map Black To and Map White To
          *  at the current layer time in one undo step
@@ -1059,8 +1059,8 @@ public class EffectCommands internal constructor(
             )
 
         /**
-         * Toggle Effect. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Toggle Effect. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, effect, value?}
          *
@@ -1087,8 +1087,8 @@ public class EffectCommands internal constructor(
             )
 
         /**
-         * Effect Warning. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Effect Warning. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, effect?: index|uid|name (default: the selected effect), time?} → {effect,
          *  warning: string|null} — what Effect Controls warns about (an OCIO config it can't read, transforms it passes through)

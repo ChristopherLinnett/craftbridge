@@ -52,7 +52,7 @@ extension EffectsEngine.AnimCommands {
         )
     }
 
-    /// Add Keyframe. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Add Keyframe. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {} — keys the selected properties at the CTI
     ///
@@ -93,7 +93,7 @@ extension EffectsEngine.AnimCommands {
         )
     }
 
-    /// Apply Built-in Animation Preset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Apply Built-in Animation Preset. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {preset: id|name (see anim.builtinPresets), layers?}
     ///
@@ -145,7 +145,7 @@ extension EffectsEngine.AnimCommands {
         )
     }
 
-    /// Apply Animation Preset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Apply Animation Preset. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path | preset, layers?} — saved effects and text animators are added to each layer, with their keys at the CTI
     ///
@@ -200,7 +200,7 @@ extension EffectsEngine.AnimCommands {
         )
     }
 
-    /// Recent Animation Presets. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Recent Animation Presets. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {index? | path?, layers?}
     ///
@@ -244,7 +244,7 @@ extension EffectsEngine.AnimCommands {
         )
     }
 
-    /// Browse Presets. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Browse Presets. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -282,7 +282,7 @@ extension EffectsEngine.AnimCommands {
         )
     }
 
-    /// Built-in Animation Presets. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Built-in Animation Presets. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {category?}
     ///
@@ -320,7 +320,7 @@ extension EffectsEngine.AnimCommands {
         )
     }
 
-    /// Clear Recent Presets. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Clear Recent Presets. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -358,7 +358,7 @@ extension EffectsEngine.AnimCommands {
         )
     }
 
-    /// Reveal Properties. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Reveal Properties. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {kind: keyframes|animation|modified}
     ///
@@ -404,7 +404,7 @@ extension EffectsEngine.AnimCommands {
         )
     }
 
-    /// Save Animation Preset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Save Animation Preset. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path (.ecpreset), name?} — saves the selected properties/effects; a text animator with a selected property is saved whole
     ///

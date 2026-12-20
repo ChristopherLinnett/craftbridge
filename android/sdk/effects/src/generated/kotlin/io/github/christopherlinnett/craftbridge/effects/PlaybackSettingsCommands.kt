@@ -247,8 +247,8 @@ public class PlaybackSettingsCommands internal constructor(
 
     public companion object {
         /**
-         * Preview Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Preview Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {shortcut?: spacebar|shiftSpacebar|numpad0|shiftNumpad0|altNumpad0 (default: the one
          *  shown in the Preview panel)} → options + plan {start, end, first, step, fps}
@@ -271,8 +271,8 @@ public class PlaybackSettingsCommands internal constructor(
             )
 
         /**
-         * Change Preview Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Change Preview Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {shortcut?, current?: shortcut shown in the panel, reset?: bool, values?: {…},
          *  includeVideo?, includeAudio?, includeOverlays?, includeLayerControls?, loop?, cacheBeforePlayback?, range?:

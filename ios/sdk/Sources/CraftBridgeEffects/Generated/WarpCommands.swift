@@ -46,7 +46,7 @@ extension EffectsEngine.WarpCommands {
         )
     }
 
-    /// Analyze. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Analyze. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, effect?: uid|name|index, wait?: block until done}
     ///
@@ -90,7 +90,7 @@ extension EffectsEngine.WarpCommands {
         )
     }
 
-    /// Cancel. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Cancel. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -131,7 +131,7 @@ extension EffectsEngine.WarpCommands {
         )
     }
 
-    /// Warp Stabilizer Status. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Warp Stabilizer Status. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, effect?}
     ///

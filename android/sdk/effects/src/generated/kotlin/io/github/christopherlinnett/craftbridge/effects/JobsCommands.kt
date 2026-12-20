@@ -76,8 +76,8 @@ public class JobsCommands internal constructor(
 
     public companion object {
         /**
-         * Cancel Job. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Cancel Job. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {job?: render|track|maskTrack|warp|camera|roto|task:<n>|all}
          *
@@ -98,8 +98,8 @@ public class JobsCommands internal constructor(
             )
 
         /**
-         * Background Jobs. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Background Jobs. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {}
          *
@@ -117,8 +117,8 @@ public class JobsCommands internal constructor(
             )
 
         /**
-         * Wait for Background Jobs. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Wait for Background Jobs. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {}
          *

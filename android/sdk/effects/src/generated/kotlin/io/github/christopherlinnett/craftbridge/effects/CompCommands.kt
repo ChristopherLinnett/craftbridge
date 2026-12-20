@@ -980,8 +980,8 @@ public class CompCommands internal constructor(
 
     public companion object {
         /**
-         * Activate Most Recent Composition in Hierarchy. The same step as a call of this command makes, for `run` or `engine.batch`:
-         *  the same keys as the call, written the same way, with no call made.
+         * Activate Most Recent Composition in Hierarchy. The same step as a call of this command makes: the same keys as the call,
+         *  written the same way, with no call made.
          *
          * The engine describes its parameters as: {comp?}
          *
@@ -1002,8 +1002,8 @@ public class CompCommands internal constructor(
             )
 
         /**
-         * Add Marker. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Add Marker. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {time?, comment?}
          *
@@ -1027,8 +1027,8 @@ public class CompCommands internal constructor(
             )
 
         /**
-         * Close Composition. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Close Composition. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {comp?}
          *
@@ -1049,8 +1049,8 @@ public class CompCommands internal constructor(
             )
 
         /**
-         * Copy Frame to Clipboard. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Copy Frame to Clipboard. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {comp?, time?, scale?}
          *
@@ -1077,8 +1077,8 @@ public class CompCommands internal constructor(
             )
 
         /**
-         * Crop Comp to Selected Layer(s) Bounds. The same step as a call of this command makes, for `run` or `engine.batch`: the same
-         *  keys as the call, written the same way, with no call made.
+         * Crop Comp to Selected Layer(s) Bounds. The same step as a call of this command makes: the same keys as the call, written the
+         *  same way, with no call made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -1099,8 +1099,8 @@ public class CompCommands internal constructor(
             )
 
         /**
-         * Crop Comp to Region of Interest. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
-         *  the call, written the same way, with no call made.
+         * Crop Comp to Region of Interest. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
          *
          * The engine describes its parameters as: {comp?}
          *
@@ -1121,8 +1121,8 @@ public class CompCommands internal constructor(
             )
 
         /**
-         * Delete All Markers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Delete All Markers. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {comp?}
          *
@@ -1143,8 +1143,8 @@ public class CompCommands internal constructor(
             )
 
         /**
-         * Delete Composition Preset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Delete Composition Preset. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {name}
          *
@@ -1165,8 +1165,8 @@ public class CompCommands internal constructor(
             )
 
         /**
-         * Composition Flowchart. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Composition Flowchart. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -1184,8 +1184,8 @@ public class CompCommands internal constructor(
             )
 
         /**
-         * Composition Info. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Composition Info. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {comp?}
          *
@@ -1206,8 +1206,8 @@ public class CompCommands internal constructor(
             )
 
         /**
-         * Composition Mini-Flowchart. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Composition Mini-Flowchart. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -1225,8 +1225,8 @@ public class CompCommands internal constructor(
             )
 
         /**
-         * New Composition. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * New Composition. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {name?, width?, height?, frameRate?, duration? (s), startTime? (s) | startTimecode?,
          *  background? [r,g,b]|#hex, pixelAspect?, shutterAngle?, shutterPhase?, motionBlurSamples?, adaptiveSampleLimit? (16–256),
@@ -1300,8 +1300,8 @@ public class CompCommands internal constructor(
             )
 
         /**
-         * Open Composition. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Open Composition. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {comp: id|name}
          *
@@ -1322,8 +1322,8 @@ public class CompCommands internal constructor(
             )
 
         /**
-         * Open in Essential Graphics. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Open in Essential Graphics. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {comp?} → makes it the Essential Graphics panel's Primary composition and shows the
          *  panel
@@ -1345,8 +1345,8 @@ public class CompCommands internal constructor(
             )
 
         /**
-         * Composition Presets. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Composition Presets. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -1364,8 +1364,7 @@ public class CompCommands internal constructor(
             )
 
         /**
-         * Renderer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Renderer. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {renderer?: advanced3d|classic3d (omit to read), value?}
          *
@@ -1389,8 +1388,8 @@ public class CompCommands internal constructor(
             )
 
         /**
-         * Responsive Design — Time. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Responsive Design — Time. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {op: intro|outro|workArea}
          *
@@ -1411,8 +1410,8 @@ public class CompCommands internal constructor(
             )
 
         /**
-         * Reveal Composition in Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
-         *  the call, written the same way, with no call made.
+         * Reveal Composition in Project. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
          *
          * The engine describes its parameters as: {comp?}
          *
@@ -1433,8 +1432,7 @@ public class CompCommands internal constructor(
             )
 
         /**
-         * File. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same
-         *  way, with no call made.
+         * File. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {path (.png; with queue: an output path or template), time?, scale?, queue?: bool
          *  (add a Render Queue item from the Frame Default templates instead of writing now), transparent?: bool (default true)}
@@ -1468,8 +1466,7 @@ public class CompCommands internal constructor(
             )
 
         /**
-         * ProEXR. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * ProEXR. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {path (.exr), comp?, time?, scale?} → a multi-layer OpenEXR: composite R,G,B,A +
          *  `<layer>.R/G/B/A` per layer (linear, premultiplied)
@@ -1500,8 +1497,8 @@ public class CompCommands internal constructor(
             )
 
         /**
-         * Photoshop Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Photoshop Layers. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {path (.psd), comp?, time?, scale?} → a layered PSD: one layer per visible comp layer
          *  (blend mode, opacity) + the merged frame
@@ -1532,8 +1529,8 @@ public class CompCommands internal constructor(
             )
 
         /**
-         * Save Composition Preset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Save Composition Preset. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {name, width, height, pixelAspect, frameRate} (replaces a saved preset with the same
          *  name)
@@ -1567,8 +1564,8 @@ public class CompCommands internal constructor(
             )
 
         /**
-         * Scale Composition. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Scale Composition. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {comp?, factor? (2 = twice the size) | width? | height? (the other side keeps the
          *  aspect ratio)}
@@ -1599,8 +1596,8 @@ public class CompCommands internal constructor(
             )
 
         /**
-         * Set Poster Time. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Set Poster Time. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {}
          *
@@ -1618,8 +1615,8 @@ public class CompCommands internal constructor(
             )
 
         /**
-         * Composition Switch. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Composition Switch. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {switch: hideShy|motionBlur|frameBlending|draft3d, value?}
          *
@@ -1643,8 +1640,8 @@ public class CompCommands internal constructor(
             )
 
         /**
-         * Composition Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Composition Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {comp?, name?, width?, height?, anchor? 0-8 (resize anchor, 4 = center), frameRate?,
          *  duration?, startTime? (s) | startTimecode?, background?, shutterAngle?, shutterPhase?, motionBlurSamples?,
@@ -1720,8 +1717,8 @@ public class CompCommands internal constructor(
             )
 
         /**
-         * Trim Comp to Work Area. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Trim Comp to Work Area. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {comp?}
          *
@@ -1742,8 +1739,8 @@ public class CompCommands internal constructor(
             )
 
         /**
-         * Set Work Area. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Set Work Area. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {start?, end?, set?: begin|end (at CTI)}
          *
@@ -1770,8 +1767,8 @@ public class CompCommands internal constructor(
             )
 
         /**
-         * Set Work Area to Selected Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys
-         *  as the call, written the same way, with no call made.
+         * Set Work Area to Selected Layers. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
          *
          * The engine describes its parameters as: {comp?, layers? (default the selected layers; the whole composition with none)}
          *

@@ -653,8 +653,8 @@ public class EssentialCommands internal constructor(
 
     public companion object {
         /**
-         * Add Comment. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Add Comment. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {comp?, text?, group?}
          *
@@ -681,8 +681,7 @@ public class EssentialCommands internal constructor(
             )
 
         /**
-         * Add Group. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Add Group. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {comp?, name?, index?}
          *
@@ -709,8 +708,8 @@ public class EssentialCommands internal constructor(
             )
 
         /**
-         * Add Media Replacement. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Add Media Replacement. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {layer, name?, group?}
          *
@@ -737,8 +736,8 @@ public class EssentialCommands internal constructor(
             )
 
         /**
-         * Add Mirror. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Add Mirror. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {comp?, control, name?, group?, index?}
          *
@@ -771,8 +770,8 @@ public class EssentialCommands internal constructor(
             )
 
         /**
-         * Add Property to Essential Graphics. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys
-         *  as the call, written the same way, with no call made.
+         * Add Property to Essential Graphics. The same step as a call of this command makes: the same keys as the call, written the
+         *  same way, with no call made.
          *
          * The engine describes its parameters as: {comp?, layer?, path?|prop?: uid (default: the selected properties), name?, group?:
          *  control id, index?, as?: font (Source Text font family/style/size) | scale (uniform Scale), mirror?: bool (a property
@@ -819,8 +818,8 @@ public class EssentialCommands internal constructor(
             )
 
         /**
-         * Can Add Property to Essential Graphics. The same step as a call of this command makes, for `run` or `engine.batch`: the same
-         *  keys as the call, written the same way, with no call made.
+         * Can Add Property to Essential Graphics. The same step as a call of this command makes: the same keys as the call, written the
+         *  same way, with no call made.
          *
          * The engine describes its parameters as: {layer, path|prop, as?} → {ok, type?, reason?}
          *
@@ -850,8 +849,8 @@ public class EssentialCommands internal constructor(
             )
 
         /**
-         * Essential Graphics Template. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Essential Graphics Template. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {comp?, path (.ectemplate), name?}
          *
@@ -878,8 +877,8 @@ public class EssentialCommands internal constructor(
             )
 
         /**
-         * Essential Graphics Template. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Essential Graphics Template. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {path (.ectemplate), comp?, addToComp?: bool}
          *
@@ -906,8 +905,8 @@ public class EssentialCommands internal constructor(
             )
 
         /**
-         * Essential Properties of a precomp layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same
-         *  keys as the call, written the same way, with no call made.
+         * Essential Properties of a precomp layer. The same step as a call of this command makes: the same keys as the call, written
+         *  the same way, with no call made.
          *
          * The engine describes its parameters as: {instance? | layer}
          *
@@ -931,8 +930,8 @@ public class EssentialCommands internal constructor(
             )
 
         /**
-         * Link Property to Control. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Link Property to Control. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {comp?, control, layer?, path?|prop? (default: the selected property)}
          *
@@ -965,8 +964,8 @@ public class EssentialCommands internal constructor(
             )
 
         /**
-         * Essential Graphics controls. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Essential Graphics controls. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {comp?, supported?: bool}
          *
@@ -990,8 +989,8 @@ public class EssentialCommands internal constructor(
             )
 
         /**
-         * Move Control. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Move Control. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {comp?, control, group?: id (null = top level), index?}
          *
@@ -1021,8 +1020,8 @@ public class EssentialCommands internal constructor(
             )
 
         /**
-         * Push Override Values to Source. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
-         *  the call, written the same way, with no call made.
+         * Push Override Values to Source. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
          *
          * The engine describes its parameters as: {instance? | layer, control? (default: all overridden)}
          *
@@ -1049,8 +1048,8 @@ public class EssentialCommands internal constructor(
             )
 
         /**
-         * Remove Control. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Remove Control. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {comp?, control}
          *
@@ -1074,8 +1073,8 @@ public class EssentialCommands internal constructor(
             )
 
         /**
-         * Rename Control. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Rename Control. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {comp?, control, name}
          *
@@ -1102,8 +1101,7 @@ public class EssentialCommands internal constructor(
             )
 
         /**
-         * Revert. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Revert. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {instance? | layer, control? (default: all overridden)}
          *
@@ -1130,8 +1128,8 @@ public class EssentialCommands internal constructor(
             )
 
         /**
-         * Set Essential Property. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Set Essential Property. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {instance? | layer, control: id|name, value | item (media)}
          *
@@ -1164,8 +1162,8 @@ public class EssentialCommands internal constructor(
             )
 
         /**
-         * Essential Graphics Name. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Essential Graphics Name. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {comp?, name}
          *
@@ -1189,8 +1187,8 @@ public class EssentialCommands internal constructor(
             )
 
         /**
-         * Primary Composition. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Primary Composition. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {comp}
          *
@@ -1211,8 +1209,8 @@ public class EssentialCommands internal constructor(
             )
 
         /**
-         * Solo Supported Properties. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Solo Supported Properties. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {on?}
          *
@@ -1233,8 +1231,8 @@ public class EssentialCommands internal constructor(
             )
 
         /**
-         * Read a template's manifest. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Read a template's manifest. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {path}
          *
@@ -1255,8 +1253,8 @@ public class EssentialCommands internal constructor(
             )
 
         /**
-         * Unlink Property. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Unlink Property. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {comp?, control, layer?, path?|prop? (default: the selected property)}
          *

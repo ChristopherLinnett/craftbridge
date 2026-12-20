@@ -136,7 +136,7 @@ extension EffectsEngine.CompCommands {
         )
     }
 
-    /// Activate Most Recent Composition in Hierarchy. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Activate Most Recent Composition in Hierarchy. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?}
     ///
@@ -182,7 +182,7 @@ extension EffectsEngine.CompCommands {
         )
     }
 
-    /// Add Marker. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Add Marker. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {time?, comment?}
     ///
@@ -228,7 +228,7 @@ extension EffectsEngine.CompCommands {
         )
     }
 
-    /// Close Composition. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Close Composition. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?}
     ///
@@ -277,7 +277,7 @@ extension EffectsEngine.CompCommands {
         )
     }
 
-    /// Copy Frame to Clipboard. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Copy Frame to Clipboard. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, time?, scale?}
     ///
@@ -326,7 +326,7 @@ extension EffectsEngine.CompCommands {
         )
     }
 
-    /// Crop Comp to Selected Layer(s) Bounds. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Crop Comp to Selected Layer(s) Bounds. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -369,7 +369,7 @@ extension EffectsEngine.CompCommands {
         )
     }
 
-    /// Crop Comp to Region of Interest. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Crop Comp to Region of Interest. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?}
     ///
@@ -412,7 +412,7 @@ extension EffectsEngine.CompCommands {
         )
     }
 
-    /// Delete All Markers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Delete All Markers. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?}
     ///
@@ -455,7 +455,7 @@ extension EffectsEngine.CompCommands {
         )
     }
 
-    /// Delete Composition Preset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Delete Composition Preset. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {name}
     ///
@@ -493,7 +493,7 @@ extension EffectsEngine.CompCommands {
         )
     }
 
-    /// Composition Flowchart. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Composition Flowchart. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -531,7 +531,7 @@ extension EffectsEngine.CompCommands {
         )
     }
 
-    /// Composition Info. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Composition Info. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?}
     ///
@@ -569,7 +569,7 @@ extension EffectsEngine.CompCommands {
         )
     }
 
-    /// Composition Mini-Flowchart. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Composition Mini-Flowchart. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -658,7 +658,7 @@ extension EffectsEngine.CompCommands {
         )
     }
 
-    /// New Composition. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// New Composition. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {name?, width?, height?, frameRate?, duration? (s), startTime? (s) | startTimecode?, background? [r,g,b]|#hex, pixelAspect?, shutterAngle?, shutterPhase?, motionBlurSamples?, adaptiveSampleLimit? (16–256), preserveFrameRate?: bool, preserveResolution?: bool, renderer?: classic3D|advanced3D, anchor?, open?}
     ///
@@ -752,7 +752,7 @@ extension EffectsEngine.CompCommands {
         )
     }
 
-    /// Open Composition. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Open Composition. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp: id|name}
     ///
@@ -795,7 +795,7 @@ extension EffectsEngine.CompCommands {
         )
     }
 
-    /// Open in Essential Graphics. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Open in Essential Graphics. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?} → makes it the Essential Graphics panel's Primary composition and shows the panel
     ///
@@ -833,7 +833,7 @@ extension EffectsEngine.CompCommands {
         )
     }
 
-    /// Composition Presets. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Composition Presets. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -874,7 +874,7 @@ extension EffectsEngine.CompCommands {
         )
     }
 
-    /// Renderer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Renderer. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {renderer?: advanced3d|classic3d (omit to read), value?}
     ///
@@ -920,7 +920,7 @@ extension EffectsEngine.CompCommands {
         )
     }
 
-    /// Responsive Design — Time. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Responsive Design — Time. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {op: intro|outro|workArea}
     ///
@@ -963,7 +963,7 @@ extension EffectsEngine.CompCommands {
         )
     }
 
-    /// Reveal Composition in Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Reveal Composition in Project. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?}
     ///
@@ -1018,7 +1018,7 @@ extension EffectsEngine.CompCommands {
         )
     }
 
-    /// File. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// File. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path (.png; with queue: an output path or template), time?, scale?, queue?: bool (add a Render Queue item from the Frame Default templates instead of writing now), transparent?: bool (default true)}
     ///
@@ -1082,7 +1082,7 @@ extension EffectsEngine.CompCommands {
         )
     }
 
-    /// ProEXR. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// ProEXR. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path (.exr), comp?, time?, scale?} → a multi-layer OpenEXR: composite R,G,B,A + `<layer>.R/G/B/A` per layer (linear, premultiplied)
     ///
@@ -1143,7 +1143,7 @@ extension EffectsEngine.CompCommands {
         )
     }
 
-    /// Photoshop Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Photoshop Layers. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path (.psd), comp?, time?, scale?} → a layered PSD: one layer per visible comp layer (blend mode, opacity) + the merged frame
     ///
@@ -1207,7 +1207,7 @@ extension EffectsEngine.CompCommands {
         )
     }
 
-    /// Save Composition Preset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Save Composition Preset. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {name, width, height, pixelAspect, frameRate} (replaces a saved preset with the same name)
     ///
@@ -1271,7 +1271,7 @@ extension EffectsEngine.CompCommands {
         )
     }
 
-    /// Scale Composition. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Scale Composition. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, factor? (2 = twice the size) | width? | height? (the other side keeps the aspect ratio)}
     ///
@@ -1318,7 +1318,7 @@ extension EffectsEngine.CompCommands {
         )
     }
 
-    /// Set Poster Time. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Set Poster Time. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -1359,7 +1359,7 @@ extension EffectsEngine.CompCommands {
         )
     }
 
-    /// Composition Switch. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Composition Switch. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {switch: hideShy|motionBlur|frameBlending|draft3d, value?}
     ///
@@ -1456,7 +1456,7 @@ extension EffectsEngine.CompCommands {
         )
     }
 
-    /// Composition Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Composition Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, name?, width?, height?, anchor? 0-8 (resize anchor, 4 = center), frameRate?, duration?, startTime? (s) | startTimecode?, background?, shutterAngle?, shutterPhase?, motionBlurSamples?, adaptiveSampleLimit? (16–256), preserveFrameRate?: bool (nested or in the render queue it shows only its own frames), preserveResolution?: bool (nested, it renders at full size), pixelAspect?, renderer?: classic3D|advanced3D}
     ///
@@ -1550,7 +1550,7 @@ extension EffectsEngine.CompCommands {
         )
     }
 
-    /// Trim Comp to Work Area. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Trim Comp to Work Area. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?}
     ///
@@ -1599,7 +1599,7 @@ extension EffectsEngine.CompCommands {
         )
     }
 
-    /// Set Work Area. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Set Work Area. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {start?, end?, set?: begin|end (at CTI)}
     ///
@@ -1651,7 +1651,7 @@ extension EffectsEngine.CompCommands {
         )
     }
 
-    /// Set Work Area to Selected Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Set Work Area to Selected Layers. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, layers? (default the selected layers; the whole composition with none)}
     ///

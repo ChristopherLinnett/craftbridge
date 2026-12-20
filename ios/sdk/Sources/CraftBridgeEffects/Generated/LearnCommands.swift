@@ -54,7 +54,7 @@ extension EffectsEngine.LearnCommands {
         )
     }
 
-    /// Learn Tutorials. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Learn Tutorials. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {} → [{id, title, summary, minutes, steps}]
     ///
@@ -92,7 +92,7 @@ extension EffectsEngine.LearnCommands {
         )
     }
 
-    /// Start Tutorial. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Start Tutorial. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {id}
     ///
@@ -130,7 +130,7 @@ extension EffectsEngine.LearnCommands {
         )
     }
 
-    /// Tutorial State. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Tutorial State. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {} → {tutorial, step, steps, done, current: {title, text, target, accepts}} | null
     ///
@@ -171,7 +171,7 @@ extension EffectsEngine.LearnCommands {
         )
     }
 
-    /// Tutorial Step. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Tutorial Step. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {action?: next|back|showMe|goto, index?}
     ///
@@ -212,7 +212,7 @@ extension EffectsEngine.LearnCommands {
         )
     }
 
-    /// Close Tutorial. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Close Tutorial. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///

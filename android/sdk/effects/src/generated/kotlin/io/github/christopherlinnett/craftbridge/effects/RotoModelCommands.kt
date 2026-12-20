@@ -93,8 +93,8 @@ public class RotoModelCommands internal constructor(
 
     public companion object {
         /**
-         * Install Roto Brush Model. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Install Roto Brush Model. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {path: weights file, id?, wait?} — verified against the registry's SHA-256
          *
@@ -121,8 +121,8 @@ public class RotoModelCommands internal constructor(
             )
 
         /**
-         * Remove Roto Brush Model. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Remove Roto Brush Model. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {id}
          *
@@ -143,8 +143,8 @@ public class RotoModelCommands internal constructor(
             )
 
         /**
-         * Use Roto Brush Model. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Use Roto Brush Model. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {id:
          *  classical|mobilesam|sam2.1-hiera-tiny|sam2.1-hiera-small|sam2.1-hiera-base-plus|sam2.1-hiera-large, wait?} (Roto Brush 2.0 /

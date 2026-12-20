@@ -41,10 +41,7 @@
 //! shape of the same decision the Swift struct makes. Its constructor makes the value of any word, as the
 //! Swift struct's `init(rawValue:)` does.
 
-use crate::facade::{
-    self, Dialect, ENGINE, EXTRA, EXTRA_DOC, EnumType, FROM_WORD_DOC, Method, Namespace, Param, RETURNS_DOC, STEP_DOC, STEP_RETURNS_DOC, STEP_TYPE, THROWS_DOC,
-    WORD_DOC,
-};
+use crate::facade::{self, Dialect, ENGINE, EXTRA, EXTRA_DOC, EnumType, FROM_WORD_DOC, Method, Namespace, Param, RETURNS_DOC, STEP_TYPE, THROWS_DOC, WORD_DOC};
 use crate::types::KeyType;
 
 /// The words Kotlin refuses as a plain identifier: its hard keywords, every one of which the facade can
@@ -291,7 +288,7 @@ fn method_block(method: &Method) -> String {
     // parameter of that name, which a bare `engine` would reach instead of the member. The keys follow as
     // pairs, so no call to a library function is left for a name the registry gives to take.
     text.push_str(&format!("        this.{ENGINE}.command(\n"));
-    text.push_str(&command_arguments(method, "            "));
+    text.push_str(&command_arguments(method, "        "));
     text
 }
 
@@ -303,10 +300,9 @@ fn steps_block(methods: &[Method]) -> String {
     let steps: Vec<String> = methods
         .iter()
         .map(|method| {
-            let summary = format!("{} {STEP_DOC}", method.summary);
-            let mut text = signature(method, "        ", &summary, "public fun", &method.step, STEP_TYPE);
+            let mut text = signature(method, "        ", &method.step_summary(), "public fun", &method.step, STEP_TYPE);
             text.push_str(&format!("            {STEP_TYPE}.typed(\n"));
-            text.push_str(&command_arguments(method, "                "));
+            text.push_str(&command_arguments(method, "            "));
             text
         })
         .collect();
@@ -321,7 +317,7 @@ fn signature(method: &Method, indent: &str, summary: &str, keywords: &str, name:
     tags.extend(method.params.iter().map(|param| (format!("param {}", param.name), param.doc.clone())));
     tags.push((format!("param {EXTRA}"), EXTRA_DOC.to_string()));
     if step {
-        tags.push(("return".to_string(), STEP_RETURNS_DOC.to_string()));
+        tags.push(("return".to_string(), method.step_returns_doc().to_string()));
     } else {
         tags.push(("return".to_string(), RETURNS_DOC.to_string()));
         tags.push(("throws kotlin.Throwable".to_string(), THROWS_DOC.to_string()));
@@ -342,16 +338,18 @@ fn signature(method: &Method, indent: &str, summary: &str, keywords: &str, name:
     text
 }
 
-/// The arguments a call and a step both make their request of: the command's id, `extra`, and the keys as
-/// pairs, closing the call they are the arguments of.
-fn command_arguments(method: &Method, indent: &str) -> String {
+/// The arguments a call and a step both make their request of, one level in from `close`: the command's id,
+/// `extra`, and the keys as pairs; then, at `close`, the parenthesis that ends the call they are the
+/// arguments of.
+fn command_arguments(method: &Method, close: &str) -> String {
+    let indent = format!("{close}    ");
     let mut text = format!("{indent}\"{}\",\n{indent}{EXTRA},\n", string_literal(&method.id));
     for param in &method.params {
         let value = Kotlin.escape(&param.name);
         let access = if param.required { value } else { format!("{value}?") };
         text.push_str(&format!("{indent}\"{}\" to {access}.jsonValue,\n", string_literal(&param.key)));
     }
-    text.push_str(&format!("{})\n", &indent[4..]));
+    text.push_str(&format!("{close})\n"));
     text
 }
 
@@ -748,6 +746,11 @@ mod tests {
             assert!(text.contains(wanted), "missing {wanted:?} in\n{text}");
         }
         assert_eq!(text.matches("\"text\" to text?.jsonValue,\n").count(), 2, "the call and the step are made of the same lines: {text}");
+        let refused = Command { refused_in_batch: true, ..Command::of("layer.batch", "Batch.", vec![]) };
+        let text = text_of(&[Command::of("layer.newText", "New Text.", vec![]), refused], "LayerCommands.kt");
+        let run_only = format!("         * @return {}\n         */\n        public fun batchStep(", crate::facade::RUN_ONLY_STEP_RETURNS_DOC);
+        assert!(text.contains(&run_only), "a step the batch refuses is for `run` alone: {text}");
+        assert_eq!(text.matches(crate::facade::RUN_ONLY_STEP_RETURNS_DOC).count(), 1, "only the refused step says so: {text}");
     }
 
     #[test]

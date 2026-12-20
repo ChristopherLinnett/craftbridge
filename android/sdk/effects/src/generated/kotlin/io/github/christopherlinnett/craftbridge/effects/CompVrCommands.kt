@@ -124,8 +124,8 @@ public class CompVrCommands internal constructor(
 
     public companion object {
         /**
-         * Create VR Environment. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Create VR Environment. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {comp?, size?: face pixels (1024), position?: [x,y,z]}
          *
@@ -152,8 +152,8 @@ public class CompVrCommands internal constructor(
             )
 
         /**
-         * VR Environments. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * VR Environments. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {} → [{output, name, cubeMap, faces: [{face, comp, camera}], view: [x, y, z]}]
          *
@@ -171,8 +171,8 @@ public class CompVrCommands internal constructor(
             )
 
         /**
-         * Extract Cubemap. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Extract Cubemap. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {comp?, faceSize?}
          *
@@ -196,8 +196,8 @@ public class CompVrCommands internal constructor(
             )
 
         /**
-         * VR View Orientation. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * VR View Orientation. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {comp? (an environment's output / cube map / face comp), orientation?: [x, y, z]
          *  degrees, pan?, tilt?, roll?} → turns the six face cameras together

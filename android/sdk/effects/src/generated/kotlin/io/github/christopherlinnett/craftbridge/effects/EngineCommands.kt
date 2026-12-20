@@ -47,8 +47,8 @@ public class EngineCommands internal constructor(
 
     public companion object {
         /**
-         * Run Commands (Batch). The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Run Commands (Batch). The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {steps: [{command, params?}], label? (undo step name, default Batch), atomic?: bool
          *  (default true: a failing step rolls the whole batch back)} → {steps, results: [each step's result]}; a string param "$N" or
@@ -59,7 +59,7 @@ public class EngineCommands internal constructor(
          * @param label The key `label`: label? (undo step name, default Batch)
          * @param atomic The key `atomic`: atomic?: bool (default true: a failing step rolls the whole batch back)
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
-         * @return The step, to put in the list `run` or `engine.batch` takes.
+         * @return The step, to put in the list `run` takes: `engine.batch` refuses this command as a step when it reaches it.
          */
         public fun batchStep(
             vararg namedOnly: NamedArguments,

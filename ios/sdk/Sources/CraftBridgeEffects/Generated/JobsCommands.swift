@@ -40,7 +40,7 @@ extension EffectsEngine.JobsCommands {
         )
     }
 
-    /// Cancel Job. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Cancel Job. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {job?: render|track|maskTrack|warp|camera|roto|task:<n>|all}
     ///
@@ -78,7 +78,7 @@ extension EffectsEngine.JobsCommands {
         )
     }
 
-    /// Background Jobs. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Background Jobs. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -111,7 +111,7 @@ extension EffectsEngine.JobsCommands {
         )
     }
 
-    /// Wait for Background Jobs. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Wait for Background Jobs. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///

@@ -201,8 +201,8 @@ public class ObjectMatteCommands internal constructor(
 
     public companion object {
         /**
-         * Object Matte. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Object Matte. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, effect? (uid: re-prompt this Object Matte instead of adding one), point: [x,
          *  y] (layer pixels: the object), box?: [x0, y0, x1, y1] (layer pixels, around the object), frame? (reference layer frame;
@@ -247,8 +247,8 @@ public class ObjectMatteCommands internal constructor(
             )
 
         /**
-         * Freeze Object Matte. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Freeze Object Matte. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, effect?, wait?}
          *
@@ -275,8 +275,8 @@ public class ObjectMatteCommands internal constructor(
             )
 
         /**
-         * Track Object Matte. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Track Object Matte. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, effect?, direction?: forward|backward|both, wait?: block until done} (a
          *  background job like Roto Brush propagation; roto.cancel stops it)
@@ -307,8 +307,8 @@ public class ObjectMatteCommands internal constructor(
             )
 
         /**
-         * Object Matte Status. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Object Matte Status. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, effect?}: the job's progress, whether the instance is frozen, its frames and
          *  which are computed
@@ -333,8 +333,8 @@ public class ObjectMatteCommands internal constructor(
             )
 
         /**
-         * Unfreeze Object Matte. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Unfreeze Object Matte. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {layer?, effect?}
          *

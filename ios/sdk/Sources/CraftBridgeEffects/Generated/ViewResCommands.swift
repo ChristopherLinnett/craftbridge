@@ -40,7 +40,7 @@ extension EffectsEngine.ViewResCommands {
         )
     }
 
-    /// Resolution: Auto. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Resolution: Auto. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?}
     ///
@@ -86,7 +86,7 @@ extension EffectsEngine.ViewResCommands {
         )
     }
 
-    /// Custom. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Custom. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {factor?: 1..40 (render every n-th pixel), comp?}
     ///
@@ -132,7 +132,7 @@ extension EffectsEngine.ViewResCommands {
         )
     }
 
-    /// Full. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Full. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?}
     ///
@@ -175,7 +175,7 @@ extension EffectsEngine.ViewResCommands {
         )
     }
 
-    /// Half. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Half. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?}
     ///
@@ -218,7 +218,7 @@ extension EffectsEngine.ViewResCommands {
         )
     }
 
-    /// Quarter. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Quarter. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?}
     ///
@@ -261,7 +261,7 @@ extension EffectsEngine.ViewResCommands {
         )
     }
 
-    /// Third. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Third. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?}
     ///

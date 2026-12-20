@@ -148,8 +148,8 @@ public class LiquifyCommands internal constructor(
 
     public companion object {
         /**
-         * Clear Liquify Mesh. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Clear Liquify Mesh. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, effect?: uid|@uid}
          *
@@ -173,8 +173,8 @@ public class LiquifyCommands internal constructor(
             )
 
         /**
-         * Liquify Stroke. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Liquify Stroke. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, effect?: uid|@uid, tool?:
          *  warp|turbulence|twirlClockwise|twirlCounterclockwise|pucker|bloat|shiftPixels|reflection|clone|reconstruction|freeze|thaw,

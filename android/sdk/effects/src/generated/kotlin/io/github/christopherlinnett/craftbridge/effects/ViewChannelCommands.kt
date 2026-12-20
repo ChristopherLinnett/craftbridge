@@ -168,8 +168,8 @@ public class ViewChannelCommands internal constructor(
 
     public companion object {
         /**
-         * Show Channel: Alpha. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Show Channel: Alpha. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -187,8 +187,8 @@ public class ViewChannelCommands internal constructor(
             )
 
         /**
-         * Show Channel: Blue. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Show Channel: Blue. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -206,8 +206,8 @@ public class ViewChannelCommands internal constructor(
             )
 
         /**
-         * Show Channel: Blue, Colorized. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
-         *  the call, written the same way, with no call made.
+         * Show Channel: Blue, Colorized. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -225,8 +225,8 @@ public class ViewChannelCommands internal constructor(
             )
 
         /**
-         * Show Channel: Green. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Show Channel: Green. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -244,8 +244,8 @@ public class ViewChannelCommands internal constructor(
             )
 
         /**
-         * Show Channel: Green, Colorized. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
-         *  the call, written the same way, with no call made.
+         * Show Channel: Green, Colorized. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -263,8 +263,8 @@ public class ViewChannelCommands internal constructor(
             )
 
         /**
-         * Show Channel: Red. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Show Channel: Red. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -282,8 +282,8 @@ public class ViewChannelCommands internal constructor(
             )
 
         /**
-         * Show Channel: Red, Colorized. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
-         *  the call, written the same way, with no call made.
+         * Show Channel: Red, Colorized. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -301,8 +301,8 @@ public class ViewChannelCommands internal constructor(
             )
 
         /**
-         * Show Channel: RGB Straight. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Show Channel: RGB Straight. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {}
          *

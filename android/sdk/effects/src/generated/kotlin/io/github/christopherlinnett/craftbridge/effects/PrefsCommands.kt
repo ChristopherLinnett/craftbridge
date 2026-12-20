@@ -131,8 +131,8 @@ public class PrefsCommands internal constructor(
 
     public companion object {
         /**
-         * Get Setting. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Get Setting. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {key?: e.g. general.undoLevels (omit for all settings)}
          *
@@ -153,8 +153,8 @@ public class PrefsCommands internal constructor(
             )
 
         /**
-         * Open Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Open Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {page?:
          *  general|startup|project|composition|previews|appearance|grids|labels|type|import|export|audio|disk|memory|video|3d|scripting}
@@ -177,8 +177,8 @@ public class PrefsCommands internal constructor(
             )
 
         /**
-         * Settings Pages. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Settings Pages. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {}
          *
@@ -196,8 +196,8 @@ public class PrefsCommands internal constructor(
             )
 
         /**
-         * Reset Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Reset Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {page?: general|labels|project|…}
          *
@@ -218,8 +218,8 @@ public class PrefsCommands internal constructor(
             )
 
         /**
-         * Change Setting. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Change Setting. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {key, value, values?: {key: value}}
          *

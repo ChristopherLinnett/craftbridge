@@ -40,7 +40,7 @@ extension EffectsEngine.PrefsCommands {
         )
     }
 
-    /// Get Setting. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Get Setting. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {key?: e.g. general.undoLevels (omit for all settings)}
     ///
@@ -83,7 +83,7 @@ extension EffectsEngine.PrefsCommands {
         )
     }
 
-    /// Open Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Open Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {page?: general|startup|project|composition|previews|appearance|grids|labels|type|import|export|audio|disk|memory|video|3d|scripting}
     ///
@@ -121,7 +121,7 @@ extension EffectsEngine.PrefsCommands {
         )
     }
 
-    /// Settings Pages. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Settings Pages. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -159,7 +159,7 @@ extension EffectsEngine.PrefsCommands {
         )
     }
 
-    /// Reset Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Reset Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {page?: general|labels|project|…}
     ///
@@ -208,7 +208,7 @@ extension EffectsEngine.PrefsCommands {
         )
     }
 
-    /// Change Setting. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Change Setting. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {key, value, values?: {key: value}}
     ///

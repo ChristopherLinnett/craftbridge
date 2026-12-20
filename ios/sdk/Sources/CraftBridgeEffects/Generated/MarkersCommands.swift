@@ -49,7 +49,7 @@ extension EffectsEngine.MarkersCommands {
         )
     }
 
-    /// Convert Marker. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Convert Marker. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer? (layer marker → comp marker), index? | at?, toLayer? (comp marker → layer marker)}
     ///
@@ -107,7 +107,7 @@ extension EffectsEngine.MarkersCommands {
         )
     }
 
-    /// Delete Marker. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Delete Marker. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, index? | at? (comp s)}
     ///
@@ -156,7 +156,7 @@ extension EffectsEngine.MarkersCommands {
         )
     }
 
-    /// List Markers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// List Markers. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer? (omit for composition markers)}
     ///
@@ -202,7 +202,7 @@ extension EffectsEngine.MarkersCommands {
         )
     }
 
-    /// Nested Comp Markers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Nested Comp Markers. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer: a precomp layer, comp?} — its comp's markers at their times in this comp (as on the layer bar)
     ///
@@ -284,7 +284,7 @@ extension EffectsEngine.MarkersCommands {
         )
     }
 
-    /// Marker Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Marker Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer? (omit: comp marker), index? (0-based) | at? (comp s) | new?: true, time? (comp s), duration? (s), comment?, chapter?, url?, frameTarget?, cuePoint?: {name, navigation?, params?: [[name, value]…]} | null, protected?, label?}
     ///

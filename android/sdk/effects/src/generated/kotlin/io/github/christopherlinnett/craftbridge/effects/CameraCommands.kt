@@ -761,8 +761,7 @@ public class CameraCommands internal constructor(
 
     public companion object {
         /**
-         * Analyze. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Analyze. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {layer?, effect?: uid|name|index, wait?: block until done}
          *
@@ -789,8 +788,7 @@ public class CameraCommands internal constructor(
             )
 
         /**
-         * Cancel. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Cancel. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -808,8 +806,8 @@ public class CameraCommands internal constructor(
             )
 
         /**
-         * Create Camera. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Create Camera. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, effect?}
          *
@@ -833,8 +831,8 @@ public class CameraCommands internal constructor(
             )
 
         /**
-         * Create from Camera Solve. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Create from Camera Solve. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {kind: text|solid|null|shadowCatcher|camera, points?: [id] (default: selected),
          *  target?: {center, normal, size?} (comp world), multiple?, layer?, effect?}
@@ -871,8 +869,8 @@ public class CameraCommands internal constructor(
             )
 
         /**
-         * Delete Selected Points. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Delete Selected Points. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {points?: [id] (default: selected), layer?, effect?, wait?}
          *
@@ -902,8 +900,8 @@ public class CameraCommands internal constructor(
             )
 
         /**
-         * Dolly Camera. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Dolly Camera. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {amount (px, + = forward), mode?: towardsCursor|toCursor|toCameraPoi (alias
          *  toCameraTarget; default: along the view axis), cursor? [x,y], point? [x,y,z], layer?, merge?} — returns `pivot` (null: the
@@ -941,8 +939,8 @@ public class CameraCommands internal constructor(
             )
 
         /**
-         * Export Scene to Blender. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Export Scene to Blender. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {path: .py, comp?, layer?, effect?, sensorWidth?: mm (default 36), unitScale?:
          *  Blender units per comp pixel (default 0.01), startFrame?: positive integer (default 1), includePoints?: true}
@@ -985,8 +983,8 @@ public class CameraCommands internal constructor(
             )
 
         /**
-         * Create Cameras from 3D Model. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
-         *  the call, written the same way, with no call made.
+         * Create Cameras from 3D Model. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {comp?, layers?: 3D model layers (default selected)}
          *
@@ -1010,8 +1008,8 @@ public class CameraCommands internal constructor(
             )
 
         /**
-         * Create Camera from 3D View. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Create Camera from 3D View. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {comp?}
          *
@@ -1032,8 +1030,8 @@ public class CameraCommands internal constructor(
             )
 
         /**
-         * Link Focus Distance to Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
-         *  the call, written the same way, with no call made.
+         * Link Focus Distance to Layer. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {comp?, camera?, layer?}
          *
@@ -1060,8 +1058,8 @@ public class CameraCommands internal constructor(
             )
 
         /**
-         * Link Focus Distance to Point of Interest. The same step as a call of this command makes, for `run` or `engine.batch`: the
-         *  same keys as the call, written the same way, with no call made.
+         * Link Focus Distance to Point of Interest. The same step as a call of this command makes: the same keys as the call, written
+         *  the same way, with no call made.
          *
          * The engine describes its parameters as: {comp?, camera?}
          *
@@ -1085,8 +1083,8 @@ public class CameraCommands internal constructor(
             )
 
         /**
-         * Orbit Camera. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Orbit Camera. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {yaw|dx deg, pitch|dy deg, mode?: aroundCursor|aroundScene|aroundCameraPoi (default;
          *  alias aroundCameraTarget), cursor? [x,y] comp px, point? [x,y,z] pivot, layer?, merge?} — current 3D view (camera layer in
@@ -1133,8 +1131,8 @@ public class CameraCommands internal constructor(
             )
 
         /**
-         * Create Orbit Null. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Create Orbit Null. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {comp?, layer?: camera (default selected/active)}
          *
@@ -1158,8 +1156,8 @@ public class CameraCommands internal constructor(
             )
 
         /**
-         * Pan Camera. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Pan Camera. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {dx, dy (comp px), mode?: underCursor|cameraPoi (default; alias toCameraTarget),
          *  cursor? [x,y], point? [x,y,z], layer?, merge?} — returns `pivot` (null: the point of interest)
@@ -1199,8 +1197,8 @@ public class CameraCommands internal constructor(
             )
 
         /**
-         * 3D Camera Tracker Points. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * 3D Camera Tracker Points. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {layer?, effect?, time?: comp seconds} → visible solved points
          *
@@ -1227,8 +1225,8 @@ public class CameraCommands internal constructor(
             )
 
         /**
-         * Select Track Points. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Select Track Points. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {points: [id], add?, toggle?}
          *
@@ -1255,8 +1253,8 @@ public class CameraCommands internal constructor(
             )
 
         /**
-         * Set Focus Distance to Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Set Focus Distance to Layer. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {comp?, camera?, layer?}
          *
@@ -1283,8 +1281,8 @@ public class CameraCommands internal constructor(
             )
 
         /**
-         * Set Ground Plane and Origin. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Set Ground Plane and Origin. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {points?: [id] (default: selected), layer?, effect?}
          *
@@ -1311,8 +1309,8 @@ public class CameraCommands internal constructor(
             )
 
         /**
-         * 3D Camera Tracker Status. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * 3D Camera Tracker Status. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {layer?, effect?}
          *
@@ -1336,8 +1334,8 @@ public class CameraCommands internal constructor(
             )
 
         /**
-         * Create Stereo 3D Rig. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Create Stereo 3D Rig. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {comp?, configuration?: stereoPair|centerRight|centerLeft, sceneDepth? (% of comp
          *  width, default 3), convergence?: bool, convergenceOf?: poi|zoom, zOffset?, view3d?: 3D Glasses view index (default 5

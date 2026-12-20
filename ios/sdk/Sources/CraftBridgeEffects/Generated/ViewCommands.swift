@@ -248,7 +248,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Activate Pane. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Activate Pane. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {position: 0..3 (a pane the view layout shows: top-left, top-right, bottom-left, bottom-right), comp?} → {position, view}
     ///
@@ -300,7 +300,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Add Guide. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Add Guide. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {orientation?: vertical|horizontal, position? (comp px, or percent with percent: true), percent?: bool}
     ///
@@ -352,7 +352,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Add Percentage Guide. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Add Percentage Guide. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {orientation?: vertical|horizontal, position? (percent of the comp)}
     ///
@@ -401,7 +401,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Assign Shortcut to 3D View. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Assign Shortcut to 3D View. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {slot: F10|F11|F12, comp?}
     ///
@@ -453,7 +453,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Show Channel. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Show Channel. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {channel: rgb|red|green|blue|alpha|rgbStraight, colorized?, toggle?}
     ///
@@ -502,7 +502,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Clear Guides. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Clear Guides. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?}
     ///
@@ -540,7 +540,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Close Locked Viewer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Close Locked Viewer. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -584,7 +584,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Convert Guides to Percentage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Convert Guides to Percentage. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, to?: percent|pixels, index?}
     ///
@@ -660,7 +660,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// My Custom RGB. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// My Custom RGB. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {name?, red?/green?/blue?/white?: [x, y] (CIE xy), gamma?, srgbCurve?: bool, icc?: path (RGB ICC profile, matrix/TRC or LUT-based A2B0: read when it changes, "" clears; a LUT profile simulates through its tables, `lutProfile` in the reply; typed-in numbers replace it), reload?, from?: a Simulate Output profile to start from, reset?, preserveRgb?, apply?: bool (default true: simulate it)} → the definition (kept in Settings)
     ///
@@ -725,7 +725,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Viewer Color State. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Viewer Color State. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {} → display colour management, output simulation, display profile, locked viewer
     ///
@@ -763,7 +763,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Use Display Color Management. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Use Display Color Management. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {value?}
     ///
@@ -806,7 +806,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Export Guides. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Export Guides. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path}
     ///
@@ -852,7 +852,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Adjust Exposure. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Adjust Exposure. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {stops? | delta?}
     ///
@@ -898,7 +898,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Extended Viewer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Extended Viewer. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {value?}
     ///
@@ -941,7 +941,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Fast Previews. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Fast Previews. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {mode: off|adaptive|draft|fastDraft|wireframe}
     ///
@@ -979,7 +979,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Enter Full Screen. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Enter Full Screen. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -1017,7 +1017,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// 3D View State. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// 3D View State. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?} → current 3D view (the active pane's), activePosition, view of each position, view camera, active camera layer, lights
     ///
@@ -1060,7 +1060,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Show Grid. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Show Grid. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {value?}
     ///
@@ -1103,7 +1103,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Show Guides. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Show Guides. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {value?}
     ///
@@ -1146,7 +1146,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Import Guides. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Import Guides. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path}
     ///
@@ -1189,7 +1189,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Show Layer Controls. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Show Layer Controls. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {value?}
     ///
@@ -1232,7 +1232,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Switch View Layout. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Switch View Layout. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {views: 1|2|4} (2 views show the left and right panes: the right one becomes active when the active pane is not shown)
     ///
@@ -1275,7 +1275,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Lock Guides. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Lock Guides. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {value?}
     ///
@@ -1318,7 +1318,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Look at All Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Look at All Layers. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?}
     ///
@@ -1364,7 +1364,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Look at Selected Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Look at Selected Layers. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, layers?}
     ///
@@ -1419,7 +1419,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Move Guide. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Move Guide. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, index, position (comp px), merge?}
     ///
@@ -1466,7 +1466,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// New Viewer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// New Viewer. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {} — another Composition viewer of the active comp; the one in use is locked
     ///
@@ -1499,7 +1499,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// View Options. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// View Options. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -1540,7 +1540,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Panel Background Color. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Panel Background Color. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {color?: black|darkGray|mediumGray|lightGray|white|custom|#hex, pick?: true}
     ///
@@ -1589,7 +1589,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Remove Guide. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Remove Guide. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, index}
     ///
@@ -1635,7 +1635,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Reset 3D View. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Reset 3D View. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?}
     ///
@@ -1673,7 +1673,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Reset Exposure. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Reset Exposure. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -1711,7 +1711,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Show Rulers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Show Rulers. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {value?}
     ///
@@ -1757,7 +1757,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Switch 3D View. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Switch 3D View. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, comp?}
     ///
@@ -1812,7 +1812,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Set 3D View Camera. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Set 3D View Camera. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {view, eye? [x,y,z], poi? [x,y,z], zoom?}
     ///
@@ -1873,7 +1873,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Set View of Pane. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Set View of Pane. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1), position?: 0..3 (top-left, top-right, bottom-left, bottom-right; instead of pane), view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, comp?} → {position, view, views, positions, activePosition, pane (when given)}
     ///
@@ -1925,7 +1925,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Region of Interest. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Region of Interest. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {rect?: [x, y, w, h] | null}
     ///
@@ -1968,7 +1968,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Share View Options. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Share View Options. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {value?}
     ///
@@ -2011,7 +2011,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Show Snapshot. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Show Snapshot. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {value?}
     ///
@@ -2060,7 +2060,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Simulate Output. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Simulate Output. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {profile: none|rec709|ntsc|pal|mac18|srgb|rec2020|p3|linear|myCustom|custom, preserveRgb?, space? (custom)}
     ///
@@ -2109,7 +2109,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Snap to Grid. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Snap to Grid. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {value?}
     ///
@@ -2152,7 +2152,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Snap to Guides. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Snap to Guides. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {value?}
     ///
@@ -2195,7 +2195,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Snapping. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Snapping. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {value?}
     ///
@@ -2244,7 +2244,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Snapping Options. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Snapping Options. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {edgesExtended? (Snap Edges Extended), collapsedFeatures? (Snap to Features in Collapsed Compositions and Text Layers): bool, toggle?: one of those keys} → the options
     ///
@@ -2296,7 +2296,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Split with New Locked Viewer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Split with New Locked Viewer. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, view?: 3D view id}
     ///
@@ -2345,7 +2345,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Take Snapshot. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Take Snapshot. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, scale?: 0.05..1}
     ///
@@ -2386,7 +2386,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Zoom In. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Zoom In. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -2419,7 +2419,7 @@ extension EffectsEngine.ViewCommands {
         )
     }
 
-    /// Zoom Out. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Zoom Out. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///

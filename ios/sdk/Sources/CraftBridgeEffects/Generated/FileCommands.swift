@@ -341,7 +341,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Apply Interpretation. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Apply Interpretation. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {items?|item?}
     ///
@@ -387,7 +387,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Check Output File. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Check Output File. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path} → {path, blocked, source?: footage|proxy|project, reason?}: whether an export may be written to path (it may not replace a file the project reads)
     ///
@@ -425,7 +425,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Clear Recent Projects. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Clear Recent Projects. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -458,7 +458,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Clear Recent Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Clear Recent Footage. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -496,7 +496,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Close. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Close. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?}
     ///
@@ -534,7 +534,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Close Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Close Project. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -572,7 +572,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Collect Files. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Collect Files. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {folder}
     ///
@@ -610,7 +610,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Consolidate All Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Consolidate All Footage. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -663,7 +663,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Create Proxy. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Create Proxy. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {kind: still|movie, comp?|item?, path?|output? (template), resolution? (default 0.5)}
     ///
@@ -716,7 +716,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Cycle Project Bit Depth. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Cycle Project Bit Depth. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -760,7 +760,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Adobe After Effects Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Adobe After Effects Project. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path (.aep), allowLosses?: bool (export although parts cannot be exported), dryRun?: bool (only return the report)}
     ///
@@ -818,7 +818,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Lottie JSON. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Lottie JSON. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, path (.json or .lottie), includeExpressions?: bool, textAsShapes?: bool}
     ///
@@ -885,7 +885,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Adobe Premiere Pro Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Adobe Premiere Pro Project. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, path (Final Cut Pro XML .xml for Premiere Pro or .fcpxml .otio .edl .aaf .omf), format?: xml|fcpxml|otio|edl|aaf|omf, prerender?: none|unsupported|all, precomps?: nest|prerender, background?: bool (pre-render and write as a job, jobs.list / jobs.wait; returns {job})}
     ///
@@ -943,7 +943,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Find Missing. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Find Missing. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {what: footage|effects|fonts}
     ///
@@ -1019,7 +1019,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// File. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// File. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {paths: [string] (files or folders), sequence?: bool (the Sequence checkbox: true imports numbered stills of one run as one image sequence, one picked file bringing its whole run and several picked files that range; default false: picked or dropped files import as stills, as in After Effects; folders' runs import as sequences; false imports stills and a folder's files individually), alphabetical?: bool (Force Alphabetical Order: every image of that type in the folder, by name), preserveSequenceRuns?: bool (with alphabetical, sort within numbered runs and keep them separate), frameRate?: fps (image sequences; default Settings ▸ Import ▸ Sequence Footage), importAs?: footage|composition|compositionLayerSizes (Photoshop, PhotoCraft, PDF, Illustrator and EPS files), layer?: name|index (footage of one Photoshop layer), page?: number from 1 (PDF / Illustrator page), drag?: bool (dropped files: Settings ▸ Import ▸ Default Drag Import As; files import as stills unless sequence), addToComp?: bool (also add them to the active comp, at time?, index?, position? as in layer.addItem), newComp?: bool (make one new composition of the footage and solids imported, as file.newCompFromSelection with single; a layered file imported as a composition is that composition and gets no other; takes precedence over addToComp), background?: bool (probe the files in a background job, jobs.list / jobs.wait; returns {job})}
     ///
@@ -1104,7 +1104,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Adobe After Effects Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Adobe After Effects Project. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path (.aep or .aepx), allowLosses?: bool (import although parts cannot be imported), dryRun?: bool (only return the report), applySettings?: bool (take over the file's project settings; default: when the project has no compositions)}
     ///
@@ -1156,7 +1156,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Lottie. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Lottie. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path (.json or .lottie)}
     ///
@@ -1199,7 +1199,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Multiple Files. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Multiple Files. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {paths: [string]}
     ///
@@ -1254,7 +1254,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Placeholder. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Placeholder. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {name?, width?, height?, frameRate?, duration? (s)}
     ///
@@ -1309,7 +1309,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// EffectCraft Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// EffectCraft Project. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path (.ecproj or .ecprojx)} — merges the project into a folder named after the file; returns {folder, items, comps, rootComps, primaryComp (the only root comp, else null), missingMedia, warnings}
     ///
@@ -1355,7 +1355,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Import Recent Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Import Recent Footage. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {index? | path?}
     ///
@@ -1410,7 +1410,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Solid. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Solid. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {name?, color?, width?, height?}
     ///
@@ -1468,7 +1468,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Timeline Interchange File. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Timeline Interchange File. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path (.xml Final Cut Pro XML from Premiere Pro or .fcpxml .otio .edl .aaf .omf), format?: auto|xml|fcpxml|otio|edl|aaf|omf, edlFrameRate?: number}
     ///
@@ -1512,7 +1512,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Vanishing Point (.vpe). The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Vanishing Point (.vpe). The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {} (always disabled: undocumented format)
     ///
@@ -1545,7 +1545,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Increment and Save. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Increment and Save. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -1655,7 +1655,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Main. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Main. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {items?|item?, frameRate?: fps|"file", alpha?: straight|premultiplied|ignore|guess, guessAlpha?, matteColor?|premulColor?, invertAlpha?, loop?, pixelAspect?, fields?: off|upper|lower, colorProfile?: srgb|rec709|rec2020|p3|auto, linearLight?, preserveRgb? (the file's values unconverted), overrideStart?: bool (false: Use Source File Timecode), startTimecode?: timecode|frame (Override Start), logConversion? (Cineon Settings of DPX and Cineon files), cineonUnits?: 10bit|8bit|float, convertedBlack?, convertedWhite?, pointUnits?: 10bit|8bit|float (the units of convertedBlack and convertedWhite; default cineonUnits, else the footage's Units), tenBitBlack?, tenBitWhite? (0..1023), currentGamma? (0.1..10), highlightRolloff? (0..100)}
     ///
@@ -1842,7 +1842,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Proxy. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Proxy. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {items?|item?, alpha?, guessAlpha?, matteColor?|premulColor?, invertAlpha?, frameRate?, loop?, pixelAspect?, fields?, colorProfile?, linearLight?, preserveRgb?, overrideStart?, startTimecode? (as file.interpretFootage), logConversion?, cineonUnits?, convertedBlack?, convertedWhite?, pointUnits?, tenBitBlack?, tenBitWhite?, currentGamma?, highlightRolloff? (Cineon Settings of DPX and Cineon proxies)}
     ///
@@ -1978,7 +1978,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// New Comp from Selection. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// New Comp from Selection. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {duration? (s, for stills), single?: bool (one comp for all), dimensionsFrom?: index, sequence?: bool, overlap?: bool, overlapDuration? (s), transition?: off|dissolveFront|crossDissolve, addToRenderQueue?: bool} → {comps}
     ///
@@ -2037,7 +2037,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// New Project from Template. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// New Project from Template. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {} → the Home screen's Templates tab
     ///
@@ -2070,7 +2070,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// New Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// New Project. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -2108,7 +2108,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Open Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Open Project. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path}
     ///
@@ -2146,7 +2146,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Open Demo Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Open Demo Project. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -2187,7 +2187,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Open Recent. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Open Recent. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {index? | path?}
     ///
@@ -2263,7 +2263,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Project Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Project Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {bitDepth?: 8|16|32, colorEngine?: adobe|ocio, workingSpace?: none|srgb|rec709|rec2020|p3|acescg|aces2065, workingGamma?: 2.2|2.4 (with no working space), linearize?, blendLinear?, hdr?: clip|compand|toneMap, outputSpace?: srgb|rec709|rec2020|p3|rec2100pq|rec2100hlg, renderer?: gpu|software, timeDisplay?: timecode|frames|feet35|feet16, frameStart?: 0|1 (Frame Count: Start at 0 / Start at 1)}
     ///
@@ -2331,7 +2331,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Auto-Save Status. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Auto-Save Status. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -2364,7 +2364,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Reduce Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Reduce Project. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {} (keeps the selected comps and what they use)
     ///
@@ -2408,7 +2408,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Relink Missing Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Relink Missing Footage. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {folder: string (recursive desktop search, no symlinks; max 100000 entries), dryRun?: bool (report only), wait?: bool (return results inline; otherwise jobs.list/jobs.wait)} — relinks only unique exact filenames with compatible metadata; preserves interpretation and sequence ranges. Reports high/low confidence and ambiguous, incompatible, unsupported or notFound items.
     ///
@@ -2460,7 +2460,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Reload Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Reload Footage. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {items?|item?}
     ///
@@ -2506,7 +2506,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Remember Interpretation. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Remember Interpretation. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {item?}
     ///
@@ -2544,7 +2544,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Remove Unused Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Remove Unused Footage. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -2591,7 +2591,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// File. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// File. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path, item?, sequence?: bool (a numbered still brings its image sequence; default: the item keeps its kind, so a still stays a still and a sequence stays a sequence), alphabetical?: bool}
     ///
@@ -2643,7 +2643,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// With Layered Comp. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// With Layered Comp. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {item?}
     ///
@@ -2698,7 +2698,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Placeholder. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Placeholder. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {item?, width?, height?, frameRate?, duration?}
     ///
@@ -2753,7 +2753,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Replace with Precomposition. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Replace with Precomposition. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {item?}
     ///
@@ -2805,7 +2805,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Solid. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Solid. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {item?, color?, width?, height?}
     ///
@@ -2852,7 +2852,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Revert. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Revert. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -2890,7 +2890,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Save. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Save. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path?}
     ///
@@ -2933,7 +2933,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Save As. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Save As. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path}
     ///
@@ -2976,7 +2976,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Save a Copy. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Save a Copy. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path}
     ///
@@ -3019,7 +3019,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Save a Copy As XML. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Save a Copy As XML. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path: .ecprojx}
     ///
@@ -3068,7 +3068,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// File. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// File. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path, items?|item?}
     ///
@@ -3120,7 +3120,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// None. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// None. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {items?|item?}
     ///
@@ -3161,7 +3161,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Timeline Interchange Formats. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Timeline Interchange Formats. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -3205,7 +3205,7 @@ extension EffectsEngine.FileCommands {
         )
     }
 
-    /// Use Proxy. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Use Proxy. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {items?|item?, on?}
     ///

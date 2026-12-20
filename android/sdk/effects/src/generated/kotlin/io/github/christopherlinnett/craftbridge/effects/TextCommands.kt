@@ -500,8 +500,8 @@ public class TextCommands internal constructor(
 
     public companion object {
         /**
-         * Add Text Selector. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Add Text Selector. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, animator?: uid|index (1-based; a uid match wins over an index), kind:
          *  range|wiggly|expression}
@@ -529,8 +529,8 @@ public class TextCommands internal constructor(
             )
 
         /**
-         * Variable Font Axes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Variable Font Axes. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, axis?: tag|name (omit to list the font's axes), animator?: uid|index
          *  (1-based; a uid match wins over an index)}
@@ -558,8 +558,8 @@ public class TextCommands internal constructor(
             )
 
         /**
-         * Text Animator Properties. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Text Animator Properties. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -577,8 +577,8 @@ public class TextCommands internal constructor(
             )
 
         /**
-         * Delete Text. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Delete Text. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, direction?: backward|forward, word?, range?: [start, end], merge?}
          *
@@ -611,8 +611,8 @@ public class TextCommands internal constructor(
             )
 
         /**
-         * Delete Text Around Selection. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
-         *  the call, written the same way, with no call made.
+         * Delete Text Around Selection. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {layer?, before?, after?, bytes?, merge?} (input-method replacement: the characters
          *  before and after the selection are deleted, the selection stays; bytes counts UTF-8 bytes)
@@ -646,8 +646,7 @@ public class TextCommands internal constructor(
             )
 
         /**
-         * Edit Text. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Edit Text. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {layer?, select?: [anchor, caret]|"none", caret?, created?} → {layer, anchor, caret}
          *
@@ -677,8 +676,8 @@ public class TextCommands internal constructor(
             )
 
         /**
-         * Exit Text Editing. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Exit Text Editing. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -696,8 +695,8 @@ public class TextCommands internal constructor(
             )
 
         /**
-         * OpenType Features. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * OpenType Features. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, font?, style?} → {family, style, features: [tags], options: {smallCaps,
          *  superscript, stylisticSets: [n], fractions, …}} (what the font sets with its own glyphs)
@@ -725,8 +724,8 @@ public class TextCommands internal constructor(
             )
 
         /**
-         * List Fonts. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * List Fonts. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {query?, variable?, rescan?} → {count, families: [{family, styles, origin:
          *  bundled|system|user, variable, nativeName?}], added} (variable: only variable fonts; rescan picks up fonts installed since
@@ -755,8 +754,7 @@ public class TextCommands internal constructor(
             )
 
         /**
-         * Type Text. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Type Text. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {layer?, text, range?: [start, end], merge?} (replaces the selection)
          *
@@ -786,8 +784,8 @@ public class TextCommands internal constructor(
             )
 
         /**
-         * Move Text Caret. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Move Text Caret. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {to:
          *  left|right|wordLeft|wordRight|lineStart|lineEnd|up|down|paraStart|paraEnd|start|end, extend?}
@@ -812,8 +810,8 @@ public class TextCommands internal constructor(
             )
 
         /**
-         * Text Animation Presets. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Text Animation Presets. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -831,8 +829,8 @@ public class TextCommands internal constructor(
             )
 
         /**
-         * Remove All Text Animators. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Remove All Text Animators. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -853,8 +851,8 @@ public class TextCommands internal constructor(
             )
 
         /**
-         * Set Text Selection. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Set Text Selection. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, start, end?} | {anchor, caret} | {select: "all"} (character indices)
          *

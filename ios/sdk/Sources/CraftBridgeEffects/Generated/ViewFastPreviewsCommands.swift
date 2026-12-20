@@ -35,7 +35,7 @@ extension EffectsEngine.ViewFastPreviewsCommands {
         )
     }
 
-    /// Fast Previews: Adaptive Resolution. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Fast Previews: Adaptive Resolution. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -68,7 +68,7 @@ extension EffectsEngine.ViewFastPreviewsCommands {
         )
     }
 
-    /// Fast Previews: Draft. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Fast Previews: Draft. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -101,7 +101,7 @@ extension EffectsEngine.ViewFastPreviewsCommands {
         )
     }
 
-    /// Fast Previews: Fast Draft. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Fast Previews: Fast Draft. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -134,7 +134,7 @@ extension EffectsEngine.ViewFastPreviewsCommands {
         )
     }
 
-    /// Fast Previews: Off (Final Quality). The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Fast Previews: Off (Final Quality). The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -167,7 +167,7 @@ extension EffectsEngine.ViewFastPreviewsCommands {
         )
     }
 
-    /// Fast Previews: Wireframe. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Fast Previews: Wireframe. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///

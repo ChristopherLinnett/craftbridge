@@ -49,7 +49,7 @@ extension EffectsEngine.LayerStyleCommands {
         )
     }
 
-    /// Add Layer Style. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Add Layer Style. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {style: dropShadow|innerShadow|outerGlow|innerGlow|bevelEmboss|satin|colorOverlay|gradientOverlay|stroke (or display name), or blendingOptions (the Layer Styles group with Blending Options only), layers?, merge?}
     ///
@@ -101,7 +101,7 @@ extension EffectsEngine.LayerStyleCommands {
         )
     }
 
-    /// Bevel and Emboss. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Bevel and Emboss. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -144,7 +144,7 @@ extension EffectsEngine.LayerStyleCommands {
         )
     }
 
-    /// Color Overlay. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Color Overlay. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -187,7 +187,7 @@ extension EffectsEngine.LayerStyleCommands {
         )
     }
 
-    /// Convert to Editable Styles. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Convert to Editable Styles. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -230,7 +230,7 @@ extension EffectsEngine.LayerStyleCommands {
         )
     }
 
-    /// Drop Shadow. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Drop Shadow. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -282,7 +282,7 @@ extension EffectsEngine.LayerStyleCommands {
         )
     }
 
-    /// Global Light. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Global Light. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, angle? (deg), altitude? (deg, 0..90), time? (s)} — no values returns the current setting
     ///
@@ -334,7 +334,7 @@ extension EffectsEngine.LayerStyleCommands {
         )
     }
 
-    /// Gradient Overlay. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Gradient Overlay. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -377,7 +377,7 @@ extension EffectsEngine.LayerStyleCommands {
         )
     }
 
-    /// Inner Glow. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Inner Glow. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -420,7 +420,7 @@ extension EffectsEngine.LayerStyleCommands {
         )
     }
 
-    /// Inner Shadow. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Inner Shadow. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -463,7 +463,7 @@ extension EffectsEngine.LayerStyleCommands {
         )
     }
 
-    /// List Layer Styles. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// List Layer Styles. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?}
     ///
@@ -509,7 +509,7 @@ extension EffectsEngine.LayerStyleCommands {
         )
     }
 
-    /// Layer Style Options. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Layer Style Options. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, style?: blendingOptions|dropShadow|…}
     ///
@@ -555,7 +555,7 @@ extension EffectsEngine.LayerStyleCommands {
         )
     }
 
-    /// Outer Glow. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Outer Glow. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -601,7 +601,7 @@ extension EffectsEngine.LayerStyleCommands {
         )
     }
 
-    /// Remove Layer Style. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Remove Layer Style. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, style: id|name|uid|layerStyles}
     ///
@@ -647,7 +647,7 @@ extension EffectsEngine.LayerStyleCommands {
         )
     }
 
-    /// Remove All. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Remove All. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -690,7 +690,7 @@ extension EffectsEngine.LayerStyleCommands {
         )
     }
 
-    /// Satin. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Satin. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -733,7 +733,7 @@ extension EffectsEngine.LayerStyleCommands {
         )
     }
 
-    /// Show All. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Show All. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -776,7 +776,7 @@ extension EffectsEngine.LayerStyleCommands {
         )
     }
 
-    /// Stroke. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Stroke. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -825,7 +825,7 @@ extension EffectsEngine.LayerStyleCommands {
         )
     }
 
-    /// Toggle Layer Style. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Toggle Layer Style. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, style: id|name|uid|layerStyles, value?}
     ///

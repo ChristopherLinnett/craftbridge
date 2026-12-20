@@ -66,8 +66,8 @@ public class ShapeDashesCommands internal constructor(
 
     public companion object {
         /**
-         * Add Dash or Gap. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Add Dash or Gap. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, prop?: stroke uid}
          *
@@ -91,8 +91,8 @@ public class ShapeDashesCommands internal constructor(
             )
 
         /**
-         * Remove Dash or Gap. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Remove Dash or Gap. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, prop?: stroke uid}
          *

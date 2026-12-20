@@ -165,8 +165,8 @@ public class MaskFeatherPointCommands internal constructor(
 
     public companion object {
         /**
-         * Add Mask Feather Point. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Add Mask Feather Point. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {layer?, mask, segment?, t?: 0..1, point?: [x,y] (layer space), radius? (px, negative
          *  = inner), tension? (%)} → {index}
@@ -206,8 +206,8 @@ public class MaskFeatherPointCommands internal constructor(
             )
 
         /**
-         * Mask Feather Points. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Mask Feather Points. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, mask}
          *
@@ -231,8 +231,8 @@ public class MaskFeatherPointCommands internal constructor(
             )
 
         /**
-         * Delete Mask Feather Point. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Delete Mask Feather Point. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {layer?, mask, index? | all?}
          *
@@ -262,8 +262,8 @@ public class MaskFeatherPointCommands internal constructor(
             )
 
         /**
-         * Move Mask Feather Point. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Move Mask Feather Point. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {layer?, mask, index, segment?, t?, point? (slide along the path), radius?, toward?:
          *  [x,y] (radius from the drag point, layer space), tension? (%), merge?}

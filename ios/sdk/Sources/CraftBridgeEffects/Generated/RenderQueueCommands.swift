@@ -733,7 +733,7 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
-    /// Add to Render Queue. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Add to Render Queue. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?: id|name, comps?: [id|name, …] (one item each, one undo step), template?: Render Settings template, format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff, output?: path|template, log?: errorsOnly|plusSettings|plusPerFrameInfo, quality?: best|draft|1-100 (jpeg, webm), resolution?: full|half|third|quarter|scale, proxyUse?, effects?, solo?, guideLayers?, colorDepth?, frameBlending?, fieldRender?, pulldown?, motionBlur?, timeSpan?: workArea|comp|custom, start?: s, end?: s, duration?: s, frameRate?: fps|null, skipExisting?: bool, storageOverflow?: bool, channels?: rgb|rgba|alpha, color?, bitrate?: kbps, webmBitrate?, keyframeInterval?, proresProfile?, exrCompression?, exrBitDepth?, profile?, level?, rateControl?, webmCodec?, audioBitrate?, opusApplication?, crop?, resize?, includeProjectLink?, audio?: auto|on|off, sampleRate?, audioChannels?, audioFormat?, loop?: bool (values as in setRenderSettings / setOutputModule)}
     ///
@@ -926,7 +926,7 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
-    /// Apply Template. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Apply Template. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {item?|index?|items?: [id, …], renderSettings?: template name, outputModule?: template name, module?: n}
     ///
@@ -987,7 +987,7 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
-    /// Delete Template. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Delete Template. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {kind: renderSettings|outputModule, name}
     ///
@@ -1036,7 +1036,7 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
-    /// Duplicate Render Item. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Duplicate Render Item. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {item?|index?}
     ///
@@ -1077,7 +1077,7 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
-    /// Output Formats. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Output Formats. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -1110,7 +1110,7 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
-    /// Render Queue Items. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Render Queue Items. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -1157,7 +1157,7 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
-    /// Move in Render Queue. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Move in Render Queue. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {item?|index?|items?: [id, …], to: n (1-based; the moved items stay together)}
     ///
@@ -1204,7 +1204,7 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
-    /// Render Queue Progress. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Render Queue Progress. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -1248,7 +1248,7 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
-    /// Remove from Render Queue. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Remove from Render Queue. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {item?: id, index?: n, items?: [id, …]}
     ///
@@ -1315,7 +1315,7 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
-    /// Save Template. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Save Template. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {kind: renderSettings|outputModule, name, item?|index? (save from this item), from?: template to copy, module?, params?: {setRenderSettings / setOutputModule keys}}
     ///
@@ -1385,7 +1385,7 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
-    /// Render Queue: Log. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Render Queue: Log. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {item?|index?|items?: [id, …], log: errorsOnly|plusSettings|plusPerFrameInfo}
     ///
@@ -1437,7 +1437,7 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
-    /// Notify When Done. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Notify When Done. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {notify?: bool (toggles)}
     ///
@@ -1495,7 +1495,7 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
-    /// Output To. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Output To. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {item?|index?|items?: [id, …], module?: n, path?: file path or template like [compName].[fileExtension], folder?: folder (each output keeps its file name)}
     ///
@@ -1661,7 +1661,7 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
-    /// Output Module Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Output Module Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {item?|index?|items?: [id, …], module?: n (1 = first), template?: name, format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff, channels?: rgb|rgba|alpha, color?: straight|premultiplied, quality?: 1-100, bitrate?: kbps, webmBitrate?: bool, keyframeInterval?: frames (0 = auto), proresProfile?: proxy|lt|standard|hq|4444|4444xq, exrCompression?: none|rle|zips|zip|piz|pxr24|b44|b44a|dwaa|dwab (OpenEXR, scan lines; default zip; lossy: pxr24 on float, b44/b44a on half, dwaa/dwab), exrBitDepth?: half|float (OpenEXR; default float), profile?: main|main10 (HEVC/AV1), level?: auto|4.1, rateControl?: bitrate|quality, webmCodec?: vp9|av1, audioBitrate?: Opus kbps, opusApplication?: audio|voice, crop?: bool|{useRoi?, roi?, top?, left?, bottom?, right?}, cropTop?, cropLeft?, cropBottom?, cropRight?, resize?: bool|{preset?, width?, height?, lockAspect?, quality?: low|high}, resizeWidth?, resizeHeight?, postRenderAction?: none|import|importAndReplace|setProxy, includeProjectLink?: bool, audio?: auto|on|off, sampleRate?, audioChannels?: mono|stereo, audioFormat?: 16|24|32, loop?: bool, output?}
     ///
@@ -1812,7 +1812,7 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
-    /// Storage Overflow Folders. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Storage Overflow Folders. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {folders: [path, …] (used in order when the output volume is full)}
     ///
@@ -1864,7 +1864,7 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
-    /// Render Queue: Render Checkbox. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Render Queue: Render Checkbox. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {item?|index?|items?: [id, …], render?: bool (toggles the first)}
     ///
@@ -1979,7 +1979,7 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
-    /// Render Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Render Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {item?|index?|items?: [id, …], template?: name, quality?: best|draft, resolution?: full|half|third|quarter|scale, proxyUse?: current|all|comp|none, effects?: current|allOn|allOff, solo?: current|allOff, guideLayers?: current|allOff, colorDepth?: current|8|16|32, frameBlending?: current|onForChecked|offForAll, fieldRender?: off|upper|lower, pulldown?: off|WSSWW|SSWWW|SWWWS|WWWSS|WWSSW, motionBlur?: bool|current|onForChecked|offForAll, timeSpan?: workArea|comp|custom, start?: s, end?: s, duration?: s, frameRate?: fps|null, skipExisting?: bool, storageOverflow?: bool}
     ///
@@ -2091,7 +2091,7 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
-    /// Set Template Default. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Set Template Default. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {kind: renderSettings|outputModule, slot: movie|still|preRender|movieProxy|stillProxy, name}
     ///
@@ -2135,7 +2135,7 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
-    /// Stop Rendering. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Stop Rendering. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -2168,7 +2168,7 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
-    /// Render Templates. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Render Templates. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///

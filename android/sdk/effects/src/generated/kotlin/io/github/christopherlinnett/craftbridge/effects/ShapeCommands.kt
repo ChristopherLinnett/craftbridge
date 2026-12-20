@@ -385,8 +385,8 @@ public class ShapeCommands internal constructor(
 
     public companion object {
         /**
-         * Fill and Stroke. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Fill and Stroke. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers?, fillType?: none|solid|linear|radial, strokeType?, fill?: color, stroke?:
          *  color, strokeWidth?, merge?} → {fill, stroke, strokeWidth, fillType, strokeType} (first layer)
@@ -426,8 +426,8 @@ public class ShapeCommands internal constructor(
             )
 
         /**
-         * Pen Tool (Shape Path). The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Pen Tool (Shape Path). The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {layer?, vertices: [[x,y]…], inTangents?, outTangents?, closed?, space?: comp|layer,
          *  fill?: [r,g,b]|#hex|false, fillType?, fillBlend?, fillOpacity?, stroke?, strokeType?, strokeBlend?, strokeOpacity?,
@@ -495,8 +495,8 @@ public class ShapeCommands internal constructor(
             )
 
         /**
-         * Shape Tool. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Shape Tool. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, kind?: rect|rounded|ellipse|polygon|star, size? [w,h], position? [x,y] (the
          *  centre), space?: comp|layer, name? (a new layer's), fill?, fillType?, fillBlend?, fillOpacity?, stroke?, strokeType?,
@@ -561,8 +561,8 @@ public class ShapeCommands internal constructor(
             )
 
         /**
-         * Shape Tool Options. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Shape Tool Options. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {createsMask?: bool (Tool Creates Mask with a shape layer selected), fill?:
          *  [r,g,b]|#hex|false, fillType?: none|solid|linear|radial, fillBlend?: blend mode, fillOpacity? %, stroke?, strokeType?,

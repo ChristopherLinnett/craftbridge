@@ -576,8 +576,7 @@ public class EditCommands internal constructor(
 
     public companion object {
         /**
-         * Clear. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Clear. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -598,8 +597,7 @@ public class EditCommands internal constructor(
             )
 
         /**
-         * Copy. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same
-         *  way, with no call made.
+         * Copy. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {layers?} (layers in selection order; keyframes, effects or shape items when they are
          *  selected)
@@ -621,8 +619,8 @@ public class EditCommands internal constructor(
             )
 
         /**
-         * Copy Expression Only. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Copy Expression Only. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -640,8 +638,8 @@ public class EditCommands internal constructor(
             )
 
         /**
-         * Copy with Property Links. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Copy with Property Links. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {layers?} (selected properties, or layers, as expressions linking to the originals)
          *
@@ -662,8 +660,8 @@ public class EditCommands internal constructor(
             )
 
         /**
-         * Copy with Relative Property Links. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys
-         *  as the call, written the same way, with no call made.
+         * Copy with Relative Property Links. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
          *
          * The engine describes its parameters as: {layers?} (like Copy with Property Links, using thisComp)
          *
@@ -684,8 +682,7 @@ public class EditCommands internal constructor(
             )
 
         /**
-         * Cut. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same
-         *  way, with no call made.
+         * Cut. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {layers?} (layers in selection order; keyframes, effects or shape items when they are
          *  selected)
@@ -707,8 +704,8 @@ public class EditCommands internal constructor(
             )
 
         /**
-         * Deselect All. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Deselect All. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {}
          *
@@ -726,8 +723,7 @@ public class EditCommands internal constructor(
             )
 
         /**
-         * Duplicate. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Duplicate. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {layers?, merge?} (without layers: during a text edit the edited layer, else the
          *  selected effects, shape items or text animators, else the selected layers)
@@ -752,8 +748,8 @@ public class EditCommands internal constructor(
             )
 
         /**
-         * Extract Work Area. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Extract Work Area. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -774,8 +770,7 @@ public class EditCommands internal constructor(
             )
 
         /**
-         * History. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * History. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {steps?: n (undo n steps), redo?: n, expect?: state id (refused when it is not the
          *  current state)}
@@ -803,8 +798,7 @@ public class EditCommands internal constructor(
             )
 
         /**
-         * Label. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Label. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {label: Red|Yellow|Aqua|…, layers?, keys?, target?: layers}
          *
@@ -834,8 +828,8 @@ public class EditCommands internal constructor(
             )
 
         /**
-         * Lift Work Area. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Lift Work Area. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -856,8 +850,7 @@ public class EditCommands internal constructor(
             )
 
         /**
-         * Paste. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Paste. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {} (layers above the topmost selected layer, in copy order; keyframes at the CTI,
          *  effects, shape items into the selected shape layers, or property links / expressions)
@@ -876,8 +869,8 @@ public class EditCommands internal constructor(
             )
 
         /**
-         * Paste Reversed Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Paste Reversed Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {layers?, prop?|path?, time?}
          *
@@ -907,8 +900,8 @@ public class EditCommands internal constructor(
             )
 
         /**
-         * Paste SVG as Shapes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Paste SVG as Shapes. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {svg: SVG markup, name?, comp?} → {layer, skipped} (Edit ▸ Paste runs it for SVG on
          *  the system clipboard)
@@ -936,8 +929,8 @@ public class EditCommands internal constructor(
             )
 
         /**
-         * Paste Text Formatting Only. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Paste Text Formatting Only. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {layer?} (the copied text's formatting on the selected text or text layers)
          *
@@ -958,8 +951,8 @@ public class EditCommands internal constructor(
             )
 
         /**
-         * Paste Text and Match Formatting. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
-         *  the call, written the same way, with no call made.
+         * Paste Text and Match Formatting. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
          *
          * The engine describes its parameters as: {text?} (the clipboard's text in the style at the caret)
          *
@@ -980,8 +973,7 @@ public class EditCommands internal constructor(
             )
 
         /**
-         * Purge. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Purge. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {what?: all|memoryAndDisk|memory|disk|3d|image|snapshot}
          *
@@ -1002,8 +994,7 @@ public class EditCommands internal constructor(
             )
 
         /**
-         * Undo. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same
-         *  way, with no call made.
+         * Undo. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -1021,8 +1012,7 @@ public class EditCommands internal constructor(
             )
 
         /**
-         * Redo. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same
-         *  way, with no call made.
+         * Redo. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {steps?: how many (default 1; stops early when nothing is left to redo, the answer
          *  counts them), expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current state)}
@@ -1048,8 +1038,8 @@ public class EditCommands internal constructor(
             )
 
         /**
-         * Select All. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Select All. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {}
          *
@@ -1067,8 +1057,8 @@ public class EditCommands internal constructor(
             )
 
         /**
-         * Select Label Group. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Select Label Group. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -1086,8 +1076,8 @@ public class EditCommands internal constructor(
             )
 
         /**
-         * Split Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Split Layer. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -1108,8 +1098,7 @@ public class EditCommands internal constructor(
             )
 
         /**
-         * Undo. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same
-         *  way, with no call made.
+         * Undo. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {steps?: how many (default 1; stops early when the history runs out, the answer
          *  counts them), expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current state)}

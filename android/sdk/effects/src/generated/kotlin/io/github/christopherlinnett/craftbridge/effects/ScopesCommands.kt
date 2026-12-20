@@ -129,8 +129,8 @@ public class ScopesCommands internal constructor(
 
     public companion object {
         /**
-         * Video Scopes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Video Scopes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {comp?, time?|frame?, scope?:
          *  waveformRgb|waveformLuma|waveformYc|vectorscopeYuv|vectorscopeHls|histogram|paradeRgb|paradeYuv, standard?:

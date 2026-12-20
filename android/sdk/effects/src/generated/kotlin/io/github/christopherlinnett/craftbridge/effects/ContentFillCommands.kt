@@ -134,8 +134,8 @@ public class ContentFillCommands internal constructor(
 
     public companion object {
         /**
-         * Content-Aware Fill Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Content-Aware Fill Settings. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {method?: object|surface|edgeBlend, range?: workArea|entire, alphaExpansion? (px),
          *  lightingCorrection?: none|subtle|moderate|strong, referenceLayer?: layer|null, referenceTime? (s)}

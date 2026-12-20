@@ -66,8 +66,8 @@ public class CommandCommands internal constructor(
 
     public companion object {
         /**
-         * Describe Command. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Describe Command. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {command} → id, label, menu, shortcut, params doc, JSON `schema`, enabled
          *
@@ -88,8 +88,8 @@ public class CommandCommands internal constructor(
             )
 
         /**
-         * List Commands. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * List Commands. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {filter?, enabledOnly?, schemas? (add each command's params JSON Schema)}
          *

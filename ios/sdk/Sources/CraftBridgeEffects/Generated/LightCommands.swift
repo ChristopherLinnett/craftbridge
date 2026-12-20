@@ -49,7 +49,7 @@ extension EffectsEngine.LightCommands {
         )
     }
 
-    /// Control Light with Camera. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Control Light with Camera. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, layers?: lights (default selected), camera? (default active), on?: bool (default toggle)}
     ///
@@ -104,7 +104,7 @@ extension EffectsEngine.LightCommands {
         )
     }
 
-    /// Create Environment Light Background Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Create Environment Light Background Layer. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, layer?: environment light (default selected / first)}
     ///
@@ -153,7 +153,7 @@ extension EffectsEngine.LightCommands {
         )
     }
 
-    /// Create Lights from 3D Model. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Create Lights from 3D Model. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, layers?: 3D model layers (default selected)}
     ///

@@ -41,10 +41,12 @@ extension EffectsEngine {
 }
 
 extension EffectsEngine.EngineCommands {
-    /// Runs the typed steps as one undo step named `label` through the engine's batch command, which rolls the
-    /// whole batch back when a step fails unless `atomic` says otherwise. A list may mix the generated steps
-    /// with ones made by hand; a step may name an earlier step's result as the engine's batch syntax allows, by
-    /// a value an app writes.
+    /// Runs the typed steps in order as one undo step named `label` through the engine's batch command. A list
+    /// may mix the generated steps with ones made by hand; a step may name an earlier step's result as the
+    /// engine's batch syntax allows, by a value an app writes. A step whose documentation puts it in `run`
+    /// alone, ``batchStep(steps:label:atomic:extra:)`` among them, fails the batch when the batch reaches it.
+    /// When a step fails, an `atomic` batch, the default, puts back the project, its history and its editor
+    /// state, and nothing else; the iOS guide's "Opening a project" says what stays.
     public func batchSteps(
         _ steps: [RunStep],
         label: JSONValue? = nil,

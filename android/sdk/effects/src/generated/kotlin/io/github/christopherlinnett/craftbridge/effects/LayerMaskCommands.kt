@@ -540,8 +540,8 @@ public class LayerMaskCommands internal constructor(
 
     public companion object {
         /**
-         * Feather Falloff. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Feather Falloff. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, mask?, mode: smooth|linear}
          *
@@ -568,8 +568,8 @@ public class LayerMaskCommands internal constructor(
             )
 
         /**
-         * Hide Locked Masks. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Hide Locked Masks. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {value?}
          *
@@ -590,8 +590,7 @@ public class LayerMaskCommands internal constructor(
             )
 
         /**
-         * Inverted. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Inverted. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {layer?, mask?, value?}
          *
@@ -618,8 +617,7 @@ public class LayerMaskCommands internal constructor(
             )
 
         /**
-         * Locked. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Locked. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {layer?, mask?, value?}
          *
@@ -646,8 +644,8 @@ public class LayerMaskCommands internal constructor(
             )
 
         /**
-         * Lock Other Masks. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Lock Other Masks. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, mask?}
          *
@@ -671,8 +669,7 @@ public class LayerMaskCommands internal constructor(
             )
 
         /**
-         * Mask Mode. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Mask Mode. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {layer?, mask?, mode: None|Add|Subtract|Intersect|Lighten|Darken|Difference}
          *
@@ -699,8 +696,8 @@ public class LayerMaskCommands internal constructor(
             )
 
         /**
-         * Motion Blur. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Motion Blur. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, mask?, mode: sameAsLayer|on|off}
          *
@@ -727,8 +724,8 @@ public class LayerMaskCommands internal constructor(
             )
 
         /**
-         * Remove Mask. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Remove Mask. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, mask?}
          *
@@ -752,8 +749,8 @@ public class LayerMaskCommands internal constructor(
             )
 
         /**
-         * Remove All Masks. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Remove All Masks. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -774,8 +771,8 @@ public class LayerMaskCommands internal constructor(
             )
 
         /**
-         * Reset Mask. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Reset Mask. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, mask?}
          *
@@ -799,8 +796,8 @@ public class LayerMaskCommands internal constructor(
             )
 
         /**
-         * Select Next Mask. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Select Next Mask. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?}
          *
@@ -821,8 +818,8 @@ public class LayerMaskCommands internal constructor(
             )
 
         /**
-         * Select Previous Mask. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Select Previous Mask. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?}
          *
@@ -843,8 +840,8 @@ public class LayerMaskCommands internal constructor(
             )
 
         /**
-         * Mask Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Mask Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, mask?, field: feather|opacity|expansion, value}
          *
@@ -874,8 +871,8 @@ public class LayerMaskCommands internal constructor(
             )
 
         /**
-         * Mask Shape. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Mask Shape. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, mask?, rect: [x, y, w, h], shape?: rect|ellipse}
          *
@@ -905,8 +902,8 @@ public class LayerMaskCommands internal constructor(
             )
 
         /**
-         * Unlock All Masks. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Unlock All Masks. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layers?}
          *

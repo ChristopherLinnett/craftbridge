@@ -157,8 +157,8 @@ public class TemplatesCommands internal constructor(
 
     public companion object {
         /**
-         * New Project from Template. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * New Project from Template. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {id (templates.list) | path (.ectemplate), projectPath? (save the new project there;
          *  embedded footage goes to `<stem> Footage/` next to it), footageDir?} → an untitled copy (embedded footage extracted:
@@ -191,8 +191,8 @@ public class TemplatesCommands internal constructor(
             )
 
         /**
-         * Delete Template. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Delete Template. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {id: user/<file>}
          *
@@ -213,8 +213,8 @@ public class TemplatesCommands internal constructor(
             )
 
         /**
-         * Project Templates. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Project Templates. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {thumbnails?: bool} → [{id, name, description, category, builtin, width, height,
          *  frameRate, duration, controls, thumbnail? (hex RGB 256×144)}]
@@ -236,8 +236,8 @@ public class TemplatesCommands internal constructor(
             )
 
         /**
-         * Save as Template. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Save as Template. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {name, description?, category?, overwrite?: bool (default true), embedFootage?: bool
          *  (default true: the footage files go into the template), embedLimitMB? (default 256: footage beyond it stays linked, with a
@@ -275,8 +275,8 @@ public class TemplatesCommands internal constructor(
             )
 
         /**
-         * Template Thumbnail. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Template Thumbnail. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {id} → {id, width, height, rgb (hex)}
          *

@@ -49,7 +49,7 @@ extension EffectsEngine.TemplatesCommands {
         )
     }
 
-    /// New Project from Template. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// New Project from Template. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {id (templates.list) | path (.ectemplate), projectPath? (save the new project there; embedded footage goes to `<stem> Footage/` next to it), footageDir?} → an untitled copy (embedded footage extracted: `footage` lists the files)
     ///
@@ -101,7 +101,7 @@ extension EffectsEngine.TemplatesCommands {
         )
     }
 
-    /// Delete Template. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Delete Template. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {id: user/<file>}
     ///
@@ -144,7 +144,7 @@ extension EffectsEngine.TemplatesCommands {
         )
     }
 
-    /// Project Templates. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Project Templates. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {thumbnails?: bool} → [{id, name, description, category, builtin, width, height, frameRate, duration, controls, thumbnail? (hex RGB 256×144)}]
     ///
@@ -202,7 +202,7 @@ extension EffectsEngine.TemplatesCommands {
         )
     }
 
-    /// Save as Template. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Save as Template. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {name, description?, category?, overwrite?: bool (default true), embedFootage?: bool (default true: the footage files go into the template), embedLimitMB? (default 256: footage beyond it stays linked, with a warning)} → {id, path, embedded, embeddedBytes, linked: [{item, name, reason}], warning?}
     ///
@@ -260,7 +260,7 @@ extension EffectsEngine.TemplatesCommands {
         )
     }
 
-    /// Template Thumbnail. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Template Thumbnail. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {id} → {id, width, height, rgb (hex)}
     ///

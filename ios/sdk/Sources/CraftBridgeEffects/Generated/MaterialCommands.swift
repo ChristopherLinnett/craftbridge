@@ -74,7 +74,7 @@ extension EffectsEngine.MaterialCommands {
         )
     }
 
-    /// Duplicate and Assign Material. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Duplicate and Assign Material. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers? (first = source)}
     ///
@@ -117,7 +117,7 @@ extension EffectsEngine.MaterialCommands {
         )
     }
 
-    /// Reset Material. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Reset Material. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -160,7 +160,7 @@ extension EffectsEngine.MaterialCommands {
         )
     }
 
-    /// Reveal Material Source in Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Reveal Material Source in Project. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?}
     ///
@@ -248,7 +248,7 @@ extension EffectsEngine.MaterialCommands {
         )
     }
 
-    /// Material Options. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Material Options. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?, time?, castsShadows?: off|on|only, acceptsShadows?: off|on|only, acceptsLights?, appearsInReflections? (model and primitive layers), baseColor?, metallic?, roughness?, emissive? (primitive layers; a model layer keeps its file's materials), lightTransmission?, ambient?, diffuse?, specularIntensity?, specularShininess?, metal? (footage, solid, text, shape and precomp layers)}; a parameter none of the layers has is an error
     ///

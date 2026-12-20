@@ -60,7 +60,7 @@ extension EffectsEngine.EffectCommands {
         )
     }
 
-    /// Apply Effect. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Apply Effect. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {effect: id|name (e.g. Gaussian Blur), layers?}
     ///
@@ -106,7 +106,7 @@ extension EffectsEngine.EffectCommands {
         )
     }
 
-    /// Last Effect. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Last Effect. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -155,7 +155,7 @@ extension EffectsEngine.EffectCommands {
         )
     }
 
-    /// Copy Effects. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Copy Effects. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, effect? | effects?: [uid|name|index]} (default: the selected effects)
     ///
@@ -222,7 +222,7 @@ extension EffectsEngine.EffectCommands {
         )
     }
 
-    /// Cryptomatte At. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Cryptomatte At. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, effect?: index|uid|name, x, y (effect space), scale?, time?, probeOnly?: bool (don't build the probe)} → {name, hash, layer, selected} | {pending} | null — the Cryptomatte ID under the point
     ///
@@ -286,7 +286,7 @@ extension EffectsEngine.EffectCommands {
         )
     }
 
-    /// Duplicate Effect. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Duplicate Effect. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, effect}
     ///
@@ -341,7 +341,7 @@ extension EffectsEngine.EffectCommands {
         )
     }
 
-    /// Edit Dropdown Menu. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Edit Dropdown Menu. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer, path?|prop?, items: [string]}
     ///
@@ -393,7 +393,7 @@ extension EffectsEngine.EffectCommands {
         )
     }
 
-    /// List Effects. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// List Effects. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {filter?} → [{params: [{id, name, type, default, options?, min?, max?, sliderMin?, sliderMax?, decimals?}]}]; popup indices are zero-based (JSX uses one-based values)
     ///
@@ -431,7 +431,7 @@ extension EffectsEngine.EffectCommands {
         )
     }
 
-    /// Manage Effects. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Manage Effects. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -469,7 +469,7 @@ extension EffectsEngine.EffectCommands {
         )
     }
 
-    /// Paste Effects. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Paste Effects. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?} — adds the copied effects to the layers
     ///
@@ -530,7 +530,7 @@ extension EffectsEngine.EffectCommands {
         )
     }
 
-    /// Pick Effect Colour. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Pick Effect Colour. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, effect?: index|uid|name, param: id (e.g. screenColour) | prop: uid, x, y (effect space), average?: bool (5×5), time?} — the colour of the effect's input there
     ///
@@ -612,7 +612,7 @@ extension EffectsEngine.EffectCommands {
         )
     }
 
-    /// Pick Cryptomatte. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Pick Cryptomatte. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, effect?: index|uid|name, x, y (effect space), mode?: replace|add|remove (default replace), scale? (preview resolution, default 1), time?, probeOnly?} → {name, hash, layer, selection, changed, selected} | {pending} — edits the Cryptomatte effect's Selection with the ID under the point
     ///
@@ -679,7 +679,7 @@ extension EffectsEngine.EffectCommands {
         )
     }
 
-    /// Remove Effect. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Remove Effect. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, effect: index|uid|name}
     ///
@@ -725,7 +725,7 @@ extension EffectsEngine.EffectCommands {
         )
     }
 
-    /// Remove All. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Remove All. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -774,7 +774,7 @@ extension EffectsEngine.EffectCommands {
         )
     }
 
-    /// Reorder Effect. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Reorder Effect. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, effect, index}
     ///
@@ -826,7 +826,7 @@ extension EffectsEngine.EffectCommands {
         )
     }
 
-    /// Reset Effect. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Reset Effect. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, effect}
     ///
@@ -878,7 +878,7 @@ extension EffectsEngine.EffectCommands {
         )
     }
 
-    /// Effect Label. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Effect Label. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, effect, label: name|index 0-16 (None clears)}
     ///
@@ -933,7 +933,7 @@ extension EffectsEngine.EffectCommands {
         )
     }
 
-    /// Swap Tint Colors. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Swap Tint Colors. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, layer?, effect?: index|uid|name} — swaps Tint's Map Black To and Map White To at the current layer time in one undo step
     ///
@@ -988,7 +988,7 @@ extension EffectsEngine.EffectCommands {
         )
     }
 
-    /// Toggle Effect. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Toggle Effect. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, effect, value?}
     ///
@@ -1043,7 +1043,7 @@ extension EffectsEngine.EffectCommands {
         )
     }
 
-    /// Effect Warning. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Effect Warning. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, effect?: index|uid|name (default: the selected effect), time?} → {effect, warning: string|null} — what Effect Controls warns about (an OCIO config it can't read, transforms it passes through)
     ///

@@ -4275,8 +4275,8 @@ public class LayerCommands internal constructor(
 
     public companion object {
         /**
-         * Add Footage to Comp. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Add Footage to Comp. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {item: id|name, time? (s, where the layer starts), index? (1-based stack position;
          *  default above the selected layer), position? ([x, y] comp px; default the centre), duration? (s, for a still), in? (s, the
@@ -4321,8 +4321,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Add Marker. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Add Marker. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers?, time?, comment?}
          *
@@ -4349,8 +4349,7 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * New Mask. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * New Mask. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {layer?, shape?: rect|ellipse|rounded|polygon|star, rect? [x,y,w,h] (layer space; a
          *  polygon or star fits its width), fitToLayer? (use the full image or video layer bounds instead of rect), roundness? (a
@@ -4388,8 +4387,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Add (Shape). The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Add (Shape). The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, kind:
          * group|rect|ellipse|star|polygon|path|fill|stroke|gfill|gstroke|trim|repeater|round|offset|pucker|twist|zigzag|wiggle|wiggler|
@@ -4426,8 +4425,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Animate Text. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Animate Text. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, properties:
          * [anchor|position|scale|skew|rotation|opacity|transformAll|lineAnchor|lineSpacing|characterOffset|characterValue|blur|
@@ -4460,8 +4459,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Add Property. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Add Property. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, animator?: uid|index (1-based; a uid match wins over an index), property:
          *  (see layer.addTextAnimator)}
@@ -4489,8 +4488,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Add Text Selector. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Add Text Selector. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, animator?: uid|index (1-based; a uid match wins over an index), kind:
          *  range|wiggly|expression}
@@ -4518,8 +4517,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Align Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Align Layers. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {edge: left|hcenter|right|top|vcenter|bottom, to?: composition|selection (default
          *  composition), layers?}
@@ -4547,8 +4546,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Align Video to Data. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Align Video to Data. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, data?: data footage id|name, key?: time field, videoStart?: ISO date-time |
          *  hh:mm:ss | timecode | seconds (default: file creation time), dataStart? (comp s of the first sample, 0)}
@@ -4582,8 +4581,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Apply Text Animation Preset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Apply Text Animation Preset. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {layer?, preset:
          *  typewriter|fadeUpCharacters|bounceInWords|trackingIn|scramble|blurIn|jitter|dropInLines}
@@ -4608,8 +4607,7 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Arrange. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Arrange. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {layers?, to: front|forward|backward|back, index?, above?: layer}
          *
@@ -4639,8 +4637,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Auto-Orient. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Auto-Orient. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {mode: off|alongPath|towardsCamera|towardsPointOfInterest, layers?}
          *
@@ -4664,8 +4662,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Auto-trace. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Auto-trace. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, timeSpan?: currentFrame|workArea, channel?: alpha|red|green|blue|luminance,
          *  invert?, blur? (px, 1), tolerance? (px, 1), threshold? (%, 50), minimumArea? (px, 10), cornerRoundness? (%, 50),
@@ -4715,8 +4713,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Camera Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Camera Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, name?, type?, preset?, zoom?, focalLength?, angleOfView?, dof?,
          *  focusDistance?, aperture?, fStop?, blurLevel?, position?, poi?}
@@ -4777,8 +4775,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Casts Shadows. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Casts Shadows. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers?, value?}
          *
@@ -4802,8 +4800,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Center Anchor Point in Layer Content. The same step as a call of this command makes, for `run` or `engine.batch`: the same
-         *  keys as the call, written the same way, with no call made.
+         * Center Anchor Point in Layer Content. The same step as a call of this command makes: the same keys as the call, written the
+         *  same way, with no call made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -4824,8 +4822,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Layer Channels. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Layer Channels. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?} → {channels: [name], layers: [{name, rgba: [r, g, b, a channel]}]} — a
          *  multi-layer OpenEXR layer's channels (EXtractoR's red / green / blue / alpha take these names)
@@ -4847,8 +4845,7 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Create. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Create. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {op: editableText|shapesFromText|masksFromText|shapesFromVector|instance3d, layers?}
          *
@@ -4872,8 +4869,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Delete All Markers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Delete All Markers. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -4894,8 +4891,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Distribute Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Distribute Layers. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {mode: left|hcenter|right|top|vcenter|bottom (edges or centres), layers?}
          *
@@ -4919,8 +4916,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Enable Per-character 3D. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Enable Per-character 3D. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {layer?, enabled?: bool, toggle?: bool}
          *
@@ -4947,8 +4944,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Enable Time Remapping. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Enable Time Remapping. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {layers?, value?}
          *
@@ -4972,8 +4969,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Environment Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Environment Layer. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layers?, on?}
          *
@@ -4997,8 +4994,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Enable/Disable Expressions. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Enable/Disable Expressions. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {layers?, enabled: bool}
          *
@@ -5022,8 +5019,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Extend Selection to Next Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
-         *  the call, written the same way, with no call made.
+         * Extend Selection to Next Layer. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -5041,8 +5038,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Extend Selection to Previous Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys
-         *  as the call, written the same way, with no call made.
+         * Extend Selection to Previous Layer. The same step as a call of this command makes: the same keys as the call, written the
+         *  same way, with no call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -5060,8 +5057,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Frame Blending. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Frame Blending. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers?, mode: off|frameMix|pixelMotion}
          *
@@ -5085,8 +5082,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Freeze Frame. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Freeze Frame. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -5107,8 +5104,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Freeze On Last Frame. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Freeze On Last Frame. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -5129,8 +5126,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Hide Other Video. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Hide Other Video. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -5151,8 +5148,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Light Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Light Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, name?, kind?: Parallel|Spot|Point|Ambient|Environment (changing to
          *  Environment switches a Classic 3D comp to Advanced 3D), color?, intensity?, coneAngle?, coneFeather?, falloff?, radius?,
@@ -5218,8 +5215,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Lock Markers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Lock Markers. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers?, value?}
          *
@@ -5243,8 +5240,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Move Layers 1 Frame Earlier. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Move Layers 1 Frame Earlier. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -5265,8 +5262,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Move Layers 10 Frames Earlier. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
-         *  the call, written the same way, with no call made.
+         * Move Layers 10 Frames Earlier. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -5287,8 +5284,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Move Layer In Point to Beginning of Comp. The same step as a call of this command makes, for `run` or `engine.batch`: the
-         *  same keys as the call, written the same way, with no call made.
+         * Move Layer In Point to Beginning of Comp. The same step as a call of this command makes: the same keys as the call, written
+         *  the same way, with no call made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -5309,8 +5306,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Move Layers 1 Frame Later. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Move Layers 1 Frame Later. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -5331,8 +5328,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Move Layers 10 Frames Later. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Move Layers 10 Frames Later. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -5353,8 +5350,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Move Layer Out Point to End of Comp. The same step as a call of this command makes, for `run` or `engine.batch`: the same
-         *  keys as the call, written the same way, with no call made.
+         * Move Layer Out Point to End of Comp. The same step as a call of this command makes: the same keys as the call, written the
+         *  same way, with no call made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -5375,8 +5372,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * 3D Primitive. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * 3D Primitive. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {kind: cube|sphere|plane|torus|cone|cylinder, name?, width?, height?, depth?,
          *  radius?, tubeRadius?, segments?, rings?, position? [x,y,z], baseColor?, metallic?, roughness?, emissive?, castsShadows?,
@@ -5447,8 +5444,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Adjustment Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Adjustment Layer. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {name?}
          *
@@ -5469,8 +5466,7 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Camera. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Camera. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {name?, type?: oneNode|twoNode (default twoNode), preset?:
          *  15mm|20mm|24mm|28mm|35mm|50mm|80mm|135mm|200mm, zoom?, focalLength? mm, angleOfView? deg, dof?, focusDistance?, aperture?,
@@ -5532,8 +5528,7 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Light. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Light. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {kind?: Parallel|Spot|Point|Ambient|Environment (default Spot; Environment lights and
          *  reflects from an equirectangular image layer: prop.set its lightOptions/source to that layer's id, or leave it empty for the
@@ -5601,8 +5596,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * 3D Model Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * 3D Model Layer. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {item?: id or name of a 3D model footage item, path?: a .gltf, .glb, .obj, .stl or
          *  .fbx file to import, name?, time? (s), index? (1-based stack position), position? ([x, y] comp px)}; switches a Classic 3D
@@ -5640,8 +5635,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Null Object. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Null Object. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {name?}
          *
@@ -5662,8 +5657,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * New 3D Primitive. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * New 3D Primitive. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {kind: cube|sphere|plane|torus|cone|cylinder, name?, width?, height?, depth?,
          *  radius?, tubeRadius?, segments?, rings?, position? [x,y,z], baseColor?, metallic?, roughness?, emissive?, castsShadows?,
@@ -5734,8 +5729,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Shape Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Shape Layer. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {kind?: rect|rounded|ellipse|star|polygon|none, name?, size?, fill?, fillType?,
          *  fillBlend?, fillOpacity?, stroke?, strokeType?, strokeBlend?, strokeOpacity?, strokeWidth?, position?}
@@ -5793,8 +5788,7 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Solid. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Solid. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {name?, color? #hex|[r,g,b], width?, height?, pixelAspect?}
          *
@@ -5827,8 +5821,7 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Text. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same
-         *  way, with no call made.
+         * Text. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {text?, name? (layer name; default the text, which the name then follows; a given
          *  name stays), position? [x,y], box? [x,y,w,h] (paragraph text, comp space), vertical?, edit? (start editing), font?, style?,
@@ -5971,8 +5964,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Nudge Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Nudge Layers. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {x?, y? (comp pixels), layers?, merge?}
          *
@@ -6002,8 +5995,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Open Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Open Layer. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?}
          *
@@ -6024,8 +6017,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Pre-compose. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Pre-compose. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers?, name?, mode?: move|leave, adjustDuration?, open?}
          *
@@ -6058,8 +6051,7 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Quality. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Quality. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {layers?, quality: best|draft|wireframe}
          *
@@ -6083,8 +6075,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Quick Offset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Quick Offset. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {delta (comp s: the last layer's move), layers? (in order; default the selection),
          *  merge?, fromStart?: bool (with merge: delta is the whole drag)}
@@ -6115,8 +6107,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Quick Set Anchor. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Quick Set Anchor. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {point: topLeft|top|topRight|left|center|right|bottomLeft|bottom|bottomRight,
          *  layers?} → {layers}: moves the Anchor Point of 2D layers to that point of their content and compensates Position (and its
@@ -6142,8 +6134,7 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Rename. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Rename. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {layer?, name} — a text layer's name follows its text until renamed; an empty name
          *  follows it again
@@ -6168,8 +6159,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Replace Layer Source. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Replace Layer Source. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {comp?, layers?, layer?, item?: id|name (default the Project panel selection),
          *  fixExpressions?: bool (accepted for After Effects compatibility)} → {layers, item}
@@ -6203,8 +6194,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Reset Camera Pose at Current Time. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys
-         *  as the call, written the same way, with no call made.
+         * Reset Camera Pose at Current Time. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
          *
          * The engine describes its parameters as: {layer?, comp?, time?: seconds, frame?}: resets camera position, point of interest,
          *  orientation and rotation at the target time using the current lens
@@ -6235,8 +6226,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Reveal Expression Errors. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Reveal Expression Errors. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {comp?}
          *
@@ -6257,8 +6248,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Reveal in Finder. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Reveal in Finder. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?}
          *
@@ -6279,8 +6270,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Reveal Layer Source in Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
-         *  the call, written the same way, with no call made.
+         * Reveal Layer Source in Project. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -6301,8 +6292,7 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Sampling. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Sampling. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {layers?, sampling: bilinear|bicubic, toggle?}
          *
@@ -6329,8 +6319,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Scene Edit Detection. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Scene Edit Detection. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, mode?: markers|split|splitPrecompose, threshold? (0…1, 0.25), wait?: bool}
          *
@@ -6360,8 +6350,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Select Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Select Layers. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or
          *  toggle appends), add?, toggle?}
@@ -6390,8 +6380,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Select Next Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Select Next Layer. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {add?}
          *
@@ -6412,8 +6402,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Select Previous Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Select Previous Layer. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {add?}
          *
@@ -6434,8 +6424,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Sequence Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Sequence Layers. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers? (in order), overlap?: bool, duration? (s), transition?:
          *  off|dissolveFront|crossDissolve}
@@ -6466,8 +6456,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Blending Mode. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Blending Mode. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers?, mode?: Normal|Multiply|Screen|…, step?: ±1}
          *
@@ -6494,8 +6484,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Layer Comment. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Layer Comment. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers?, comment}
          *
@@ -6519,8 +6509,7 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Mask Mode. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Mask Mode. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {layer?, mask: index|uid|@uid|name, mode?, inverted?}
          *
@@ -6550,8 +6539,7 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Parent. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Parent. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {layers?, parent: layer|null, compensate?: bool}
          *
@@ -6578,8 +6566,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Layer Switch. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Layer Switch. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers?, switch:
          *  video|audio|solo|lock|shy|collapse|quality|fx|frameBlend|motionBlur|adjustment|threeD|guide|preserveTransparency, value?,
@@ -6615,8 +6603,7 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Edit Text. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Edit Text. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {layer?, selected? (every selected, unlocked text layer, none if no layer qualifies;
          *  if `layer` names a layer outside the selection, only that layer; not with a range), layers?: [layer] (those of them that are
@@ -6870,8 +6857,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Track Matte. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Track Matte. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers? | layer?, matte: layer|null, kind?:
          *  alpha|alphaInverted|luma|lumaInverted|preserve}
@@ -6902,8 +6889,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Transform Value. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Transform Value. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers?, prop: anchor|position|scale|orientation|rotation|opacity, value}
          *
@@ -6930,8 +6917,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Layer Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Layer Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, name? (an empty name makes a text layer's name follow its text again),
          *  color?, width?, height?, pixelAspect?, affectAll?: bool (default true; false gives this layer its own copy of a solid other
@@ -6973,8 +6960,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Show All Video. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Show All Video. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {comp?}
          *
@@ -6995,8 +6982,7 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Slip Edit. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Slip Edit. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {layers?, delta? (seconds) | frames?, merge?} → {requested, slipped: [{layer, delta,
          *  clamped}]}
@@ -7027,8 +7013,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Slip Edit 1 Frame Earlier. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Slip Edit 1 Frame Earlier. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -7049,8 +7035,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Slip Edit 1 Frame Later. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Slip Edit 1 Frame Later. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -7071,8 +7057,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Stretch Layer In Point to Current Time. The same step as a call of this command makes, for `run` or `engine.batch`: the same
-         *  keys as the call, written the same way, with no call made.
+         * Stretch Layer In Point to Current Time. The same step as a call of this command makes: the same keys as the call, written the
+         *  same way, with no call made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -7093,8 +7079,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Stretch Layer Out Point to Current Time. The same step as a call of this command makes, for `run` or `engine.batch`: the same
-         *  keys as the call, written the same way, with no call made.
+         * Stretch Layer Out Point to Current Time. The same step as a call of this command makes: the same keys as the call, written
+         *  the same way, with no call made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -7115,8 +7101,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Time-Reverse Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Time-Reverse Layer. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -7137,8 +7123,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Time Stretch. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Time Stretch. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers?, percent?|duration? (s), hold?: in|current|out, op?: reverse}
          *
@@ -7171,8 +7157,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Layer Timing. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Layer Timing. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers?, op?:
          *  moveInToTime|moveOutToTime|moveInToStart|moveOutToEnd|trimInToTime|trimOutToTime, delta?, start?, in?, out?, inDelta?,
@@ -7219,8 +7205,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Track Matte. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Track Matte. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers?, op: none|alpha|alphaInverted|luma|lumaInverted|above|below}
          *
@@ -7244,8 +7230,7 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Transform. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Transform. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {layer?, layers?, op: reset|center|fit|fitWidth|fitHeight|flipH|flipV|offsetPosition,
          *  delta? [x,y,z] (offsetPosition translates Position and every key in parent space), merge?}
@@ -7279,8 +7264,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Layer Property Tree. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Layer Property Tree. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, comp?, depth?, time? (comp s)} → nodes with `path`
          *
@@ -7310,8 +7295,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Unlock All Layers. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Unlock All Layers. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {comp?}
          *
@@ -7332,8 +7317,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Un-precompose. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Un-precompose. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, force?, dryRun?} → {layers, warnings}: expands the selected pre-comp layer
          *  into its composition's layers (copies, in order, with timing and position carried over). A locked pre-comp layer is refused,
@@ -7369,8 +7354,8 @@ public class LayerCommands internal constructor(
             )
 
         /**
-         * Update Markers From Source. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Update Markers From Source. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {layers?}
          *

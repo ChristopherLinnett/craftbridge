@@ -205,8 +205,8 @@ public class MaterialCommands internal constructor(
 
     public companion object {
         /**
-         * Duplicate and Assign Material. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
-         *  the call, written the same way, with no call made.
+         * Duplicate and Assign Material. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
          *
          * The engine describes its parameters as: {layers? (first = source)}
          *
@@ -227,8 +227,8 @@ public class MaterialCommands internal constructor(
             )
 
         /**
-         * Reset Material. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Reset Material. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -249,8 +249,8 @@ public class MaterialCommands internal constructor(
             )
 
         /**
-         * Reveal Material Source in Project. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys
-         *  as the call, written the same way, with no call made.
+         * Reveal Material Source in Project. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
          *
          * The engine describes its parameters as: {layer?}
          *
@@ -271,8 +271,8 @@ public class MaterialCommands internal constructor(
             )
 
         /**
-         * Material Options. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Material Options. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layers?, time?, castsShadows?: off|on|only, acceptsShadows?: off|on|only,
          *  acceptsLights?, appearsInReflections? (model and primitive layers), baseColor?, metallic?, roughness?, emissive? (primitive

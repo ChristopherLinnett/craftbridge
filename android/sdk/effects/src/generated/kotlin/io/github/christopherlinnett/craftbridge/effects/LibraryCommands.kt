@@ -67,8 +67,8 @@ public class LibraryCommands internal constructor(
 
     public companion object {
         /**
-         * Plug-in Library. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Plug-in Library. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {query?, tag?, installed?: bool} → {catalog, fetched, packages: [{id, name, author,
          *  description, license, repo, tags, latest, effects, installed, updateAvailable, needsNewerApp, loaded, restartNeeded, video,
@@ -97,8 +97,8 @@ public class LibraryCommands internal constructor(
             )
 
         /**
-         * Missing Effects in the Plug-in Library. The same step as a call of this command makes, for `run` or `engine.batch`: the same
-         *  keys as the call, written the same way, with no call made.
+         * Missing Effects in the Plug-in Library. The same step as a call of this command makes: the same keys as the call, written the
+         *  same way, with no call made.
          *
          * The engine describes its parameters as: {} → {effects: [{effect, packages: [package id]}]} — effects the project uses that
          *  aren't installed, and the catalog packages that provide them

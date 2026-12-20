@@ -135,7 +135,7 @@ extension EffectsEngine.LayerMaskCommands {
         )
     }
 
-    /// Feather Falloff. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Feather Falloff. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, mask?, mode: smooth|linear}
     ///
@@ -184,7 +184,7 @@ extension EffectsEngine.LayerMaskCommands {
         )
     }
 
-    /// Hide Locked Masks. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Hide Locked Masks. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {value?}
     ///
@@ -233,7 +233,7 @@ extension EffectsEngine.LayerMaskCommands {
         )
     }
 
-    /// Inverted. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Inverted. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, mask?, value?}
     ///
@@ -288,7 +288,7 @@ extension EffectsEngine.LayerMaskCommands {
         )
     }
 
-    /// Locked. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Locked. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, mask?, value?}
     ///
@@ -340,7 +340,7 @@ extension EffectsEngine.LayerMaskCommands {
         )
     }
 
-    /// Lock Other Masks. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Lock Other Masks. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, mask?}
     ///
@@ -392,7 +392,7 @@ extension EffectsEngine.LayerMaskCommands {
         )
     }
 
-    /// Mask Mode. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Mask Mode. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, mask?, mode: None|Add|Subtract|Intersect|Lighten|Darken|Difference}
     ///
@@ -447,7 +447,7 @@ extension EffectsEngine.LayerMaskCommands {
         )
     }
 
-    /// Motion Blur. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Motion Blur. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, mask?, mode: sameAsLayer|on|off}
     ///
@@ -499,7 +499,7 @@ extension EffectsEngine.LayerMaskCommands {
         )
     }
 
-    /// Remove Mask. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Remove Mask. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, mask?}
     ///
@@ -545,7 +545,7 @@ extension EffectsEngine.LayerMaskCommands {
         )
     }
 
-    /// Remove All Masks. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Remove All Masks. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///
@@ -591,7 +591,7 @@ extension EffectsEngine.LayerMaskCommands {
         )
     }
 
-    /// Reset Mask. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Reset Mask. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, mask?}
     ///
@@ -637,7 +637,7 @@ extension EffectsEngine.LayerMaskCommands {
         )
     }
 
-    /// Select Next Mask. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Select Next Mask. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?}
     ///
@@ -680,7 +680,7 @@ extension EffectsEngine.LayerMaskCommands {
         )
     }
 
-    /// Select Previous Mask. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Select Previous Mask. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?}
     ///
@@ -732,7 +732,7 @@ extension EffectsEngine.LayerMaskCommands {
         )
     }
 
-    /// Mask Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Mask Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, mask?, field: feather|opacity|expansion, value}
     ///
@@ -793,7 +793,7 @@ extension EffectsEngine.LayerMaskCommands {
         )
     }
 
-    /// Mask Shape. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Mask Shape. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, mask?, rect: [x, y, w, h], shape?: rect|ellipse}
     ///
@@ -845,7 +845,7 @@ extension EffectsEngine.LayerMaskCommands {
         )
     }
 
-    /// Unlock All Masks. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Unlock All Masks. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?}
     ///

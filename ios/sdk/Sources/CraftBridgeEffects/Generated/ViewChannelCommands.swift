@@ -35,7 +35,7 @@ extension EffectsEngine.ViewChannelCommands {
         )
     }
 
-    /// Show Channel: Alpha. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Show Channel: Alpha. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -68,7 +68,7 @@ extension EffectsEngine.ViewChannelCommands {
         )
     }
 
-    /// Show Channel: Blue. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Show Channel: Blue. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -101,7 +101,7 @@ extension EffectsEngine.ViewChannelCommands {
         )
     }
 
-    /// Show Channel: Blue, Colorized. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Show Channel: Blue, Colorized. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -134,7 +134,7 @@ extension EffectsEngine.ViewChannelCommands {
         )
     }
 
-    /// Show Channel: Green. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Show Channel: Green. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -167,7 +167,7 @@ extension EffectsEngine.ViewChannelCommands {
         )
     }
 
-    /// Show Channel: Green, Colorized. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Show Channel: Green, Colorized. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -200,7 +200,7 @@ extension EffectsEngine.ViewChannelCommands {
         )
     }
 
-    /// Show Channel: Red. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Show Channel: Red. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -233,7 +233,7 @@ extension EffectsEngine.ViewChannelCommands {
         )
     }
 
-    /// Show Channel: Red, Colorized. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Show Channel: Red, Colorized. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -266,7 +266,7 @@ extension EffectsEngine.ViewChannelCommands {
         )
     }
 
-    /// Show Channel: RGB Straight. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Show Channel: RGB Straight. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///

@@ -312,8 +312,8 @@ public class AppCommands internal constructor(
 
     public companion object {
         /**
-         * About EffectCraft. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * About EffectCraft. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -331,8 +331,8 @@ public class AppCommands internal constructor(
             )
 
         /**
-         * App Capabilities. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * App Capabilities. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {} → version, command/effect counts, export formats, parity summary
          *
@@ -350,8 +350,8 @@ public class AppCommands internal constructor(
             )
 
         /**
-         * Quick Apply. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Quick Apply. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {query?}
          *
@@ -372,8 +372,7 @@ public class AppCommands internal constructor(
             )
 
         /**
-         * Find. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same
-         *  way, with no call made.
+         * Find. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {query?: string, status?: all|available|missing}
          *
@@ -397,8 +396,8 @@ public class AppCommands internal constructor(
             )
 
         /**
-         * GPU Information. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * GPU Information. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {}
          *
@@ -416,8 +415,8 @@ public class AppCommands internal constructor(
             )
 
         /**
-         * Hide EffectCraft. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Hide EffectCraft. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -435,8 +434,8 @@ public class AppCommands internal constructor(
             )
 
         /**
-         * Hide Others. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Hide Others. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {}
          *
@@ -454,8 +453,8 @@ public class AppCommands internal constructor(
             )
 
         /**
-         * Keyboard Shortcuts. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Keyboard Shortcuts. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -473,8 +472,8 @@ public class AppCommands internal constructor(
             )
 
         /**
-         * Quit EffectCraft. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Quit EffectCraft. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -492,8 +491,7 @@ public class AppCommands internal constructor(
             )
 
         /**
-         * Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {page?:
          *  general|startup|project|composition|previews|appearance|grids|labels|type|import|export|audio|disk|memory|video|3d|scripting}
@@ -516,8 +514,7 @@ public class AppCommands internal constructor(
             )
 
         /**
-         * Show All. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Show All. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -535,8 +532,7 @@ public class AppCommands internal constructor(
             )
 
         /**
-         * Templates. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Templates. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {kind: renderSettings|outputModule}
          *

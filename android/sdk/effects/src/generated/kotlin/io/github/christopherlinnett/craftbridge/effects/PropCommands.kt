@@ -665,8 +665,8 @@ public class PropCommands internal constructor(
 
     public companion object {
         /**
-         * Add Keyframe. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Add Keyframe. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, path|prop, time? (layer s by default), timeBase?: layer|comp, value?}
          *
@@ -702,8 +702,8 @@ public class PropCommands internal constructor(
             )
 
         /**
-         * Convert Expression to Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
-         *  the call, written the same way, with no call made.
+         * Convert Expression to Keyframes. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
          *
          * The engine describes its parameters as: {layer?, path|prop}
          *
@@ -730,8 +730,8 @@ public class PropCommands internal constructor(
             )
 
         /**
-         * Deselect Property. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Deselect Property. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, path|prop}
          *
@@ -758,8 +758,8 @@ public class PropCommands internal constructor(
             )
 
         /**
-         * Duplicate Property Group. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Duplicate Property Group. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {layer?, prop: uid} → {prop: new uid}
          *
@@ -783,8 +783,8 @@ public class PropCommands internal constructor(
             )
 
         /**
-         * Edit Gradient. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Edit Gradient. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, path|prop, comp?} — a gradient property; opens the Gradient Editor at the
          *  current time
@@ -815,8 +815,8 @@ public class PropCommands internal constructor(
             )
 
         /**
-         * Get Property. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Get Property. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, path|prop, time? (comp s)}
          *
@@ -846,8 +846,8 @@ public class PropCommands internal constructor(
             )
 
         /**
-         * Reorder Property Group. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Reorder Property Group. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {layer?, prop: uid, parent?: destination shape Contents uid, index (1-based in
          *  destination; siblings when parent omitted)}
@@ -878,8 +878,8 @@ public class PropCommands internal constructor(
             )
 
         /**
-         * Pick Whip (Link Property). The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Pick Whip (Link Property). The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {layer?, path|prop, target: {layer, path|prop, dimension?}, expression?, range?:
          *  [start, end], byIndex?: bool} → sets an AE reference expression (`dimension`: one of the target's values, `position[0]`;
@@ -921,8 +921,8 @@ public class PropCommands internal constructor(
             )
 
         /**
-         * Delete Property Group. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Delete Property Group. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {layer?, prop: uid}
          *
@@ -946,8 +946,8 @@ public class PropCommands internal constructor(
             )
 
         /**
-         * Rename Property Group. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Rename Property Group. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {layer?, prop: uid, name}
          *
@@ -974,8 +974,8 @@ public class PropCommands internal constructor(
             )
 
         /**
-         * Reset Property. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Reset Property. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, path|prop, default?} → removes the expression; the value becomes `default`,
          *  else the property's own (an effect parameter's, a Transform property's), as a keyframe at the current time when the property
@@ -1007,8 +1007,8 @@ public class PropCommands internal constructor(
             )
 
         /**
-         * Select Property. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Select Property. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, path|prop, add?, selectKeys?}
          *
@@ -1041,8 +1041,8 @@ public class PropCommands internal constructor(
             )
 
         /**
-         * Separate Dimensions. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Separate Dimensions. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, value?}
          *
@@ -1066,8 +1066,8 @@ public class PropCommands internal constructor(
             )
 
         /**
-         * Set Property Value. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Set Property Value. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, path|prop, value, time? (layer s by default), timeBase?: layer|comp, merge?,
          *  selected? (also the other selected layers), offset? (them by the same change), proportional? (with offset: Proportional
@@ -1137,8 +1137,8 @@ public class PropCommands internal constructor(
             )
 
         /**
-         * Add Expression. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Add Expression. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, path|prop?, expression?, enabled?} (no path/prop: the selected properties)
          *
@@ -1171,8 +1171,8 @@ public class PropCommands internal constructor(
             )
 
         /**
-         * Enable Property Group. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Enable Property Group. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {layer?, prop: uid, value?}
          *
@@ -1199,8 +1199,8 @@ public class PropCommands internal constructor(
             )
 
         /**
-         * Toggle Stopwatch. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Toggle Stopwatch. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, path|prop, value?, merge?, selected?}
          *
@@ -1236,8 +1236,8 @@ public class PropCommands internal constructor(
             )
 
         /**
-         * Add or Remove Keyframe at Current Time. The same step as a call of this command makes, for `run` or `engine.batch`: the same
-         *  keys as the call, written the same way, with no call made.
+         * Add or Remove Keyframe at Current Time. The same step as a call of this command makes: the same keys as the call, written the
+         *  same way, with no call made.
          *
          * The engine describes its parameters as: {layer?, path|prop, selected?}
          *

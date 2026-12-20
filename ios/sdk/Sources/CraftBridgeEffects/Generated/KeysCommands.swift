@@ -253,7 +253,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Convert Audio to Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Convert Audio to Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?}
     ///
@@ -291,7 +291,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Copy Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Copy Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -335,7 +335,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Delete Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Delete Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are), timeBase?: layer|comp, comp?}
     ///
@@ -379,7 +379,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Deselect All Keyframes and Properties. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Deselect All Keyframes and Properties. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -417,7 +417,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Easy Ease. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Easy Ease. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {which?: both|in|out}
     ///
@@ -455,7 +455,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Easy Ease In. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Easy Ease In. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -488,7 +488,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Easy Ease Out. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Easy Ease Out. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -521,7 +521,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Exponential Scale. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Exponential Scale. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {} — two selected Scale keys
     ///
@@ -559,7 +559,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Keyframe Info. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Keyframe Info. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {keys?: [{layer, prop, time}]}
     ///
@@ -629,7 +629,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Keyframe Interpolation. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Keyframe Interpolation. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {interpolation?: linear|bezier|continuousBezier|autoBezier|hold, in?|out?: linear|bezier|hold, autoBezier?, continuous?, spatial?: linear|bezier|continuousBezier|autoBezier, roving?, keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are), timeBase?: layer|comp, comp?}
     ///
@@ -702,7 +702,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Move Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Move Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {delta (s), merge?}
     ///
@@ -751,7 +751,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Nudge Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Nudge Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {frames, merge?}
     ///
@@ -792,7 +792,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Move Keyframes 1 Frame Earlier. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Move Keyframes 1 Frame Earlier. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -825,7 +825,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Move Keyframes 10 Frames Earlier. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Move Keyframes 10 Frames Earlier. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -858,7 +858,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Move Keyframes 1 Frame Later. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Move Keyframes 1 Frame Later. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -891,7 +891,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Move Keyframes 10 Frames Later. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Move Keyframes 10 Frames Later. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -938,7 +938,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Paste Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Paste Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?, prop?|path?, time?}
     ///
@@ -996,7 +996,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Quick Offset Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Quick Offset Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {delta (comp s: the last layer's keys' move), merge?, fromStart?: bool (with merge: delta is the whole drag)}
     ///
@@ -1048,7 +1048,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// RPF Camera Import. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// RPF Camera Import. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path: .json|.csv camera data, comp?}
     ///
@@ -1109,7 +1109,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Select Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Select Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {keys: [{layer, prop: uid | path (or `path`), time (layer s by default) | index (0-based stored key, instead of time)}], timeBase?: layer|comp, add?, toggle?: bool (Shift+click: in or out of the selection), selectProperties?: bool (their properties and layers too, as a Timeline click does), comp? (only the active composition)}
     ///
@@ -1170,7 +1170,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Select All Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Select All Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?, visible?: [{layer, prop}] (every key of these properties)}
     ///
@@ -1211,7 +1211,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Select Equal Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Select Equal Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -1244,7 +1244,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Select Following Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Select Following Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -1285,7 +1285,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Select Keyframe Label Group. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Select Keyframe Label Group. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {scope: selected|all|visibleSelected|visibleAll, visible?: [prop uid]}
     ///
@@ -1326,7 +1326,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Select Previous Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Select Previous Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -1385,7 +1385,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Edit Keyframe. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Edit Keyframe. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, path|prop, time (layer s by default), newTime? (same base), timeBase?: layer|comp, value?, merge?}
     ///
@@ -1473,7 +1473,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Set Keyframe Ease. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Set Keyframe Ease. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, path|prop, time (layer s), side: in|out, dim?, speed?, influence? %, merge?}
     ///
@@ -1540,7 +1540,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Keyframe Label. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Keyframe Label. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {label: name|none|0–16}
     ///
@@ -1583,7 +1583,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Mute Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Mute Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {muted?: bool (default true)}
     ///
@@ -1647,7 +1647,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Edit Spatial Tangents. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Edit Spatial Tangents. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, path|prop, time (layer s), in?: [dx,dy,dz?], out?, break?, merge?}
     ///
@@ -1711,7 +1711,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Smoother. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Smoother. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {tolerance? (property units, 1)}
     ///
@@ -1749,7 +1749,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Time-Reverse Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Time-Reverse Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -1782,7 +1782,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Toggle Hold Keyframe. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Toggle Hold Keyframe. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -1823,7 +1823,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Add or Remove Transform Keyframe. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Add or Remove Transform Keyframe. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layers?, prop: anchor|position|scale|rotation|opacity} (Alt+Shift+A/P/S/R/T)
     ///
@@ -1896,7 +1896,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Transform Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Transform Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {timeScale?, timeAnchor? (comp s), timeOffset? (s), valueScale?, valueAnchor?, valueOffset?, dim? | dims?: [d…], merge?, fromStart?: bool (with merge: values are the whole transform since the drag started)}
     ///
@@ -1987,7 +1987,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Keyframe Velocity. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Keyframe Velocity. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {inSpeed?, inInfluence? %, outSpeed?, outInfluence? % (numbers or per-dimension arrays), continuous?, keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are), timeBase?: layer|comp, comp?}
     ///
@@ -2069,7 +2069,7 @@ extension EffectsEngine.KeysCommands {
         )
     }
 
-    /// Wiggler. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Wiggler. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {apply?: spatial|temporal, noise?: smooth|jagged, dimensions?: one|same|independent, dimension? (index for `one`), frequency? (keys/s, 5), magnitude?, seed?}
     ///

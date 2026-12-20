@@ -312,8 +312,8 @@ public class FootageCommands internal constructor(
 
     public companion object {
         /**
-         * Check Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Check Footage. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {items?: [id], wait?} — look for every footage file (in the background unless `wait`)
          *  and flag missing items
@@ -338,8 +338,8 @@ public class FootageCommands internal constructor(
             )
 
         /**
-         * Clear In and Out. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Clear In and Out. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -357,8 +357,8 @@ public class FootageCommands internal constructor(
             )
 
         /**
-         * Footage Panel State. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Footage Panel State. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -376,8 +376,8 @@ public class FootageCommands internal constructor(
             )
 
         /**
-         * Missing Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Missing Footage. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {} → {missing: [{item, name, path}]}
          *
@@ -395,8 +395,8 @@ public class FootageCommands internal constructor(
             )
 
         /**
-         * Open in Footage Panel. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Open in Footage Panel. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {item: id|name}
          *
@@ -417,8 +417,8 @@ public class FootageCommands internal constructor(
             )
 
         /**
-         * Overlay Edit. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Overlay Edit. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {item?, comp?, in? (s), out? (s), at? (comp s; default the current time)}
          *
@@ -451,8 +451,8 @@ public class FootageCommands internal constructor(
             )
 
         /**
-         * Relink Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Relink Footage. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {item, path} — point a footage item at its file's new location (keeps the
          *  interpretation) and relink the other missing files found in the same place
@@ -477,8 +477,8 @@ public class FootageCommands internal constructor(
             )
 
         /**
-         * Reload Changed Footage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Reload Changed Footage. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {} — reload the footage whose file changed on disk since it was last seen (size or
          *  modification time; Settings ▸ Import ▸ Automatically Reload Footage runs this in the background; image sequences only with
@@ -498,8 +498,8 @@ public class FootageCommands internal constructor(
             )
 
         /**
-         * Ripple Insert Edit. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Ripple Insert Edit. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {item?, comp?, in? (s), out? (s), at? (comp s; default the current time)}
          *
@@ -532,8 +532,8 @@ public class FootageCommands internal constructor(
             )
 
         /**
-         * Set In Point. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Set In Point. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {time? | frame? (default: the panel's time)}
          *
@@ -557,8 +557,8 @@ public class FootageCommands internal constructor(
             )
 
         /**
-         * Set Out Point. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Set Out Point. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {time? | frame? (default: the panel's time)}
          *
@@ -582,8 +582,8 @@ public class FootageCommands internal constructor(
             )
 
         /**
-         * Footage Panel Time. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Footage Panel Time. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {time? (s, source) | frame?}
          *

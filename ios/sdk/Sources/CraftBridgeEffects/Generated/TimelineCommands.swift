@@ -49,7 +49,7 @@ extension EffectsEngine.TimelineCommands {
         )
     }
 
-    /// Reveal Created Mask. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Reveal Created Mask. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp, layer, mask, projectEpoch} — engine-supplied creation identity
     ///

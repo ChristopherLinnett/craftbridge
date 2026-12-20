@@ -143,8 +143,8 @@ public class RenderCommands internal constructor(
 
     public companion object {
         /**
-         * Add Output Module. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Add Output Module. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {item?|index? (default: the last item), format?, output?, channels?, quality?,
          *  bitrate?, proresProfile?, exrCompression?, exrBitDepth?, audio?}
@@ -196,8 +196,8 @@ public class RenderCommands internal constructor(
             )
 
         /**
-         * Video Rendering and Effects. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Video Rendering and Effects. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {backend?: gpu|cpu}
          *
@@ -218,8 +218,8 @@ public class RenderCommands internal constructor(
             )
 
         /**
-         * Pre-render. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Pre-render. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {comp?, output?: path|template, format?}
          *

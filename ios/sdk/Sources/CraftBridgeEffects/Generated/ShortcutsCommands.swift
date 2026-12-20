@@ -56,7 +56,7 @@ extension EffectsEngine.ShortcutsCommands {
         )
     }
 
-    /// Keyboard Shortcut Conflicts. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Keyboard Shortcut Conflicts. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -97,7 +97,7 @@ extension EffectsEngine.ShortcutsCommands {
         )
     }
 
-    /// Export Keyboard Shortcuts. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Export Keyboard Shortcuts. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {preset?, path?}
     ///
@@ -149,7 +149,7 @@ extension EffectsEngine.ShortcutsCommands {
         )
     }
 
-    /// Import Keyboard Shortcuts. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Import Keyboard Shortcuts. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path? | preset?: exported document, name?}
     ///
@@ -204,7 +204,7 @@ extension EffectsEngine.ShortcutsCommands {
         )
     }
 
-    /// List Keyboard Shortcuts. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// List Keyboard Shortcuts. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {query?, keys?, assigned?: bool}
     ///
@@ -262,7 +262,7 @@ extension EffectsEngine.ShortcutsCommands {
         )
     }
 
-    /// Keyboard Shortcut Preset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Keyboard Shortcut Preset. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {op: select|new|duplicate|delete|rename, name?, from?, newName?}
     ///
@@ -317,7 +317,7 @@ extension EffectsEngine.ShortcutsCommands {
         )
     }
 
-    /// Reset Keyboard Shortcuts. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Reset Keyboard Shortcuts. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {command?, params?}
     ///
@@ -369,7 +369,7 @@ extension EffectsEngine.ShortcutsCommands {
         )
     }
 
-    /// Set Keyboard Shortcut. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Set Keyboard Shortcut. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {command, params?, keys: "Cmd+Shift+K" | [keys] | null}
     ///

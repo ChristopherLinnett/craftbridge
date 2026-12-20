@@ -46,7 +46,7 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
-    /// Add Comment. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Add Comment. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, text?, group?}
     ///
@@ -101,7 +101,7 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
-    /// Add Group. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Add Group. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, name?, index?}
     ///
@@ -156,7 +156,7 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
-    /// Add Media Replacement. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Add Media Replacement. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer, name?, group?}
     ///
@@ -217,7 +217,7 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
-    /// Add Mirror. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Add Mirror. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, control, name?, group?, index?}
     ///
@@ -296,7 +296,7 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
-    /// Add Property to Essential Graphics. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Add Property to Essential Graphics. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, layer?, path?|prop?: uid (default: the selected properties), name?, group?: control id, index?, as?: font (Source Text font family/style/size) | scale (uniform Scale), mirror?: bool (a property already present is added as a mirror; default true)}
     ///
@@ -372,7 +372,7 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
-    /// Can Add Property to Essential Graphics. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Can Add Property to Essential Graphics. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer, path|prop, as?} → {ok, type?, reason?}
     ///
@@ -430,7 +430,7 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
-    /// Essential Graphics Template. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Essential Graphics Template. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, path (.ectemplate), name?}
     ///
@@ -485,7 +485,7 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
-    /// Essential Graphics Template. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Essential Graphics Template. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path (.ectemplate), comp?, addToComp?: bool}
     ///
@@ -537,7 +537,7 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
-    /// Essential Properties of a precomp layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Essential Properties of a precomp layer. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {instance? | layer}
     ///
@@ -595,7 +595,7 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
-    /// Link Property to Control. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Link Property to Control. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, control, layer?, path?|prop? (default: the selected property)}
     ///
@@ -653,7 +653,7 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
-    /// Essential Graphics controls. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Essential Graphics controls. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, supported?: bool}
     ///
@@ -708,7 +708,7 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
-    /// Move Control. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Move Control. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, control, group?: id (null = top level), index?}
     ///
@@ -766,7 +766,7 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
-    /// Push Override Values to Source. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Push Override Values to Source. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {instance? | layer, control? (default: all overridden)}
     ///
@@ -818,7 +818,7 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
-    /// Remove Control. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Remove Control. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, control}
     ///
@@ -870,7 +870,7 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
-    /// Rename Control. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Rename Control. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, control, name}
     ///
@@ -925,7 +925,7 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
-    /// Revert. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Revert. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {instance? | layer, control? (default: all overridden)}
     ///
@@ -986,7 +986,7 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
-    /// Set Essential Property. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Set Essential Property. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {instance? | layer, control: id|name, value | item (media)}
     ///
@@ -1044,7 +1044,7 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
-    /// Essential Graphics Name. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Essential Graphics Name. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, name}
     ///
@@ -1090,7 +1090,7 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
-    /// Primary Composition. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Primary Composition. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp}
     ///
@@ -1133,7 +1133,7 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
-    /// Solo Supported Properties. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Solo Supported Properties. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {on?}
     ///
@@ -1176,7 +1176,7 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
-    /// Read a template's manifest. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Read a template's manifest. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path}
     ///
@@ -1231,7 +1231,7 @@ extension EffectsEngine.EssentialCommands {
         )
     }
 
-    /// Unlink Property. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Unlink Property. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, control, layer?, path?|prop? (default: the selected property)}
     ///

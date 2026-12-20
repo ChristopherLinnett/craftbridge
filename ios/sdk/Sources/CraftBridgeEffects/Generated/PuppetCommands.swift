@@ -91,7 +91,7 @@ extension EffectsEngine.PuppetCommands {
         )
     }
 
-    /// Add Puppet Pin. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Add Puppet Pin. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, kind?: position|advanced|bend|starch|overlap, position: [x,y] (effect space), time? (s) | frame?, mesh?: uid, newMesh?, density?, expansion?, triangles?, merge?}
     ///
@@ -179,7 +179,7 @@ extension EffectsEngine.PuppetCommands {
         )
     }
 
-    /// Follow-Through. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Follow-Through. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, leader?: uid | name (default: the first selected pin), pins?: [uid | name…] (default: the other selected pins), delay? (s, 0.1), amount? (%, 100), cascade? (true: the k-th nearest pin trails k × delay)}
     ///
@@ -243,7 +243,7 @@ extension EffectsEngine.PuppetCommands {
         )
     }
 
-    /// Puppet Mesh Info. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Puppet Mesh Info. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, time? | frame?}
     ///
@@ -313,7 +313,7 @@ extension EffectsEngine.PuppetCommands {
         )
     }
 
-    /// Puppet Mesh Options. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Puppet Mesh Options. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, mesh?: uid, density?, expansion?, triangles?, showMesh?, time?, merge?}
     ///
@@ -398,7 +398,7 @@ extension EffectsEngine.PuppetCommands {
         )
     }
 
-    /// Move Puppet Pin. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Move Puppet Pin. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, pin: uid | name, position: [x,y], time? | frame?, merge?, place?, madeMesh?: uid (the mesh the press that placed the pin made; removed when the placement leaves it empty)}
     ///
@@ -471,7 +471,7 @@ extension EffectsEngine.PuppetCommands {
         )
     }
 
-    /// Record Options. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Record Options. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {speed? (%, 100), smoothing? (0-100), useDraftDeformation?, showMesh?}
     ///
@@ -541,7 +541,7 @@ extension EffectsEngine.PuppetCommands {
         )
     }
 
-    /// Record Puppet Pin. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Record Puppet Pin. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, pin: uid | name, samples: [[t, x, y]…] (t = seconds since the drag began, effect space), pins?: [uid | name…] (more pins that move by the same displacement), start? (s, default current time), speed? (%, Record Options), smoothing? (Record Options)}
     ///
@@ -608,7 +608,7 @@ extension EffectsEngine.PuppetCommands {
         )
     }
 
-    /// Delete Puppet Pin. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Delete Puppet Pin. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, pin?: uid | name, pins?: [uid | name…]} (default: the selected pins)
     ///
@@ -666,7 +666,7 @@ extension EffectsEngine.PuppetCommands {
         )
     }
 
-    /// Select Puppet Pins. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Select Puppet Pins. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, pins: [uid | name…] ([] deselects), add?, toggle?}
     ///
@@ -748,7 +748,7 @@ extension EffectsEngine.PuppetCommands {
         )
     }
 
-    /// Edit Puppet Pin. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Edit Puppet Pin. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, pin: uid | name, position?, scale? (%), rotation? (°), amount? (%), extent? (px), inFront?, time? | frame?, merge?}
     ///

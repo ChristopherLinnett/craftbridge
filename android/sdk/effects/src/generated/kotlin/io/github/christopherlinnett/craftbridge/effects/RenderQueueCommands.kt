@@ -1720,8 +1720,8 @@ public class RenderQueueCommands internal constructor(
 
     public companion object {
         /**
-         * Add to Render Queue. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Add to Render Queue. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {comp?: id|name, comps?: [id|name, …] (one item each, one undo step), template?:
          *  Render Settings template, format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff, output?:
@@ -1885,8 +1885,8 @@ public class RenderQueueCommands internal constructor(
             )
 
         /**
-         * Apply Template. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Apply Template. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {item?|index?|items?: [id, …], renderSettings?: template name, outputModule?:
          *  template name, module?: n}
@@ -1923,8 +1923,8 @@ public class RenderQueueCommands internal constructor(
             )
 
         /**
-         * Delete Template. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Delete Template. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {kind: renderSettings|outputModule, name}
          *
@@ -1948,8 +1948,8 @@ public class RenderQueueCommands internal constructor(
             )
 
         /**
-         * Duplicate Render Item. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Duplicate Render Item. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {item?|index?}
          *
@@ -1973,8 +1973,8 @@ public class RenderQueueCommands internal constructor(
             )
 
         /**
-         * Output Formats. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Output Formats. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {}
          *
@@ -1992,8 +1992,8 @@ public class RenderQueueCommands internal constructor(
             )
 
         /**
-         * Render Queue Items. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Render Queue Items. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -2011,8 +2011,8 @@ public class RenderQueueCommands internal constructor(
             )
 
         /**
-         * Move in Render Queue. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Move in Render Queue. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {item?|index?|items?: [id, …], to: n (1-based; the moved items stay together)}
          *
@@ -2042,8 +2042,8 @@ public class RenderQueueCommands internal constructor(
             )
 
         /**
-         * Render Queue Progress. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Render Queue Progress. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -2061,8 +2061,8 @@ public class RenderQueueCommands internal constructor(
             )
 
         /**
-         * Remove from Render Queue. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Remove from Render Queue. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {item?: id, index?: n, items?: [id, …]}
          *
@@ -2089,8 +2089,8 @@ public class RenderQueueCommands internal constructor(
             )
 
         /**
-         * Save Template. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Save Template. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {kind: renderSettings|outputModule, name, item?|index? (save from this item), from?:
          *  template to copy, module?, params?: {setRenderSettings / setOutputModule keys}}
@@ -2130,8 +2130,8 @@ public class RenderQueueCommands internal constructor(
             )
 
         /**
-         * Render Queue: Log. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Render Queue: Log. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {item?|index?|items?: [id, …], log: errorsOnly|plusSettings|plusPerFrameInfo}
          *
@@ -2161,8 +2161,8 @@ public class RenderQueueCommands internal constructor(
             )
 
         /**
-         * Notify When Done. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Notify When Done. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {notify?: bool (toggles)}
          *
@@ -2183,8 +2183,7 @@ public class RenderQueueCommands internal constructor(
             )
 
         /**
-         * Output To. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Output To. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {item?|index?|items?: [id, …], module?: n, path?: file path or template like
          *  [compName].[fileExtension], folder?: folder (each output keeps its file name)}
@@ -2221,8 +2220,8 @@ public class RenderQueueCommands internal constructor(
             )
 
         /**
-         * Output Module Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Output Module Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {item?|index?|items?: [id, …], module?: n (1 = first), template?: name, format?:
          *  h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff, channels?: rgb|rgba|alpha, color?:
@@ -2361,8 +2360,8 @@ public class RenderQueueCommands internal constructor(
             )
 
         /**
-         * Storage Overflow Folders. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Storage Overflow Folders. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {folders: [path, …] (used in order when the output volume is full)}
          *
@@ -2383,8 +2382,8 @@ public class RenderQueueCommands internal constructor(
             )
 
         /**
-         * Render Queue: Render Checkbox. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
-         *  the call, written the same way, with no call made.
+         * Render Queue: Render Checkbox. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
          *
          * The engine describes its parameters as: {item?|index?|items?: [id, …], render?: bool (toggles the first)}
          *
@@ -2414,8 +2413,8 @@ public class RenderQueueCommands internal constructor(
             )
 
         /**
-         * Render Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Render Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {item?|index?|items?: [id, …], template?: name, quality?: best|draft, resolution?:
          *  full|half|third|quarter|scale, proxyUse?: current|all|comp|none, effects?: current|allOn|allOff, solo?: current|allOff,
@@ -2503,8 +2502,8 @@ public class RenderQueueCommands internal constructor(
             )
 
         /**
-         * Set Template Default. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Set Template Default. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {kind: renderSettings|outputModule, slot:
          *  movie|still|preRender|movieProxy|stillProxy, name}
@@ -2532,8 +2531,8 @@ public class RenderQueueCommands internal constructor(
             )
 
         /**
-         * Stop Rendering. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Stop Rendering. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {}
          *
@@ -2551,8 +2550,8 @@ public class RenderQueueCommands internal constructor(
             )
 
         /**
-         * Render Templates. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Render Templates. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {}
          *

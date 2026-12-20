@@ -92,8 +92,8 @@ public class FaceModelCommands internal constructor(
 
     public companion object {
         /**
-         * Install Face Tracking Model. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Install Face Tracking Model. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {path: model file, id?, wait?} — verified against the registry's SHA-256
          *
@@ -120,8 +120,8 @@ public class FaceModelCommands internal constructor(
             )
 
         /**
-         * Remove Face Tracking Model. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Remove Face Tracking Model. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {id}
          *
@@ -142,8 +142,8 @@ public class FaceModelCommands internal constructor(
             )
 
         /**
-         * Use Face Tracking Model. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Use Face Tracking Model. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {id: classical|mediapipe-face, wait?} (face tracking uses it; wait: loaded before
          *  returning)

@@ -43,7 +43,7 @@ extension EffectsEngine.ExprCommands {
         )
     }
 
-    /// Expression errors (the error bar). The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Expression errors (the error bar). The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, time? (s)}
     ///
@@ -84,7 +84,7 @@ extension EffectsEngine.ExprCommands {
         )
     }
 
-    /// Expression Language menu. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Expression Language menu. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///

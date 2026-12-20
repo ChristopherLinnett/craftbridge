@@ -68,8 +68,8 @@ public class EditHistoryCommands internal constructor(
 
     public companion object {
         /**
-         * Go to History State. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Go to History State. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {index? (from edit.history.list) | id? | steps? (negative = back along the line),
          *  expect?: state id (refused when it is not the current state)}
@@ -100,8 +100,7 @@ public class EditHistoryCommands internal constructor(
             )
 
         /**
-         * History. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * History. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {} → {states: [{index, id, label, parent, depth, current, line, future}], current,
          *  branches}

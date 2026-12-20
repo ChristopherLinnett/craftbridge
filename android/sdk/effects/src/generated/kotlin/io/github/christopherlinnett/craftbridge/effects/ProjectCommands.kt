@@ -319,8 +319,8 @@ public class ProjectCommands internal constructor(
 
     public companion object {
         /**
-         * Delete Project Items. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Delete Project Items. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {items?: [id|name] (default: selected)} (folders with their contents; layers using
          *  the items go too)
@@ -342,8 +342,8 @@ public class ProjectCommands internal constructor(
             )
 
         /**
-         * Delete Project Items Without Confirmation. The same step as a call of this command makes, for `run` or `engine.batch`: the
-         *  same keys as the call, written the same way, with no call made.
+         * Delete Project Items Without Confirmation. The same step as a call of this command makes: the same keys as the call, written
+         *  the same way, with no call made.
          *
          * The engine describes its parameters as: {} — the Project panel's selection, with the layers that use it; one undo step
          *
@@ -361,8 +361,8 @@ public class ProjectCommands internal constructor(
             )
 
         /**
-         * Duplicate Project Items. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Duplicate Project Items. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {items?: [id|name] (default: selected)} → {items}
          *
@@ -383,8 +383,8 @@ public class ProjectCommands internal constructor(
             )
 
         /**
-         * Move to Folder. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Move to Folder. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {items?: [id|name] (default: selected), folder: id|name|null (root)}
          *
@@ -408,8 +408,8 @@ public class ProjectCommands internal constructor(
             )
 
         /**
-         * New Folder. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * New Folder. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {name?, parent?, items?: [id|name] (moved into it)}
          *
@@ -436,8 +436,8 @@ public class ProjectCommands internal constructor(
             )
 
         /**
-         * Rename Item. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Rename Item. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {item?: id|name (default: selected), name}
          *
@@ -461,8 +461,8 @@ public class ProjectCommands internal constructor(
             )
 
         /**
-         * Select Project Items. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Select Project Items. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {items: [id|name], add?}
          *
@@ -486,8 +486,8 @@ public class ProjectCommands internal constructor(
             )
 
         /**
-         * Item Comment. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Item Comment. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {items?, comment}
          *
@@ -511,8 +511,8 @@ public class ProjectCommands internal constructor(
             )
 
         /**
-         * Item Label. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Item Label. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {items?, label: name|index}
          *
@@ -536,8 +536,8 @@ public class ProjectCommands internal constructor(
             )
 
         /**
-         * Project Comment. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Project Comment. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {comment}
          *
@@ -558,8 +558,8 @@ public class ProjectCommands internal constructor(
             )
 
         /**
-         * Project Summary. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Project Summary. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {}
          *
@@ -577,8 +577,8 @@ public class ProjectCommands internal constructor(
             )
 
         /**
-         * Project Item Usage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Project Item Usage. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {items?: [id|name] (default: selected)} → {items, layers, comps} that deleting them
          *  removes
@@ -600,8 +600,8 @@ public class ProjectCommands internal constructor(
             )
 
         /**
-         * Project Item Used In. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Project Item Used In. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {item?: id|name (default: selected)} → {item, count, comps: [{id, name, layers}]}
          *

@@ -49,7 +49,7 @@ extension EffectsEngine.PathsCommands {
         )
     }
 
-    /// Nulls Follow Points. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Nulls Follow Points. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, path?|prop?, pins?: [uid | name…]} → a null per vertex (or puppet pin) following it (Position expressions)
     ///
@@ -110,7 +110,7 @@ extension EffectsEngine.PathsCommands {
         )
     }
 
-    /// Points Follow Nulls. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Points Follow Nulls. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, path?|prop?, pins?: [uid | name…]} → a null per vertex (or Position / Advanced puppet pin); the path (pins) follow them (expressions)
     ///
@@ -171,7 +171,7 @@ extension EffectsEngine.PathsCommands {
         )
     }
 
-    /// Trace Path. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Trace Path. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, path?|prop?, loop?: bool} → a null moving along the path (Progress slider)
     ///

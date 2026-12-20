@@ -127,7 +127,7 @@ extension EffectsEngine.CameraCommands {
         )
     }
 
-    /// Analyze. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Analyze. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, effect?: uid|name|index, wait?: block until done}
     ///
@@ -171,7 +171,7 @@ extension EffectsEngine.CameraCommands {
         )
     }
 
-    /// Cancel. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Cancel. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -212,7 +212,7 @@ extension EffectsEngine.CameraCommands {
         )
     }
 
-    /// Create Camera. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Create Camera. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, effect?}
     ///
@@ -273,7 +273,7 @@ extension EffectsEngine.CameraCommands {
         )
     }
 
-    /// Create from Camera Solve. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Create from Camera Solve. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {kind: text|solid|null|shadowCatcher|camera, points?: [id] (default: selected), target?: {center, normal, size?} (comp world), multiple?, layer?, effect?}
     ///
@@ -340,7 +340,7 @@ extension EffectsEngine.CameraCommands {
         )
     }
 
-    /// Delete Selected Points. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Delete Selected Points. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {points?: [id] (default: selected), layer?, effect?, wait?}
     ///
@@ -407,7 +407,7 @@ extension EffectsEngine.CameraCommands {
         )
     }
 
-    /// Dolly Camera. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Dolly Camera. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {amount (px, + = forward), mode?: towardsCursor|toCursor|toCameraPoi (alias toCameraTarget; default: along the view axis), cursor? [x,y], point? [x,y,z], layer?, merge?} — returns `pivot` (null: the point of interest or, without mode, the view axis)
     ///
@@ -486,7 +486,7 @@ extension EffectsEngine.CameraCommands {
         )
     }
 
-    /// Export Scene to Blender. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Export Scene to Blender. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {path: .py, comp?, layer?, effect?, sensorWidth?: mm (default 36), unitScale?: Blender units per comp pixel (default 0.01), startFrame?: positive integer (default 1), includePoints?: true}
     ///
@@ -553,7 +553,7 @@ extension EffectsEngine.CameraCommands {
         )
     }
 
-    /// Create Cameras from 3D Model. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Create Cameras from 3D Model. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, layers?: 3D model layers (default selected)}
     ///
@@ -599,7 +599,7 @@ extension EffectsEngine.CameraCommands {
         )
     }
 
-    /// Create Camera from 3D View. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Create Camera from 3D View. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?}
     ///
@@ -648,7 +648,7 @@ extension EffectsEngine.CameraCommands {
         )
     }
 
-    /// Link Focus Distance to Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Link Focus Distance to Layer. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, camera?, layer?}
     ///
@@ -700,7 +700,7 @@ extension EffectsEngine.CameraCommands {
         )
     }
 
-    /// Link Focus Distance to Point of Interest. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Link Focus Distance to Point of Interest. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, camera?}
     ///
@@ -770,7 +770,7 @@ extension EffectsEngine.CameraCommands {
         )
     }
 
-    /// Orbit Camera. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Orbit Camera. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {yaw|dx deg, pitch|dy deg, mode?: aroundCursor|aroundScene|aroundCameraPoi (default; alias aroundCameraTarget), cursor? [x,y] comp px, point? [x,y,z] pivot, layer?, merge?} — current 3D view (camera layer in Active Camera); returns `pivot`, the world point used (null when the tool works about the point of interest)
     ///
@@ -840,7 +840,7 @@ extension EffectsEngine.CameraCommands {
         )
     }
 
-    /// Create Orbit Null. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Create Orbit Null. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, layer?: camera (default selected/active)}
     ///
@@ -904,7 +904,7 @@ extension EffectsEngine.CameraCommands {
         )
     }
 
-    /// Pan Camera. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Pan Camera. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {dx, dy (comp px), mode?: underCursor|cameraPoi (default; alias toCameraTarget), cursor? [x,y], point? [x,y,z], layer?, merge?} — returns `pivot` (null: the point of interest)
     ///
@@ -971,7 +971,7 @@ extension EffectsEngine.CameraCommands {
         )
     }
 
-    /// 3D Camera Tracker Points. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// 3D Camera Tracker Points. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, effect?, time?: comp seconds} → visible solved points
     ///
@@ -1026,7 +1026,7 @@ extension EffectsEngine.CameraCommands {
         )
     }
 
-    /// Select Track Points. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Select Track Points. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {points: [id], add?, toggle?}
     ///
@@ -1081,7 +1081,7 @@ extension EffectsEngine.CameraCommands {
         )
     }
 
-    /// Set Focus Distance to Layer. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Set Focus Distance to Layer. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, camera?, layer?}
     ///
@@ -1136,7 +1136,7 @@ extension EffectsEngine.CameraCommands {
         )
     }
 
-    /// Set Ground Plane and Origin. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Set Ground Plane and Origin. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {points?: [id] (default: selected), layer?, effect?}
     ///
@@ -1188,7 +1188,7 @@ extension EffectsEngine.CameraCommands {
         )
     }
 
-    /// 3D Camera Tracker Status. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// 3D Camera Tracker Status. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, effect?}
     ///
@@ -1252,7 +1252,7 @@ extension EffectsEngine.CameraCommands {
         )
     }
 
-    /// Create Stereo 3D Rig. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Create Stereo 3D Rig. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {comp?, configuration?: stereoPair|centerRight|centerLeft, sceneDepth? (% of comp width, default 3), convergence?: bool, convergenceOf?: poi|zoom, zOffset?, view3d?: 3D Glasses view index (default 5 Balanced Colored Red Blue)}
     ///

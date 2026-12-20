@@ -118,7 +118,7 @@ extension EffectsEngine.WindowCommands {
         )
     }
 
-    /// Assign Shortcut to Workspace. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Assign Shortcut to Workspace. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {slot: Shift+F10|Shift+F11|Shift+F12, workspace?}
     ///
@@ -170,7 +170,7 @@ extension EffectsEngine.WindowCommands {
         )
     }
 
-    /// Edit Workspaces. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Edit Workspaces. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {name, rename?: new name, delete?: bool}
     ///
@@ -219,7 +219,7 @@ extension EffectsEngine.WindowCommands {
         )
     }
 
-    /// Show Panel. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Show Panel. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {panel: project|effectControls|composition|layer|timeline|info|audio|preview|effectsPresets|properties|character|paragraph|align|tracker|wiggler|smoother|motionSketch|paint|brushes|renderQueue|flowchart|history|markers|tools|lumetriScopes|footage|mediaBrowser|metadata|progress|contentAwareFill|createNullsFromPaths|vrCompEditor}
     ///
@@ -257,7 +257,7 @@ extension EffectsEngine.WindowCommands {
         )
     }
 
-    /// Reset to Saved Layout. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Reset to Saved Layout. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -290,7 +290,7 @@ extension EffectsEngine.WindowCommands {
         )
     }
 
-    /// Save Changes to this Workspace. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Save Changes to this Workspace. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -328,7 +328,7 @@ extension EffectsEngine.WindowCommands {
         )
     }
 
-    /// Save as New Workspace. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Save as New Workspace. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {name}
     ///
@@ -371,7 +371,7 @@ extension EffectsEngine.WindowCommands {
         )
     }
 
-    /// Workspace. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Workspace. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {name: Default|Standard|Small Screen|Animation|Effects|Motion Tracking|Paint|Text|Minimal|All Panels}
     ///

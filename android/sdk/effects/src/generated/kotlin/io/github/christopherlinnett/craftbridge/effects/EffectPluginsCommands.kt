@@ -61,8 +61,8 @@ public class EffectPluginsCommands internal constructor(
 
     public companion object {
         /**
-         * List Effect Plug-ins. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * List Effect Plug-ins. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {} → {api, wasm, helpers, plugins: [{id, name, category, version, author, source,
          *  params, error}]}
@@ -81,8 +81,8 @@ public class EffectPluginsCommands internal constructor(
             )
 
         /**
-         * Load Effect Plug-in. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Load Effect Plug-in. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {path (.wasm / .wat plug-in, WebAssembly ABI 1 or 2) | folder (loads every .wasm in
          *  it)}

@@ -66,7 +66,7 @@ extension EffectsEngine.TimeCommands {
         )
     }
 
-    /// Back 10 Frames. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Back 10 Frames. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -99,7 +99,7 @@ extension EffectsEngine.TimeCommands {
         )
     }
 
-    /// Go to End. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Go to End. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -132,7 +132,7 @@ extension EffectsEngine.TimeCommands {
         )
     }
 
-    /// Forward 10 Frames. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Forward 10 Frames. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -176,7 +176,7 @@ extension EffectsEngine.TimeCommands {
         )
     }
 
-    /// Go To. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Go To. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {to: start|end|workStart|workEnd|layerIn|layerOut|nextInOut|prevInOut|nextKey|prevKey, prop?: uid, visible?: [{layer, prop}]}
     ///
@@ -220,7 +220,7 @@ extension EffectsEngine.TimeCommands {
         )
     }
 
-    /// Go to Layer In Point. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Go to Layer In Point. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -253,7 +253,7 @@ extension EffectsEngine.TimeCommands {
         )
     }
 
-    /// Go to Layer Out Point. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Go to Layer Out Point. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -286,7 +286,7 @@ extension EffectsEngine.TimeCommands {
         )
     }
 
-    /// Next Frame. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Next Frame. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -319,7 +319,7 @@ extension EffectsEngine.TimeCommands {
         )
     }
 
-    /// Go to Next In or Out Point. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Go to Next In or Out Point. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -357,7 +357,7 @@ extension EffectsEngine.TimeCommands {
         )
     }
 
-    /// Go to Next Keyframe or Marker. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Go to Next Keyframe or Marker. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {visible?: [{layer, prop}] (only these properties' keys, as the Timeline shows them)}
     ///
@@ -395,7 +395,7 @@ extension EffectsEngine.TimeCommands {
         )
     }
 
-    /// Previous Frame. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Previous Frame. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -428,7 +428,7 @@ extension EffectsEngine.TimeCommands {
         )
     }
 
-    /// Go to Previous In or Out Point. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Go to Previous In or Out Point. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -466,7 +466,7 @@ extension EffectsEngine.TimeCommands {
         )
     }
 
-    /// Go to Previous Keyframe or Marker. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Go to Previous Keyframe or Marker. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {visible?: [{layer, prop}]}
     ///
@@ -515,7 +515,7 @@ extension EffectsEngine.TimeCommands {
         )
     }
 
-    /// Go to Time. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Go to Time. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {time? (s) | frame? | timecode?}
     ///
@@ -559,7 +559,7 @@ extension EffectsEngine.TimeCommands {
         )
     }
 
-    /// Go to Start. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Go to Start. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -597,7 +597,7 @@ extension EffectsEngine.TimeCommands {
         )
     }
 
-    /// Step Frames. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Step Frames. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {frames}
     ///
@@ -635,7 +635,7 @@ extension EffectsEngine.TimeCommands {
         )
     }
 
-    /// Go to Work Area End. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Go to Work Area End. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -668,7 +668,7 @@ extension EffectsEngine.TimeCommands {
         )
     }
 
-    /// Go to Work Area Start. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Go to Work Area Start. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///

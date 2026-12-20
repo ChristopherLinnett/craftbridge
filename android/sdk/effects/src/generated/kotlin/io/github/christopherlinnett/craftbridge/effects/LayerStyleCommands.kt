@@ -447,8 +447,8 @@ public class LayerStyleCommands internal constructor(
 
     public companion object {
         /**
-         * Add Layer Style. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Add Layer Style. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {style:
          *  dropShadow|innerShadow|outerGlow|innerGlow|bevelEmboss|satin|colorOverlay|gradientOverlay|stroke (or display name), or
@@ -481,8 +481,8 @@ public class LayerStyleCommands internal constructor(
             )
 
         /**
-         * Bevel and Emboss. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Bevel and Emboss. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -503,8 +503,8 @@ public class LayerStyleCommands internal constructor(
             )
 
         /**
-         * Color Overlay. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Color Overlay. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -525,8 +525,8 @@ public class LayerStyleCommands internal constructor(
             )
 
         /**
-         * Convert to Editable Styles. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Convert to Editable Styles. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -547,8 +547,8 @@ public class LayerStyleCommands internal constructor(
             )
 
         /**
-         * Drop Shadow. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Drop Shadow. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -569,8 +569,8 @@ public class LayerStyleCommands internal constructor(
             )
 
         /**
-         * Global Light. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Global Light. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {comp?, angle? (deg), altitude? (deg, 0..90), time? (s)} — no values returns the
          *  current setting
@@ -601,8 +601,8 @@ public class LayerStyleCommands internal constructor(
             )
 
         /**
-         * Gradient Overlay. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Gradient Overlay. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -623,8 +623,8 @@ public class LayerStyleCommands internal constructor(
             )
 
         /**
-         * Inner Glow. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Inner Glow. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -645,8 +645,8 @@ public class LayerStyleCommands internal constructor(
             )
 
         /**
-         * Inner Shadow. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Inner Shadow. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -667,8 +667,8 @@ public class LayerStyleCommands internal constructor(
             )
 
         /**
-         * List Layer Styles. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * List Layer Styles. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?}
          *
@@ -689,8 +689,8 @@ public class LayerStyleCommands internal constructor(
             )
 
         /**
-         * Layer Style Options. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Layer Style Options. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, style?: blendingOptions|dropShadow|…}
          *
@@ -714,8 +714,8 @@ public class LayerStyleCommands internal constructor(
             )
 
         /**
-         * Outer Glow. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Outer Glow. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -736,8 +736,8 @@ public class LayerStyleCommands internal constructor(
             )
 
         /**
-         * Remove Layer Style. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Remove Layer Style. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, style: id|name|uid|layerStyles}
          *
@@ -761,8 +761,8 @@ public class LayerStyleCommands internal constructor(
             )
 
         /**
-         * Remove All. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Remove All. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -783,8 +783,7 @@ public class LayerStyleCommands internal constructor(
             )
 
         /**
-         * Satin. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Satin. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -805,8 +804,7 @@ public class LayerStyleCommands internal constructor(
             )
 
         /**
-         * Show All. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Show All. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -827,8 +825,7 @@ public class LayerStyleCommands internal constructor(
             )
 
         /**
-         * Stroke. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Stroke. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {layers?}
          *
@@ -849,8 +846,8 @@ public class LayerStyleCommands internal constructor(
             )
 
         /**
-         * Toggle Layer Style. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Toggle Layer Style. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, style: id|name|uid|layerStyles, value?}
          *

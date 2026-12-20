@@ -1348,8 +1348,8 @@ public class KeysCommands internal constructor(
 
     public companion object {
         /**
-         * Convert Audio to Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Convert Audio to Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {comp?}
          *
@@ -1370,8 +1370,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Copy Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Copy Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {}
          *
@@ -1389,8 +1389,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Delete Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Delete Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key,
          *  instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active
@@ -1421,8 +1421,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Deselect All Keyframes and Properties. The same step as a call of this command makes, for `run` or `engine.batch`: the same
-         *  keys as the call, written the same way, with no call made.
+         * Deselect All Keyframes and Properties. The same step as a call of this command makes: the same keys as the call, written the
+         *  same way, with no call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -1440,8 +1440,7 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Easy Ease. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Easy Ease. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {which?: both|in|out}
          *
@@ -1462,8 +1461,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Easy Ease In. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Easy Ease In. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {}
          *
@@ -1481,8 +1480,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Easy Ease Out. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Easy Ease Out. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {}
          *
@@ -1500,8 +1499,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Exponential Scale. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Exponential Scale. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {} — two selected Scale keys
          *
@@ -1519,8 +1518,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Keyframe Info. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Keyframe Info. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {keys?: [{layer, prop, time}]}
          *
@@ -1541,8 +1540,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Keyframe Interpolation. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Keyframe Interpolation. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {interpolation?: linear|bezier|continuousBezier|autoBezier|hold, in?|out?:
          *  linear|bezier|hold, autoBezier?, continuous?, spatial?: linear|bezier|continuousBezier|autoBezier, roving?, keys?: [{layer,
@@ -1595,8 +1594,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Move Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Move Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {delta (s), merge?}
          *
@@ -1620,8 +1619,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Nudge Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Nudge Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {frames, merge?}
          *
@@ -1645,8 +1644,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Move Keyframes 1 Frame Earlier. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
-         *  the call, written the same way, with no call made.
+         * Move Keyframes 1 Frame Earlier. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -1664,8 +1663,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Move Keyframes 10 Frames Earlier. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys
-         *  as the call, written the same way, with no call made.
+         * Move Keyframes 10 Frames Earlier. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -1683,8 +1682,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Move Keyframes 1 Frame Later. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
-         *  the call, written the same way, with no call made.
+         * Move Keyframes 1 Frame Later. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -1702,8 +1701,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Move Keyframes 10 Frames Later. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
-         *  the call, written the same way, with no call made.
+         * Move Keyframes 10 Frames Later. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -1721,8 +1720,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Paste Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Paste Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layers?, prop?|path?, time?}
          *
@@ -1752,8 +1751,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Quick Offset Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Quick Offset Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {delta (comp s: the last layer's keys' move), merge?, fromStart?: bool (with merge:
          *  delta is the whole drag)}
@@ -1781,8 +1780,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * RPF Camera Import. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * RPF Camera Import. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {path: .json|.csv camera data, comp?}
          *
@@ -1806,8 +1805,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Select Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Select Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {keys: [{layer, prop: uid | path (or `path`), time (layer s by default) | index
          *  (0-based stored key, instead of time)}], timeBase?: layer|comp, add?, toggle?: bool (Shift+click: in or out of the
@@ -1848,8 +1847,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Select All Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Select All Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layers?, visible?: [{layer, prop}] (every key of these properties)}
          *
@@ -1873,8 +1872,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Select Equal Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Select Equal Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -1892,8 +1891,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Select Following Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Select Following Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -1911,8 +1910,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Select Keyframe Label Group. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Select Keyframe Label Group. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {scope: selected|all|visibleSelected|visibleAll, visible?: [prop uid]}
          *
@@ -1936,8 +1935,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Select Previous Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Select Previous Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -1955,8 +1954,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Edit Keyframe. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Edit Keyframe. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, path|prop, time (layer s by default), newTime? (same base), timeBase?:
          *  layer|comp, value?, merge?}
@@ -1999,8 +1998,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Set Keyframe Ease. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Set Keyframe Ease. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {layer?, path|prop, time (layer s), side: in|out, dim?, speed?, influence? %, merge?}
          *
@@ -2045,8 +2044,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Keyframe Label. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Keyframe Label. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {label: name|none|0–16}
          *
@@ -2067,8 +2066,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Mute Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Mute Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {muted?: bool (default true)}
          *
@@ -2089,8 +2088,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Edit Spatial Tangents. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Edit Spatial Tangents. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {layer?, path|prop, time (layer s), in?: [dx,dy,dz?], out?, break?, merge?}
          *
@@ -2132,8 +2131,7 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Smoother. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Smoother. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {tolerance? (property units, 1)}
          *
@@ -2154,8 +2152,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Time-Reverse Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Time-Reverse Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -2173,8 +2171,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Toggle Hold Keyframe. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Toggle Hold Keyframe. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -2192,8 +2190,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Add or Remove Transform Keyframe. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys
-         *  as the call, written the same way, with no call made.
+         * Add or Remove Transform Keyframe. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
          *
          * The engine describes its parameters as: {layers?, prop: anchor|position|scale|rotation|opacity} (Alt+Shift+A/P/S/R/T)
          *
@@ -2217,8 +2215,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Transform Keyframes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Transform Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {timeScale?, timeAnchor? (comp s), timeOffset? (s), valueScale?, valueAnchor?,
          *  valueOffset?, dim? | dims?: [d…], merge?, fromStart?: bool (with merge: values are the whole transform since the drag
@@ -2268,8 +2266,8 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Keyframe Velocity. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Keyframe Velocity. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {inSpeed?, inInfluence? %, outSpeed?, outInfluence? % (numbers or per-dimension
          *  arrays), continuous?, keys?: [{layer, prop: uid | path (or `path`), time | index (0-based stored key, instead of time)}]
@@ -2316,8 +2314,7 @@ public class KeysCommands internal constructor(
             )
 
         /**
-         * Wiggler. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Wiggler. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {apply?: spatial|temporal, noise?: smooth|jagged, dimensions?: one|same|independent,
          *  dimension? (index for `one`), frequency? (keys/s, 5), magnitude?, seed?}

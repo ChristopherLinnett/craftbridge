@@ -280,8 +280,8 @@ public class View3dCommands internal constructor(
 
     public companion object {
         /**
-         * Active Camera. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Active Camera. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {comp?}
          *
@@ -302,8 +302,7 @@ public class View3dCommands internal constructor(
             )
 
         /**
-         * Back. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same
-         *  way, with no call made.
+         * Back. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {comp?}
          *
@@ -324,8 +323,7 @@ public class View3dCommands internal constructor(
             )
 
         /**
-         * Bottom. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Bottom. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {comp?}
          *
@@ -346,8 +344,8 @@ public class View3dCommands internal constructor(
             )
 
         /**
-         * Custom View 1. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Custom View 1. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {comp?}
          *
@@ -368,8 +366,8 @@ public class View3dCommands internal constructor(
             )
 
         /**
-         * Custom View 2. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Custom View 2. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {comp?}
          *
@@ -390,8 +388,8 @@ public class View3dCommands internal constructor(
             )
 
         /**
-         * Custom View 3. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Custom View 3. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {comp?}
          *
@@ -412,8 +410,7 @@ public class View3dCommands internal constructor(
             )
 
         /**
-         * Default. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Default. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {comp?}
          *
@@ -434,8 +431,7 @@ public class View3dCommands internal constructor(
             )
 
         /**
-         * Front. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Front. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {comp?}
          *
@@ -456,8 +452,8 @@ public class View3dCommands internal constructor(
             )
 
         /**
-         * Switch to Last 3D View. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Switch to Last 3D View. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {comp?}
          *
@@ -478,8 +474,7 @@ public class View3dCommands internal constructor(
             )
 
         /**
-         * Left. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same
-         *  way, with no call made.
+         * Left. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {comp?}
          *
@@ -500,8 +495,7 @@ public class View3dCommands internal constructor(
             )
 
         /**
-         * Right. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the
-         *  same way, with no call made.
+         * Right. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {comp?}
          *
@@ -522,8 +516,7 @@ public class View3dCommands internal constructor(
             )
 
         /**
-         * Top. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same
-         *  way, with no call made.
+         * Top. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
          *
          * The engine describes its parameters as: {comp?}
          *

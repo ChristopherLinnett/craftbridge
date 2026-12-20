@@ -252,8 +252,8 @@ public class AnimCommands internal constructor(
 
     public companion object {
         /**
-         * Add Keyframe. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Add Keyframe. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {} — keys the selected properties at the CTI
          *
@@ -271,8 +271,8 @@ public class AnimCommands internal constructor(
             )
 
         /**
-         * Apply Built-in Animation Preset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as
-         *  the call, written the same way, with no call made.
+         * Apply Built-in Animation Preset. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
          *
          * The engine describes its parameters as: {preset: id|name (see anim.builtinPresets), layers?}
          *
@@ -296,8 +296,8 @@ public class AnimCommands internal constructor(
             )
 
         /**
-         * Apply Animation Preset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Apply Animation Preset. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {path | preset, layers?} — saved effects and text animators are added to each layer,
          *  with their keys at the CTI
@@ -325,8 +325,8 @@ public class AnimCommands internal constructor(
             )
 
         /**
-         * Recent Animation Presets. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Recent Animation Presets. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {index? | path?, layers?}
          *
@@ -353,8 +353,8 @@ public class AnimCommands internal constructor(
             )
 
         /**
-         * Browse Presets. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Browse Presets. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {}
          *
@@ -372,8 +372,8 @@ public class AnimCommands internal constructor(
             )
 
         /**
-         * Built-in Animation Presets. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Built-in Animation Presets. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {category?}
          *
@@ -394,8 +394,8 @@ public class AnimCommands internal constructor(
             )
 
         /**
-         * Clear Recent Presets. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Clear Recent Presets. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -413,8 +413,8 @@ public class AnimCommands internal constructor(
             )
 
         /**
-         * Reveal Properties. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Reveal Properties. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {kind: keyframes|animation|modified}
          *
@@ -435,8 +435,8 @@ public class AnimCommands internal constructor(
             )
 
         /**
-         * Save Animation Preset. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Save Animation Preset. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {path (.ecpreset), name?} — saves the selected properties/effects; a text animator
          *  with a selected property is saved whole

@@ -150,8 +150,8 @@ public class LearnCommands internal constructor(
 
     public companion object {
         /**
-         * Learn Tutorials. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Learn Tutorials. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {} → [{id, title, summary, minutes, steps}]
          *
@@ -169,8 +169,8 @@ public class LearnCommands internal constructor(
             )
 
         /**
-         * Start Tutorial. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Start Tutorial. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {id}
          *
@@ -191,8 +191,8 @@ public class LearnCommands internal constructor(
             )
 
         /**
-         * Tutorial State. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Tutorial State. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {} → {tutorial, step, steps, done, current: {title, text, target, accepts}} | null
          *
@@ -210,8 +210,8 @@ public class LearnCommands internal constructor(
             )
 
         /**
-         * Tutorial Step. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Tutorial Step. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {action?: next|back|showMe|goto, index?}
          *
@@ -235,8 +235,8 @@ public class LearnCommands internal constructor(
             )
 
         /**
-         * Close Tutorial. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Close Tutorial. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {}
          *

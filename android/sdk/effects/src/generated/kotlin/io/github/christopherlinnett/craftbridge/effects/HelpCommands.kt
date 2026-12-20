@@ -374,8 +374,8 @@ public class HelpCommands internal constructor(
 
     public companion object {
         /**
-         * EffectCraft Home Page. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * EffectCraft Home Page. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -393,8 +393,8 @@ public class HelpCommands internal constructor(
             )
 
         /**
-         * Join the ArtCraft Discord. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * Join the ArtCraft Discord. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -412,8 +412,8 @@ public class HelpCommands internal constructor(
             )
 
         /**
-         * EffectCraft Help. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * EffectCraft Help. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {page?: help|scripting|expressions|effects|agents}
          *
@@ -434,8 +434,8 @@ public class HelpCommands internal constructor(
             )
 
         /**
-         * Enable Logging. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Enable Logging. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {on?}
          *
@@ -456,8 +456,8 @@ public class HelpCommands internal constructor(
             )
 
         /**
-         * Save Bug Repro. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Save Bug Repro. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {path? (default: Repros in the settings folder)} → {path, steps}: the steps since the
          *  project was opened, for a bug report (commands and parameters only)
@@ -479,8 +479,8 @@ public class HelpCommands internal constructor(
             )
 
         /**
-         * EffectCraft on GitHub. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * EffectCraft on GitHub. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -498,8 +498,8 @@ public class HelpCommands internal constructor(
             )
 
         /**
-         * In-App Tutorials. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * In-App Tutorials. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {} → the Home screen's Learn tab
          *
@@ -517,8 +517,8 @@ public class HelpCommands internal constructor(
             )
 
         /**
-         * Online Tutorials. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Online Tutorials. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -536,8 +536,8 @@ public class HelpCommands internal constructor(
             )
 
         /**
-         * Provide Feedback. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Provide Feedback. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -555,8 +555,8 @@ public class HelpCommands internal constructor(
             )
 
         /**
-         * Other ArtCraft Apps. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Other ArtCraft Apps. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {app: photocraft|vectorcraft|filmcraft|lightcraft|pdfcraft|designcraft, kind?:
          *  page|github}
@@ -581,8 +581,8 @@ public class HelpCommands internal constructor(
             )
 
         /**
-         * System Information. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * System Information. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {}
          *
@@ -600,8 +600,8 @@ public class HelpCommands internal constructor(
             )
 
         /**
-         * System Compatibility Report. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the
-         *  call, written the same way, with no call made.
+         * System Compatibility Report. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
          *
          * The engine describes its parameters as: {quiet?}
          *
@@ -622,8 +622,8 @@ public class HelpCommands internal constructor(
             )
 
         /**
-         * ArtCraft Website. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * ArtCraft Website. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {}
          *

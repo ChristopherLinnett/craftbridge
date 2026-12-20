@@ -90,7 +90,7 @@ extension EffectsEngine.RotoCommands {
         )
     }
 
-    /// Stop Roto Brush. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Stop Roto Brush. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -140,7 +140,7 @@ extension EffectsEngine.RotoCommands {
         )
     }
 
-    /// Remove Roto Brush Strokes. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Remove Roto Brush Strokes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, effect?, frame? (only this layer frame), kind?, object? (only this object's strokes)}
     ///
@@ -201,7 +201,7 @@ extension EffectsEngine.RotoCommands {
         )
     }
 
-    /// Freeze. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Freeze. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, effect?, wait?}
     ///
@@ -245,7 +245,7 @@ extension EffectsEngine.RotoCommands {
         )
     }
 
-    /// Roto Brush Models. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Roto Brush Models. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -304,7 +304,7 @@ extension EffectsEngine.RotoCommands {
         )
     }
 
-    /// Roto Brush Options. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Roto Brush Options. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {diameter?, refineDiameter?, view?: alphaBoundary|alpha|alphaOverlay|none, overlayColor?: [r,g,b], overlayOpacity?, boundaryColor?: [r,g,b], autoPropagate?, object? (the object new strokes belong to, 0–31)}
     ///
@@ -380,7 +380,7 @@ extension EffectsEngine.RotoCommands {
         )
     }
 
-    /// Propagate Roto Brush. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Propagate Roto Brush. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, effect?, direction?: forward|backward|both, to? (layer frame: extend the span), wait?: block until done}
     ///
@@ -444,7 +444,7 @@ extension EffectsEngine.RotoCommands {
         )
     }
 
-    /// Set Segmentation Span. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Set Segmentation Span. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, effect?, start?, end? (layer frames)}
     ///
@@ -511,7 +511,7 @@ extension EffectsEngine.RotoCommands {
         )
     }
 
-    /// Roto Brush Status. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Roto Brush Status. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, effect?, frame? (layer frame: also report its matte), matte?: include the matte (RLE, base64), compute?: compute the frame if needed, compareTo?: RLE matte to report the IoU against}
     ///
@@ -587,7 +587,7 @@ extension EffectsEngine.RotoCommands {
         )
     }
 
-    /// Roto Brush Stroke. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Roto Brush Stroke. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, kind?: fg|bg|refine|refineErase, points: [[x, y], …] (layer pixels), frame? (layer frame; default current), radius? (layer px; default the tool's diameter / 2), effect?, object? (0–31; default the current object: with a tracker each object is followed on its own and the mattes are united)}
     ///
@@ -651,7 +651,7 @@ extension EffectsEngine.RotoCommands {
         )
     }
 
-    /// Unfreeze. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Unfreeze. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, effect?}
     ///

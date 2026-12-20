@@ -61,7 +61,7 @@ extension EffectsEngine.StorageCommands {
         )
     }
 
-    /// Clear Browser Storage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Clear Browser Storage. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {what: diskCache|media|projects|autoSaves|all} → {cleared, entries, bytes}
     ///
@@ -99,7 +99,7 @@ extension EffectsEngine.StorageCommands {
         )
     }
 
-    /// Browser Storage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Browser Storage. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {} → {available, backend, usage, quota, persisted, files: {count, bytes, media, projects, autoSaves}, diskCache: {enabled, entries, bytes, maxBytes, hits, misses, writes, evictions}}
     ///
@@ -132,7 +132,7 @@ extension EffectsEngine.StorageCommands {
         )
     }
 
-    /// Request Persistent Storage. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Request Persistent Storage. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {} → {requested, persisted}
     ///

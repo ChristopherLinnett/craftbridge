@@ -67,7 +67,7 @@ extension EffectsEngine.AppCommands {
         )
     }
 
-    /// About EffectCraft. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// About EffectCraft. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -100,7 +100,7 @@ extension EffectsEngine.AppCommands {
         )
     }
 
-    /// App Capabilities. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// App Capabilities. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {} → version, command/effect counts, export formats, parity summary
     ///
@@ -138,7 +138,7 @@ extension EffectsEngine.AppCommands {
         )
     }
 
-    /// Quick Apply. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Quick Apply. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {query?}
     ///
@@ -184,7 +184,7 @@ extension EffectsEngine.AppCommands {
         )
     }
 
-    /// Find. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Find. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {query?: string, status?: all|available|missing}
     ///
@@ -225,7 +225,7 @@ extension EffectsEngine.AppCommands {
         )
     }
 
-    /// GPU Information. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// GPU Information. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -258,7 +258,7 @@ extension EffectsEngine.AppCommands {
         )
     }
 
-    /// Hide EffectCraft. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Hide EffectCraft. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -291,7 +291,7 @@ extension EffectsEngine.AppCommands {
         )
     }
 
-    /// Hide Others. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Hide Others. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -324,7 +324,7 @@ extension EffectsEngine.AppCommands {
         )
     }
 
-    /// Keyboard Shortcuts. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Keyboard Shortcuts. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -357,7 +357,7 @@ extension EffectsEngine.AppCommands {
         )
     }
 
-    /// Quit EffectCraft. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Quit EffectCraft. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -395,7 +395,7 @@ extension EffectsEngine.AppCommands {
         )
     }
 
-    /// Settings. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {page?: general|startup|project|composition|previews|appearance|grids|labels|type|import|export|audio|disk|memory|video|3d|scripting}
     ///
@@ -433,7 +433,7 @@ extension EffectsEngine.AppCommands {
         )
     }
 
-    /// Show All. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Show All. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {}
     ///
@@ -471,7 +471,7 @@ extension EffectsEngine.AppCommands {
         )
     }
 
-    /// Templates. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Templates. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {kind: renderSettings|outputModule}
     ///

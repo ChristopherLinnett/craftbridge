@@ -6,7 +6,7 @@ import io.github.christopherlinnett.craftbridge.core.JSONValue
 import io.github.christopherlinnett.craftbridge.core.NamedArguments
 
 /** One step of a [EffectsEngine.run] or of the batch command: the command's id and the parameters it takes.
- * The generated steps (`layer.newTextStep(...)`) make one from the keys their call is typed by; a step an
+ * The generated steps (`LayerCommands.newTextStep(...)`) make one from the keys their call is typed by; a step an
  * app writes by hand is made from its id and its map, and the two mix in one list. A plain class, not a
  * `data class`: a data class's generated `copy` and `componentN` are public API a later field would
  * break, which the AndroidX API guidelines keep out of a library. */
@@ -32,9 +32,11 @@ public class RunStep(
 
 /**
  * The engine's batch command over typed steps, a list that may mix the generated ones with [RunStep]s an app
- * writes by hand: every step is one command in one undo step named [label], and [atomic] says whether a failing
- * step rolls the whole batch back. A step may name an earlier step's result as the engine's batch syntax allows,
- * by a value an app writes.
+ * writes by hand: the steps run in order as one undo step named [label]. A step may name an earlier step's result
+ * as the engine's batch syntax allows, by a value an app writes. A step whose documentation puts it in `run`
+ * alone, [EngineCommands.batchStep] among them, fails the batch when the batch reaches it. When a step fails, an
+ * [atomic] batch, the default, puts back the project, its history and its editor state, and nothing else; the
+ * Android guide's "Opening a project" says what stays.
  *
  * @throws CraftException with whatever the engine refuses the batch with.
  */

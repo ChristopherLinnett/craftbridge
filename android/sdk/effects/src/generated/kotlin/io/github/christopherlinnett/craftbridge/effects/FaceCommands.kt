@@ -35,8 +35,8 @@ public class FaceCommands internal constructor(
 
     public companion object {
         /**
-         * Face Tracking Models. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call,
-         *  written the same way, with no call made.
+         * Face Tracking Models. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
          *
          * The engine describes its parameters as: {}
          *

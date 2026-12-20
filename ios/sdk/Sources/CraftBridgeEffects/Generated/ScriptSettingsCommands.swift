@@ -43,7 +43,7 @@ extension EffectsEngine.ScriptSettingsCommands {
         )
     }
 
-    /// Get Script Setting. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Get Script Setting. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {section, key} → {have, value} (app.settings.haveSetting / getSetting)
     ///
@@ -95,7 +95,7 @@ extension EffectsEngine.ScriptSettingsCommands {
         )
     }
 
-    /// Save Script Setting. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Save Script Setting. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {section, key, value (text)} → kept in the settings store (app.settings.saveSetting)
     ///

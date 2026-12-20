@@ -152,8 +152,8 @@ public class ShapeStrokeCommands internal constructor(
 
     public companion object {
         /**
-         * Stroke Taper. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Stroke Taper. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, prop?: stroke uid, units?: pixels|percent, startLength?, endLength?,
          *  startWidth? (%), endWidth? (%), startEase? (%), endEase? (%)}
@@ -199,8 +199,8 @@ public class ShapeStrokeCommands internal constructor(
             )
 
         /**
-         * Stroke Wave. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written
-         *  the same way, with no call made.
+         * Stroke Wave. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
          *
          * The engine describes its parameters as: {layer?, prop?: stroke uid, amount? (%), units?: pixels|cycles, wavelength?, cycles?,
          *  phase? (°)}

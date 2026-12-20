@@ -7,7 +7,8 @@
 //! [`crate::facade::plan`] decides at the pinned revision — every namespace and the names it gives, every
 //! method and parameter with its type, enum and words, and every sentence the facades write — with what
 //! [`crate::facade`] fixes for every facade alike, the type the SDK defines for a key and the member a
-//! namespace's type keeps its engine by, plus what the surface marks each command: `journal`. What the
+//! namespace's type keeps its engine by, plus what the surface marks each command: `journal`, and whether
+//! the engine's batch takes its step (`inBatch`). What the
 //! Swift and Kotlin emitters are given and what this file holds are one decision of
 //! [`crate::facade::plan`], so they cannot disagree; a test weighs the file against that same plan and
 //! against what the emitters write.
@@ -23,8 +24,8 @@
 //! defaults of the keys a file lacks.
 
 use crate::facade::{
-    ENGINE, EXTRA, EXTRA_DOC, EnumCase, EnumType, FROM_WORD_DOC, Method, Namespace, Param, RETURNS_DOC, STEP_DOC, STEP_RETURNS_DOC, STEP_TYPE, THROWS_DOC,
-    WORD_DOC, sdk_type,
+    ENGINE, EXTRA, EXTRA_DOC, EnumCase, EnumType, FROM_WORD_DOC, Method, Namespace, Param, RETURNS_DOC, RUN_ONLY_STEP_RETURNS_DOC, STEP_DOC, STEP_RETURNS_DOC,
+    STEP_TYPE, THROWS_DOC, WORD_DOC, sdk_type,
 };
 use crate::model::Surface;
 use crate::types::KeyType;
@@ -75,7 +76,10 @@ struct FacadeModel {
     /// with the method's own `params` and the same `extra`.
     step_type: String,
     step_doc: String,
+    /// What a method's step returns, and so where it goes: `stepReturnsDoc` where the batch takes the step
+    /// (`inBatch`), `runOnlyStepReturnsDoc` where it refuses it.
     step_returns_doc: String,
+    run_only_step_returns_doc: String,
     /// The type the SDK defines for a key, by the name of the key's type, for each key type it defines one
     /// for ([`sdk_type`]); a key of any other type is passed as the language's own boolean, number or
     /// string, or as its enum type.
@@ -106,6 +110,10 @@ struct ModelMethod {
     name: String,
     /// The name of the constructor of the command's step, whose parameters are `params` and `extra`.
     step: String,
+    /// Whether the engine's batch takes the step, as the surface's `refusedInBatch` words it: a step it
+    /// refuses goes in `run` alone.
+    #[serde(rename = "inBatch")]
+    in_batch: bool,
     summary: String,
     detail: String,
     journal: bool,
@@ -164,6 +172,7 @@ impl FacadeModel {
             step_type: STEP_TYPE.to_string(),
             step_doc: STEP_DOC.to_string(),
             step_returns_doc: STEP_RETURNS_DOC.to_string(),
+            run_only_step_returns_doc: RUN_ONLY_STEP_RETURNS_DOC.to_string(),
             sdk_types: KeyType::EVERY.iter().filter_map(|key_type| sdk_type(key_type).map(|name| (key_type.name().to_string(), name.to_string()))).collect(),
             namespaces: namespaces.iter().map(ModelNamespace::of).collect(),
         }
@@ -190,6 +199,7 @@ impl ModelMethod {
             id: method.id.clone(),
             name: method.name.clone(),
             step: method.step.clone(),
+            in_batch: method.in_batch,
             summary: method.summary.clone(),
             detail: method.detail.clone(),
             journal: method.journal,
@@ -287,13 +297,14 @@ mod tests {
                 "stepType",
                 "stepDoc",
                 "stepReturnsDoc",
+                "runOnlyStepReturnsDoc",
                 "sdkTypes",
                 "namespaces",
             ],
             &[],
         ),
         (&["namespaces", "0"], &["path", "typeName", "name", "doc", "methods", "enums"], &["parent"]),
-        (&["namespaces", "0", "methods", "0"], &["id", "name", "step", "summary", "detail", "journal", "params"], &[]),
+        (&["namespaces", "0", "methods", "0"], &["id", "name", "step", "inBatch", "summary", "detail", "journal", "params"], &[]),
         (&["namespaces", "0", "methods", "0", "params", "0"], &["key", "name", "required", "type", "doc"], &["enumName"]),
         (&["namespaces", "0", "enums", "0"], &["name", "command", "key", "doc", "cases"], &[]),
         (&["namespaces", "0", "enums", "0", "cases", "0"], &["name", "value", "doc"], &[]),
@@ -443,8 +454,8 @@ mod tests {
     /// without it.
     #[test]
     fn what_the_schema_requires_is_required_and_what_it_leaves_optional_defaults() {
-        let minimal = r#"{"schemaVersion":2,"app":"effectcraft","engineVersion":"1","pin":"0123abcd","engine":"engine","extra":"extra","extraDoc":"d","returnsDoc":"d","throwsDoc":"d","wordDoc":"d","fromWordDoc":"d","stepType":"S","stepDoc":"d","stepReturnsDoc":"d","sdkTypes":{},
-"namespaces":[{"path":"layer","typeName":"LayerCommands","name":"layer","doc":"d","methods":[{"id":"l.n","name":"newText","step":"newTextStep","summary":"s","detail":"d","journal":true,
+        let minimal = r#"{"schemaVersion":2,"app":"effectcraft","engineVersion":"1","pin":"0123abcd","engine":"engine","extra":"extra","extraDoc":"d","returnsDoc":"d","throwsDoc":"d","wordDoc":"d","fromWordDoc":"d","stepType":"S","stepDoc":"d","stepReturnsDoc":"d","runOnlyStepReturnsDoc":"d","sdkTypes":{},
+"namespaces":[{"path":"layer","typeName":"LayerCommands","name":"layer","doc":"d","methods":[{"id":"l.n","name":"newText","step":"newTextStep","inBatch":true,"summary":"s","detail":"d","journal":true,
 "params":[{"key":"k","name":"k","required":false,"type":"bool","doc":""}]}],
 "enums":[{"name":"E","command":"l.n","key":"k","doc":"d","cases":[{"name":"on","value":"on","doc":""}]}]}]}"#;
         let read: FacadeModel = serde_json::from_str(minimal).unwrap();
@@ -506,11 +517,21 @@ mod tests {
                     (
                         written_method.id.as_str(),
                         written_method.name.as_str(),
+                        written_method.step.as_str(),
+                        written_method.in_batch,
                         written_method.summary.as_str(),
                         written_method.detail.as_str(),
                         written_method.journal
                     ),
-                    (method.id.as_str(), method.name.as_str(), method.summary.as_str(), method.detail.as_str(), method.journal),
+                    (
+                        method.id.as_str(),
+                        method.name.as_str(),
+                        method.step.as_str(),
+                        method.in_batch,
+                        method.summary.as_str(),
+                        method.detail.as_str(),
+                        method.journal
+                    ),
                     "method `{}`",
                     method.id
                 );
@@ -563,12 +584,14 @@ mod tests {
         );
     }
 
+    /// Each mark the model repeats from the surface — whether the engine journals the command, and whether
+    /// its batch takes the command's step — says what the surface says, for every method at the pin, and the
+    /// pin marks some methods each way, or the comparison weighs nothing.
     #[test]
-    fn every_method_in_the_model_says_what_the_surface_says_about_journalling() {
+    fn every_method_in_the_model_says_what_the_surface_says_about_journalling_and_the_batch() {
         let surface = crate::surface::build(crate::surface::TEST_PIN).unwrap();
         let model = read(&render(&surface, &crate::facade::plan(&surface.commands).unwrap()).unwrap());
-        let mut journalled = 0;
-        let mut methods = 0;
+        let (mut journalled, mut in_batch, mut methods) = (0, 0, 0);
         for namespace in &model.namespaces {
             for method in &namespace.methods {
                 methods += 1;
@@ -578,14 +601,18 @@ mod tests {
                     .find(|command| command.id == method.id)
                     .unwrap_or_else(|| panic!("`{}` is in the model but no command of the surface", method.id));
                 assert_eq!(method.journal, command.journal, "`{}` is journalled differently by the model and the surface", method.id);
-                if method.journal {
-                    journalled += 1;
-                }
+                assert_eq!(method.in_batch, !command.refused_in_batch, "the model and the surface differ on whether the batch takes `{}`", method.id);
+                journalled += usize::from(method.journal);
+                in_batch += usize::from(method.in_batch);
             }
         }
         assert!(
             journalled > 0 && journalled < methods,
             "the surface at the pin marks some commands journalled and some not, or this test weighs nothing: {journalled} of {methods}"
+        );
+        assert!(
+            in_batch > 0 && in_batch < methods,
+            "the batch at the pin takes some steps and refuses some, or this test weighs nothing: {in_batch} of {methods}"
         );
     }
 

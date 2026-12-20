@@ -78,7 +78,7 @@ extension EffectsEngine.ObjectMatteCommands {
         )
     }
 
-    /// Object Matte. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Object Matte. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, effect? (uid: re-prompt this Object Matte instead of adding one), point: [x, y] (layer pixels: the object), box?: [x0, y0, x1, y1] (layer pixels, around the object), frame? (reference layer frame; default current), track?: follow the object from that frame (default true), before?, after? (frames to follow it; default 30, up to 600)}
     ///
@@ -148,7 +148,7 @@ extension EffectsEngine.ObjectMatteCommands {
         )
     }
 
-    /// Freeze Object Matte. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Freeze Object Matte. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, effect?, wait?}
     ///
@@ -206,7 +206,7 @@ extension EffectsEngine.ObjectMatteCommands {
         )
     }
 
-    /// Track Object Matte. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Track Object Matte. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, effect?, direction?: forward|backward|both, wait?: block until done} (a background job like Roto Brush propagation; roto.cancel stops it)
     ///
@@ -261,7 +261,7 @@ extension EffectsEngine.ObjectMatteCommands {
         )
     }
 
-    /// Object Matte Status. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Object Matte Status. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, effect?}: the job's progress, whether the instance is frozen, its frames and which are computed
     ///
@@ -310,7 +310,7 @@ extension EffectsEngine.ObjectMatteCommands {
         )
     }
 
-    /// Unfreeze Object Matte. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Unfreeze Object Matte. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, effect?}
     ///

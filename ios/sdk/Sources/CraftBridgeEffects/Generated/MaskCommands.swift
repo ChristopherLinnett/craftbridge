@@ -123,7 +123,7 @@ extension EffectsEngine.MaskCommands {
         )
     }
 
-    /// Add Mask Vertex. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Add Mask Vertex. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, mask, point: [x,y], in?, out?, index?}
     ///
@@ -190,7 +190,7 @@ extension EffectsEngine.MaskCommands {
         )
     }
 
-    /// Convert Vertex. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Convert Vertex. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, mask: uid (mask or shape Path item), index, smooth?}
     ///
@@ -242,7 +242,7 @@ extension EffectsEngine.MaskCommands {
         )
     }
 
-    /// Delete Mask Vertices. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Delete Mask Vertices. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {vertices?}
     ///
@@ -294,7 +294,7 @@ extension EffectsEngine.MaskCommands {
         )
     }
 
-    /// Add Vertex. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Add Vertex. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, mask: uid (mask or shape Path item), segment, t?: 0..1}
     ///
@@ -382,7 +382,7 @@ extension EffectsEngine.MaskCommands {
         )
     }
 
-    /// Apply Mask Interpolation. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Apply Mask Interpolation. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, mask?, times?: [from, to] (s; default the selected Mask Path keys), keyframeRate?: n|auto, keyframeFields?, linearVertexPaths?, bendingResistance? (0-100), quality? (0-100), addVertices?: n|false, addVerticesUnit?: pixels|total|percent, matchingMethod?: auto|curve|polyline, oneToOne?, firstVerticesMatch?}
     ///
@@ -488,7 +488,7 @@ extension EffectsEngine.MaskCommands {
         )
     }
 
-    /// Mask Interpolation Options. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Mask Interpolation Options. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {keyframeRate?: n|auto, keyframeFields?, linearVertexPaths?, bendingResistance?, quality?, addVertices?: n|false, addVerticesUnit?: pixels|total|percent, matchingMethod?: auto|curve|polyline, oneToOne?, firstVerticesMatch?}
     ///
@@ -564,7 +564,7 @@ extension EffectsEngine.MaskCommands {
         )
     }
 
-    /// Move Mask Vertices. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Move Mask Vertices. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {vertices?: [{layer, mask, index}], delta: [dx,dy], merge?}
     ///
@@ -628,7 +628,7 @@ extension EffectsEngine.MaskCommands {
         )
     }
 
-    /// New Mask from Points. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// New Mask from Points. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, vertices: [[x,y]…], inTangents?, outTangents?, closed?, mode?}
     ///
@@ -689,7 +689,7 @@ extension EffectsEngine.MaskCommands {
         )
     }
 
-    /// Remove Mask. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Remove Mask. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, mask}
     ///
@@ -735,7 +735,7 @@ extension EffectsEngine.MaskCommands {
         )
     }
 
-    /// Remove All Masks. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Remove All Masks. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?}
     ///
@@ -784,7 +784,7 @@ extension EffectsEngine.MaskCommands {
         )
     }
 
-    /// Select Mask Vertices. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Select Mask Vertices. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {vertices: [{layer, mask, index}], add?, toggle?}
     ///
@@ -839,7 +839,7 @@ extension EffectsEngine.MaskCommands {
         )
     }
 
-    /// Closed. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Closed. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, mask, closed?}
     ///
@@ -894,7 +894,7 @@ extension EffectsEngine.MaskCommands {
         )
     }
 
-    /// Set Mask Roundness. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Set Mask Roundness. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, mask, roundness (corner radius in px; 0 = square)}
     ///
@@ -961,7 +961,7 @@ extension EffectsEngine.MaskCommands {
         )
     }
 
-    /// Set Mask Vertex. The same step as a call of this command makes, for `run` or `engine.batch`: the same keys as the call, written the same way, with no call made.
+    /// Set Mask Vertex. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
     /// The engine describes its parameters as: {layer?, mask, index, point?, in?, out?, merge?}
     ///
