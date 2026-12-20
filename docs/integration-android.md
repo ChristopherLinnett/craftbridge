@@ -248,6 +248,10 @@ Everything the engine can refuse you with is a `CraftException`: bad parameters 
     host.exportIs(ExportState.Failed(failure.message.orEmpty()))
 ```
 
+## Testing on the host
+
+A binding's tests, or an app's, can hold their code to what the SDK answers with no emulator. The conformance runner's `--answers`, which `tools/answers.sh` builds and a CraftBridge release carries beside its libraries, makes each engine call through the native call `EffectsEngine.core.request` makes and answers it on a line: the reply `request` returns, or a refusal as the row of the `CraftException` it throws and that exception's `message`. [conformance/effects/README.md](../conformance/effects/README.md#answering-a-call-as-the-sdks-do) says what each line it reads and writes holds.
+
 ## When the app leaves the foreground
 
 An export longer than a few seconds needs a foreground service on Android — and, beside it, a partial wake lock: a service keeps the process alive but not the CPU awake. [background-exports.md](background-exports.md) holds the recipe.

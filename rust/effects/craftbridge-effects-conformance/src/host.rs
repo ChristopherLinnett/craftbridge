@@ -23,9 +23,10 @@ pub(crate) struct Plan {
     pub(crate) calls: Vec<Call>,
 }
 
-/// The variant of an error, as the plug-in's callers tell failures apart. Exhaustive, so a new kind is
-/// named here before the runner builds.
-fn kind(error: &CraftError) -> &'static str {
+/// The variant of an error, as the plug-in's callers tell failures apart, by the name the SDKs' error types
+/// give its row: what a step prints and what `--answers` answers. Exhaustive, so a new kind is named here
+/// before the runner builds.
+pub(crate) fn kind(error: &CraftError) -> &'static str {
     match error {
         CraftError::InvalidParams { .. } => "InvalidParams",
         CraftError::CommandFailed { .. } => "CommandFailed",
@@ -60,13 +61,13 @@ impl From<CraftError> for Unanswered {
 
 /// An object of these entries. `json!` would do, but its expansion calls `unwrap`, which the gate refuses
 /// everywhere outside a test.
-fn document<const N: usize>(entries: [(&str, Value); N]) -> Value {
+pub(crate) fn document<const N: usize>(entries: [(&str, Value); N]) -> Value {
     Value::Object(entries.into_iter().map(|(key, value)| (key.to_string(), value)).collect())
 }
 
 /// The folders of an app whose container is `container`: the working folders sit inside it, and the
 /// configuration folder is the one the environment names.
-fn folders(container: &Path, config: PathBuf, host: &Host) -> Folders {
+pub(crate) fn folders(container: &Path, config: PathBuf, host: &Host) -> Folders {
     Folders { config, plugins: host.plugins.as_ref().map(|folder| container.join(folder)), ..Folders::inside(container.to_path_buf(), ".") }
 }
 
