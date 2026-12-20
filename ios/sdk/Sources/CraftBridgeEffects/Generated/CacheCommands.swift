@@ -34,4 +34,20 @@ extension EffectsEngine.CacheCommands {
             extra: extra
         )
     }
+
+    /// Disk Cache Statistics. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func diskStatsStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "cache.diskStats",
+            [:],
+            extra: extra
+        )
+    }
 }

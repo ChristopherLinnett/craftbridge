@@ -146,6 +146,12 @@
     },
     {
       "kind": "method",
+      "name": "listen_for_tasks",
+      "namespace": "craftbridge_core_ffi",
+      "owner": "Engine"
+    },
+    {
+      "kind": "method",
       "name": "mcp",
       "namespace": "craftbridge_core_ffi",
       "owner": "Engine"
@@ -245,6 +251,12 @@
       "name": "progress",
       "namespace": "craftbridge_core_ffi",
       "owner": "ProgressListener"
+    },
+    {
+      "kind": "method",
+      "name": "told",
+      "namespace": "craftbridge_core_ffi",
+      "owner": "TaskListener"
     },
     {
       "kind": "function",

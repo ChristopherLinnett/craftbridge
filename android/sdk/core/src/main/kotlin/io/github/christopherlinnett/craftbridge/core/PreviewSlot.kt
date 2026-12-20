@@ -45,8 +45,9 @@ public class PreviewSlot internal constructor(
      * every call made after it — an attach of the same surface among them — finds the slot let go, and it takes its
      * turn as [PreviewTurn.IN_ORDER] does, behind a long job the engine runs. Closing again, or after
      * [Engine.detachPreview] with this handle, sends nothing. It never throws: an engine that has ended has let every
-     * slot go already. Closed inside a progress report, on the engine's own thread, which no call reaches the engine
-     * from, the detach is handed over from another thread, after this returns.
+     * slot go already. Closed inside a progress report or a task handler ([Engine.listenForTasks]), both run on the
+     * engine's own thread, which no call reaches the engine from, the detach is handed over from another thread,
+     * after this returns.
      */
     override fun close(): Unit = cleanable.clean()
 
@@ -73,8 +74,9 @@ internal class SlotRelease(
         // made after it.
         releasing.launch(start = CoroutineStart.UNDISPATCHED) {
             if (detachTaken()) return@launch
-            // The engine's own thread, a progress report's, is refused every call at once: on the pool's, the detach
-            // reaches the engine. After the engine's end it is refused again, and every slot is gone with the engine.
+            // The engine's own thread, a progress report's or a task handler's, is refused every call at once: on the
+            // pool's, the detach reaches the engine. After the engine's end it is refused again, and every slot is gone
+            // with the engine.
             yield()
             detachTaken()
         }

@@ -202,4 +202,142 @@ public class MaterialCommands internal constructor(
             "specularShininess" to specularShininess?.jsonValue,
             "metal" to metal?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Duplicate and Assign Material. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
+         *
+         * The engine describes its parameters as: {layers? (first = source)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layers The key `layers`: layers? (first = source)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun duplicateAssignStep(
+            vararg namedOnly: NamedArguments,
+            layers: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "material.duplicateAssign",
+                extra,
+                "layers" to layers?.jsonValue,
+            )
+
+        /**
+         * Reset Material. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {layers?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layers The key `layers`: layers?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun resetStep(
+            vararg namedOnly: NamedArguments,
+            layers: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "material.reset",
+                extra,
+                "layers" to layers?.jsonValue,
+            )
+
+        /**
+         * Reveal Material Source in Project. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun revealSourceStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "material.revealSource",
+                extra,
+                "layer" to layer?.jsonValue,
+            )
+
+        /**
+         * Material Options. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {layers?, time?, castsShadows?: off|on|only, acceptsShadows?: off|on|only,
+         *  acceptsLights?, appearsInReflections? (model and primitive layers), baseColor?, metallic?, roughness?, emissive? (primitive
+         *  layers; a model layer keeps its file's materials), lightTransmission?, ambient?, diffuse?, specularIntensity?,
+         *  specularShininess?, metal? (footage, solid, text, shape and precomp layers)}; a parameter none of the layers has is an error
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layers The key `layers`: layers?
+         * @param time The key `time`: time?
+         * @param castsShadows The key `castsShadows`: castsShadows?: off|on|only
+         * @param acceptsShadows The key `acceptsShadows`: acceptsShadows?: off|on|only
+         * @param acceptsLights The key `acceptsLights`: acceptsLights?
+         * @param appearsInReflections The key `appearsInReflections`: appearsInReflections? (model and primitive layers)
+         * @param baseColor The key `baseColor`: baseColor?
+         * @param metallic The key `metallic`: metallic?
+         * @param roughness The key `roughness`: roughness?
+         * @param emissive The key `emissive`: emissive? (primitive layers; a model layer keeps its file's materials)
+         * @param lightTransmission The key `lightTransmission`: lightTransmission?
+         * @param ambient The key `ambient`: ambient?
+         * @param diffuse The key `diffuse`: diffuse?
+         * @param specularIntensity The key `specularIntensity`: specularIntensity?
+         * @param specularShininess The key `specularShininess`: specularShininess?
+         * @param metal The key `metal`: metal? (footage, solid, text, shape and precomp layers)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setStep(
+            vararg namedOnly: NamedArguments,
+            layers: JSONValue? = null,
+            time: JSONValue? = null,
+            castsShadows: SetCastsShadows? = null,
+            acceptsShadows: SetAcceptsShadows? = null,
+            acceptsLights: JSONValue? = null,
+            appearsInReflections: JSONValue? = null,
+            baseColor: JSONValue? = null,
+            metallic: JSONValue? = null,
+            roughness: JSONValue? = null,
+            emissive: JSONValue? = null,
+            lightTransmission: JSONValue? = null,
+            ambient: JSONValue? = null,
+            diffuse: JSONValue? = null,
+            specularIntensity: JSONValue? = null,
+            specularShininess: JSONValue? = null,
+            metal: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "material.set",
+                extra,
+                "layers" to layers?.jsonValue,
+                "time" to time?.jsonValue,
+                "castsShadows" to castsShadows?.jsonValue,
+                "acceptsShadows" to acceptsShadows?.jsonValue,
+                "acceptsLights" to acceptsLights?.jsonValue,
+                "appearsInReflections" to appearsInReflections?.jsonValue,
+                "baseColor" to baseColor?.jsonValue,
+                "metallic" to metallic?.jsonValue,
+                "roughness" to roughness?.jsonValue,
+                "emissive" to emissive?.jsonValue,
+                "lightTransmission" to lightTransmission?.jsonValue,
+                "ambient" to ambient?.jsonValue,
+                "diffuse" to diffuse?.jsonValue,
+                "specularIntensity" to specularIntensity?.jsonValue,
+                "specularShininess" to specularShininess?.jsonValue,
+                "metal" to metal?.jsonValue,
+            )
+    }
 }

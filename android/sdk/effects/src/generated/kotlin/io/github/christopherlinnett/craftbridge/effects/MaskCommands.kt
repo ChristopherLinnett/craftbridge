@@ -588,4 +588,473 @@ public class MaskCommands internal constructor(
             "out" to out?.jsonValue,
             "merge" to merge?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Add Mask Vertex. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {layer?, mask, point: [x,y], in?, out?, index?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param mask The key `mask`: mask
+         * @param point The key `point`: point: [x,y]
+         * @param in The key `in`: in?
+         * @param out The key `out`: out?
+         * @param index The key `index`: index?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun addVertexStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            mask: JSONValue,
+            point: Vec2,
+            `in`: JSONValue? = null,
+            out: JSONValue? = null,
+            index: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "mask.addVertex",
+                extra,
+                "layer" to layer?.jsonValue,
+                "mask" to mask.jsonValue,
+                "point" to point.jsonValue,
+                "in" to `in`?.jsonValue,
+                "out" to out?.jsonValue,
+                "index" to index?.jsonValue,
+            )
+
+        /**
+         * Convert Vertex. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {layer?, mask: uid (mask or shape Path item), index, smooth?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param mask The key `mask`: mask: uid (mask or shape Path item)
+         * @param index The key `index`: index
+         * @param smooth The key `smooth`: smooth?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun convertVertexStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            mask: JSONValue,
+            index: JSONValue,
+            smooth: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "mask.convertVertex",
+                extra,
+                "layer" to layer?.jsonValue,
+                "mask" to mask.jsonValue,
+                "index" to index.jsonValue,
+                "smooth" to smooth?.jsonValue,
+            )
+
+        /**
+         * Delete Mask Vertices. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {vertices?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param vertices The key `vertices`: vertices?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun deleteVerticesStep(
+            vararg namedOnly: NamedArguments,
+            vertices: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "mask.deleteVertices",
+                extra,
+                "vertices" to vertices?.jsonValue,
+            )
+
+        /**
+         * Add Vertex. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {layer?, mask: uid (mask or shape Path item), segment, t?: 0..1}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param mask The key `mask`: mask: uid (mask or shape Path item)
+         * @param segment The key `segment`: segment
+         * @param t The key `t`: t?: 0..1
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun insertVertexStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            mask: JSONValue,
+            segment: JSONValue,
+            t: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "mask.insertVertex",
+                extra,
+                "layer" to layer?.jsonValue,
+                "mask" to mask.jsonValue,
+                "segment" to segment.jsonValue,
+                "t" to t?.jsonValue,
+            )
+
+        /**
+         * Apply Mask Interpolation. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
+         *
+         * The engine describes its parameters as: {layer?, mask?, times?: [from, to] (s; default the selected Mask Path keys),
+         *  keyframeRate?: n|auto, keyframeFields?, linearVertexPaths?, bendingResistance? (0-100), quality? (0-100), addVertices?:
+         *  n|false, addVerticesUnit?: pixels|total|percent, matchingMethod?: auto|curve|polyline, oneToOne?, firstVerticesMatch?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param mask The key `mask`: mask?
+         * @param times The key `times`: times?: [from, to] (s; default the selected Mask Path keys)
+         * @param keyframeRate The key `keyframeRate`: keyframeRate?: n|auto
+         * @param keyframeFields The key `keyframeFields`: keyframeFields?
+         * @param linearVertexPaths The key `linearVertexPaths`: linearVertexPaths?
+         * @param bendingResistance The key `bendingResistance`: bendingResistance? (0-100)
+         * @param quality The key `quality`: quality? (0-100)
+         * @param addVertices The key `addVertices`: addVertices?: n|false
+         * @param addVerticesUnit The key `addVerticesUnit`: addVerticesUnit?: pixels|total|percent
+         * @param matchingMethod The key `matchingMethod`: matchingMethod?: auto|curve|polyline
+         * @param oneToOne The key `oneToOne`: oneToOne?
+         * @param firstVerticesMatch The key `firstVerticesMatch`: firstVerticesMatch?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun interpolateStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            mask: JSONValue? = null,
+            times: JSONValue? = null,
+            keyframeRate: JSONValue? = null,
+            keyframeFields: JSONValue? = null,
+            linearVertexPaths: JSONValue? = null,
+            bendingResistance: Double? = null,
+            quality: Double? = null,
+            addVertices: JSONValue? = null,
+            addVerticesUnit: InterpolateAddVerticesUnit? = null,
+            matchingMethod: InterpolateMatchingMethod? = null,
+            oneToOne: JSONValue? = null,
+            firstVerticesMatch: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "mask.interpolate",
+                extra,
+                "layer" to layer?.jsonValue,
+                "mask" to mask?.jsonValue,
+                "times" to times?.jsonValue,
+                "keyframeRate" to keyframeRate?.jsonValue,
+                "keyframeFields" to keyframeFields?.jsonValue,
+                "linearVertexPaths" to linearVertexPaths?.jsonValue,
+                "bendingResistance" to bendingResistance?.jsonValue,
+                "quality" to quality?.jsonValue,
+                "addVertices" to addVertices?.jsonValue,
+                "addVerticesUnit" to addVerticesUnit?.jsonValue,
+                "matchingMethod" to matchingMethod?.jsonValue,
+                "oneToOne" to oneToOne?.jsonValue,
+                "firstVerticesMatch" to firstVerticesMatch?.jsonValue,
+            )
+
+        /**
+         * Mask Interpolation Options. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
+         *
+         * The engine describes its parameters as: {keyframeRate?: n|auto, keyframeFields?, linearVertexPaths?, bendingResistance?,
+         *  quality?, addVertices?: n|false, addVerticesUnit?: pixels|total|percent, matchingMethod?: auto|curve|polyline, oneToOne?,
+         *  firstVerticesMatch?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param keyframeRate The key `keyframeRate`: keyframeRate?: n|auto
+         * @param keyframeFields The key `keyframeFields`: keyframeFields?
+         * @param linearVertexPaths The key `linearVertexPaths`: linearVertexPaths?
+         * @param bendingResistance The key `bendingResistance`: bendingResistance?
+         * @param quality The key `quality`: quality?
+         * @param addVertices The key `addVertices`: addVertices?: n|false
+         * @param addVerticesUnit The key `addVerticesUnit`: addVerticesUnit?: pixels|total|percent
+         * @param matchingMethod The key `matchingMethod`: matchingMethod?: auto|curve|polyline
+         * @param oneToOne The key `oneToOne`: oneToOne?
+         * @param firstVerticesMatch The key `firstVerticesMatch`: firstVerticesMatch?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun interpolationOptionsStep(
+            vararg namedOnly: NamedArguments,
+            keyframeRate: JSONValue? = null,
+            keyframeFields: JSONValue? = null,
+            linearVertexPaths: JSONValue? = null,
+            bendingResistance: JSONValue? = null,
+            quality: JSONValue? = null,
+            addVertices: JSONValue? = null,
+            addVerticesUnit: InterpolationOptionsAddVerticesUnit? = null,
+            matchingMethod: InterpolationOptionsMatchingMethod? = null,
+            oneToOne: JSONValue? = null,
+            firstVerticesMatch: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "mask.interpolationOptions",
+                extra,
+                "keyframeRate" to keyframeRate?.jsonValue,
+                "keyframeFields" to keyframeFields?.jsonValue,
+                "linearVertexPaths" to linearVertexPaths?.jsonValue,
+                "bendingResistance" to bendingResistance?.jsonValue,
+                "quality" to quality?.jsonValue,
+                "addVertices" to addVertices?.jsonValue,
+                "addVerticesUnit" to addVerticesUnit?.jsonValue,
+                "matchingMethod" to matchingMethod?.jsonValue,
+                "oneToOne" to oneToOne?.jsonValue,
+                "firstVerticesMatch" to firstVerticesMatch?.jsonValue,
+            )
+
+        /**
+         * Move Mask Vertices. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {vertices?: [{layer, mask, index}], delta: [dx,dy], merge?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param vertices The key `vertices`: vertices?: [{layer, mask, index}]
+         * @param delta The key `delta`: delta: [dx,dy]
+         * @param merge The key `merge`: merge?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun moveVerticesStep(
+            vararg namedOnly: NamedArguments,
+            vertices: JSONValue? = null,
+            delta: JSONValue,
+            merge: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "mask.moveVertices",
+                extra,
+                "vertices" to vertices?.jsonValue,
+                "delta" to delta.jsonValue,
+                "merge" to merge?.jsonValue,
+            )
+
+        /**
+         * New Mask from Points. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {layer?, vertices: [[x,y]…], inTangents?, outTangents?, closed?, mode?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param vertices The key `vertices`: vertices: [[x,y]…]
+         * @param inTangents The key `inTangents`: inTangents?
+         * @param outTangents The key `outTangents`: outTangents?
+         * @param closed The key `closed`: closed?
+         * @param mode The key `mode`: mode?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun newStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            vertices: JSONValue,
+            inTangents: JSONValue? = null,
+            outTangents: JSONValue? = null,
+            closed: JSONValue? = null,
+            mode: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "mask.new",
+                extra,
+                "layer" to layer?.jsonValue,
+                "vertices" to vertices.jsonValue,
+                "inTangents" to inTangents?.jsonValue,
+                "outTangents" to outTangents?.jsonValue,
+                "closed" to closed?.jsonValue,
+                "mode" to mode?.jsonValue,
+            )
+
+        /**
+         * Remove Mask. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {layer?, mask}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param mask The key `mask`: mask
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun removeStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            mask: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "mask.remove",
+                extra,
+                "layer" to layer?.jsonValue,
+                "mask" to mask.jsonValue,
+            )
+
+        /**
+         * Remove All Masks. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {layer?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun removeAllStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "mask.removeAll",
+                extra,
+                "layer" to layer?.jsonValue,
+            )
+
+        /**
+         * Select Mask Vertices. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {vertices: [{layer, mask, index}], add?, toggle?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param vertices The key `vertices`: vertices: [{layer, mask, index}]
+         * @param add The key `add`: add?
+         * @param toggle The key `toggle`: toggle?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun selectVerticesStep(
+            vararg namedOnly: NamedArguments,
+            vertices: JSONValue,
+            add: JSONValue? = null,
+            toggle: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "mask.selectVertices",
+                extra,
+                "vertices" to vertices.jsonValue,
+                "add" to add?.jsonValue,
+                "toggle" to toggle?.jsonValue,
+            )
+
+        /**
+         * Closed. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, mask, closed?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param mask The key `mask`: mask
+         * @param closed The key `closed`: closed?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setClosedStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            mask: JSONValue,
+            closed: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "mask.setClosed",
+                extra,
+                "layer" to layer?.jsonValue,
+                "mask" to mask.jsonValue,
+                "closed" to closed?.jsonValue,
+            )
+
+        /**
+         * Set Mask Roundness. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {layer?, mask, roundness (corner radius in px; 0 = square)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param mask The key `mask`: mask
+         * @param roundness The key `roundness`: roundness (corner radius in px; 0 = square)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setRoundnessStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            mask: JSONValue,
+            roundness: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "mask.setRoundness",
+                extra,
+                "layer" to layer?.jsonValue,
+                "mask" to mask.jsonValue,
+                "roundness" to roundness.jsonValue,
+            )
+
+        /**
+         * Set Mask Vertex. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {layer?, mask, index, point?, in?, out?, merge?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param mask The key `mask`: mask
+         * @param index The key `index`: index
+         * @param point The key `point`: point?
+         * @param in The key `in`: in?
+         * @param out The key `out`: out?
+         * @param merge The key `merge`: merge?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setVertexStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            mask: JSONValue,
+            index: JSONValue,
+            point: JSONValue? = null,
+            `in`: JSONValue? = null,
+            out: JSONValue? = null,
+            merge: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "mask.setVertex",
+                extra,
+                "layer" to layer?.jsonValue,
+                "mask" to mask.jsonValue,
+                "index" to index.jsonValue,
+                "point" to point?.jsonValue,
+                "in" to `in`?.jsonValue,
+                "out" to out?.jsonValue,
+                "merge" to merge?.jsonValue,
+            )
+    }
 }

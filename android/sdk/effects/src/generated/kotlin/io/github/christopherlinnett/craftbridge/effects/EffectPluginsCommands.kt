@@ -58,4 +58,52 @@ public class EffectPluginsCommands internal constructor(
             "path" to path?.jsonValue,
             "folder" to folder?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * List Effect Plug-ins. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {} → {api, wasm, helpers, plugins: [{id, name, category, version, author, source,
+         *  params, error}]}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun listStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "effect.plugins.list",
+                extra,
+            )
+
+        /**
+         * Load Effect Plug-in. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {path (.wasm / .wat plug-in, WebAssembly ABI 1 or 2) | folder (loads every .wasm in
+         *  it)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param path The key `path`: path (.wasm / .wat plug-in, WebAssembly ABI 1 or 2) | folder (loads every .wasm in it)
+         * @param folder The key `folder`: path (.wasm / .wat plug-in, WebAssembly ABI 1 or 2) | folder (loads every .wasm in it)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun loadStep(
+            vararg namedOnly: NamedArguments,
+            path: JSONValue? = null,
+            folder: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "effect.plugins.load",
+                extra,
+                "path" to path?.jsonValue,
+                "folder" to folder?.jsonValue,
+            )
+    }
 }

@@ -74,6 +74,27 @@ extension EffectsEngine.MaterialCommands {
         )
     }
 
+    /// Duplicate and Assign Material. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers? (first = source)}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers? (first = source)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func duplicateAssignStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "material.duplicateAssign",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Reset Material.
     ///
     /// The engine describes its parameters as: {layers?}
@@ -96,6 +117,27 @@ extension EffectsEngine.MaterialCommands {
         )
     }
 
+    /// Reset Material. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func resetStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "material.reset",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Reveal Material Source in Project.
     ///
     /// The engine describes its parameters as: {layer?}
@@ -110,6 +152,27 @@ extension EffectsEngine.MaterialCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "material.revealSource",
+            [
+                "layer": layer?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Reveal Material Source in Project. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func revealSourceStep(
+        layer: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "material.revealSource",
             [
                 "layer": layer?.jsonValue
@@ -162,6 +225,72 @@ extension EffectsEngine.MaterialCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "material.set",
+            [
+                "layers": layers?.jsonValue,
+                "time": time?.jsonValue,
+                "castsShadows": castsShadows?.jsonValue,
+                "acceptsShadows": acceptsShadows?.jsonValue,
+                "acceptsLights": acceptsLights?.jsonValue,
+                "appearsInReflections": appearsInReflections?.jsonValue,
+                "baseColor": baseColor?.jsonValue,
+                "metallic": metallic?.jsonValue,
+                "roughness": roughness?.jsonValue,
+                "emissive": emissive?.jsonValue,
+                "lightTransmission": lightTransmission?.jsonValue,
+                "ambient": ambient?.jsonValue,
+                "diffuse": diffuse?.jsonValue,
+                "specularIntensity": specularIntensity?.jsonValue,
+                "specularShininess": specularShininess?.jsonValue,
+                "metal": metal?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Material Options. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?, time?, castsShadows?: off|on|only, acceptsShadows?: off|on|only, acceptsLights?, appearsInReflections? (model and primitive layers), baseColor?, metallic?, roughness?, emissive? (primitive layers; a model layer keeps its file's materials), lightTransmission?, ambient?, diffuse?, specularIntensity?, specularShininess?, metal? (footage, solid, text, shape and precomp layers)}; a parameter none of the layers has is an error
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - time: The key `time`: time?
+    ///   - castsShadows: The key `castsShadows`: castsShadows?: off|on|only
+    ///   - acceptsShadows: The key `acceptsShadows`: acceptsShadows?: off|on|only
+    ///   - acceptsLights: The key `acceptsLights`: acceptsLights?
+    ///   - appearsInReflections: The key `appearsInReflections`: appearsInReflections? (model and primitive layers)
+    ///   - baseColor: The key `baseColor`: baseColor?
+    ///   - metallic: The key `metallic`: metallic?
+    ///   - roughness: The key `roughness`: roughness?
+    ///   - emissive: The key `emissive`: emissive? (primitive layers; a model layer keeps its file's materials)
+    ///   - lightTransmission: The key `lightTransmission`: lightTransmission?
+    ///   - ambient: The key `ambient`: ambient?
+    ///   - diffuse: The key `diffuse`: diffuse?
+    ///   - specularIntensity: The key `specularIntensity`: specularIntensity?
+    ///   - specularShininess: The key `specularShininess`: specularShininess?
+    ///   - metal: The key `metal`: metal? (footage, solid, text, shape and precomp layers)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setStep(
+        layers: JSONValue? = nil,
+        time: JSONValue? = nil,
+        castsShadows: SetCastsShadows? = nil,
+        acceptsShadows: SetAcceptsShadows? = nil,
+        acceptsLights: JSONValue? = nil,
+        appearsInReflections: JSONValue? = nil,
+        baseColor: JSONValue? = nil,
+        metallic: JSONValue? = nil,
+        roughness: JSONValue? = nil,
+        emissive: JSONValue? = nil,
+        lightTransmission: JSONValue? = nil,
+        ambient: JSONValue? = nil,
+        diffuse: JSONValue? = nil,
+        specularIntensity: JSONValue? = nil,
+        specularShininess: JSONValue? = nil,
+        metal: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "material.set",
             [
                 "layers": layers?.jsonValue,

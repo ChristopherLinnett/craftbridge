@@ -1,6 +1,7 @@
 // Steps that reach an engine one at a time, in the order they were asked for.
 
 import CraftBridgeFFI
+import os
 
 /// How long a step whose calls of the engine do not wait gives the steps ahead of it to end before it asks the
 /// engine whether a long job holds them up: the engine's own progress beat. A step's ordinary work — an attach, a
@@ -15,7 +16,9 @@ package let busyBound = Duration.milliseconds(100)
 /// a step that remembers what it handed over would then remember what the engine did not take last.
 @MainActor
 package final class Turns {
-    private var last: Task<Void, Never>?
+    /// The end of every step handed in so far, which the next step waits for: behind a lock, since a place is
+    /// also taken from whatever thread ``reserve()`` is called on.
+    private nonisolated let last = OSAllocatedUnfairLock<Task<Void, Never>?>(initialState: nil)
 
     /// Turns with no step handed in yet.
     package nonisolated init() {}
@@ -55,7 +58,22 @@ package final class Turns {
 
     /// Waits until every step handed in so far has ended.
     package func settled() async {
-        await last?.value
+        await last.withLock { $0 }?.value
+    }
+
+    /// Takes a place in line at once, from any thread, for a step that runs later through the ticket's
+    /// ``Ticket/run(_:)``: every step handed in after this call waits for it, as for one handed in now. A step
+    /// whose place must be its caller's moment, not the moment its task runs, takes it so.
+    package nonisolated func reserve() -> Ticket {
+        let (ended, end) = AsyncStream<Void>.makeStream()
+        return last.withLock { last in
+            let before = last
+            last = Task {
+                await before?.value
+                for await _ in ended {}
+            }
+            return Ticket(ahead: before, end: end)
+        }
     }
 
     /// Hands `step` in behind every step handed in before it, giving it the last of them to wait for, and answers
@@ -64,11 +82,14 @@ package final class Turns {
     private func handIn<Answer: Sendable>(
         _ step: @escaping @MainActor (_ ahead: Task<Void, Never>?) async -> Answer
     ) async -> Answer {
-        let before = last
-        let mine = Task { await step(before) }
-        last = Task {
-            await before?.value
-            _ = await mine.value
+        let mine = last.withLock { last in
+            let before = last
+            let mine = Task { @MainActor in await step(before) }
+            last = Task {
+                await before?.value
+                _ = await mine.value
+            }
+            return mine
         }
         return await mine.value
     }
@@ -79,6 +100,30 @@ package final class Turns {
         while await !ending.ended(within: busyBound) {
             _ = try await engine.hasPreviewSurfaceWithTurn(turn: .unlessBusy)
         }
+    }
+}
+
+/// A place in line that ``Turns/reserve()`` took: the step that holds it runs once, once the steps ahead of it
+/// have ended, and the place is given up when it has, or when the ticket goes unused.
+package final class Ticket: Sendable {
+    private let ahead: Task<Void, Never>?
+    private let end: AsyncStream<Void>.Continuation
+
+    fileprivate init(ahead: Task<Void, Never>?, end: AsyncStream<Void>.Continuation) {
+        self.ahead = ahead
+        self.end = end
+    }
+
+    // A place never used would hold every step behind it for ever.
+    deinit { end.finish() }
+
+    /// Runs `step` once every step handed in before the place was taken has ended, gives the place up, and answers
+    /// what `step` answered or throws what it threw.
+    @MainActor
+    package func run<Answer: Sendable>(_ step: @MainActor () async throws -> Answer) async rethrows -> Answer {
+        await ahead?.value
+        defer { end.finish() }
+        return try await step()
     }
 }
 
