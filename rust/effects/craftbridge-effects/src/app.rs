@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use craftbridge_core::folders::Folders;
-use craftbridge_core::{CraftApp, CraftError, FrameBytes, GpuDevice, GpuFailure, PixelFormat, Platform, Result, Surface};
+use craftbridge_core::{CraftApp, CraftError, FrameBytes, GpuDevice, GpuFailure, PixelFormat, Platform, Result, Surface, TaskEvent};
 // The core and the engine both call their type `Confinement`: the core's carries the roots the app's
 // folders make, the engine's checks every access against those same roots. They meet in this file
 // alone, so the engine's is renamed here to keep the two apart.
@@ -18,6 +18,10 @@ use crate::requests::{self, RenderRequest};
 use crate::runner::{self, ListOutputs, Progress};
 use crate::shape::{Described, Shape, Takes};
 use crate::{files, fill, info, mcp, methods, orphans, plugins, properties, replay, session, templates, timings};
+
+/// How many records the session's job log keeps: `finish_task` drops the oldest past this many
+/// (`crates/engine/src/background/jobs.rs`:206-209 at the pin).
+const JOB_LOG_KEEPS: usize = 50;
 
 /// A hosted EffectCraft session: the MCP server built at construction, which owns the headless
 /// [`Backend`] and the confined session behind it (plan §19).
@@ -46,6 +50,9 @@ pub struct EffectCraftApp {
     hardware: HardwareChoice,
     /// The app's place in the iOS plug-in gate's folder list, held while the app lives (§19).
     _admission: plugins::Admission,
+    /// The id of the newest record of the session's job log [`CraftApp::tick`] has told of, so each is told
+    /// once: a task's id is the session's own count, never given twice.
+    last_told: Option<String>,
 }
 
 impl EffectCraftApp {
@@ -95,7 +102,15 @@ impl EffectCraftApp {
         let mut backend = Backend::headless(session);
         let confinement = EngineConfinement::new(roots.read_roots(), &[roots.write_root().to_path_buf()]).map_err(|error| CraftError::io(error.to_string()))?;
         session::confine(&mut backend, confinement);
-        Ok(Self { server: McpServer::new(backend), gpu_failure: None, display: None, staged: folders.staged.clone(), hardware, _admission: admission })
+        Ok(Self {
+            server: McpServer::new(backend),
+            gpu_failure: None,
+            display: None,
+            staged: folders.staged.clone(),
+            hardware,
+            _admission: admission,
+            last_told: None,
+        })
     }
 
     /// The parameters of a call this app answers, with a template the session may not write beside
@@ -296,6 +311,32 @@ impl CraftApp for EffectCraftApp {
             None => "the GPU was detached; renders run on the CPU".to_string(),
         });
     }
+
+    /// Do on the engine thread what EffectCraft asks of its frontend while a background task runs, which no
+    /// event loop of a phone's does (AD27): apply the tasks that have finished, as `jobs.list` does before it
+    /// answers; tell `told` of each record the job log gained since the last tick, as `jobs.list` lists it
+    /// under `finished`, whatever applied it (this poll, a call such as `jobs.list` or `jobs.wait`, a command
+    /// that waited for its task, the fill's own watch), after telling it once that tasks may have been missed
+    /// when the log passed the last record told; and answer whether a task still runs.
+    fn tick(&mut self, told: &mut dyn FnMut(TaskEvent)) -> bool {
+        let Some(session) = self.server.backend().session() else { return false };
+        session.poll_jobs();
+        // The log keeps only its newest records, so the last one told is found by its id; once it has left the
+        // log, every record there is newer. If the log is full then, records may have left it before any tick
+        // read them, and EffectCraft keeps no other: the listener is told so rather than hearing fewer.
+        let log = &session.job_log;
+        let told_at = self.last_told.as_ref().and_then(|last| log.iter().rposition(|record| &record.id == last));
+        if told_at.is_none() && log.len() >= JOB_LOG_KEEPS {
+            told(TaskEvent::Missed);
+        }
+        // A record holds text, numbers and the apply's own JSON, all of which serde writes, so none is skipped.
+        let new = log.iter().skip(told_at.map_or(0, |at| at + 1));
+        new.filter_map(|record| serde_json::to_value(record).ok()).map(TaskEvent::Landed).for_each(&mut *told);
+        if let Some(last) = log.last() {
+            self.last_told = Some(last.id.clone());
+        }
+        !session.tasks.is_empty()
+    }
 }
 
 /// The refusal of a name one entry point does not answer: true of any name in any build, since it says
@@ -314,8 +355,15 @@ fn not_answered<'a>(method: &str, entry: &str, answered: impl Iterator<Item = &'
 mod tests {
     use super::*;
     use crate::session::tests::Scratch;
-    use craftbridge_core::GpuChoice;
+    use craftbridge_core::{Engine, GpuChoice};
     use serde_json::json;
+    use std::collections::BTreeMap;
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    /// How long a test waits for what must come before it fails rather than hangs: a bound on a failure,
+    /// never a timing a passing test depends on.
+    const DEADLINE: Duration = Duration::from_secs(30);
 
     /// Every progress method's render request is found where the method reads it, so the hardware choice
     /// is read from the request the method renders and from nothing else in its parameters.
@@ -442,5 +490,170 @@ mod tests {
         let refused = app.request_with_progress("export", json!({"output": out, "format": "png"}), &mut |_, _, _| true, &mut |_| Ok(())).unwrap_err();
         assert_eq!(seen.load(Ordering::SeqCst), 1, "the export reached the wrapper once");
         assert!(refused.to_string().contains("the wrapper answers"), "{refused}");
+    }
+
+    /// An engine over `app`, and the channel its listener hands each event it is told to, with the moment it
+    /// was told.
+    fn telling(app: EffectCraftApp) -> (Engine, mpsc::Receiver<(Instant, TaskEvent)>) {
+        let engine = Engine::start(app, GpuChoice::CpuOnly).expect("the engine starts");
+        let (told, heard) = mpsc::channel();
+        engine.listen_for_tasks(Some(Box::new(move |event| drop(told.send((Instant::now(), event)))))).expect("the listener is set");
+        (engine, heard)
+    }
+
+    /// The record of the task `event` tells of; any other event fails the test.
+    fn record_of(event: TaskEvent) -> Value {
+        match event {
+            TaskEvent::Landed(record) => record,
+            TaskEvent::Missed => panic!("tasks were said to be missed where one landed"),
+        }
+    }
+
+    /// The fixture photo copied into the container under `name`, as an app's picker would hand it over.
+    fn photo(scratch: &Scratch, name: &str) -> PathBuf {
+        let photo = scratch.folders.container.join(name);
+        std::fs::copy(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../conformance/effects/fixtures/photo.png"), &photo).expect("the fixture is copied");
+        photo
+    }
+
+    /// The command that imports `photo` in the background, as `exec` and each step of a `run` take it.
+    fn import_in_the_background(photo: &Path) -> Value {
+        json!({"command": "file.import", "params": {"paths": [photo], "background": true}})
+    }
+
+    /// A background import followed by no call lands by itself: the listener hears its one `done` record,
+    /// `get_project` lists the file, and `jobs.list` lists the record told under `finished`. How soon after the
+    /// task finishes is the next test's to pin, since the engine records no moment an import's work ended.
+    #[test]
+    fn a_background_import_lands_with_no_call_and_is_told_once() {
+        let scratch = Scratch::new(false, None);
+        let app = scratch.app(Platform::Host);
+        let photo = photo(&scratch, "photo.png");
+        let (engine, heard) = telling(app);
+        let started = engine.request("exec", import_in_the_background(&photo)).expect("the import starts");
+        let record = record_of(heard.recv_timeout(DEADLINE).expect("the import was never told").1);
+        assert_eq!((record.get("id"), record.get("status")), (started.get("job"), Some(&json!("done"))), "{record}");
+        let get_project = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "get_project", "arguments": {}}});
+        let project = engine.mcp(&get_project.to_string()).expect("get_project answers").unwrap_or_default();
+        assert!(project.contains("photo.png"), "get_project does not list the file: {project}");
+        let jobs = engine.request("exec", json!({"command": "jobs.list"})).expect("jobs.list answers");
+        assert_eq!(jobs.get("finished"), Some(&json!([record])), "jobs.list lists the record told");
+        assert!(heard.try_recv().is_err(), "the import was told twice");
+    }
+
+    /// A task is told within 200 ms of its work ending, with no call. The task is the session's own, run as an
+    /// import's is, and its work notes the moment it ends, just before the session marks it finished: the
+    /// engine records no such moment itself (a task's state keeps only whether it finished,
+    /// `crates/engine/src/background/jobs.rs`:30-38 at the pin, and a record's `seconds` is read as the task is
+    /// applied, `:196`), so the time is measured from the work's end, which comes first.
+    #[test]
+    fn a_task_is_told_within_200_ms_of_its_work_ending() {
+        let scratch = Scratch::new(false, None);
+        let mut app = scratch.app(Platform::Host);
+        let session = app.server.backend().session().expect("a headless session");
+        let (go, waiting) = mpsc::channel::<()>();
+        let (ending, ended) = mpsc::channel();
+        let work = move |_: &effectcraft_engine::jobs::TaskCtl| {
+            waiting.recv().map_err(|_| "the test went away".to_string())?;
+            let _ = ending.send(Instant::now());
+            let apply: effectcraft_engine::jobs::Apply = Box::new(|_| Ok(json!({})));
+            Ok(apply)
+        };
+        let started = session.spawn_task("probe", "Lands", false, work).expect("a task starts");
+        let (_engine, heard) = telling(app);
+        go.send(()).expect("the task waits for the test");
+        let ended = ended.recv_timeout(DEADLINE).expect("the work never ended");
+        let (told, event) = heard.recv_timeout(DEADLINE).expect("the task was never told");
+        assert!(told - ended <= Duration::from_millis(200), "the task was told {:?} after its work ended", told - ended);
+        let record = record_of(event);
+        assert_eq!((record.get("id"), record.get("status")), (started.get("job"), Some(&json!("done"))), "{record}");
+    }
+
+    /// A failed task is told with its message, and a cancelled one as cancelled, each once. One poll applies the
+    /// tasks it finds finished in the order they started (`poll_jobs`, `crates/engine/src/background/jobs.rs`:214-221
+    /// at the pin), but these two may finish in different polls, so their records are compared by task.
+    #[test]
+    fn a_failed_and_a_cancelled_task_are_each_told_once() {
+        let scratch = Scratch::new(false, None);
+        let mut app = scratch.app(Platform::Host);
+        let session = app.server.backend().session().expect("a headless session");
+        let fails = session.spawn_task("probe", "Fails", false, |_| Err("no such file".to_string())).expect("a task starts");
+        let waits = |task: &effectcraft_engine::jobs::TaskCtl| {
+            while !task.cancelled() {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            Err("stopped".to_string())
+        };
+        let cancelled = session.spawn_task("probe", "Waits", false, waits).expect("a task starts");
+        let (engine, heard) = telling(app);
+        engine.request("exec", json!({"command": "jobs.cancel", "params": {"job": cancelled["job"]}})).expect("jobs.cancel answers");
+        let ends: BTreeMap<String, (Value, Value)> = (0..2)
+            .map(|_| {
+                let record = record_of(heard.recv_timeout(DEADLINE).expect("a task was never told").1);
+                (record["id"].to_string(), (record["status"].clone(), record["message"].clone()))
+            })
+            .collect();
+        let expected = BTreeMap::from([
+            (fails["job"].to_string(), (json!("failed"), json!("no such file"))),
+            (cancelled["job"].to_string(), (json!("cancelled"), json!(""))),
+        ]);
+        assert_eq!(ends, expected);
+        engine.request("exec", json!({"command": "jobs.list"})).expect("jobs.list answers");
+        assert!(heard.try_recv().is_err(), "a task was told twice");
+    }
+
+    /// More tasks land between two ticks than the job log keeps: the listener is told once that tasks may have
+    /// been missed, before the records the log kept, each told once and in the log's order, as `jobs.list` lists
+    /// them. A burst the log has room for past the record told last is all told, with nothing said missed. Each
+    /// burst is one `run` of background imports ended by `jobs.wait`, so its tasks all land in that call and
+    /// the tick after it reads them.
+    #[test]
+    fn a_burst_past_the_job_log_is_told_as_missed_once_before_the_records_it_kept() {
+        let scratch = Scratch::new(false, None);
+        let app = scratch.app(Platform::Host);
+        let (engine, heard) = telling(app);
+        let mut named = 0..;
+        let mut burst = |imports: usize| {
+            let imports = named.by_ref().take(imports).map(|n| import_in_the_background(&photo(&scratch, &format!("photo-{n}.png"))));
+            let steps: Vec<Value> = imports.chain([json!({"command": "jobs.wait"})]).collect();
+            engine.request("run", json!({ "steps": steps })).expect("the run answers");
+            // Answered after the tick that followed the run, so the listener has heard what it will of it.
+            let jobs = engine.request("exec", json!({"command": "jobs.list"})).expect("jobs.list answers");
+            let kept: Vec<TaskEvent> = jobs["finished"].as_array().cloned().unwrap_or_default().into_iter().map(TaskEvent::Landed).collect();
+            (heard.try_iter().map(|(_, event)| event).collect::<Vec<_>>(), kept)
+        };
+        let (told, kept) = burst(1);
+        assert_eq!(told, kept, "the first task was told");
+        let (told, kept) = burst(JOB_LOG_KEEPS - 1);
+        assert_eq!(told, kept.get(1..).unwrap_or_default(), "a burst the log had room for was told whole");
+        let (told, kept) = burst(JOB_LOG_KEEPS + 1);
+        let expected: Vec<TaskEvent> = std::iter::once(TaskEvent::Missed).chain(kept).collect();
+        assert_eq!(told, expected, "a burst past the log was told as missed, once, before the records it kept");
+    }
+
+    /// A first read that finds the log already full is told tasks may have been missed too, once, before the
+    /// records it kept. As many tasks landed since the listener was set as the log keeps, and a full log
+    /// cannot tell that burst from a bigger one whose oldest record left before the read: what may have gone
+    /// untold is what the listener is told of, and nothing more. No tick read between: the burst is one `run`
+    /// ended by `jobs.wait`, its records applied as the run answers, so the tick after that call is the first.
+    #[test]
+    fn a_first_read_of_a_full_log_is_told_as_missed_once_before_the_records_it_kept() {
+        let scratch = Scratch::new(false, None);
+        let app = scratch.app(Platform::Host);
+        let (engine, heard) = telling(app);
+        let steps: Vec<Value> = (0..JOB_LOG_KEEPS)
+            .map(|n| import_in_the_background(&photo(&scratch, &format!("photo-first-{n}.png"))))
+            .chain([json!({"command": "jobs.wait"})])
+            .collect();
+        engine.request("run", json!({ "steps": steps })).expect("the run answers");
+        // The run answers after the tick that followed it, so the listener has heard all it will of the burst.
+        let jobs = engine.request("exec", json!({"command": "jobs.list"})).expect("jobs.list answers");
+        let filled = jobs["finished"].as_array().cloned().unwrap_or_default();
+        assert_eq!(filled.len(), JOB_LOG_KEEPS, "the burst filled the log");
+        let kept: Vec<TaskEvent> = filled.into_iter().map(TaskEvent::Landed).collect();
+        let told: Vec<TaskEvent> = heard.try_iter().map(|(_, event)| event).collect();
+        let expected: Vec<TaskEvent> = std::iter::once(TaskEvent::Missed).chain(kept).collect();
+        assert_eq!(told, expected, "a full log read first was told as missed once, before the records it kept");
+        assert!(heard.try_recv().is_err(), "the first read said missed twice over");
     }
 }
