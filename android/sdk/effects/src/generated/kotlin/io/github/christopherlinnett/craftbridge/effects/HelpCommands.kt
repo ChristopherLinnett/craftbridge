@@ -371,4 +371,273 @@ public class HelpCommands internal constructor(
             "help.website",
             extra,
         )
+
+    public companion object {
+        /**
+         * EffectCraft Home Page. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun appPageStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "help.appPage",
+                extra,
+            )
+
+        /**
+         * Join the ArtCraft Discord. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun discordStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "help.discord",
+                extra,
+            )
+
+        /**
+         * EffectCraft Help. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {page?: help|scripting|expressions|effects|agents}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param page The key `page`: page?: help|scripting|expressions|effects|agents
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun docsStep(
+            vararg namedOnly: NamedArguments,
+            page: DocsPage? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "help.docs",
+                extra,
+                "page" to page?.jsonValue,
+            )
+
+        /**
+         * Enable Logging. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {on?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param on The key `on`: on?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun enableLoggingStep(
+            vararg namedOnly: NamedArguments,
+            on: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "help.enableLogging",
+                extra,
+                "on" to on?.jsonValue,
+            )
+
+        /**
+         * Save Bug Repro. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {path? (default: Repros in the settings folder)} → {path, steps}: the steps since the
+         *  project was opened, for a bug report (commands and parameters only)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param path The key `path`: path? (default: Repros in the settings folder)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun exportReproStep(
+            vararg namedOnly: NamedArguments,
+            path: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "help.exportRepro",
+                extra,
+                "path" to path?.jsonValue,
+            )
+
+        /**
+         * EffectCraft on GitHub. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun githubStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "help.github",
+                extra,
+            )
+
+        /**
+         * In-App Tutorials. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {} → the Home screen's Learn tab
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun inAppTutorialsStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "help.inAppTutorials",
+                extra,
+            )
+
+        /**
+         * Online Tutorials. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun onlineTutorialsStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "help.onlineTutorials",
+                extra,
+            )
+
+        /**
+         * Provide Feedback. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun reportIssueStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "help.reportIssue",
+                extra,
+            )
+
+        /**
+         * Other ArtCraft Apps. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {app: photocraft|vectorcraft|filmcraft|lightcraft|pdfcraft|designcraft, kind?:
+         *  page|github}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param app The key `app`: app: photocraft|vectorcraft|filmcraft|lightcraft|pdfcraft|designcraft
+         * @param kind The key `kind`: kind?: page|github
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun siblingStep(
+            vararg namedOnly: NamedArguments,
+            app: SiblingApp,
+            kind: SiblingKind? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "help.sibling",
+                extra,
+                "app" to app.jsonValue,
+                "kind" to kind?.jsonValue,
+            )
+
+        /**
+         * System Information. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun systemInfoStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "help.systemInfo",
+                extra,
+            )
+
+        /**
+         * System Compatibility Report. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
+         *
+         * The engine describes its parameters as: {quiet?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param quiet The key `quiet`: quiet?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun systemReportStep(
+            vararg namedOnly: NamedArguments,
+            quiet: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "help.systemReport",
+                extra,
+                "quiet" to quiet?.jsonValue,
+            )
+
+        /**
+         * ArtCraft Website. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun websiteStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "help.website",
+                extra,
+            )
+    }
 }

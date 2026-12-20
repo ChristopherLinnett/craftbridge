@@ -48,4 +48,41 @@ public class MotionCommands internal constructor(
             "captureSpeed" to captureSpeed?.jsonValue,
             "smoothing" to smoothing?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Motion Sketch. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {layer?, points: [[t, x, y]…] (t = capture seconds) | [[x, y]…] (one per frame),
+         *  start? (s, default current time), captureSpeed? (%, 100), smoothing? (px, 1)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param points The key `points`: points: [[t, x, y]…] (t = capture seconds) | [[x, y]…] (one per frame)
+         * @param start The key `start`: start? (s, default current time)
+         * @param captureSpeed The key `captureSpeed`: captureSpeed? (%, 100)
+         * @param smoothing The key `smoothing`: smoothing? (px, 1)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun sketchStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            points: JSONValue,
+            start: JSONValue? = null,
+            captureSpeed: JSONValue? = null,
+            smoothing: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "motion.sketch",
+                extra,
+                "layer" to layer?.jsonValue,
+                "points" to points.jsonValue,
+                "start" to start?.jsonValue,
+                "captureSpeed" to captureSpeed?.jsonValue,
+                "smoothing" to smoothing?.jsonValue,
+            )
+    }
 }

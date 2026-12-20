@@ -733,6 +733,162 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
+    /// Add to Render Queue. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?: id|name, comps?: [id|name, …] (one item each, one undo step), template?: Render Settings template, format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff, output?: path|template, log?: errorsOnly|plusSettings|plusPerFrameInfo, quality?: best|draft|1-100 (jpeg, webm), resolution?: full|half|third|quarter|scale, proxyUse?, effects?, solo?, guideLayers?, colorDepth?, frameBlending?, fieldRender?, pulldown?, motionBlur?, timeSpan?: workArea|comp|custom, start?: s, end?: s, duration?: s, frameRate?: fps|null, skipExisting?: bool, storageOverflow?: bool, channels?: rgb|rgba|alpha, color?, bitrate?: kbps, webmBitrate?, keyframeInterval?, proresProfile?, exrCompression?, exrBitDepth?, profile?, level?, rateControl?, webmCodec?, audioBitrate?, opusApplication?, crop?, resize?, includeProjectLink?, audio?: auto|on|off, sampleRate?, audioChannels?, audioFormat?, loop?: bool (values as in setRenderSettings / setOutputModule)}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?: id|name
+    ///   - comps: The key `comps`: comps?: [id|name, …] (one item each, one undo step)
+    ///   - template: The key `template`: template?: Render Settings template
+    ///   - format: The key `format`: format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff
+    ///   - output: The key `output`: output?: path|template
+    ///   - log: The key `log`: log?: errorsOnly|plusSettings|plusPerFrameInfo
+    ///   - quality: The key `quality`: quality?: best|draft|1-100 (jpeg, webm)
+    ///   - resolution: The key `resolution`: resolution?: full|half|third|quarter|scale
+    ///   - proxyUse: The key `proxyUse`: proxyUse?
+    ///   - effects: The key `effects`: effects?
+    ///   - solo: The key `solo`: solo?
+    ///   - guideLayers: The key `guideLayers`: guideLayers?
+    ///   - colorDepth: The key `colorDepth`: colorDepth?
+    ///   - frameBlending: The key `frameBlending`: frameBlending?
+    ///   - fieldRender: The key `fieldRender`: fieldRender?
+    ///   - pulldown: The key `pulldown`: pulldown?
+    ///   - motionBlur: The key `motionBlur`: motionBlur?
+    ///   - timeSpan: The key `timeSpan`: timeSpan?: workArea|comp|custom
+    ///   - start: The key `start`: start?: s
+    ///   - end: The key `end`: end?: s
+    ///   - duration: The key `duration`: duration?: s
+    ///   - frameRate: The key `frameRate`: frameRate?: fps|null
+    ///   - skipExisting: The key `skipExisting`: skipExisting?: bool
+    ///   - storageOverflow: The key `storageOverflow`: storageOverflow?: bool
+    ///   - channels: The key `channels`: channels?: rgb|rgba|alpha
+    ///   - color: The key `color`: color?
+    ///   - bitrate: The key `bitrate`: bitrate?: kbps
+    ///   - webmBitrate: The key `webmBitrate`: webmBitrate?
+    ///   - keyframeInterval: The key `keyframeInterval`: keyframeInterval?
+    ///   - proresProfile: The key `proresProfile`: proresProfile?
+    ///   - exrCompression: The key `exrCompression`: exrCompression?
+    ///   - exrBitDepth: The key `exrBitDepth`: exrBitDepth?
+    ///   - profile: The key `profile`: profile?
+    ///   - level: The key `level`: level?
+    ///   - rateControl: The key `rateControl`: rateControl?
+    ///   - webmCodec: The key `webmCodec`: webmCodec?
+    ///   - audioBitrate: The key `audioBitrate`: audioBitrate?
+    ///   - opusApplication: The key `opusApplication`: opusApplication?
+    ///   - crop: The key `crop`: crop?
+    ///   - resize: The key `resize`: resize?
+    ///   - includeProjectLink: The key `includeProjectLink`: includeProjectLink?
+    ///   - audio: The key `audio`: audio?: auto|on|off
+    ///   - sampleRate: The key `sampleRate`: sampleRate?
+    ///   - audioChannels: The key `audioChannels`: audioChannels?
+    ///   - audioFormat: The key `audioFormat`: audioFormat?
+    ///   - loop: The key `loop`: loop?: bool (values as in setRenderSettings / setOutputModule)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func addStep(
+        comp: ItemReference? = nil,
+        comps: JSONValue? = nil,
+        template: JSONValue? = nil,
+        format: AddFormat? = nil,
+        output: JSONValue? = nil,
+        log: AddLog? = nil,
+        quality: JSONValue? = nil,
+        resolution: JSONValue? = nil,
+        proxyUse: JSONValue? = nil,
+        effects: JSONValue? = nil,
+        solo: JSONValue? = nil,
+        guideLayers: JSONValue? = nil,
+        colorDepth: JSONValue? = nil,
+        frameBlending: JSONValue? = nil,
+        fieldRender: JSONValue? = nil,
+        pulldown: JSONValue? = nil,
+        motionBlur: JSONValue? = nil,
+        timeSpan: AddTimeSpan? = nil,
+        start: Double? = nil,
+        end: Double? = nil,
+        duration: Double? = nil,
+        frameRate: JSONValue? = nil,
+        skipExisting: Bool? = nil,
+        storageOverflow: Bool? = nil,
+        channels: AddChannels? = nil,
+        color: JSONValue? = nil,
+        bitrate: JSONValue? = nil,
+        webmBitrate: JSONValue? = nil,
+        keyframeInterval: JSONValue? = nil,
+        proresProfile: JSONValue? = nil,
+        exrCompression: JSONValue? = nil,
+        exrBitDepth: JSONValue? = nil,
+        profile: JSONValue? = nil,
+        level: JSONValue? = nil,
+        rateControl: JSONValue? = nil,
+        webmCodec: JSONValue? = nil,
+        audioBitrate: JSONValue? = nil,
+        opusApplication: JSONValue? = nil,
+        crop: JSONValue? = nil,
+        resize: JSONValue? = nil,
+        includeProjectLink: JSONValue? = nil,
+        audio: AddAudio? = nil,
+        sampleRate: JSONValue? = nil,
+        audioChannels: JSONValue? = nil,
+        audioFormat: JSONValue? = nil,
+        loop: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "renderQueue.add",
+            [
+                "comp": comp?.jsonValue,
+                "comps": comps?.jsonValue,
+                "template": template?.jsonValue,
+                "format": format?.jsonValue,
+                "output": output?.jsonValue,
+                "log": log?.jsonValue,
+                "quality": quality?.jsonValue,
+                "resolution": resolution?.jsonValue,
+                "proxyUse": proxyUse?.jsonValue,
+                "effects": effects?.jsonValue,
+                "solo": solo?.jsonValue,
+                "guideLayers": guideLayers?.jsonValue,
+                "colorDepth": colorDepth?.jsonValue,
+                "frameBlending": frameBlending?.jsonValue,
+                "fieldRender": fieldRender?.jsonValue,
+                "pulldown": pulldown?.jsonValue,
+                "motionBlur": motionBlur?.jsonValue,
+                "timeSpan": timeSpan?.jsonValue,
+                "start": start?.jsonValue,
+                "end": end?.jsonValue,
+                "duration": duration?.jsonValue,
+                "frameRate": frameRate?.jsonValue,
+                "skipExisting": skipExisting?.jsonValue,
+                "storageOverflow": storageOverflow?.jsonValue,
+                "channels": channels?.jsonValue,
+                "color": color?.jsonValue,
+                "bitrate": bitrate?.jsonValue,
+                "webmBitrate": webmBitrate?.jsonValue,
+                "keyframeInterval": keyframeInterval?.jsonValue,
+                "proresProfile": proresProfile?.jsonValue,
+                "exrCompression": exrCompression?.jsonValue,
+                "exrBitDepth": exrBitDepth?.jsonValue,
+                "profile": profile?.jsonValue,
+                "level": level?.jsonValue,
+                "rateControl": rateControl?.jsonValue,
+                "webmCodec": webmCodec?.jsonValue,
+                "audioBitrate": audioBitrate?.jsonValue,
+                "opusApplication": opusApplication?.jsonValue,
+                "crop": crop?.jsonValue,
+                "resize": resize?.jsonValue,
+                "includeProjectLink": includeProjectLink?.jsonValue,
+                "audio": audio?.jsonValue,
+                "sampleRate": sampleRate?.jsonValue,
+                "audioChannels": audioChannels?.jsonValue,
+                "audioFormat": audioFormat?.jsonValue,
+                "loop": loop?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Apply Template.
     ///
     /// The engine describes its parameters as: {item?|index?|items?: [id, …], renderSettings?: template name, outputModule?: template name, module?: n}
@@ -757,6 +913,42 @@ extension EffectsEngine.RenderQueueCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "renderQueue.applyTemplate",
+            [
+                "item": item?.jsonValue,
+                "index": index?.jsonValue,
+                "items": items?.jsonValue,
+                "renderSettings": renderSettings?.jsonValue,
+                "outputModule": outputModule?.jsonValue,
+                "module": module?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Apply Template. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {item?|index?|items?: [id, …], renderSettings?: template name, outputModule?: template name, module?: n}
+    ///
+    /// - Parameters:
+    ///   - item: The key `item`: item?|index?|items?: [id, …]
+    ///   - index: The key `index`: item?|index?|items?: [id, …]
+    ///   - items: The key `items`: item?|index?|items?: [id, …]
+    ///   - renderSettings: The key `renderSettings`: renderSettings?: template name
+    ///   - outputModule: The key `outputModule`: outputModule?: template name
+    ///   - module: The key `module`: module?: n
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func applyTemplateStep(
+        item: JSONValue? = nil,
+        index: JSONValue? = nil,
+        items: JSONValue? = nil,
+        renderSettings: JSONValue? = nil,
+        outputModule: JSONValue? = nil,
+        module: Double? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "renderQueue.applyTemplate",
             [
                 "item": item?.jsonValue,
@@ -795,6 +987,30 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
+    /// Delete Template. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {kind: renderSettings|outputModule, name}
+    ///
+    /// - Parameters:
+    ///   - kind: The key `kind`: kind: renderSettings|outputModule
+    ///   - name: The key `name`: name
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func deleteTemplateStep(
+        kind: DeleteTemplateKind,
+        name: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "renderQueue.deleteTemplate",
+            [
+                "kind": kind.jsonValue,
+                "name": name.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Duplicate Render Item.
     ///
     /// The engine describes its parameters as: {item?|index?}
@@ -811,6 +1027,30 @@ extension EffectsEngine.RenderQueueCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "renderQueue.duplicate",
+            [
+                "item": item?.jsonValue,
+                "index": index?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Duplicate Render Item. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {item?|index?}
+    ///
+    /// - Parameters:
+    ///   - item: The key `item`: item?|index?
+    ///   - index: The key `index`: item?|index?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func duplicateStep(
+        item: JSONValue? = nil,
+        index: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "renderQueue.duplicate",
             [
                 "item": item?.jsonValue,
@@ -837,6 +1077,22 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
+    /// Output Formats. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func formatsStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "renderQueue.formats",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Render Queue Items.
     ///
     /// The engine describes its parameters as: {}
@@ -848,6 +1104,22 @@ extension EffectsEngine.RenderQueueCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "renderQueue.list",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Render Queue Items. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func listStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "renderQueue.list",
             [:],
             extra: extra
@@ -885,6 +1157,36 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
+    /// Move in Render Queue. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {item?|index?|items?: [id, …], to: n (1-based; the moved items stay together)}
+    ///
+    /// - Parameters:
+    ///   - item: The key `item`: item?|index?|items?: [id, …]
+    ///   - index: The key `index`: item?|index?|items?: [id, …]
+    ///   - items: The key `items`: item?|index?|items?: [id, …]
+    ///   - to: The key `to`: to: n (1-based; the moved items stay together)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func moveStep(
+        item: JSONValue? = nil,
+        index: JSONValue? = nil,
+        items: JSONValue? = nil,
+        to: Double,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "renderQueue.move",
+            [
+                "item": item?.jsonValue,
+                "index": index?.jsonValue,
+                "items": items?.jsonValue,
+                "to": to.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Render Queue Progress.
     ///
     /// The engine describes its parameters as: {}
@@ -896,6 +1198,22 @@ extension EffectsEngine.RenderQueueCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "renderQueue.progress",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Render Queue Progress. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func progressStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "renderQueue.progress",
             [:],
             extra: extra
@@ -920,6 +1238,33 @@ extension EffectsEngine.RenderQueueCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "renderQueue.remove",
+            [
+                "item": item?.jsonValue,
+                "index": index?.jsonValue,
+                "items": items?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Remove from Render Queue. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {item?: id, index?: n, items?: [id, …]}
+    ///
+    /// - Parameters:
+    ///   - item: The key `item`: item?: id
+    ///   - index: The key `index`: index?: n
+    ///   - items: The key `items`: items?: [id, …]
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func removeStep(
+        item: JSONValue? = nil,
+        index: Double? = nil,
+        items: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "renderQueue.remove",
             [
                 "item": item?.jsonValue,
@@ -970,6 +1315,45 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
+    /// Save Template. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {kind: renderSettings|outputModule, name, item?|index? (save from this item), from?: template to copy, module?, params?: {setRenderSettings / setOutputModule keys}}
+    ///
+    /// - Parameters:
+    ///   - kind: The key `kind`: kind: renderSettings|outputModule
+    ///   - name: The key `name`: name
+    ///   - item: The key `item`: item?|index? (save from this item)
+    ///   - index: The key `index`: item?|index? (save from this item)
+    ///   - from: The key `from`: from?: template to copy
+    ///   - module: The key `module`: module?
+    ///   - params: The key `params`: params?: {setRenderSettings / setOutputModule keys}
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func saveTemplateStep(
+        kind: SaveTemplateKind,
+        name: JSONValue,
+        item: JSONValue? = nil,
+        index: JSONValue? = nil,
+        from: JSONValue? = nil,
+        module: JSONValue? = nil,
+        params: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "renderQueue.saveTemplate",
+            [
+                "kind": kind.jsonValue,
+                "name": name.jsonValue,
+                "item": item?.jsonValue,
+                "index": index?.jsonValue,
+                "from": from?.jsonValue,
+                "module": module?.jsonValue,
+                "params": params?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Render Queue: Log.
     ///
     /// The engine describes its parameters as: {item?|index?|items?: [id, …], log: errorsOnly|plusSettings|plusPerFrameInfo}
@@ -990,6 +1374,36 @@ extension EffectsEngine.RenderQueueCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "renderQueue.setLog",
+            [
+                "item": item?.jsonValue,
+                "index": index?.jsonValue,
+                "items": items?.jsonValue,
+                "log": log.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Render Queue: Log. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {item?|index?|items?: [id, …], log: errorsOnly|plusSettings|plusPerFrameInfo}
+    ///
+    /// - Parameters:
+    ///   - item: The key `item`: item?|index?|items?: [id, …]
+    ///   - index: The key `index`: item?|index?|items?: [id, …]
+    ///   - items: The key `items`: item?|index?|items?: [id, …]
+    ///   - log: The key `log`: log: errorsOnly|plusSettings|plusPerFrameInfo
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setLogStep(
+        item: JSONValue? = nil,
+        index: JSONValue? = nil,
+        items: JSONValue? = nil,
+        log: SetLogLog,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "renderQueue.setLog",
             [
                 "item": item?.jsonValue,
@@ -1023,6 +1437,27 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
+    /// Notify When Done. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {notify?: bool (toggles)}
+    ///
+    /// - Parameters:
+    ///   - notify: The key `notify`: notify?: bool (toggles)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setNotifyStep(
+        notify: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "renderQueue.setNotify",
+            [
+                "notify": notify?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Output To.
     ///
     /// The engine describes its parameters as: {item?|index?|items?: [id, …], module?: n, path?: file path or template like [compName].[fileExtension], folder?: folder (each output keeps its file name)}
@@ -1047,6 +1482,42 @@ extension EffectsEngine.RenderQueueCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "renderQueue.setOutput",
+            [
+                "item": item?.jsonValue,
+                "index": index?.jsonValue,
+                "items": items?.jsonValue,
+                "module": module?.jsonValue,
+                "path": path?.jsonValue,
+                "folder": folder?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Output To. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {item?|index?|items?: [id, …], module?: n, path?: file path or template like [compName].[fileExtension], folder?: folder (each output keeps its file name)}
+    ///
+    /// - Parameters:
+    ///   - item: The key `item`: item?|index?|items?: [id, …]
+    ///   - index: The key `index`: item?|index?|items?: [id, …]
+    ///   - items: The key `items`: item?|index?|items?: [id, …]
+    ///   - module: The key `module`: module?: n
+    ///   - path: The key `path`: path?: file path or template like [compName].[fileExtension]
+    ///   - folder: The key `folder`: folder?: folder (each output keeps its file name)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setOutputStep(
+        item: JSONValue? = nil,
+        index: JSONValue? = nil,
+        items: JSONValue? = nil,
+        module: Double? = nil,
+        path: JSONValue? = nil,
+        folder: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "renderQueue.setOutput",
             [
                 "item": item?.jsonValue,
@@ -1190,6 +1661,135 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
+    /// Output Module Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {item?|index?|items?: [id, …], module?: n (1 = first), template?: name, format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff, channels?: rgb|rgba|alpha, color?: straight|premultiplied, quality?: 1-100, bitrate?: kbps, webmBitrate?: bool, keyframeInterval?: frames (0 = auto), proresProfile?: proxy|lt|standard|hq|4444|4444xq, exrCompression?: none|rle|zips|zip|piz|pxr24|b44|b44a|dwaa|dwab (OpenEXR, scan lines; default zip; lossy: pxr24 on float, b44/b44a on half, dwaa/dwab), exrBitDepth?: half|float (OpenEXR; default float), profile?: main|main10 (HEVC/AV1), level?: auto|4.1, rateControl?: bitrate|quality, webmCodec?: vp9|av1, audioBitrate?: Opus kbps, opusApplication?: audio|voice, crop?: bool|{useRoi?, roi?, top?, left?, bottom?, right?}, cropTop?, cropLeft?, cropBottom?, cropRight?, resize?: bool|{preset?, width?, height?, lockAspect?, quality?: low|high}, resizeWidth?, resizeHeight?, postRenderAction?: none|import|importAndReplace|setProxy, includeProjectLink?: bool, audio?: auto|on|off, sampleRate?, audioChannels?: mono|stereo, audioFormat?: 16|24|32, loop?: bool, output?}
+    ///
+    /// - Parameters:
+    ///   - item: The key `item`: item?|index?|items?: [id, …]
+    ///   - index: The key `index`: item?|index?|items?: [id, …]
+    ///   - items: The key `items`: item?|index?|items?: [id, …]
+    ///   - module: The key `module`: module?: n (1 = first)
+    ///   - template: The key `template`: template?: name
+    ///   - format: The key `format`: format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff
+    ///   - channels: The key `channels`: channels?: rgb|rgba|alpha
+    ///   - color: The key `color`: color?: straight|premultiplied
+    ///   - quality: The key `quality`: quality?: 1-100
+    ///   - bitrate: The key `bitrate`: bitrate?: kbps
+    ///   - webmBitrate: The key `webmBitrate`: webmBitrate?: bool
+    ///   - keyframeInterval: The key `keyframeInterval`: keyframeInterval?: frames (0 = auto)
+    ///   - proresProfile: The key `proresProfile`: proresProfile?: proxy|lt|standard|hq|4444|4444xq
+    ///   - exrCompression: The key `exrCompression`: exrCompression?: none|rle|zips|zip|piz|pxr24|b44|b44a|dwaa|dwab (OpenEXR, scan lines; default zip; lossy: pxr24 on float, b44/b44a on half, dwaa/dwab)
+    ///   - exrBitDepth: The key `exrBitDepth`: exrBitDepth?: half|float (OpenEXR; default float)
+    ///   - profile: The key `profile`: profile?: main|main10 (HEVC/AV1)
+    ///   - level: The key `level`: level?: auto|4.1
+    ///   - rateControl: The key `rateControl`: rateControl?: bitrate|quality
+    ///   - webmCodec: The key `webmCodec`: webmCodec?: vp9|av1
+    ///   - audioBitrate: The key `audioBitrate`: audioBitrate?: Opus kbps
+    ///   - opusApplication: The key `opusApplication`: opusApplication?: audio|voice
+    ///   - crop: The key `crop`: crop?: bool|{useRoi?, roi?, top?, left?, bottom?, right?}
+    ///   - cropTop: The key `cropTop`: cropTop?
+    ///   - cropLeft: The key `cropLeft`: cropLeft?
+    ///   - cropBottom: The key `cropBottom`: cropBottom?
+    ///   - cropRight: The key `cropRight`: cropRight?
+    ///   - resize: The key `resize`: resize?: bool|{preset?, width?, height?, lockAspect?, quality?: low|high}
+    ///   - resizeWidth: The key `resizeWidth`: resizeWidth?
+    ///   - resizeHeight: The key `resizeHeight`: resizeHeight?
+    ///   - postRenderAction: The key `postRenderAction`: postRenderAction?: none|import|importAndReplace|setProxy
+    ///   - includeProjectLink: The key `includeProjectLink`: includeProjectLink?: bool
+    ///   - audio: The key `audio`: audio?: auto|on|off
+    ///   - sampleRate: The key `sampleRate`: sampleRate?
+    ///   - audioChannels: The key `audioChannels`: audioChannels?: mono|stereo
+    ///   - audioFormat: The key `audioFormat`: audioFormat?: 16|24|32
+    ///   - loop: The key `loop`: loop?: bool
+    ///   - output: The key `output`: output?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setOutputModuleStep(
+        item: JSONValue? = nil,
+        index: JSONValue? = nil,
+        items: JSONValue? = nil,
+        module: Double? = nil,
+        template: JSONValue? = nil,
+        format: SetOutputModuleFormat? = nil,
+        channels: SetOutputModuleChannels? = nil,
+        color: SetOutputModuleColor? = nil,
+        quality: JSONValue? = nil,
+        bitrate: JSONValue? = nil,
+        webmBitrate: Bool? = nil,
+        keyframeInterval: JSONValue? = nil,
+        proresProfile: JSONValue? = nil,
+        exrCompression: SetOutputModuleExrCompression? = nil,
+        exrBitDepth: JSONValue? = nil,
+        profile: SetOutputModuleProfile? = nil,
+        level: JSONValue? = nil,
+        rateControl: SetOutputModuleRateControl? = nil,
+        webmCodec: SetOutputModuleWebmCodec? = nil,
+        audioBitrate: JSONValue? = nil,
+        opusApplication: SetOutputModuleOpusApplication? = nil,
+        crop: JSONValue? = nil,
+        cropTop: JSONValue? = nil,
+        cropLeft: JSONValue? = nil,
+        cropBottom: JSONValue? = nil,
+        cropRight: JSONValue? = nil,
+        resize: JSONValue? = nil,
+        resizeWidth: JSONValue? = nil,
+        resizeHeight: JSONValue? = nil,
+        postRenderAction: SetOutputModulePostRenderAction? = nil,
+        includeProjectLink: Bool? = nil,
+        audio: SetOutputModuleAudio? = nil,
+        sampleRate: JSONValue? = nil,
+        audioChannels: SetOutputModuleAudioChannels? = nil,
+        audioFormat: JSONValue? = nil,
+        loop: Bool? = nil,
+        output: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "renderQueue.setOutputModule",
+            [
+                "item": item?.jsonValue,
+                "index": index?.jsonValue,
+                "items": items?.jsonValue,
+                "module": module?.jsonValue,
+                "template": template?.jsonValue,
+                "format": format?.jsonValue,
+                "channels": channels?.jsonValue,
+                "color": color?.jsonValue,
+                "quality": quality?.jsonValue,
+                "bitrate": bitrate?.jsonValue,
+                "webmBitrate": webmBitrate?.jsonValue,
+                "keyframeInterval": keyframeInterval?.jsonValue,
+                "proresProfile": proresProfile?.jsonValue,
+                "exrCompression": exrCompression?.jsonValue,
+                "exrBitDepth": exrBitDepth?.jsonValue,
+                "profile": profile?.jsonValue,
+                "level": level?.jsonValue,
+                "rateControl": rateControl?.jsonValue,
+                "webmCodec": webmCodec?.jsonValue,
+                "audioBitrate": audioBitrate?.jsonValue,
+                "opusApplication": opusApplication?.jsonValue,
+                "crop": crop?.jsonValue,
+                "cropTop": cropTop?.jsonValue,
+                "cropLeft": cropLeft?.jsonValue,
+                "cropBottom": cropBottom?.jsonValue,
+                "cropRight": cropRight?.jsonValue,
+                "resize": resize?.jsonValue,
+                "resizeWidth": resizeWidth?.jsonValue,
+                "resizeHeight": resizeHeight?.jsonValue,
+                "postRenderAction": postRenderAction?.jsonValue,
+                "includeProjectLink": includeProjectLink?.jsonValue,
+                "audio": audio?.jsonValue,
+                "sampleRate": sampleRate?.jsonValue,
+                "audioChannels": audioChannels?.jsonValue,
+                "audioFormat": audioFormat?.jsonValue,
+                "loop": loop?.jsonValue,
+                "output": output?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Storage Overflow Folders.
     ///
     /// The engine describes its parameters as: {folders: [path, …] (used in order when the output volume is full)}
@@ -1204,6 +1804,27 @@ extension EffectsEngine.RenderQueueCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "renderQueue.setOverflowFolders",
+            [
+                "folders": folders.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Storage Overflow Folders. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {folders: [path, …] (used in order when the output volume is full)}
+    ///
+    /// - Parameters:
+    ///   - folders: The key `folders`: folders: [path, …] (used in order when the output volume is full)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setOverflowFoldersStep(
+        folders: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "renderQueue.setOverflowFolders",
             [
                 "folders": folders.jsonValue
@@ -1232,6 +1853,36 @@ extension EffectsEngine.RenderQueueCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "renderQueue.setRender",
+            [
+                "item": item?.jsonValue,
+                "index": index?.jsonValue,
+                "items": items?.jsonValue,
+                "render": render?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Render Queue: Render Checkbox. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {item?|index?|items?: [id, …], render?: bool (toggles the first)}
+    ///
+    /// - Parameters:
+    ///   - item: The key `item`: item?|index?|items?: [id, …]
+    ///   - index: The key `index`: item?|index?|items?: [id, …]
+    ///   - items: The key `items`: item?|index?|items?: [id, …]
+    ///   - render: The key `render`: render?: bool (toggles the first)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setRenderStep(
+        item: JSONValue? = nil,
+        index: JSONValue? = nil,
+        items: JSONValue? = nil,
+        render: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "renderQueue.setRender",
             [
                 "item": item?.jsonValue,
@@ -1328,6 +1979,90 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
+    /// Render Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {item?|index?|items?: [id, …], template?: name, quality?: best|draft, resolution?: full|half|third|quarter|scale, proxyUse?: current|all|comp|none, effects?: current|allOn|allOff, solo?: current|allOff, guideLayers?: current|allOff, colorDepth?: current|8|16|32, frameBlending?: current|onForChecked|offForAll, fieldRender?: off|upper|lower, pulldown?: off|WSSWW|SSWWW|SWWWS|WWWSS|WWSSW, motionBlur?: bool|current|onForChecked|offForAll, timeSpan?: workArea|comp|custom, start?: s, end?: s, duration?: s, frameRate?: fps|null, skipExisting?: bool, storageOverflow?: bool}
+    ///
+    /// - Parameters:
+    ///   - item: The key `item`: item?|index?|items?: [id, …]
+    ///   - index: The key `index`: item?|index?|items?: [id, …]
+    ///   - items: The key `items`: item?|index?|items?: [id, …]
+    ///   - template: The key `template`: template?: name
+    ///   - quality: The key `quality`: quality?: best|draft
+    ///   - resolution: The key `resolution`: resolution?: full|half|third|quarter|scale
+    ///   - proxyUse: The key `proxyUse`: proxyUse?: current|all|comp|none
+    ///   - effects: The key `effects`: effects?: current|allOn|allOff
+    ///   - solo: The key `solo`: solo?: current|allOff
+    ///   - guideLayers: The key `guideLayers`: guideLayers?: current|allOff
+    ///   - colorDepth: The key `colorDepth`: colorDepth?: current|8|16|32
+    ///   - frameBlending: The key `frameBlending`: frameBlending?: current|onForChecked|offForAll
+    ///   - fieldRender: The key `fieldRender`: fieldRender?: off|upper|lower
+    ///   - pulldown: The key `pulldown`: pulldown?: off|WSSWW|SSWWW|SWWWS|WWWSS|WWSSW
+    ///   - motionBlur: The key `motionBlur`: motionBlur?: bool|current|onForChecked|offForAll
+    ///   - timeSpan: The key `timeSpan`: timeSpan?: workArea|comp|custom
+    ///   - start: The key `start`: start?: s
+    ///   - end: The key `end`: end?: s
+    ///   - duration: The key `duration`: duration?: s
+    ///   - frameRate: The key `frameRate`: frameRate?: fps|null
+    ///   - skipExisting: The key `skipExisting`: skipExisting?: bool
+    ///   - storageOverflow: The key `storageOverflow`: storageOverflow?: bool
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setRenderSettingsStep(
+        item: JSONValue? = nil,
+        index: JSONValue? = nil,
+        items: JSONValue? = nil,
+        template: JSONValue? = nil,
+        quality: SetRenderSettingsQuality? = nil,
+        resolution: JSONValue? = nil,
+        proxyUse: SetRenderSettingsProxyUse? = nil,
+        effects: SetRenderSettingsEffects? = nil,
+        solo: SetRenderSettingsSolo? = nil,
+        guideLayers: SetRenderSettingsGuideLayers? = nil,
+        colorDepth: JSONValue? = nil,
+        frameBlending: SetRenderSettingsFrameBlending? = nil,
+        fieldRender: SetRenderSettingsFieldRender? = nil,
+        pulldown: SetRenderSettingsPulldown? = nil,
+        motionBlur: JSONValue? = nil,
+        timeSpan: SetRenderSettingsTimeSpan? = nil,
+        start: Double? = nil,
+        end: Double? = nil,
+        duration: Double? = nil,
+        frameRate: JSONValue? = nil,
+        skipExisting: Bool? = nil,
+        storageOverflow: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "renderQueue.setRenderSettings",
+            [
+                "item": item?.jsonValue,
+                "index": index?.jsonValue,
+                "items": items?.jsonValue,
+                "template": template?.jsonValue,
+                "quality": quality?.jsonValue,
+                "resolution": resolution?.jsonValue,
+                "proxyUse": proxyUse?.jsonValue,
+                "effects": effects?.jsonValue,
+                "solo": solo?.jsonValue,
+                "guideLayers": guideLayers?.jsonValue,
+                "colorDepth": colorDepth?.jsonValue,
+                "frameBlending": frameBlending?.jsonValue,
+                "fieldRender": fieldRender?.jsonValue,
+                "pulldown": pulldown?.jsonValue,
+                "motionBlur": motionBlur?.jsonValue,
+                "timeSpan": timeSpan?.jsonValue,
+                "start": start?.jsonValue,
+                "end": end?.jsonValue,
+                "duration": duration?.jsonValue,
+                "frameRate": frameRate?.jsonValue,
+                "skipExisting": skipExisting?.jsonValue,
+                "storageOverflow": storageOverflow?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Set Template Default.
     ///
     /// The engine describes its parameters as: {kind: renderSettings|outputModule, slot: movie|still|preRender|movieProxy|stillProxy, name}
@@ -1356,6 +2091,33 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
+    /// Set Template Default. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {kind: renderSettings|outputModule, slot: movie|still|preRender|movieProxy|stillProxy, name}
+    ///
+    /// - Parameters:
+    ///   - kind: The key `kind`: kind: renderSettings|outputModule
+    ///   - slot: The key `slot`: slot: movie|still|preRender|movieProxy|stillProxy
+    ///   - name: The key `name`: name
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setTemplateDefaultStep(
+        kind: SetTemplateDefaultKind,
+        slot: SetTemplateDefaultSlot,
+        name: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "renderQueue.setTemplateDefault",
+            [
+                "kind": kind.jsonValue,
+                "slot": slot.jsonValue,
+                "name": name.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Stop Rendering.
     ///
     /// The engine describes its parameters as: {}
@@ -1373,6 +2135,22 @@ extension EffectsEngine.RenderQueueCommands {
         )
     }
 
+    /// Stop Rendering. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func stopStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "renderQueue.stop",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Render Templates.
     ///
     /// The engine describes its parameters as: {}
@@ -1384,6 +2162,22 @@ extension EffectsEngine.RenderQueueCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "renderQueue.templates",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Render Templates. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func templatesStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "renderQueue.templates",
             [:],
             extra: extra

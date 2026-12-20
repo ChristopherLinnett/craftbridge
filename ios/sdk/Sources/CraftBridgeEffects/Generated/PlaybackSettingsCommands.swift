@@ -118,6 +118,27 @@ extension EffectsEngine.PlaybackSettingsCommands {
         )
     }
 
+    /// Preview Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {shortcut?: spacebar|shiftSpacebar|numpad0|shiftNumpad0|altNumpad0 (default: the one shown in the Preview panel)} → options + plan {start, end, first, step, fps}
+    ///
+    /// - Parameters:
+    ///   - shortcut: The key `shortcut`: shortcut?: spacebar|shiftSpacebar|numpad0|shiftNumpad0|altNumpad0 (default: the one shown in the Preview panel)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func getStep(
+        shortcut: GetShortcut? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "playback.settings.get",
+            [
+                "shortcut": shortcut?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Change Preview Settings.
     ///
     /// The engine describes its parameters as: {shortcut?, current?: shortcut shown in the panel, reset?: bool, values?: {…}, includeVideo?, includeAudio?, includeOverlays?, includeLayerControls?, loop?, cacheBeforePlayback?, range?: workArea|workAreaExtended|entireDuration|aroundCurrentTime, preRoll?, postRoll?: seconds, playFrom?: rangeStart|currentTime, frameRate?: fps|"auto", skip?, resolution?: auto|full|half|third|quarter|custom, customResolution?, fullScreen?, playCachedFrames?, moveTimeToPreviewTime?}
@@ -172,6 +193,87 @@ extension EffectsEngine.PlaybackSettingsCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "playback.settings.set",
+            [
+                "shortcut": shortcut?.jsonValue,
+                "current": current?.jsonValue,
+                "reset": reset?.jsonValue,
+                "values": values?.jsonValue,
+                "includeVideo": includeVideo?.jsonValue,
+                "includeAudio": includeAudio?.jsonValue,
+                "includeOverlays": includeOverlays?.jsonValue,
+                "includeLayerControls": includeLayerControls?.jsonValue,
+                "loop": loop?.jsonValue,
+                "cacheBeforePlayback": cacheBeforePlayback?.jsonValue,
+                "range": range?.jsonValue,
+                "preRoll": preRoll?.jsonValue,
+                "postRoll": postRoll?.jsonValue,
+                "playFrom": playFrom?.jsonValue,
+                "frameRate": frameRate?.jsonValue,
+                "skip": skip?.jsonValue,
+                "resolution": resolution?.jsonValue,
+                "customResolution": customResolution?.jsonValue,
+                "fullScreen": fullScreen?.jsonValue,
+                "playCachedFrames": playCachedFrames?.jsonValue,
+                "moveTimeToPreviewTime": moveTimeToPreviewTime?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Change Preview Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {shortcut?, current?: shortcut shown in the panel, reset?: bool, values?: {…}, includeVideo?, includeAudio?, includeOverlays?, includeLayerControls?, loop?, cacheBeforePlayback?, range?: workArea|workAreaExtended|entireDuration|aroundCurrentTime, preRoll?, postRoll?: seconds, playFrom?: rangeStart|currentTime, frameRate?: fps|"auto", skip?, resolution?: auto|full|half|third|quarter|custom, customResolution?, fullScreen?, playCachedFrames?, moveTimeToPreviewTime?}
+    ///
+    /// - Parameters:
+    ///   - shortcut: The key `shortcut`: shortcut?
+    ///   - current: The key `current`: current?: shortcut shown in the panel
+    ///   - reset: The key `reset`: reset?: bool
+    ///   - values: The key `values`: values?: {…}
+    ///   - includeVideo: The key `includeVideo`: includeVideo?
+    ///   - includeAudio: The key `includeAudio`: includeAudio?
+    ///   - includeOverlays: The key `includeOverlays`: includeOverlays?
+    ///   - includeLayerControls: The key `includeLayerControls`: includeLayerControls?
+    ///   - loop: The key `loop`: loop?
+    ///   - cacheBeforePlayback: The key `cacheBeforePlayback`: cacheBeforePlayback?
+    ///   - range: The key `range`: range?: workArea|workAreaExtended|entireDuration|aroundCurrentTime
+    ///   - preRoll: The key `preRoll`: preRoll?
+    ///   - postRoll: The key `postRoll`: postRoll?: seconds
+    ///   - playFrom: The key `playFrom`: playFrom?: rangeStart|currentTime
+    ///   - frameRate: The key `frameRate`: frameRate?: fps|"auto"
+    ///   - skip: The key `skip`: skip?
+    ///   - resolution: The key `resolution`: resolution?: auto|full|half|third|quarter|custom
+    ///   - customResolution: The key `customResolution`: customResolution?
+    ///   - fullScreen: The key `fullScreen`: fullScreen?
+    ///   - playCachedFrames: The key `playCachedFrames`: playCachedFrames?
+    ///   - moveTimeToPreviewTime: The key `moveTimeToPreviewTime`: moveTimeToPreviewTime?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setStep(
+        shortcut: JSONValue? = nil,
+        current: JSONValue? = nil,
+        reset: Bool? = nil,
+        values: JSONValue? = nil,
+        includeVideo: JSONValue? = nil,
+        includeAudio: JSONValue? = nil,
+        includeOverlays: JSONValue? = nil,
+        includeLayerControls: JSONValue? = nil,
+        loop: JSONValue? = nil,
+        cacheBeforePlayback: JSONValue? = nil,
+        range: SetRange? = nil,
+        preRoll: JSONValue? = nil,
+        postRoll: JSONValue? = nil,
+        playFrom: SetPlayFrom? = nil,
+        frameRate: JSONValue? = nil,
+        skip: JSONValue? = nil,
+        resolution: SetResolution? = nil,
+        customResolution: JSONValue? = nil,
+        fullScreen: JSONValue? = nil,
+        playCachedFrames: JSONValue? = nil,
+        moveTimeToPreviewTime: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "playback.settings.set",
             [
                 "shortcut": shortcut?.jsonValue,

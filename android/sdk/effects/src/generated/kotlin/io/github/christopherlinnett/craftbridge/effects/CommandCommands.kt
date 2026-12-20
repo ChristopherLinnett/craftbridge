@@ -63,4 +63,56 @@ public class CommandCommands internal constructor(
             "enabledOnly" to enabledOnly?.jsonValue,
             "schemas" to schemas?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Describe Command. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {command} → id, label, menu, shortcut, params doc, JSON `schema`, enabled
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param command The key `command`: command
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun describeStep(
+            vararg namedOnly: NamedArguments,
+            command: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "command.describe",
+                extra,
+                "command" to command.jsonValue,
+            )
+
+        /**
+         * List Commands. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {filter?, enabledOnly?, schemas? (add each command's params JSON Schema)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param filter The key `filter`: filter?
+         * @param enabledOnly The key `enabledOnly`: enabledOnly?
+         * @param schemas The key `schemas`: schemas? (add each command's params JSON Schema)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun listStep(
+            vararg namedOnly: NamedArguments,
+            filter: JSONValue? = null,
+            enabledOnly: JSONValue? = null,
+            schemas: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "command.list",
+                extra,
+                "filter" to filter?.jsonValue,
+                "enabledOnly" to enabledOnly?.jsonValue,
+                "schemas" to schemas?.jsonValue,
+            )
+    }
 }

@@ -35,6 +35,22 @@ extension EffectsEngine.ViewChannelCommands {
         )
     }
 
+    /// Show Channel: Alpha. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func alphaStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.channel.alpha",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Show Channel: Blue.
     ///
     /// The engine describes its parameters as: {}
@@ -46,6 +62,22 @@ extension EffectsEngine.ViewChannelCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.channel.blue",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Show Channel: Blue. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func blueStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.channel.blue",
             [:],
             extra: extra
@@ -69,6 +101,22 @@ extension EffectsEngine.ViewChannelCommands {
         )
     }
 
+    /// Show Channel: Blue, Colorized. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func blueColorizedStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.channel.blueColorized",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Show Channel: Green.
     ///
     /// The engine describes its parameters as: {}
@@ -80,6 +128,22 @@ extension EffectsEngine.ViewChannelCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.channel.green",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Show Channel: Green. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func greenStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.channel.green",
             [:],
             extra: extra
@@ -103,6 +167,22 @@ extension EffectsEngine.ViewChannelCommands {
         )
     }
 
+    /// Show Channel: Green, Colorized. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func greenColorizedStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.channel.greenColorized",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Show Channel: Red.
     ///
     /// The engine describes its parameters as: {}
@@ -114,6 +194,22 @@ extension EffectsEngine.ViewChannelCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.channel.red",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Show Channel: Red. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func redStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.channel.red",
             [:],
             extra: extra
@@ -137,6 +233,22 @@ extension EffectsEngine.ViewChannelCommands {
         )
     }
 
+    /// Show Channel: Red, Colorized. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func redColorizedStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.channel.redColorized",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Show Channel: RGB Straight.
     ///
     /// The engine describes its parameters as: {}
@@ -148,6 +260,22 @@ extension EffectsEngine.ViewChannelCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.channel.rgbStraight",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Show Channel: RGB Straight. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func rgbStraightStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.channel.rgbStraight",
             [:],
             extra: extra

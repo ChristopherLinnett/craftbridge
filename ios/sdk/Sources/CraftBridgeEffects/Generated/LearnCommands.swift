@@ -54,6 +54,22 @@ extension EffectsEngine.LearnCommands {
         )
     }
 
+    /// Learn Tutorials. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {} → [{id, title, summary, minutes, steps}]
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func listStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "learn.list",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Start Tutorial.
     ///
     /// The engine describes its parameters as: {id}
@@ -76,6 +92,27 @@ extension EffectsEngine.LearnCommands {
         )
     }
 
+    /// Start Tutorial. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {id}
+    ///
+    /// - Parameters:
+    ///   - id: The key `id`: id
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func startStep(
+        id: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "learn.start",
+            [
+                "id": id.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Tutorial State.
     ///
     /// The engine describes its parameters as: {} → {tutorial, step, steps, done, current: {title, text, target, accepts}} | null
@@ -87,6 +124,22 @@ extension EffectsEngine.LearnCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "learn.state",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Tutorial State. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {} → {tutorial, step, steps, done, current: {title, text, target, accepts}} | null
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func stateStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "learn.state",
             [:],
             extra: extra
@@ -118,6 +171,30 @@ extension EffectsEngine.LearnCommands {
         )
     }
 
+    /// Tutorial Step. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {action?: next|back|showMe|goto, index?}
+    ///
+    /// - Parameters:
+    ///   - action: The key `action`: action?: next|back|showMe|goto
+    ///   - index: The key `index`: index?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func stepStep(
+        action: StepAction? = nil,
+        index: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "learn.step",
+            [
+                "action": action?.jsonValue,
+                "index": index?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Close Tutorial.
     ///
     /// The engine describes its parameters as: {}
@@ -129,6 +206,22 @@ extension EffectsEngine.LearnCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "learn.stop",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Close Tutorial. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func stopStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "learn.stop",
             [:],
             extra: extra

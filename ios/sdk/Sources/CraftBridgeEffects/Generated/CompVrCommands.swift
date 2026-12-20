@@ -46,6 +46,33 @@ extension EffectsEngine.CompVrCommands {
         )
     }
 
+    /// Create VR Environment. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, size?: face pixels (1024), position?: [x,y,z]}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - size: The key `size`: size?: face pixels (1024)
+    ///   - position: The key `position`: position?: [x,y,z]
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func createEnvironmentStep(
+        comp: JSONValue? = nil,
+        size: JSONValue? = nil,
+        position: Vec3? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "comp.vr.createEnvironment",
+            [
+                "comp": comp?.jsonValue,
+                "size": size?.jsonValue,
+                "position": position?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// VR Environments.
     ///
     /// The engine describes its parameters as: {} → [{output, name, cubeMap, faces: [{face, comp, camera}], view: [x, y, z]}]
@@ -57,6 +84,22 @@ extension EffectsEngine.CompVrCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "comp.vr.environments",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// VR Environments. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {} → [{output, name, cubeMap, faces: [{face, comp, camera}], view: [x, y, z]}]
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func environmentsStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "comp.vr.environments",
             [:],
             extra: extra
@@ -88,6 +131,30 @@ extension EffectsEngine.CompVrCommands {
         )
     }
 
+    /// Extract Cubemap. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, faceSize?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - faceSize: The key `faceSize`: faceSize?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func extractCubemapStep(
+        comp: JSONValue? = nil,
+        faceSize: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "comp.vr.extractCubemap",
+            [
+                "comp": comp?.jsonValue,
+                "faceSize": faceSize?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// VR View Orientation.
     ///
     /// The engine describes its parameters as: {comp? (an environment's output / cube map / face comp), orientation?: [x, y, z] degrees, pan?, tilt?, roll?} → turns the six face cameras together
@@ -110,6 +177,39 @@ extension EffectsEngine.CompVrCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "comp.vr.setView",
+            [
+                "comp": comp?.jsonValue,
+                "orientation": orientation?.jsonValue,
+                "pan": pan?.jsonValue,
+                "tilt": tilt?.jsonValue,
+                "roll": roll?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// VR View Orientation. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp? (an environment's output / cube map / face comp), orientation?: [x, y, z] degrees, pan?, tilt?, roll?} → turns the six face cameras together
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp? (an environment's output / cube map / face comp)
+    ///   - orientation: The key `orientation`: orientation?: [x, y, z] degrees
+    ///   - pan: The key `pan`: pan?
+    ///   - tilt: The key `tilt`: tilt?
+    ///   - roll: The key `roll`: roll?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setViewStep(
+        comp: JSONValue? = nil,
+        orientation: JSONValue? = nil,
+        pan: JSONValue? = nil,
+        tilt: JSONValue? = nil,
+        roll: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "comp.vr.setView",
             [
                 "comp": comp?.jsonValue,
