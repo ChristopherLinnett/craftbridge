@@ -12,6 +12,8 @@ import io.github.christopherlinnett.craftbridge.ffi.core.Presented
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewAlpha
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewTurn
 import io.github.christopherlinnett.craftbridge.ffi.core.Recovery
+import io.github.christopherlinnett.craftbridge.ffi.core.UniffiCleaner
+import io.github.christopherlinnett.craftbridge.ffi.core.UniffiLib
 import io.github.christopherlinnett.craftbridge.ffi.core.setDeviceCodecs
 import io.github.christopherlinnett.craftbridge.ffi.core.windowAddress
 import kotlinx.coroutines.CancellationException
@@ -47,8 +49,10 @@ import io.github.christopherlinnett.craftbridge.ffi.core.Folders as BoundaryFold
  * the engine has taken runs to its end there and only the wait for its answer stops.
  *
  * The preview and the frames are here too: [attachPreview] and [present] draw into a [Surface] the app
- * holds, [frameBitmap] and [frameHardwareBuffer] answer a rendered frame as the pictures Android draws
- * with, and [frame] answers its raw bytes, which a Craft app plugin hands on as its own `frame` call.
+ * holds, in the engine's default slot, and [attachPreviewSlot] attaches more surfaces beside it, each in a
+ * slot of its own that the calls taking its [PreviewSlot] act on; [frameBitmap] and [frameHardwareBuffer]
+ * answer a rendered frame as the pictures Android draws with, and [frame] answers its raw bytes, which a
+ * Craft app plugin hands on as its own `frame` call.
  * [mcp] is the line of the app's MCP transport that such a plugin answers. Each preview call takes a `turn`
  * last: [PreviewTurn.IN_ORDER], the default, waits behind a long job the engine runs, and
  * [PreviewTurn.UNLESS_BUSY] is refused at the job's next progress report with [BusyException] instead,
@@ -164,7 +168,8 @@ public class Engine internal constructor(
      * Preview into [surface], writing the composition's alpha into it as [alpha] asks: every later
      * [present] draws its frame there, until [detachPreview], another
      * [attachPreview], or the GPU is given up ([suspendGpu]), which drops the surface with the device.
-     * Attaching replaces the surface the engine previewed before, with whatever ask that one made.
+     * Attaching replaces the surface the default slot held before, with whatever ask that one made; the slots
+     * of [attachPreviewSlot] keep theirs.
      *
      * [PreviewAlpha.PREMULTIPLIED] asks the preview to carry the composition's alpha: the frame's own
      * alpha reaches the window, premultiplied, and the bars drawn around a letterboxed frame reach it
@@ -181,7 +186,8 @@ public class Engine internal constructor(
      * answers [GpuException] and the session is untouched. An app attaches its surface again after
      * [resumeGpu], and whenever a new surface replaces the old one.
      *
-     * @throws InvalidParamsException when [surface] is not a live surface, [UnsupportedException] when the
+     * @throws InvalidParamsException when [surface] is not a live surface, or a slot of [attachPreviewSlot] holds
+     * its window, which the refusal names; [UnsupportedException] when the
      * native library that holds the windows is not part of the app, [GpuException] when the engine has no
      * device to preview on (it renders on the CPU), the surface cannot become a preview, as one whose
      * consumer is already gone cannot, or [alpha] is [PreviewAlpha.PREMULTIPLIED] and the surface offers
@@ -265,7 +271,7 @@ public class Engine internal constructor(
             }
         }
 
-    /** The address of the window the last [attachPreview] handed the engine, or [NO_WINDOW] since a detach
+    /** The address of the window the last [attachPreview] handed the engine's default slot, or [NO_WINDOW] since a detach
      * or a failed attach: a window's, not a [Surface]'s, because one [Surface] object can name one window
      * after another — a `SurfaceView` hands out the one object for every surface it makes — and an address
      * keeps none of the app's surfaces alive. Only [holdsPreview] reads it, and only together with the engine's
@@ -279,8 +285,9 @@ public class Engine internal constructor(
     private var attachedAlpha = PreviewAlpha.OPAQUE
 
     /**
-     * Whether the engine holds a preview surface: from an [attachPreview] that attached one until a
-     * [detachPreview] gives it up, or the GPU goes with it — on [suspendGpu], or on a device lost.
+     * Whether the engine holds a preview surface in its default slot: from an [attachPreview] that attached one
+     * until a [detachPreview] gives it up, or the GPU goes with it — on [suspendGpu], or on a device lost. A slot of
+     * [attachPreviewSlot] is answered for by [holdsPreview] with its handle.
      * The engine is the one that answers this, for every binding: a preview call skips its attach only
      * while the answer is yes and the surface held is its own ([holdsPreview]), so an attach runs on the
      * engine's own hold, not on a copy of the fact kept by the app.
@@ -300,7 +307,7 @@ public class Engine internal constructor(
     public suspend fun holdsPreview(surface: Surface): Boolean = holdsPreview(surface, PreviewAlpha.OPAQUE)
 
     /**
-     * Whether the engine is previewing into [surface] the way the app attached it: it holds a preview
+     * Whether the engine is previewing into [surface] through its default slot the way the app attached it: it holds a preview
      * surface, that surface is the window [surface] names now, and the attach that handed it over — the
      * window the app last [attached][attachPreview] — asked for [alpha]. A call that previews
      * into a surface can skip its attach when this answers yes: the engine already draws into that window.
@@ -327,8 +334,8 @@ public class Engine internal constructor(
         }
 
     /**
-     * Give up the preview surface, if one is attached: [present] answers [GpuException] again until the
-     * app attaches another. Detaching nothing is not an error.
+     * Give up the default slot's preview surface, if one is attached: [present] answers [GpuException] again
+     * until the app attaches another. Detaching nothing is not an error.
      *
      * @throws CraftException when the engine has been shut down.
      */
@@ -340,7 +347,7 @@ public class Engine internal constructor(
     }
 
     /**
-     * Draw one frame into the attached surface and show it. [params] are the preview's own, as JSON text:
+     * Draw one frame into the default slot's surface and show it. [params] are the preview's own, as JSON text:
      * the app plugin says which, and for EffectCraft they are the `frame` request's fields, `comp` and
      * `time` among them, `{}` for the active comp at its current time.
      *
@@ -374,6 +381,75 @@ public class Engine internal constructor(
     ): Presented = mapped { boundary.presentShownWithTurn(params, turn) }
 
     /**
+     * Preview into [surface] in a slot of its own beside the default slot, and answer the slot's [PreviewSlot], which
+     * [present], [presentShown], [detachPreview] and [holdsPreview] take to act on that slot alone: surfaces attached
+     * so are each drawn through their own handle, with no attach between their presents. [alpha] is asked, and the
+     * window held, as [attachPreview] asks and holds them; the slot's life is [PreviewSlot]'s to say.
+     *
+     * @throws InvalidParamsException naming the slot that holds [surface]'s window already, the default slot or a
+     * handle's, as well as where [attachPreview] throws it; [UnsupportedException] and [GpuException] as that call
+     * throws them. A refused attach makes no slot.
+     */
+    public suspend fun attachPreviewSlot(
+        surface: Surface,
+        alpha: PreviewAlpha = PreviewAlpha.OPAQUE,
+        turn: PreviewTurn = PreviewTurn.IN_ORDER,
+    ): PreviewSlot = attachingWindow(windowOf(surface), NativeSurfaces::release) { window -> attachSlot(window, alpha, turn) }
+
+    /** [attachPreviewSlot] of the window the native library holds under the id [window], whose slot [cleaner] lets go
+     * once the handle is unreachable: the bindings' own cleaner, or a test's. */
+    internal suspend fun attachSlot(
+        window: Long,
+        alpha: PreviewAlpha,
+        turn: PreviewTurn,
+        cleaner: UniffiCleaner = UniffiLib.CLEANER,
+    ): PreviewSlot {
+        val slot = mapped { boundary.attachWindowSlot(window, alpha, turn) }
+        return PreviewSlot(slot, SlotRelease(boundary, slot), cleaner)
+    }
+
+    /**
+     * Draw one frame into the surface [handle]'s slot holds, and show it: [present] of the default slot, for this slot
+     * alone, with every answer and failure of that call. A handle of another engine is refused [InvalidParamsException].
+     */
+    public suspend fun present(
+        handle: PreviewSlot,
+        params: String = "{}",
+        turn: PreviewTurn = PreviewTurn.IN_ORDER,
+    ) {
+        presentShown(handle, params, turn)
+    }
+
+    /** [present] with [handle], answering what the slot's surface did with the frame, as [presentShown] of the default
+     * slot answers it. */
+    public suspend fun presentShown(
+        handle: PreviewSlot,
+        params: String = "{}",
+        turn: PreviewTurn = PreviewTurn.IN_ORDER,
+    ): Presented = mapped { boundary.presentInto(handle.slot, params, turn) }
+
+    /**
+     * Give up the surface [handle]'s slot holds, and leave every other slot as it is. The slot is empty for good from
+     * then on, and releasing the handle sends nothing more. Detaching a slot already let go is not an error.
+     *
+     * @throws InvalidParamsException for a handle of another engine, [CraftException] once the engine has ended.
+     */
+    public suspend fun detachPreview(
+        handle: PreviewSlot,
+        turn: PreviewTurn = PreviewTurn.IN_ORDER,
+    ) {
+        mapped { boundary.detachPreviewSlot(handle.slot, turn) }
+        handle.detached()
+    }
+
+    /** Whether [handle]'s slot still holds its surface, as the engine answers it: no once the slot was let go, and no,
+     * without throwing, once the surface's consumer is gone. It is refused as [detachPreview] with the handle is. */
+    public suspend fun holdsPreview(
+        handle: PreviewSlot,
+        turn: PreviewTurn = PreviewTurn.IN_ORDER,
+    ): Boolean = mapped { boundary.holdsPreviewSlot(handle.slot, turn) }
+
+    /**
      * Render one frame and answer it as a [Bitmap]: `ARGB_8888`, premultiplied, the pixels the core's
      * own premultiplied conversion gives (plan §17). [params] are the frame's own, as JSON text, `{}` for
      * the active comp at its current time. The conversion runs off the caller's thread.
@@ -402,8 +478,9 @@ public class Engine internal constructor(
         }
 
     /**
-     * Give the GPU up for the background: the engine drops its device and the preview surface, and every
-     * render answers on the CPU until [resumeGpu]. Suspending twice is not an error.
+     * Give the GPU up for the background: the engine drops its device and every preview surface, the default
+     * slot's and each handle's, and every render answers on the CPU until [resumeGpu]. Suspending twice is not an
+     * error.
      *
      * @throws CraftException when the engine is closed, which cannot give up a device it no longer holds.
      */
@@ -413,8 +490,9 @@ public class Engine internal constructor(
 
     /**
      * Ask for a device again, on return to the foreground. It answers `null` once the engine holds a
-     * device, and the reason there is none when it renders on the CPU, which is no failure. The preview
-     * surface is not back: the app calls [attachPreview] again.
+     * device, and the reason there is none when it renders on the CPU, which is no failure. No preview
+     * surface is back: the app attaches each again, through [attachPreview] or through [attachPreviewSlot],
+     * which answers a new handle.
      *
      * @throws CraftException for what the engine answers when it cannot take the device.
      */
@@ -519,19 +597,18 @@ internal suspend fun <R> stopWhenCancelled(
 /**
  * Attach [window] with [attach] and hand its id to [release] whichever way the attach ends: one that
  * took the window left nothing under the id, and one that failed left the window there, which would
- * otherwise be held until the process ends, so the id means the same either way.
+ * otherwise be held until the process ends, so the id means the same either way. Answers what [attach] answers.
  */
-internal inline fun attachingWindow(
+internal inline fun <R> attachingWindow(
     window: Long,
     release: (Long) -> Unit,
-    attach: (Long) -> Unit,
-) {
+    attach: (Long) -> R,
+): R =
     try {
         attach(window)
     } finally {
         release(window)
     }
-}
 
 /**
  * Make [call], which answers into [reply], and hand [reply] over once it has; when the call throws, the
