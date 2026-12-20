@@ -123,7 +123,18 @@ Where the next step is to try again, make again the call that was refused: an at
 
 The preview shows the composition over black: bars drawn around a letterboxed frame, and a translucent layer of the composition, all reach the surface as opaque pixels. That is what a `SurfaceView` wants and what every attach that names no alpha writes. A surface whose window composites alpha itself — a `TextureView`'s, a Flutter `Texture`'s — can be asked at the attach to carry the composition's alpha instead: the core engine's `attachPreview(surface, alpha)` with `PreviewAlpha.PREMULTIPLIED` writes the frame's own alpha, premultiplied, which is the one reading those compositors take, and clears the letterbox bars transparent, so the composition shows over whatever the app draws behind it. That request is never answered with another picture: a surface that offers no alpha mode to carry premultiplied alpha refuses the attach with `GpuException`, naming the modes it looked for, and the app attaches it the default way instead. The choice belongs to the attach and is kept with the surface until it is detached or attached again: `holdsPreview(surface, alpha)` reports an attached surface under the alpha its attach asked for, and `holdsPreview(surface)` — what a call that previews the default way asks — answers no for a surface attached with the other alpha. So `preview(surface, …)` attaches such a surface afresh, over black: an app that attached its surface to carry alpha draws into it with the `preview` that names no surface. iOS needs no such request: its preview carries the composition's alpha already.
 
-An app that draws the frames into a texture or buffer of its own asks the engine how big to make it: `previewRequest(width = …, height = …, comp = …, time = …)` takes the box in pixels, the composition (the active one when left out) and the moment, and answers a `PreviewRequest`. Its `request` is the `frame` request that draws the composition with its own alpha, as large as fits the box and never above the composition's own pixels, which the core's `frame` renders; `contentWidth` and `contentHeight` are the composition's pixel size, the size of the texture or buffer to draw it into; and `requestText` is `request` as the JSON text the engine wrote it in, which the core's `frame`, `frameBitmap`, `frameHardwareBuffer` and `present` take, and so the same text iOS answers for the same composition, moment and box. A box with a side below 1 throws `InvalidParamsException` naming the side, and a composition that is not there throws as `frame` throws it. The core's `presentShown` takes that text too, draws the frame `present` draws, and answers what the surface did with it (`Engine::present_shown`): `Presented.SHOWN` when the surface took the frame and queued it for display, and `Presented.SKIPPED` when it took none, being a surface with no size or one covered, an acquire that gave up after the engine's second, or a call that drew no frame at all.
+An app that draws the frames into a texture or buffer of its own asks the engine how big to make it: `previewRequest(width = …, height = …, comp = …, time = …)` takes the box in pixels, the composition (the active one when left out) and the moment, and answers a `PreviewRequest`. Its `request` is the `frame` request that draws the composition with its own alpha, as large as fits the box and never above the composition's own pixels, which the core's `frame` renders; `contentWidth` and `contentHeight` are the composition's pixel size, the size of the texture or buffer to draw it into; and `requestText` is `request` as the JSON text the engine wrote it in, which the core's `frame`, `frameBitmap`, `frameHardwareBuffer` and `present` take, and so the same text iOS answers for the same composition, moment and box. A box with a side below 1 throws `InvalidParamsException` naming the side, and a composition that is not there throws as `frame` throws it. The core's `presentShown` takes that text too, draws the frame `present` draws, and answers what the surface did with it (`Engine::present_shown`): `Presented.SHOWN` when the surface took the frame and queued it for display, and `Presented.SKIPPED` when it took none, being a surface with no size or one covered, a wait on the platform that gave up after the engine's second, or a call that drew no frame at all. A present waits on the platform for a free buffer, and, once it finds a resize, for the platform to take the surface's new size, and no longer than that second for either. A surface whose consumer takes no frame, as a view's off screen, can hold that configure past it: the present that found the resize then answers `Presented.SKIPPED` — `present` returns, as for any frame the surface did not take — in place of the `GpuException` whose reason is `SURFACE_CHANGED`, every present after it answers the same at once until the platform has taken the new size, and the present after that takes a frame as any present does. A detach does not wait for such a configure either, but until the platform answers it the window is still the platform's: an attach of the same window meanwhile can be refused with `SURFACE_REFUSED`, while another window attaches as ever, and the same window attaches again once the platform has answered.
+
+### When a preview call waits
+
+The engine runs one call at a time, in the order the calls were made, so a preview call — `attachPreview`, `present`, `presentShown`, `detachPreview`, `hasPreviewSurface` and `holdsPreview` on the core engine, and `EffectsEngine.preview` and `endPreview` over them — waits:
+
+- behind the call the engine is running when it is made, until that call ends;
+- behind every call made before it that the engine has not run yet;
+- for a long job — `export`, `template.render` or `contentFill.generate`, each a method that reports progress — for the job's whole length, whether the job was running when the call was made or was made before it;
+- behind the preview call made before it through the same `Engine`, for `attachPreview`, `detachPreview` and `holdsPreview`, which take turns with one another so that the window the engine remembers is the one it was handed last.
+
+Each takes a `turn`. `PreviewTurn.IN_ORDER`, what a call that names none takes, waits in every one of those cases. `PreviewTurn.UNLESS_BUSY` waits in the same ones but the job's: once a long job runs ahead of it, the call is answered at the job's next progress report — at most a tenth of a second and the report's own work after the call — with `BusyException`, whose `detail` names the job. It does not wait out a job for an `attachPreview`, `detachPreview` or `holdsPreview` ahead of it through the same `Engine` either: while that call has not ended, it asks the engine every tenth of a second whether a job holds it up, so it is answered so within two tenths of a second and the report's own work. A refused engine call ran nothing and leaves nothing queued: a surface the engine held stays held, under the alpha it was attached with, and the app keeps showing its last frame and asks again, in either turn. A typed preview, `EffectsEngine.preview` with a surface, is an attach then a draw, so a `BusyException` on its draw leaves its attach in place, and asking again with the same surface completes the draw. With no job running, a call that does not wait answers exactly as one that waits. Once its turn has come, a present waits on the platform no longer than the engine's second at each step, as the core's `presentShown` above says, whether or not the surface's consumer takes its frames.
 
 ## Export
 
@@ -163,21 +174,34 @@ suspend fun addTitle(
 ```
 
 ```kotlin
+fun titleAndCaption(
+    comp: JSONValue,
+    title: String,
+    caption: String,
+): List<RunStep> =
+    listOf(
+        LayerCommands.newTextStep(text = title.jsonValue, extra = mapOf("comp" to comp)),
+        LayerCommands.newTextStep(text = caption.jsonValue, extra = mapOf("comp" to comp)),
+    )
+
+/** Several commands in succession, in order: a step that fails stops the run there, and the steps before it keep what they did. */
 suspend fun addTitleAndCaption(
     engine: EffectsEngine,
     comp: JSONValue,
     title: String,
     caption: String,
-): JSONValue =
-    engine.run(
-        listOf(
-            RunStep(command = "essential.addText", params = mapOf("comp" to comp, "text" to title.jsonValue)),
-            RunStep(command = "essential.addText", params = mapOf("comp" to comp, "text" to caption.jsonValue)),
-        ),
-    )
+): JSONValue = engine.run(titleAndCaption(comp, title, caption))
+
+/** The same steps as one undo step, through the engine's batch command. */
+suspend fun addTitleAndCaptionAsOneUndoStep(
+    engine: EffectsEngine,
+    comp: JSONValue,
+    title: String,
+    caption: String,
+): JSONValue = engine.engine.batchSteps(steps = titleAndCaption(comp, title, caption), label = "Title and caption".jsonValue)
 ```
 
-`run` reads every step before it runs the first, so a malformed step anywhere runs none of them; it then runs the steps in order and stops at the first that fails, throwing `CommandFailedException` naming that step, while the steps before it keep what they did. Values in and out are `JSONValue`, whose cases mirror JSON; `"text".jsonValue` and `number.jsonValue` lift Kotlin values into it. The [command reference](generated/commands.md) lists every command with its keys, types and requiredness.
+Each command has a typed step beside its typed call, `LayerCommands.newTextStep(...)` for `layer.newText`, which takes the call's own parameters and sends the keys the call sends. `run`, and `batchSteps` of the `engine` namespace, the engine's batch command, take a list of them, which may mix in a `RunStep(command, params)` for a command no typed step covers. `run` reads every step before it runs the first, so a malformed step anywhere runs none of them; it then runs the steps in order and stops at the first that fails, throwing `CommandFailedException` naming that step, while the steps before it keep what they did. The batch runs its steps as one undo step. Before it runs, the confined engine checks every step, and refuses the whole batch, running nothing, for a step that writes or reads again the project's own file, or queues a render to an output the engine would derive from where that file sits, as a save that names no path, `file.incrementAndSave`, `file.revert` and a `renderQueue.add` that names no output do (EffectCraft's `crates/automation/src/confine.rs`:334-355 and :413-431 at the pin): such a step runs on its own. A step whose documentation puts it in `run` alone, as `batchStep`'s does, is refused only when the batch reaches it, since the engine runs no batch inside a batch (`crates/engine/src/cmd/batch.rs`:12-14 and :89-91). What a batch that fails puts back, and what it leaves, is in "Opening a project" below. Values in and out are `JSONValue`, whose cases mirror JSON; `"text".jsonValue` and `number.jsonValue` lift Kotlin values into it. The [command reference](generated/commands.md) lists every command with its keys, types and requiredness.
 
 ## Opening a project
 
@@ -185,7 +209,7 @@ An opening checks the project's media before it answers. A project names each of
 
 A call that failed answers unchecked, as does one that replaced the project or saved it with a path after its latest opening (`file.saveAs`, `file.incrementAndSave`, and `file.save` given a `path`, even one naming the file just opened, since no paths are compared), and a `replay` holding a line that expects an error: once the expectation is met, the report answers that line as it answers a command that succeeded (EffectCraft's `crates/engine/src/replay.rs`:471 at the pin), so it never says how the command ended, and such a line runs no check. The app then runs the check itself and waits for it, as an opening does, once the session stands at the open project's own file (below): `engine.footage.check(wait = true.jsonValue)`.
 
-After an atomic `engine.batch` fails, the session can stand at a file other than the open project's, until EffectCraft rolls the path back too: the batch restores the project, its history and its state, but not the file the session stands at, which an opening inside it moved (EffectCraft's `crates/engine/src/cmd/batch.rs`:102-109 and `crates/engine/src/lib.rs`:121 at the pin). A footage check looks for the media under the folder of that file, and a save that names no path writes the open project over it, so an app saves the project to its own file, by its path, before it runs one. That save writes the project as the batch restored it, with any edits it held that were not yet saved, to that file; whether to save is the app's choice.
+An `engine.batch` that fails, `batchSteps` among them, puts back the project, its history and its editor state when it is atomic, as it is by default, and nothing else (EffectCraft's `crates/engine/src/cmd/batch.rs`:116-121 at the pin); one that is not atomic keeps the steps before the one that failed. What a step did outside those three stays done until EffectCraft takes it back too. A file a step wrote stays written: a save to a path inside the batch keeps on disk what the batch had made before it saved, which the session no longer holds (`:114-118`). And the session can stand at a file other than the open project's: the batch does not put back the file the session stands at, which an opening inside it moved (`crates/engine/src/lib.rs`:129, which the opening sets at `crates/engine/src/session/edit.rs`:347). A footage check looks for the media under the folder of that file, and a save that names no path writes the open project over it, so an app saves the project to its own file, by its path, before it runs one. That save writes the project as the batch restored it, with any edits it held that were not yet saved, to that file; whether to save is the app's choice.
 
 ## Project identity
 
@@ -227,7 +251,7 @@ On Android the listing passes through as the engine composes it; iOS trims the s
 
 ## Errors
 
-Everything the engine can refuse you with is a `CraftException`: bad parameters (`InvalidParamsException`), a command that failed (`CommandFailedException`, naming the step of a `run`), a missing item (`NotFoundException`), something this phone or build cannot do (`UnsupportedException`), disk trouble (`IoException`), GPU trouble (`GpuException`), and `InternalErrorException` for anything else — never a crash. A call stopped from elsewhere, as by `shutDown`, answers `CancelledException`; a call whose own coroutine was cancelled ends as that cancel, a `CancellationException` whose cause is the engine's answer, so the scope it runs in reads it as the cancel it is. Each exception's `message` is the engine's own words. The sample's export service tells a stopped export from a failed one:
+Everything the engine can refuse you with is a `CraftException`: bad parameters (`InvalidParamsException`), a command that failed (`CommandFailedException`, naming the step of a `run`), a missing item (`NotFoundException`), something this phone or build cannot do (`UnsupportedException`), disk trouble (`IoException`), GPU trouble (`GpuException`), a preview call that would not wait for a long job (`BusyException`, above), and `InternalErrorException` for anything else — never a crash. A call stopped from elsewhere, as by `shutDown`, answers `CancelledException`; a call whose own coroutine was cancelled ends as that cancel, a `CancellationException` whose cause is the engine's answer, so the scope it runs in reads it as the cancel it is. Each exception's `message` is the engine's own words. The sample's export service tells a stopped export from a failed one:
 
 ```kotlin
 } catch (stopped: CancellationException) {
@@ -236,6 +260,10 @@ Everything the engine can refuse you with is a `CraftException`: bad parameters 
 } catch (failure: CraftException) {
     host.exportIs(ExportState.Failed(failure.message.orEmpty()))
 ```
+
+## Testing on the host
+
+A binding's tests, or an app's, can hold their code to what the SDK answers with no emulator. The conformance runner's `--answers`, which `tools/answers.sh` builds and a CraftBridge release carries beside its libraries, makes each engine call through the native call `EffectsEngine.core.request` makes and answers it on a line: the reply `request` returns, or a refusal as the row of the `CraftException` it throws and that exception's `message`. [conformance/effects/README.md](../conformance/effects/README.md#answering-a-call-as-the-sdks-do) says what each line it reads and writes holds.
 
 ## When the app leaves the foreground
 

@@ -244,4 +244,116 @@ public class PlaybackSettingsCommands internal constructor(
             "playCachedFrames" to playCachedFrames?.jsonValue,
             "moveTimeToPreviewTime" to moveTimeToPreviewTime?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Preview Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {shortcut?: spacebar|shiftSpacebar|numpad0|shiftNumpad0|altNumpad0 (default: the one
+         *  shown in the Preview panel)} → options + plan {start, end, first, step, fps}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param shortcut The key `shortcut`: shortcut?: spacebar|shiftSpacebar|numpad0|shiftNumpad0|altNumpad0 (default: the one shown in
+         *  the Preview panel)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun getStep(
+            vararg namedOnly: NamedArguments,
+            shortcut: GetShortcut? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "playback.settings.get",
+                extra,
+                "shortcut" to shortcut?.jsonValue,
+            )
+
+        /**
+         * Change Preview Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
+         *
+         * The engine describes its parameters as: {shortcut?, current?: shortcut shown in the panel, reset?: bool, values?: {…},
+         *  includeVideo?, includeAudio?, includeOverlays?, includeLayerControls?, loop?, cacheBeforePlayback?, range?:
+         *  workArea|workAreaExtended|entireDuration|aroundCurrentTime, preRoll?, postRoll?: seconds, playFrom?: rangeStart|currentTime,
+         *  frameRate?: fps|"auto", skip?, resolution?: auto|full|half|third|quarter|custom, customResolution?, fullScreen?,
+         *  playCachedFrames?, moveTimeToPreviewTime?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param shortcut The key `shortcut`: shortcut?
+         * @param current The key `current`: current?: shortcut shown in the panel
+         * @param reset The key `reset`: reset?: bool
+         * @param values The key `values`: values?: {…}
+         * @param includeVideo The key `includeVideo`: includeVideo?
+         * @param includeAudio The key `includeAudio`: includeAudio?
+         * @param includeOverlays The key `includeOverlays`: includeOverlays?
+         * @param includeLayerControls The key `includeLayerControls`: includeLayerControls?
+         * @param loop The key `loop`: loop?
+         * @param cacheBeforePlayback The key `cacheBeforePlayback`: cacheBeforePlayback?
+         * @param range The key `range`: range?: workArea|workAreaExtended|entireDuration|aroundCurrentTime
+         * @param preRoll The key `preRoll`: preRoll?
+         * @param postRoll The key `postRoll`: postRoll?: seconds
+         * @param playFrom The key `playFrom`: playFrom?: rangeStart|currentTime
+         * @param frameRate The key `frameRate`: frameRate?: fps|"auto"
+         * @param skip The key `skip`: skip?
+         * @param resolution The key `resolution`: resolution?: auto|full|half|third|quarter|custom
+         * @param customResolution The key `customResolution`: customResolution?
+         * @param fullScreen The key `fullScreen`: fullScreen?
+         * @param playCachedFrames The key `playCachedFrames`: playCachedFrames?
+         * @param moveTimeToPreviewTime The key `moveTimeToPreviewTime`: moveTimeToPreviewTime?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setStep(
+            vararg namedOnly: NamedArguments,
+            shortcut: JSONValue? = null,
+            current: JSONValue? = null,
+            reset: Boolean? = null,
+            values: JSONValue? = null,
+            includeVideo: JSONValue? = null,
+            includeAudio: JSONValue? = null,
+            includeOverlays: JSONValue? = null,
+            includeLayerControls: JSONValue? = null,
+            loop: JSONValue? = null,
+            cacheBeforePlayback: JSONValue? = null,
+            range: SetRange? = null,
+            preRoll: JSONValue? = null,
+            postRoll: JSONValue? = null,
+            playFrom: SetPlayFrom? = null,
+            frameRate: JSONValue? = null,
+            skip: JSONValue? = null,
+            resolution: SetResolution? = null,
+            customResolution: JSONValue? = null,
+            fullScreen: JSONValue? = null,
+            playCachedFrames: JSONValue? = null,
+            moveTimeToPreviewTime: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "playback.settings.set",
+                extra,
+                "shortcut" to shortcut?.jsonValue,
+                "current" to current?.jsonValue,
+                "reset" to reset?.jsonValue,
+                "values" to values?.jsonValue,
+                "includeVideo" to includeVideo?.jsonValue,
+                "includeAudio" to includeAudio?.jsonValue,
+                "includeOverlays" to includeOverlays?.jsonValue,
+                "includeLayerControls" to includeLayerControls?.jsonValue,
+                "loop" to loop?.jsonValue,
+                "cacheBeforePlayback" to cacheBeforePlayback?.jsonValue,
+                "range" to range?.jsonValue,
+                "preRoll" to preRoll?.jsonValue,
+                "postRoll" to postRoll?.jsonValue,
+                "playFrom" to playFrom?.jsonValue,
+                "frameRate" to frameRate?.jsonValue,
+                "skip" to skip?.jsonValue,
+                "resolution" to resolution?.jsonValue,
+                "customResolution" to customResolution?.jsonValue,
+                "fullScreen" to fullScreen?.jsonValue,
+                "playCachedFrames" to playCachedFrames?.jsonValue,
+                "moveTimeToPreviewTime" to moveTimeToPreviewTime?.jsonValue,
+            )
+    }
 }

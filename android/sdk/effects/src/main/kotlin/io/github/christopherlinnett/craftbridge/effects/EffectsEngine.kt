@@ -7,6 +7,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.hardware.HardwareBuffer
 import android.view.Surface
+import io.github.christopherlinnett.craftbridge.core.BusyException
 import io.github.christopherlinnett.craftbridge.core.CraftException
 import io.github.christopherlinnett.craftbridge.core.Engine
 import io.github.christopherlinnett.craftbridge.core.Folders
@@ -22,6 +23,8 @@ import io.github.christopherlinnett.craftbridge.core.jsonValue
 import io.github.christopherlinnett.craftbridge.ffi.core.FrameBytes
 import io.github.christopherlinnett.craftbridge.ffi.core.GpuChoice
 import io.github.christopherlinnett.craftbridge.ffi.core.PixelFormat
+import io.github.christopherlinnett.craftbridge.ffi.core.PreviewAlpha
+import io.github.christopherlinnett.craftbridge.ffi.core.PreviewTurn
 import io.github.christopherlinnett.craftbridge.ffi.effects.startEffectsEngine
 import kotlin.time.Duration
 import kotlin.time.DurationUnit
@@ -76,12 +79,6 @@ public class EffectsEngine internal constructor(
         vararg field: Pair<String, JSONValue?>,
     ): JSONValue = request(name, fields(*field))
 
-    /** The engine's `exec` envelope: the command's id and its parameters, written the one way. */
-    private fun execEnvelope(
-        command: String,
-        params: JSONValue,
-    ): JSONValue = JSONValue.Object(mapOf("command" to JSONValue.Text(command), "params" to params))
-
     /** Runs the command `id`. `extra` holds keys the type rules left untyped, none when it is `null`, and
      * `params` the keys the caller typed, a `null` value for one left out; a typed key replaces an extra
      * one, so a typed value is not lost to a stray key. The generated facade passes its keys as pairs,
@@ -90,15 +87,7 @@ public class EffectsEngine internal constructor(
         id: String,
         extra: Map<String, JSONValue>?,
         vararg params: Pair<String, JSONValue?>,
-    ): JSONValue {
-        val keys = extra.orEmpty().toMutableMap()
-        for ((key, value) in params) {
-            if (value != null) {
-                keys[key] = value
-            }
-        }
-        return request("exec", execEnvelope(id, JSONValue.Object(keys)))
-    }
+    ): JSONValue = request("exec", execEnvelope(id, JSONValue.Object(typedKeys(extra, *params))))
 
     /**
      * Run one command, id and parameters as the engine takes them, and answer its reply. The generated
@@ -122,7 +111,7 @@ public class EffectsEngine internal constructor(
         request(
             "run",
             JSONValue.Object(
-                mapOf("steps" to JSONValue.Array(steps.map { step -> execEnvelope(step.command, JSONValue.Object(step.params)) })),
+                mapOf("steps" to JSONValue.Array(steps.map { step -> step.envelope })),
             ),
         )
 
@@ -261,26 +250,30 @@ public class EffectsEngine internal constructor(
      * one surface names the same surface every time, and it is attached once: naming the surface the engine
      * already previews into costs no attach and no second configuration. Naming a surface after resizing it is
      * how the resize reaches the frame: the draw answers [GpuException] as the surface is configured again, and
-     * the draw after it draws. [comp] is the active comp when it is left out, [time] its current time.
+     * the draw after it draws; while the platform holds that configure past the engine's second, the draws
+     * skip their frames until it is taken. [comp] is the active comp when it is left out, [time] its current time.
+     * Every call it makes of [core] takes [turn].
      *
      * @throws GpuException when there is no device to draw on or the surface is lost or changed, and
-     * [CraftException] for whatever else the core's `attachPreview` or `present` refuse with.
+     * [CraftException] for whatever else the core's `attachPreview` or `present` refuse with, [BusyException]
+     * among them.
      */
     public suspend fun preview(
         surface: Surface,
         vararg namedOnly: NamedArguments,
         comp: JSONValue? = null,
         time: Duration? = null,
+        turn: PreviewTurn = PreviewTurn.IN_ORDER,
     ) {
-        if (!core.holdsPreview(surface)) core.attachPreview(surface)
-        preview(comp = comp, time = time)
+        if (!core.holdsPreview(surface, PreviewAlpha.OPAQUE, turn)) core.attachPreview(surface, PreviewAlpha.OPAQUE, turn)
+        preview(comp = comp, time = time, turn = turn)
     }
 
     /**
      * Draw [comp] at [time] into the surface attached last: [comp] is the active comp when it is left out,
      * [time] its current time. The engine lets that surface go at [endPreview], and with the GPU at
      * [core]'s `suspendGpu`, so after either, as with none attached, it answers `GpuException` until a
-     * surface is attached again, as the overload that takes one attaches it.
+     * surface is attached again, as the overload that takes one attaches it. The draw takes [turn].
      *
      * @throws GpuException when the surface or the device fails, [CraftException] otherwise.
      */
@@ -288,8 +281,9 @@ public class EffectsEngine internal constructor(
         vararg namedOnly: NamedArguments,
         comp: JSONValue? = null,
         time: Duration? = null,
+        turn: PreviewTurn = PreviewTurn.IN_ORDER,
     ) {
-        core.present(presentRequest(comp, time))
+        core.present(presentRequest(comp, time), turn)
     }
 
     /**
@@ -321,12 +315,12 @@ public class EffectsEngine internal constructor(
 
     /**
      * Ends the preview: the engine gives its preview surface up, and forgets it, so a later [preview] of
-     * any surface attaches afresh. Ending a preview nobody started is not an error.
+     * any surface attaches afresh. Ending a preview nobody started is not an error. The ending takes [turn].
      *
      * @throws CraftException for whatever the core's `detachPreview` answers when it gives the surface up.
      */
-    public suspend fun endPreview() {
-        core.detachPreview()
+    public suspend fun endPreview(turn: PreviewTurn = PreviewTurn.IN_ORDER) {
+        core.detachPreview(turn)
     }
 
     /**
@@ -434,6 +428,29 @@ private fun presentRequest(
     comp: JSONValue?,
     time: Duration?,
 ): String = frameRequest(comp, time?.toDouble(DurationUnit.SECONDS), null, null, null, null)
+
+/** The engine's `exec` envelope: the command's id and its parameters, written the one way. A step of `run` and
+ * of the batch command is the same envelope. */
+internal fun execEnvelope(
+    command: String,
+    params: JSONValue,
+): JSONValue = JSONValue.Object(mapOf("command" to JSONValue.Text(command), "params" to params))
+
+/** The keys of a typed call or step: the untyped ones in [extra], none when it is `null`, and the typed ones in
+ * [params], a `null` value for one left out; a typed key replaces an extra one, so a typed value is not lost to a
+ * stray key. Every call and step of the generated facade joins its keys here, so they all join them alike. */
+internal fun typedKeys(
+    extra: Map<String, JSONValue>?,
+    vararg params: Pair<String, JSONValue?>,
+): Map<String, JSONValue> {
+    val keys = extra.orEmpty().toMutableMap()
+    for ((key, value) in params) {
+        if (value != null) {
+            keys[key] = value
+        }
+    }
+    return keys
+}
 
 /** The JSON object of these request fields, dropping the ones the caller left out. */
 internal fun fields(vararg entries: Pair<String, JSONValue?>): JSONValue.Object =

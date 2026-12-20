@@ -29,6 +29,8 @@
 //!   runs the engine headless, always confined and behind the plugin's door, so it can call neither what
 //!   a headless engine hides nor what the confinement or the door refuses — yet an app written against
 //!   the old surface could call the entry until it was taken away.
+//! - A command whose step the engine's batch came to refuse (`refusedInBatch`): an app's batch that holds
+//!   the step is refused where it ran before. The call itself is untouched.
 //!
 //! An entry so marked in the old surface is none an app can call ([`Command::callable`],
 //! [`Tool::callable`]): neither facade gives it a method, so an app written against the old facade wrote
@@ -41,8 +43,9 @@
 //!
 //! Everything else is compatible and still listed: a new command, a new optional key wherever it stands, a
 //! new enum word, a key that became optional, a new tool, a changed label, `journal` flag, `params` text or
-//! description, a refusal or a withholding that was lifted — a changed `params` text is not listed beside a
-//! command whose keys changed, since it is the very text those changes came from. A new enum word stays
+//! description, a refusal or a withholding that was lifted, a step the batch came to take — a changed
+//! `params` text is not listed beside a command whose keys changed, since it is the very text those changes
+//! came from. A new enum word stays
 //! compatible only while the facades give an enum key a type no Swift `switch` or Kotlin `when` covers
 //! exhaustively, and a new optional key before another only while every Kotlin call names its arguments.
 
@@ -160,7 +163,7 @@ fn pairs<'a, T>(old: &BTreeMap<&'a str, &'a T>, new: &BTreeMap<&'a str, &'a T>) 
 
 /// What changed of a command both surfaces have, each change judged as it breaks an app that calls it.
 fn compare_command(old: &Command, new: &Command) -> Vec<Change> {
-    let Command { id: _, label: _, params: _, journal: _, refused_under_confinement: _, withheld_by_plugin: _, keys: _ } = old;
+    let Command { id: _, label: _, params: _, journal: _, refused_under_confinement: _, withheld_by_plugin: _, refused_in_batch: _, keys: _ } = old;
     let mut changes = compare_keys(Kind::Command, &old.id, &old.keys, &new.keys);
     let keys_changed = !changes.is_empty();
     for (what, was, is) in [("label", &old.label, &new.label), ("params", &old.params, &new.params)] {
@@ -172,6 +175,8 @@ fn compare_command(old: &Command, new: &Command) -> Vec<Change> {
     changes.extend(flipped(Kind::Command, &old.id, "journal", (old.journal, new.journal), false));
     changes.extend(flipped(Kind::Command, &old.id, "refusedUnderConfinement", (old.refused_under_confinement, new.refused_under_confinement), true));
     changes.extend(flipped(Kind::Command, &old.id, "withheldByPlugin", (old.withheld_by_plugin, new.withheld_by_plugin), true));
+    // The command stays callable either way, so only the step's refusal takes something away.
+    changes.extend(flipped(Kind::Command, &old.id, "refusedInBatch", (old.refused_in_batch, new.refused_in_batch), new.refused_in_batch));
     changes
 }
 
@@ -266,6 +271,7 @@ fn names_of(keys: &[Key]) -> Vec<&str> {
 /// `breaking` says. A flag that keeps the entry from apps (`bridgeOnly`, `refusedUnderConfinement`,
 /// `withheldByPlugin`) breaks: on an entry an app could call it can only become set, which takes away
 /// the call, and an entry no app could call breaks nothing whatever its flags do ([`Entries::changes`]).
+/// `refusedInBatch` takes away only the step's place in a batch, so it breaks when it becomes set alone.
 /// Any other flag (`journal`) changes nothing a call is typed by.
 fn flipped(kind: Kind, subject: &str, flag: &str, (was, is): (bool, bool), breaking: bool) -> Option<Change> {
     (was != is).then(|| Change::changed(kind, subject, format!("{flag} {was} -> {is}"), breaking))
@@ -676,6 +682,17 @@ mod tests {
                 ("t", "refusedUnderConfinement true -> false", false)
             ],
             "ceasing to be refused or withheld only frees a call"
+        );
+    }
+
+    #[test]
+    fn a_step_the_batch_came_to_refuse_breaks_and_one_it_came_to_take_does_not() {
+        // The command keeps its call either way: what an app loses is the step it put in a batch.
+        assert_eq!(only(&one_command(|c| c.refused_in_batch = true)), ("a.b", Verb::Changed, "refusedInBatch false -> true", true));
+        let old = Surface::of(vec![Command { refused_in_batch: true, ..Command::of("a.b", "A label", vec![]) }], vec![]);
+        assert_eq!(
+            only(&compare(&old, &Surface::of(vec![Command::of("a.b", "A label", vec![])], vec![]))),
+            ("a.b", Verb::Changed, "refusedInBatch true -> false", false)
         );
     }
 

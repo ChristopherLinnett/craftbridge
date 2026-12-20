@@ -6,12 +6,12 @@
 //! it reports into `Gpu` with the session kept (§17); what this module guarantees is only that the window
 //! is live while its surface lives, and that ids mean what the app holds them to mean.
 
-use crate::engine::{Engine, PreviewTurn};
+use crate::engine::{AttachInto, Engine, PreviewTurn};
 use crate::error::CraftError;
 use crate::platform::{Held, OnSurface, ids::IdTable};
 use craftbridge_core::engine::guarded;
 use craftbridge_core::gpu_refusal::{WINDOW_UNMADE, need_device};
-use craftbridge_core::{CraftError as CoreError, GpuDevice, PreviewAlpha, Surface, SurfaceMaker};
+use craftbridge_core::{Attaching, CraftError as CoreError, GpuDevice, PreviewAlpha, Surface, SurfaceMaker};
 use ndk::native_window::NativeWindow;
 use std::os::raw::c_void;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -51,6 +51,12 @@ impl AppWindow {
 }
 
 impl Held for AppWindow {
+    /// Gone once the platform answers the size query with an error, as [`AppWindow::measured`] reads it: the
+    /// app let the window's consumer go.
+    fn gone(&self) -> bool {
+        self.measured().is_none()
+    }
+
     /// The size the window is sized at now: an `ANativeWindow` is always its own size, and one that has
     /// none yet — the app has not given its producer a geometry — is zero, which the core previews
     /// nothing into until it grows. A window that is gone keeps the size it last had, so the present
@@ -145,28 +151,27 @@ pub extern "system" fn Java_io_github_christopherlinnett_craftbridge_core_Native
 /// whether the engine still previews into the window a `Surface` names now is told by this address, not
 /// by the object. The window stays in the table under its id; its address is compared, never followed.
 pub(super) fn address(id: i64) -> Result<i64, CraftError> {
-    // The bits of the address, kept whole: a tagged heap pointer sets the top byte, so it can read as a
-    // negative `i64`, and only equality is ever asked of it.
-    WINDOWS.read(id, |window| window.ptr().as_ptr().addr() as i64).ok_or_else(|| CraftError::not_found(UNKNOWN_ID))
+    WINDOWS.read(id, address_of).ok_or_else(|| CraftError::not_found(UNKNOWN_ID))
 }
 
-/// The attach `Engine::attach_window` makes on Android: take the window out of the table, and hand the
-/// engine the call that makes its surface on the engine's device. This is an attach that did not ask
-/// to carry the composition's alpha.
-pub(super) async fn attach(engine: &Engine, id: i64) -> Result<(), CraftError> {
-    attach_with_alpha(engine, id, PreviewAlpha::default(), PreviewTurn::default()).await
+/// The bits of `window`'s address, kept whole: a tagged heap pointer sets the top byte, so it can read as a
+/// negative `i64`, and only equality is ever asked of it.
+fn address_of(window: &NativeWindow) -> i64 {
+    window.ptr().as_ptr().addr() as i64
 }
 
-/// The attach `Engine::attach_window_with_turn` makes: as [`attach`], and the surface is made with
-/// the ask, so its alpha mode is one the ask takes and the pass it draws frames with writes and clears
-/// as `alpha` asks (§17), on the turn `turn` takes. A window whose surface offers no such mode is
+/// The attach `Engine::attach_window_with_turn` and `Engine::attach_window_slot` make on Android: take the
+/// window out of the table, and hand the engine the call that makes its surface on the engine's device,
+/// named by the window's address as [`address`] answers it, into the slot `into` fills. The surface is
+/// made with the ask, so its alpha mode is one the ask takes and the pass it draws frames with writes and
+/// clears as `alpha` asks (§17), on the turn `turn` takes. A window whose surface offers no such mode is
 /// refused like any other the engine cannot make a preview of, and is back under its id.
-pub(super) async fn attach_with_alpha(engine: &Engine, id: i64, alpha: PreviewAlpha, turn: PreviewTurn) -> Result<(), CraftError> {
+pub(super) async fn attach<T>(engine: &Engine, id: i64, alpha: PreviewAlpha, turn: PreviewTurn, into: AttachInto<T>) -> Result<T, CraftError> {
     let window = WINDOWS.take(id).ok_or_else(|| CraftError::not_found(UNKNOWN_ID))?;
     let held = window.clone();
     let make: SurfaceMaker = Box::new(move |gpu: &GpuDevice| Surface::new_with_alpha(Box::new(preview(gpu, held)?), gpu, alpha));
-    match engine.attach_surface(make, turn).await {
-        Ok(()) => Ok(()),
+    match engine.attach_surface(Attaching::of(address_of(&window).cast_unsigned(), make), turn, into).await {
+        Ok(attached) => Ok(attached),
         Err(error) => {
             // The app still carries this id: give it its window back, so it can retry the attach or
             // release the id exactly as it could before the attempt.
@@ -179,7 +184,8 @@ pub(super) async fn attach_with_alpha(engine: &Engine, id: i64, alpha: PreviewAl
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::surface_tests::{a_preview_follows_the_gpu, empty_preview_keeps_the_session, engine, engine_on_a_device};
+    use crate::surface_tests::{a_preview_follows_the_gpu, empty_preview_keeps_the_session, engine, engine_on_a_device, held_in, holds, present_into};
+    use craftbridge_core::Presented;
     use ndk::media::image_reader::{AcquireResult, ImageFormat, ImageReader};
     use std::time::{Duration, Instant};
 
@@ -374,6 +380,28 @@ mod tests {
         assert!(WINDOWS.take(first).is_some(), "the read left the window under its id");
         assert_eq!(address(first), Err(CraftError::not_found(UNKNOWN_ID)), "a taken id names no window");
         drop((WINDOWS.take(again), WINDOWS.take(other)));
+    }
+
+    /// Two windows attached by handle each take their own presents, read back at their own reader; the window
+    /// one slot holds is refused a second slot naming the first, and is back under its id; and once the app
+    /// releases one reader its handle answers not held, without throwing, while the other's still holds.
+    #[test]
+    fn windows_attached_by_handle_each_draw_their_own_and_one_whose_reader_went_answers_not_held() {
+        let engine = engine_on_a_device();
+        let readers = [window_reader(), window_reader()];
+        let id_of = |reader: &ImageReader| WINDOWS.insert(reader.window().expect("the reader hands out its window"));
+        let attach_slot = |id| pollster::block_on(engine.attach_window_slot(id, PreviewAlpha::Opaque, PreviewTurn::InOrder));
+        let handles = readers.each_ref().map(|reader| attach_slot(id_of(reader)).expect("the window attaches in a slot of its own"));
+        for (handle, reader) in handles.into_iter().zip(&readers) {
+            assert_eq!(present_into(&engine, handle, "null"), Ok(Presented::Shown));
+            assert_eq!(middle_pixel(reader), [255, 0, 0, 255], "the frame reached its own window");
+        }
+        let again = id_of(&readers[0]);
+        assert_eq!(attach_slot(again), Err(held_in(handles[0])), "one window, one slot");
+        assert!(WINDOWS.take(again).is_some(), "the refused window is back under its id, for the app's release");
+        let [released, _kept] = readers;
+        drop(released);
+        assert_eq!(handles.map(|handle| holds(&engine, handle)), [Ok(false), Ok(true)], "only the released reader's window is gone");
     }
 
     /// A null `Surface` is no window: the acquire answers the zero that names none, without reading the

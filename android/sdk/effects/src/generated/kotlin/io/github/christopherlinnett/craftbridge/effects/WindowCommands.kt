@@ -292,4 +292,169 @@ public class WindowCommands internal constructor(
             extra,
             "name" to name.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Assign Shortcut to Workspace. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
+         *
+         * The engine describes its parameters as: {slot: Shift+F10|Shift+F11|Shift+F12, workspace?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param slot The key `slot`: slot: Shift+F10|Shift+F11|Shift+F12
+         * @param workspace The key `workspace`: workspace?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun assignWorkspaceShortcutStep(
+            vararg namedOnly: NamedArguments,
+            slot: JSONValue,
+            workspace: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "window.assignWorkspaceShortcut",
+                extra,
+                "slot" to slot.jsonValue,
+                "workspace" to workspace?.jsonValue,
+            )
+
+        /**
+         * Edit Workspaces. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {name, rename?: new name, delete?: bool}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param name The key `name`: name
+         * @param rename The key `rename`: rename?: new name
+         * @param delete The key `delete`: delete?: bool
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun editWorkspacesStep(
+            vararg namedOnly: NamedArguments,
+            name: JSONValue,
+            rename: JSONValue? = null,
+            delete: Boolean? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "window.editWorkspaces",
+                extra,
+                "name" to name.jsonValue,
+                "rename" to rename?.jsonValue,
+                "delete" to delete?.jsonValue,
+            )
+
+        /**
+         * Show Panel. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {panel:
+         * project|effectControls|composition|layer|timeline|info|audio|preview|effectsPresets|properties|character|paragraph|align|
+         * tracker|wiggler|smoother|motionSketch|paint|brushes|renderQueue|flowchart|history|markers|tools|lumetriScopes|footage|
+         * mediaBrowser|metadata|progress|contentAwareFill|createNullsFromPaths|vrCompEditor}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param panel The key `panel`: panel:
+         * project|effectControls|composition|layer|timeline|info|audio|preview|effectsPresets|properties|character|paragraph|
+         * align|tracker|wiggler|smoother|motionSketch|paint|brushes|renderQueue|flowchart|history|markers|tools|lumetriScopes|
+         * footage|mediaBrowser|metadata|progress|contentAwareFill|createNullsFromPaths|vrCompEditor
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun panelStep(
+            vararg namedOnly: NamedArguments,
+            panel: PanelPanel,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "window.panel",
+                extra,
+                "panel" to panel.jsonValue,
+            )
+
+        /**
+         * Reset to Saved Layout. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun resetWorkspaceStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "window.resetWorkspace",
+                extra,
+            )
+
+        /**
+         * Save Changes to this Workspace. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun saveWorkspaceStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "window.saveWorkspace",
+                extra,
+            )
+
+        /**
+         * Save as New Workspace. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
+         *
+         * The engine describes its parameters as: {name}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param name The key `name`: name
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun saveWorkspaceAsStep(
+            vararg namedOnly: NamedArguments,
+            name: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "window.saveWorkspaceAs",
+                extra,
+                "name" to name.jsonValue,
+            )
+
+        /**
+         * Workspace. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {name: Default|Standard|Small Screen|Animation|Effects|Motion
+         *  Tracking|Paint|Text|Minimal|All Panels}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param name The key `name`: name: Default|Standard|Small Screen|Animation|Effects|Motion Tracking|Paint|Text|Minimal|All Panels
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun workspaceStep(
+            vararg namedOnly: NamedArguments,
+            name: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "window.workspace",
+                extra,
+                "name" to name.jsonValue,
+            )
+    }
 }

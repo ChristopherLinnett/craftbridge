@@ -40,6 +40,27 @@ extension EffectsEngine.ProjectCommands {
         )
     }
 
+    /// Delete Project Items. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {items?: [id|name] (default: selected)} (folders with their contents; layers using the items go too)
+    ///
+    /// - Parameters:
+    ///   - items: The key `items`: items?: [id|name] (default: selected)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func deleteStep(
+        items: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "project.delete",
+            [
+                "items": items?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Delete Project Items Without Confirmation.
     ///
     /// The engine describes its parameters as: {} — the Project panel's selection, with the layers that use it; one undo step
@@ -51,6 +72,22 @@ extension EffectsEngine.ProjectCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "project.deleteWithoutConfirmation",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Delete Project Items Without Confirmation. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {} — the Project panel's selection, with the layers that use it; one undo step
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func deleteWithoutConfirmationStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "project.deleteWithoutConfirmation",
             [:],
             extra: extra
@@ -79,6 +116,27 @@ extension EffectsEngine.ProjectCommands {
         )
     }
 
+    /// Duplicate Project Items. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {items?: [id|name] (default: selected)} → {items}
+    ///
+    /// - Parameters:
+    ///   - items: The key `items`: items?: [id|name] (default: selected)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func duplicateStep(
+        items: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "project.duplicate",
+            [
+                "items": items?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Move to Folder.
     ///
     /// The engine describes its parameters as: {items?: [id|name] (default: selected), folder: id|name|null (root)}
@@ -95,6 +153,30 @@ extension EffectsEngine.ProjectCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "project.move",
+            [
+                "items": items?.jsonValue,
+                "folder": folder.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Move to Folder. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {items?: [id|name] (default: selected), folder: id|name|null (root)}
+    ///
+    /// - Parameters:
+    ///   - items: The key `items`: items?: [id|name] (default: selected)
+    ///   - folder: The key `folder`: folder: id|name|null (root)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func moveStep(
+        items: JSONValue? = nil,
+        folder: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "project.move",
             [
                 "items": items?.jsonValue,
@@ -132,6 +214,33 @@ extension EffectsEngine.ProjectCommands {
         )
     }
 
+    /// New Folder. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {name?, parent?, items?: [id|name] (moved into it)}
+    ///
+    /// - Parameters:
+    ///   - name: The key `name`: name?
+    ///   - parent: The key `parent`: parent?
+    ///   - items: The key `items`: items?: [id|name] (moved into it)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func newFolderStep(
+        name: JSONValue? = nil,
+        parent: JSONValue? = nil,
+        items: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "project.newFolder",
+            [
+                "name": name?.jsonValue,
+                "parent": parent?.jsonValue,
+                "items": items?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Rename Item.
     ///
     /// The engine describes its parameters as: {item?: id|name (default: selected), name}
@@ -148,6 +257,30 @@ extension EffectsEngine.ProjectCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "project.rename",
+            [
+                "item": item?.jsonValue,
+                "name": name.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Rename Item. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {item?: id|name (default: selected), name}
+    ///
+    /// - Parameters:
+    ///   - item: The key `item`: item?: id|name (default: selected)
+    ///   - name: The key `name`: name
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func renameStep(
+        item: ItemReference? = nil,
+        name: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "project.rename",
             [
                 "item": item?.jsonValue,
@@ -182,6 +315,30 @@ extension EffectsEngine.ProjectCommands {
         )
     }
 
+    /// Select Project Items. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {items: [id|name], add?}
+    ///
+    /// - Parameters:
+    ///   - items: The key `items`: items: [id|name]
+    ///   - add: The key `add`: add?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func selectStep(
+        items: JSONValue,
+        add: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "project.select",
+            [
+                "items": items.jsonValue,
+                "add": add?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Item Comment.
     ///
     /// The engine describes its parameters as: {items?, comment}
@@ -198,6 +355,30 @@ extension EffectsEngine.ProjectCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "project.setComment",
+            [
+                "items": items?.jsonValue,
+                "comment": comment.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Item Comment. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {items?, comment}
+    ///
+    /// - Parameters:
+    ///   - items: The key `items`: items?
+    ///   - comment: The key `comment`: comment
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setCommentStep(
+        items: JSONValue? = nil,
+        comment: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "project.setComment",
             [
                 "items": items?.jsonValue,
@@ -232,6 +413,30 @@ extension EffectsEngine.ProjectCommands {
         )
     }
 
+    /// Item Label. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {items?, label: name|index}
+    ///
+    /// - Parameters:
+    ///   - items: The key `items`: items?
+    ///   - label: The key `label`: label: name|index
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setLabelStep(
+        items: JSONValue? = nil,
+        label: ItemReference,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "project.setLabel",
+            [
+                "items": items?.jsonValue,
+                "label": label.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Project Comment.
     ///
     /// The engine describes its parameters as: {comment}
@@ -254,6 +459,27 @@ extension EffectsEngine.ProjectCommands {
         )
     }
 
+    /// Project Comment. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comment}
+    ///
+    /// - Parameters:
+    ///   - comment: The key `comment`: comment
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setProjectCommentStep(
+        comment: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "project.setProjectComment",
+            [
+                "comment": comment.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Project Summary.
     ///
     /// The engine describes its parameters as: {}
@@ -265,6 +491,22 @@ extension EffectsEngine.ProjectCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "project.summary",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Project Summary. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func summaryStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "project.summary",
             [:],
             extra: extra
@@ -293,6 +535,27 @@ extension EffectsEngine.ProjectCommands {
         )
     }
 
+    /// Project Item Usage. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {items?: [id|name] (default: selected)} → {items, layers, comps} that deleting them removes
+    ///
+    /// - Parameters:
+    ///   - items: The key `items`: items?: [id|name] (default: selected)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func usageStep(
+        items: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "project.usage",
+            [
+                "items": items?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Project Item Used In.
     ///
     /// The engine describes its parameters as: {item?: id|name (default: selected)} → {item, count, comps: [{id, name, layers}]}
@@ -307,6 +570,27 @@ extension EffectsEngine.ProjectCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "project.usedIn",
+            [
+                "item": item?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Project Item Used In. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {item?: id|name (default: selected)} → {item, count, comps: [{id, name, layers}]}
+    ///
+    /// - Parameters:
+    ///   - item: The key `item`: item?: id|name (default: selected)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func usedInStep(
+        item: ItemReference? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "project.usedIn",
             [
                 "item": item?.jsonValue

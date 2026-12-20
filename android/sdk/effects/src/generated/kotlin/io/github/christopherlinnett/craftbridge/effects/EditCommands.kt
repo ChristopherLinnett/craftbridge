@@ -573,4 +573,554 @@ public class EditCommands internal constructor(
             "steps" to steps?.jsonValue,
             "expect" to expect?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Clear. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layers?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layers The key `layers`: layers?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun clearStep(
+            vararg namedOnly: NamedArguments,
+            layers: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "edit.clear",
+                extra,
+                "layers" to layers?.jsonValue,
+            )
+
+        /**
+         * Copy. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layers?} (layers in selection order; keyframes, effects or shape items when they are
+         *  selected)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layers The key `layers`: layers?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun copyStep(
+            vararg namedOnly: NamedArguments,
+            layers: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "edit.copy",
+                extra,
+                "layers" to layers?.jsonValue,
+            )
+
+        /**
+         * Copy Expression Only. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun copyExpressionOnlyStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "edit.copyExpressionOnly",
+                extra,
+            )
+
+        /**
+         * Copy with Property Links. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
+         *
+         * The engine describes its parameters as: {layers?} (selected properties, or layers, as expressions linking to the originals)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layers The key `layers`: layers?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun copyWithPropertyLinksStep(
+            vararg namedOnly: NamedArguments,
+            layers: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "edit.copyWithPropertyLinks",
+                extra,
+                "layers" to layers?.jsonValue,
+            )
+
+        /**
+         * Copy with Relative Property Links. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
+         *
+         * The engine describes its parameters as: {layers?} (like Copy with Property Links, using thisComp)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layers The key `layers`: layers?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun copyWithRelativePropertyLinksStep(
+            vararg namedOnly: NamedArguments,
+            layers: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "edit.copyWithRelativePropertyLinks",
+                extra,
+                "layers" to layers?.jsonValue,
+            )
+
+        /**
+         * Cut. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layers?} (layers in selection order; keyframes, effects or shape items when they are
+         *  selected)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layers The key `layers`: layers?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun cutStep(
+            vararg namedOnly: NamedArguments,
+            layers: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "edit.cut",
+                extra,
+                "layers" to layers?.jsonValue,
+            )
+
+        /**
+         * Deselect All. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun deselectAllStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "edit.deselectAll",
+                extra,
+            )
+
+        /**
+         * Duplicate. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layers?, merge?} (without layers: during a text edit the edited layer, else the
+         *  selected effects, shape items or text animators, else the selected layers)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layers The key `layers`: layers?
+         * @param merge The key `merge`: merge?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun duplicateStep(
+            vararg namedOnly: NamedArguments,
+            layers: JSONValue? = null,
+            merge: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "edit.duplicate",
+                extra,
+                "layers" to layers?.jsonValue,
+                "merge" to merge?.jsonValue,
+            )
+
+        /**
+         * Extract Work Area. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {layers?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layers The key `layers`: layers?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun extractWorkAreaStep(
+            vararg namedOnly: NamedArguments,
+            layers: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "edit.extractWorkArea",
+                extra,
+                "layers" to layers?.jsonValue,
+            )
+
+        /**
+         * History. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {steps?: n (undo n steps), redo?: n, expect?: state id (refused when it is not the
+         *  current state)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param steps The key `steps`: steps?: n (undo n steps)
+         * @param redo The key `redo`: redo?: n
+         * @param expect The key `expect`: expect?: state id (refused when it is not the current state)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun historyStep(
+            vararg namedOnly: NamedArguments,
+            steps: Double? = null,
+            redo: Double? = null,
+            expect: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "edit.history",
+                extra,
+                "steps" to steps?.jsonValue,
+                "redo" to redo?.jsonValue,
+                "expect" to expect?.jsonValue,
+            )
+
+        /**
+         * Label. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {label: Red|Yellow|Aqua|…, layers?, keys?, target?: layers}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param label The key `label`: label: Red|Yellow|Aqua|…
+         * @param layers The key `layers`: layers?
+         * @param keys The key `keys`: keys?
+         * @param target The key `target`: target?: layers
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun labelStep(
+            vararg namedOnly: NamedArguments,
+            label: JSONValue,
+            layers: JSONValue? = null,
+            keys: JSONValue? = null,
+            target: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "edit.label",
+                extra,
+                "label" to label.jsonValue,
+                "layers" to layers?.jsonValue,
+                "keys" to keys?.jsonValue,
+                "target" to target?.jsonValue,
+            )
+
+        /**
+         * Lift Work Area. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {layers?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layers The key `layers`: layers?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun liftWorkAreaStep(
+            vararg namedOnly: NamedArguments,
+            layers: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "edit.liftWorkArea",
+                extra,
+                "layers" to layers?.jsonValue,
+            )
+
+        /**
+         * Paste. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {} (layers above the topmost selected layer, in copy order; keyframes at the CTI,
+         *  effects, shape items into the selected shape layers, or property links / expressions)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun pasteStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "edit.paste",
+                extra,
+            )
+
+        /**
+         * Paste Reversed Keyframes. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
+         *
+         * The engine describes its parameters as: {layers?, prop?|path?, time?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layers The key `layers`: layers?
+         * @param prop The key `prop`: prop?|path?
+         * @param path The key `path`: prop?|path?
+         * @param time The key `time`: time?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun pasteReversedKeyframesStep(
+            vararg namedOnly: NamedArguments,
+            layers: JSONValue? = null,
+            prop: JSONValue? = null,
+            path: JSONValue? = null,
+            time: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "edit.pasteReversedKeyframes",
+                extra,
+                "layers" to layers?.jsonValue,
+                "prop" to prop?.jsonValue,
+                "path" to path?.jsonValue,
+                "time" to time?.jsonValue,
+            )
+
+        /**
+         * Paste SVG as Shapes. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {svg: SVG markup, name?, comp?} → {layer, skipped} (Edit ▸ Paste runs it for SVG on
+         *  the system clipboard)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param svg The key `svg`: svg: SVG markup
+         * @param name The key `name`: name?
+         * @param comp The key `comp`: comp?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun pasteSvgStep(
+            vararg namedOnly: NamedArguments,
+            svg: JSONValue,
+            name: JSONValue? = null,
+            comp: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "edit.pasteSvg",
+                extra,
+                "svg" to svg.jsonValue,
+                "name" to name?.jsonValue,
+                "comp" to comp?.jsonValue,
+            )
+
+        /**
+         * Paste Text Formatting Only. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
+         *
+         * The engine describes its parameters as: {layer?} (the copied text's formatting on the selected text or text layers)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun pasteTextFormattingOnlyStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "edit.pasteTextFormattingOnly",
+                extra,
+                "layer" to layer?.jsonValue,
+            )
+
+        /**
+         * Paste Text and Match Formatting. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
+         *
+         * The engine describes its parameters as: {text?} (the clipboard's text in the style at the caret)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param text The key `text`: text?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun pasteTextMatchFormattingStep(
+            vararg namedOnly: NamedArguments,
+            text: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "edit.pasteTextMatchFormatting",
+                extra,
+                "text" to text?.jsonValue,
+            )
+
+        /**
+         * Purge. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {what?: all|memoryAndDisk|memory|disk|3d|image|snapshot}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param what The key `what`: what?: all|memoryAndDisk|memory|disk|3d|image|snapshot
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun purgeStep(
+            vararg namedOnly: NamedArguments,
+            what: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "edit.purge",
+                extra,
+                "what" to what?.jsonValue,
+            )
+
+        /**
+         * Undo. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun purgeUndoStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "edit.purgeUndo",
+                extra,
+            )
+
+        /**
+         * Redo. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {steps?: how many (default 1; stops early when nothing is left to redo, the answer
+         *  counts them), expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current state)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param steps The key `steps`: steps?: how many (default 1; stops early when nothing is left to redo, the answer counts them)
+         * @param expect The key `expect`: expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current
+         *  state)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun redoStep(
+            vararg namedOnly: NamedArguments,
+            steps: JSONValue? = null,
+            expect: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "edit.redo",
+                extra,
+                "steps" to steps?.jsonValue,
+                "expect" to expect?.jsonValue,
+            )
+
+        /**
+         * Select All. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun selectAllStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "edit.selectAll",
+                extra,
+            )
+
+        /**
+         * Select Label Group. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun selectLabelGroupStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "edit.selectLabelGroup",
+                extra,
+            )
+
+        /**
+         * Split Layer. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {layers?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layers The key `layers`: layers?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun splitLayerStep(
+            vararg namedOnly: NamedArguments,
+            layers: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "edit.splitLayer",
+                extra,
+                "layers" to layers?.jsonValue,
+            )
+
+        /**
+         * Undo. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {steps?: how many (default 1; stops early when the history runs out, the answer
+         *  counts them), expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current state)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param steps The key `steps`: steps?: how many (default 1; stops early when the history runs out, the answer counts them)
+         * @param expect The key `expect`: expect?: state id (from edit.history.list; refused, changing nothing, when it is not the current
+         *  state)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun undoStep(
+            vararg namedOnly: NamedArguments,
+            steps: JSONValue? = null,
+            expect: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "edit.undo",
+                extra,
+                "steps" to steps?.jsonValue,
+                "expect" to expect?.jsonValue,
+            )
+    }
 }

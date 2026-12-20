@@ -40,6 +40,27 @@ extension EffectsEngine.View3dCommands {
         )
     }
 
+    /// Active Camera. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func activeCameraStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.3d.activeCamera",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Back.
     ///
     /// The engine describes its parameters as: {comp?}
@@ -54,6 +75,27 @@ extension EffectsEngine.View3dCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.3d.back",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Back. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func backStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.3d.back",
             [
                 "comp": comp?.jsonValue
@@ -84,6 +126,27 @@ extension EffectsEngine.View3dCommands {
         )
     }
 
+    /// Bottom. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func bottomStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.3d.bottom",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Custom View 1.
     ///
     /// The engine describes its parameters as: {comp?}
@@ -98,6 +161,27 @@ extension EffectsEngine.View3dCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.3d.custom1",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Custom View 1. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func custom1Step(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.3d.custom1",
             [
                 "comp": comp?.jsonValue
@@ -128,6 +212,27 @@ extension EffectsEngine.View3dCommands {
         )
     }
 
+    /// Custom View 2. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func custom2Step(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.3d.custom2",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Custom View 3.
     ///
     /// The engine describes its parameters as: {comp?}
@@ -142,6 +247,27 @@ extension EffectsEngine.View3dCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.3d.custom3",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Custom View 3. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func custom3Step(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.3d.custom3",
             [
                 "comp": comp?.jsonValue
@@ -172,6 +298,27 @@ extension EffectsEngine.View3dCommands {
         )
     }
 
+    /// Default. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func defaultStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.3d.default",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Front.
     ///
     /// The engine describes its parameters as: {comp?}
@@ -186,6 +333,27 @@ extension EffectsEngine.View3dCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.3d.front",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Front. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func frontStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.3d.front",
             [
                 "comp": comp?.jsonValue
@@ -216,6 +384,27 @@ extension EffectsEngine.View3dCommands {
         )
     }
 
+    /// Switch to Last 3D View. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func lastStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.3d.last",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Left.
     ///
     /// The engine describes its parameters as: {comp?}
@@ -230,6 +419,27 @@ extension EffectsEngine.View3dCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.3d.left",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Left. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func leftStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.3d.left",
             [
                 "comp": comp?.jsonValue
@@ -260,6 +470,27 @@ extension EffectsEngine.View3dCommands {
         )
     }
 
+    /// Right. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func rightStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.3d.right",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Top.
     ///
     /// The engine describes its parameters as: {comp?}
@@ -274,6 +505,27 @@ extension EffectsEngine.View3dCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.3d.top",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Top. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func topStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.3d.top",
             [
                 "comp": comp?.jsonValue

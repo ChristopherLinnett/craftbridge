@@ -33,4 +33,26 @@ public class EffectHelpersCommands internal constructor(
             "effect.helpers.list",
             extra,
         )
+
+    public companion object {
+        /**
+         * List Effect Helpers. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {} → {helpers: [{program, name, version, loads, running, effects, restarts, error}],
+         *  blocked: [effect ids]}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun listStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "effect.helpers.list",
+                extra,
+            )
+    }
 }

@@ -440,4 +440,399 @@ public class PuppetCommands internal constructor(
             "frame" to frame?.jsonValue,
             "merge" to merge?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Add Puppet Pin. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {layer?, kind?: position|advanced|bend|starch|overlap, position: [x,y] (effect
+         *  space), time? (s) | frame?, mesh?: uid, newMesh?, density?, expansion?, triangles?, merge?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param kind The key `kind`: kind?: position|advanced|bend|starch|overlap
+         * @param position The key `position`: position: [x,y] (effect space)
+         * @param time The key `time`: time? (s) | frame?
+         * @param frame The key `frame`: time? (s) | frame?
+         * @param mesh The key `mesh`: mesh?: uid
+         * @param newMesh The key `newMesh`: newMesh?
+         * @param density The key `density`: density?
+         * @param expansion The key `expansion`: expansion?
+         * @param triangles The key `triangles`: triangles?
+         * @param merge The key `merge`: merge?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun addPinStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            kind: AddPinKind? = null,
+            position: Vec2,
+            time: JSONValue? = null,
+            frame: JSONValue? = null,
+            mesh: JSONValue? = null,
+            newMesh: JSONValue? = null,
+            density: JSONValue? = null,
+            expansion: JSONValue? = null,
+            triangles: JSONValue? = null,
+            merge: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "puppet.addPin",
+                extra,
+                "layer" to layer?.jsonValue,
+                "kind" to kind?.jsonValue,
+                "position" to position.jsonValue,
+                "time" to time?.jsonValue,
+                "frame" to frame?.jsonValue,
+                "mesh" to mesh?.jsonValue,
+                "newMesh" to newMesh?.jsonValue,
+                "density" to density?.jsonValue,
+                "expansion" to expansion?.jsonValue,
+                "triangles" to triangles?.jsonValue,
+                "merge" to merge?.jsonValue,
+            )
+
+        /**
+         * Follow-Through. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {layer?, leader?: uid | name (default: the first selected pin), pins?: [uid | name…]
+         *  (default: the other selected pins), delay? (s, 0.1), amount? (%, 100), cascade? (true: the k-th nearest pin trails k ×
+         *  delay)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param leader The key `leader`: leader?: uid | name (default: the first selected pin)
+         * @param pins The key `pins`: pins?: [uid | name…] (default: the other selected pins)
+         * @param delay The key `delay`: delay? (s, 0.1)
+         * @param amount The key `amount`: amount? (%, 100)
+         * @param cascade The key `cascade`: cascade? (true: the k-th nearest pin trails k × delay)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun followStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            leader: ItemReference? = null,
+            pins: JSONValue? = null,
+            delay: JSONValue? = null,
+            amount: JSONValue? = null,
+            cascade: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "puppet.follow",
+                extra,
+                "layer" to layer?.jsonValue,
+                "leader" to leader?.jsonValue,
+                "pins" to pins?.jsonValue,
+                "delay" to delay?.jsonValue,
+                "amount" to amount?.jsonValue,
+                "cascade" to cascade?.jsonValue,
+            )
+
+        /**
+         * Puppet Mesh Info. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {layer?, time? | frame?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param time The key `time`: time? | frame?
+         * @param frame The key `frame`: time? | frame?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun infoStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            time: JSONValue? = null,
+            frame: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "puppet.info",
+                extra,
+                "layer" to layer?.jsonValue,
+                "time" to time?.jsonValue,
+                "frame" to frame?.jsonValue,
+            )
+
+        /**
+         * Puppet Mesh Options. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {layer?, mesh?: uid, density?, expansion?, triangles?, showMesh?, time?, merge?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param mesh The key `mesh`: mesh?: uid
+         * @param density The key `density`: density?
+         * @param expansion The key `expansion`: expansion?
+         * @param triangles The key `triangles`: triangles?
+         * @param showMesh The key `showMesh`: showMesh?
+         * @param time The key `time`: time?
+         * @param merge The key `merge`: merge?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun meshStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            mesh: JSONValue? = null,
+            density: JSONValue? = null,
+            expansion: JSONValue? = null,
+            triangles: JSONValue? = null,
+            showMesh: JSONValue? = null,
+            time: JSONValue? = null,
+            merge: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "puppet.mesh",
+                extra,
+                "layer" to layer?.jsonValue,
+                "mesh" to mesh?.jsonValue,
+                "density" to density?.jsonValue,
+                "expansion" to expansion?.jsonValue,
+                "triangles" to triangles?.jsonValue,
+                "showMesh" to showMesh?.jsonValue,
+                "time" to time?.jsonValue,
+                "merge" to merge?.jsonValue,
+            )
+
+        /**
+         * Move Puppet Pin. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {layer?, pin: uid | name, position: [x,y], time? | frame?, merge?, place?, madeMesh?:
+         *  uid (the mesh the press that placed the pin made; removed when the placement leaves it empty)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param pin The key `pin`: pin: uid | name
+         * @param position The key `position`: position: [x,y]
+         * @param time The key `time`: time? | frame?
+         * @param frame The key `frame`: time? | frame?
+         * @param merge The key `merge`: merge?
+         * @param place The key `place`: place?
+         * @param madeMesh The key `madeMesh`: madeMesh?: uid (the mesh the press that placed the pin made; removed when the placement
+         *  leaves it empty)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun movePinStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            pin: ItemReference,
+            position: Vec2,
+            time: JSONValue? = null,
+            frame: JSONValue? = null,
+            merge: JSONValue? = null,
+            place: JSONValue? = null,
+            madeMesh: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "puppet.movePin",
+                extra,
+                "layer" to layer?.jsonValue,
+                "pin" to pin.jsonValue,
+                "position" to position.jsonValue,
+                "time" to time?.jsonValue,
+                "frame" to frame?.jsonValue,
+                "merge" to merge?.jsonValue,
+                "place" to place?.jsonValue,
+                "madeMesh" to madeMesh?.jsonValue,
+            )
+
+        /**
+         * Record Options. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {speed? (%, 100), smoothing? (0-100), useDraftDeformation?, showMesh?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param speed The key `speed`: speed? (%, 100)
+         * @param smoothing The key `smoothing`: smoothing? (0-100)
+         * @param useDraftDeformation The key `useDraftDeformation`: useDraftDeformation?
+         * @param showMesh The key `showMesh`: showMesh?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun recordOptionsStep(
+            vararg namedOnly: NamedArguments,
+            speed: JSONValue? = null,
+            smoothing: Double? = null,
+            useDraftDeformation: JSONValue? = null,
+            showMesh: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "puppet.recordOptions",
+                extra,
+                "speed" to speed?.jsonValue,
+                "smoothing" to smoothing?.jsonValue,
+                "useDraftDeformation" to useDraftDeformation?.jsonValue,
+                "showMesh" to showMesh?.jsonValue,
+            )
+
+        /**
+         * Record Puppet Pin. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {layer?, pin: uid | name, samples: [[t, x, y]…] (t = seconds since the drag began,
+         *  effect space), pins?: [uid | name…] (more pins that move by the same displacement), start? (s, default current time), speed?
+         *  (%, Record Options), smoothing? (Record Options)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param pin The key `pin`: pin: uid | name
+         * @param samples The key `samples`: samples: [[t, x, y]…] (t = seconds since the drag began, effect space)
+         * @param pins The key `pins`: pins?: [uid | name…] (more pins that move by the same displacement)
+         * @param start The key `start`: start? (s, default current time)
+         * @param speed The key `speed`: speed? (%, Record Options)
+         * @param smoothing The key `smoothing`: smoothing? (Record Options)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun recordPinStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            pin: ItemReference,
+            samples: JSONValue,
+            pins: JSONValue? = null,
+            start: JSONValue? = null,
+            speed: JSONValue? = null,
+            smoothing: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "puppet.recordPin",
+                extra,
+                "layer" to layer?.jsonValue,
+                "pin" to pin.jsonValue,
+                "samples" to samples.jsonValue,
+                "pins" to pins?.jsonValue,
+                "start" to start?.jsonValue,
+                "speed" to speed?.jsonValue,
+                "smoothing" to smoothing?.jsonValue,
+            )
+
+        /**
+         * Delete Puppet Pin. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {layer?, pin?: uid | name, pins?: [uid | name…]} (default: the selected pins)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param pin The key `pin`: pin?: uid | name
+         * @param pins The key `pins`: pins?: [uid | name…]
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun removePinStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            pin: ItemReference? = null,
+            pins: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "puppet.removePin",
+                extra,
+                "layer" to layer?.jsonValue,
+                "pin" to pin?.jsonValue,
+                "pins" to pins?.jsonValue,
+            )
+
+        /**
+         * Select Puppet Pins. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {layer?, pins: [uid | name…] ([] deselects), add?, toggle?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param pins The key `pins`: pins: [uid | name…] ([] deselects)
+         * @param add The key `add`: add?
+         * @param toggle The key `toggle`: toggle?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun selectPinsStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            pins: JSONValue,
+            add: JSONValue? = null,
+            toggle: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "puppet.selectPins",
+                extra,
+                "layer" to layer?.jsonValue,
+                "pins" to pins.jsonValue,
+                "add" to add?.jsonValue,
+                "toggle" to toggle?.jsonValue,
+            )
+
+        /**
+         * Edit Puppet Pin. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {layer?, pin: uid | name, position?, scale? (%), rotation? (°), amount? (%), extent?
+         *  (px), inFront?, time? | frame?, merge?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param pin The key `pin`: pin: uid | name
+         * @param position The key `position`: position?
+         * @param scale The key `scale`: scale? (%)
+         * @param rotation The key `rotation`: rotation? (°)
+         * @param amount The key `amount`: amount? (%)
+         * @param extent The key `extent`: extent? (px)
+         * @param inFront The key `inFront`: inFront?
+         * @param time The key `time`: time? | frame?
+         * @param frame The key `frame`: time? | frame?
+         * @param merge The key `merge`: merge?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setPinStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            pin: ItemReference,
+            position: JSONValue? = null,
+            scale: Double? = null,
+            rotation: Double? = null,
+            amount: Double? = null,
+            extent: Double? = null,
+            inFront: JSONValue? = null,
+            time: JSONValue? = null,
+            frame: JSONValue? = null,
+            merge: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "puppet.setPin",
+                extra,
+                "layer" to layer?.jsonValue,
+                "pin" to pin.jsonValue,
+                "position" to position?.jsonValue,
+                "scale" to scale?.jsonValue,
+                "rotation" to rotation?.jsonValue,
+                "amount" to amount?.jsonValue,
+                "extent" to extent?.jsonValue,
+                "inFront" to inFront?.jsonValue,
+                "time" to time?.jsonValue,
+                "frame" to frame?.jsonValue,
+                "merge" to merge?.jsonValue,
+            )
+    }
 }

@@ -145,4 +145,83 @@ public class LiquifyCommands internal constructor(
             "time" to time?.jsonValue,
             "frame" to frame?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Clear Liquify Mesh. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {layer?, effect?: uid|@uid}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param effect The key `effect`: effect?: uid|@uid
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun clearStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            effect: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "liquify.clear",
+                extra,
+                "layer" to layer?.jsonValue,
+                "effect" to effect?.jsonValue,
+            )
+
+        /**
+         * Liquify Stroke. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {layer?, effect?: uid|@uid, tool?:
+         *  warp|turbulence|twirlClockwise|twirlCounterclockwise|pucker|bloat|shiftPixels|reflection|clone|reconstruction|freeze|thaw,
+         *  points: [[x,y],…] (effect space), size?, pressure? (1-100), jitter? (1-100), cloneOffset?: [dx,dy], time? (s) | frame?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param effect The key `effect`: effect?: uid|@uid
+         * @param tool The key `tool`: tool?:
+         * warp|turbulence|twirlClockwise|twirlCounterclockwise|pucker|bloat|shiftPixels|reflection|clone|reconstruction|freeze|thaw
+         * @param points The key `points`: points: [[x,y],…] (effect space)
+         * @param size The key `size`: size?
+         * @param pressure The key `pressure`: pressure? (1-100)
+         * @param jitter The key `jitter`: jitter? (1-100)
+         * @param cloneOffset The key `cloneOffset`: cloneOffset?: [dx,dy]
+         * @param time The key `time`: time? (s) | frame?
+         * @param frame The key `frame`: time? (s) | frame?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun strokeStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            effect: JSONValue? = null,
+            tool: StrokeTool? = null,
+            points: JSONValue,
+            size: JSONValue? = null,
+            pressure: Double? = null,
+            jitter: Double? = null,
+            cloneOffset: JSONValue? = null,
+            time: JSONValue? = null,
+            frame: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "liquify.stroke",
+                extra,
+                "layer" to layer?.jsonValue,
+                "effect" to effect?.jsonValue,
+                "tool" to tool?.jsonValue,
+                "points" to points.jsonValue,
+                "size" to size?.jsonValue,
+                "pressure" to pressure?.jsonValue,
+                "jitter" to jitter?.jsonValue,
+                "cloneOffset" to cloneOffset?.jsonValue,
+                "time" to time?.jsonValue,
+                "frame" to frame?.jsonValue,
+            )
+    }
 }

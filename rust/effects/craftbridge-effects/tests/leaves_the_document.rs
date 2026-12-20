@@ -12,16 +12,20 @@ use effectcraft_automation::tools;
 use scratch::Scratch;
 use serde_json::{Value, json};
 
-/// The history the engine records and the state the document is in, as the engine answers them.
-fn read(app: &mut EffectCraftApp) -> (Value, Value) {
-    let history = app.request("exec", json!({"command": "edit.history.list"})).expect("the history reads");
-    (history, tool(app, "get_state", json!({})).expect("the state reads"))
+/// The history the engine records and the state the document is in, as the engine answers them. A read
+/// that does not answer comes back in the caller's hands as words, for the `#[test]` function to show,
+/// where the lint rules let stopping the run stand.
+fn read(app: &mut EffectCraftApp) -> Result<(Value, Value), String> {
+    let history = app.request("exec", json!({"command": "edit.history.list"})).map_err(|error| format!("the history should read: {error}"))?;
+    let state = tool(app, "get_state", json!({})).map_err(|why| format!("the state should read: {why}"))?;
+    Ok((history, state))
 }
 
 /// One MCP tool call, answered with its text parsed, or the words of its failure.
 fn tool(app: &mut EffectCraftApp, name: &str, arguments: Value) -> Result<Value, String> {
     let line = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": name, "arguments": arguments}}).to_string();
-    let answer: Value = serde_json::from_str(&app.mcp(&line).expect("a line is answered")).expect("the answer is JSON");
+    let answered = app.mcp(&line).ok_or_else(|| "a line should be answered".to_string())?;
+    let answer: Value = serde_json::from_str(&answered).map_err(|error| format!("the answer should be JSON: {error}"))?;
     let text = answer.pointer("/result/content/0/text").and_then(Value::as_str).unwrap_or_default().to_string();
     if answer.pointer("/result/isError") == Some(&json!(true)) || answer.get("error").is_some() {
         return Err(text);
@@ -30,15 +34,16 @@ fn tool(app: &mut EffectCraftApp, name: &str, arguments: Value) -> Result<Value,
 }
 
 /// A session holding the document every call below is made on: a composition with a solid and a text.
-fn document(scratch: &Scratch) -> EffectCraftApp {
-    let mut app = scratch.app().expect("the app starts");
+/// A session that does not come up comes back in words, for the `#[test]` function to show.
+fn document(scratch: &Scratch) -> Result<EffectCraftApp, String> {
+    let mut app = scratch.app().map_err(|error| format!("the app should start: {error}"))?;
     let steps = json!({"steps": [
         {"command": "comp.new", "params": {"name": "Main", "width": 64, "height": 64, "duration": 2}},
         {"command": "layer.newSolid", "params": {"name": "Back", "color": "#336699"}},
         {"command": "layer.newText", "params": {"text": "Hi"}},
     ]});
-    app.request("run", steps).expect("the document is built");
-    app
+    app.request("run", steps).map_err(|error| format!("the document should be built: {error}"))?;
+    Ok(app)
 }
 
 /// The arguments a method is run with, where the test has any: a method that cannot change the document
@@ -86,17 +91,17 @@ fn a_method_the_surface_says_cannot_change_the_document_does_not() {
     let scratch = Scratch::new().unwrap();
     let mut changed = Vec::new();
     for method in methods() {
-        let mut app = document(&scratch);
+        let mut app = document(&scratch).expect("the document is built to call on");
         let Some(params) = arguments_of(method.name, &scratch) else {
             assert!(method.changes_document, "`{}` is marked as leaving the document alone and the test has no arguments to run it with", method.name);
             continue;
         };
-        let before = read(&mut app);
+        let before = read(&mut app).expect("the document reads before the call");
         let answered = call_method(&mut app, &method, params);
         if !method.changes_document {
             answered.as_ref().unwrap_or_else(|error| panic!("`{}` was run to prove a claim and failed: {error}", method.name));
-            assert_eq!(read(&mut app), before, "`{}` changed the document", method.name);
-        } else if read(&mut app) != before {
+            assert_eq!(read(&mut app).expect("the document reads after the call"), before, "`{}` changed the document", method.name);
+        } else if read(&mut app).expect("the document reads after the call") != before {
             changed.push(method.name);
         }
     }
@@ -108,7 +113,7 @@ fn a_tool_the_surface_says_cannot_change_the_document_does_not() {
     let scratch = Scratch::new().unwrap();
     let mut changed = Vec::new();
     for def in tools::catalogue() {
-        let mut app = document(&scratch);
+        let mut app = document(&scratch).expect("the document is built to call on");
         if def.bridge_only {
             // A headless engine refuses it before it runs, so no session can show it change anything.
             assert!(tool(&mut app, def.name, json!({})).is_err(), "`{}` is bridge-only and ran", def.name);
@@ -118,12 +123,12 @@ fn a_tool_the_surface_says_cannot_change_the_document_does_not() {
             assert!(tool_changes_document(def), "`{}` is marked as leaving the document alone and the test has no arguments to run it with", def.name);
             continue;
         };
-        let before = read(&mut app);
+        let before = read(&mut app).expect("the document reads before the call");
         let answered = tool(&mut app, def.name, arguments);
         if !tool_changes_document(def) {
             answered.as_ref().unwrap_or_else(|error| panic!("`{}` was run to prove a claim and failed: {error}", def.name));
-            assert_eq!(read(&mut app), before, "`{}` changed the document", def.name);
-        } else if read(&mut app) != before {
+            assert_eq!(read(&mut app).expect("the document reads after the call"), before, "`{}` changed the document", def.name);
+        } else if read(&mut app).expect("the document reads after the call") != before {
             changed.push(def.name);
         }
     }

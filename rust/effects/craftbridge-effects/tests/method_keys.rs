@@ -18,20 +18,23 @@ fn call(app: &mut EffectCraftApp, method: &Described, params: Value) -> Result<V
     if method.progress { app.request_with_progress(method.name, params, &mut |_, _, _| true, &mut |_| Ok(())) } else { app.request(method.name, params) }
 }
 
-fn refusal(app: &mut EffectCraftApp, method: &Described, params: Value) -> String {
+/// The words of the refusal a call must give. A call that answered otherwise comes back in words, so the
+/// `#[test]` function, where the lint rules let stopping the run stands, shows what it got instead.
+fn refusal(app: &mut EffectCraftApp, method: &Described, params: Value) -> Result<String, String> {
     match call(app, method, params) {
-        Err(CraftError::InvalidParams { message }) => message,
-        other => panic!("`{}` must refuse the call as invalid parameters, got {other:?}", method.name),
+        Err(CraftError::InvalidParams { message }) => Ok(message),
+        other => Err(format!("`{}` must refuse the call as invalid parameters, got {other:?}", method.name)),
     }
 }
 
-/// The names a refusal recites after "it takes": none, or each between backquotes.
-fn recited(message: &str) -> Vec<String> {
-    let (_, takes) = message.split_once("; it takes ").unwrap_or_else(|| panic!("the refusal recites no list: {message}"));
+/// The names a refusal recites after "it takes": none, or each between backquotes; nothing at all when
+/// the words hold no such list, which the `#[test]` function that asked shows.
+fn recited(message: &str) -> Option<Vec<String>> {
+    let (_, takes) = message.split_once("; it takes ")?;
     if takes == "none" {
-        return Vec::new();
+        return Some(Vec::new());
     }
-    takes.trim_matches('`').split("`, `").map(str::to_string).collect()
+    Some(takes.trim_matches('`').split("`, `").map(str::to_string).collect())
 }
 
 fn own(method: &Described) -> Option<&'static [craftbridge_effects::Param]> {
@@ -59,10 +62,11 @@ fn each_methods_keys_are_the_list_its_refusal_recites() {
     let mut app = scratch.app().unwrap();
     for method in craftbridge_effects::methods() {
         let Some(params) = own(&method) else { continue };
-        let message = refusal(&mut app, &method, json!({ UNKNOWN: 1 }));
+        let message = refusal(&mut app, &method, json!({ UNKNOWN: 1 })).unwrap_or_else(|why| panic!("{why}"));
         assert!(message.starts_with(&format!("`{}`: unknown parameter(s) `{UNKNOWN}`", method.name)), "{message}");
         let described: Vec<&str> = params.iter().map(|param| param.name).collect();
-        assert_eq!(recited(&message), described, "`{}`", method.name);
+        let recited = recited(&message).unwrap_or_else(|| panic!("the refusal recites no list: {message}"));
+        assert_eq!(recited, described, "`{}`", method.name);
     }
 }
 
@@ -76,7 +80,7 @@ fn a_method_that_hands_its_call_to_a_command_takes_the_commands_keys() {
         let Takes::Command(id) = method.takes else { continue };
         let spec = effectcraft_engine::find_command(id).expect("the command is in the registry");
         let accepted = effectcraft_engine::commands::accepted_params(spec.params).expect("the command lists its keys");
-        let message = refusal(&mut app, &method, json!({ UNKNOWN: 1 }));
+        let message = refusal(&mut app, &method, json!({ UNKNOWN: 1 })).unwrap_or_else(|why| panic!("{why}"));
         for key in accepted {
             assert!(message.contains(&format!("accepted: {key}")) || message.contains(&format!(", {key}")), "the refusal of `{id}` names `{key}`: {message}");
         }
@@ -107,7 +111,7 @@ fn each_required_key_is_needed_and_each_typed_key_is_refused_by_name_for_a_wrong
                 assert!(call(&mut app, &method, Value::Object(probe)).is_err(), "`{}` `{}` answered an array", method.name, param.name);
                 continue;
             }
-            let message = refusal(&mut app, &method, Value::Object(probe));
+            let message = refusal(&mut app, &method, Value::Object(probe)).unwrap_or_else(|why| panic!("{why}"));
             assert!(message.contains(&format!("`{}`", param.name)) && !message.contains("unknown parameter"), "`{}` `{}`: {message}", method.name, param.name);
         }
     }
@@ -123,10 +127,11 @@ fn placeholder(kind: Kind) -> Value {
     }
 }
 
-/// The names a refusal of an unknown method gives for the methods the call answers.
-fn answered_by(refusal: &str) -> Vec<String> {
-    let (_, answered) = refusal.split_once(", which answers ").expect("the refusal names what the call answers");
-    answered.replace(" and ", ", ").split(", ").map(|name| name.trim_matches('`').to_string()).collect()
+/// The names a refusal of an unknown method gives for the methods the call answers; nothing at all when
+/// the words name none, which the `#[test]` function that asked shows.
+fn answered_by(refusal: &str) -> Option<Vec<String>> {
+    let (_, answered) = refusal.split_once(", which answers ")?;
+    Some(answered.replace(" and ", ", ").split(", ").map(|name| name.trim_matches('`').to_string()).collect())
 }
 
 /// The methods the description lists are the methods each call answers: the tables' own refusal of a
@@ -143,6 +148,7 @@ fn the_methods_described_are_the_ones_each_call_answers() {
     let reporting = words(app.request_with_progress("noSuchMethod", json!({}), &mut |_, _, _| true, &mut |_| Ok(())).unwrap_err());
     let described = craftbridge_effects::methods();
     let names = |progress: bool| described.iter().filter(|method| method.progress == progress).map(|method| method.name.to_string()).collect::<Vec<_>>();
-    assert_eq!(answered_by(&plain), names(false));
-    assert_eq!(answered_by(&reporting), names(true));
+    let answered = |reply: &str| answered_by(reply).unwrap_or_else(|| panic!("the refusal names what the call answers: {reply}"));
+    assert_eq!(answered(&plain), names(false));
+    assert_eq!(answered(&reporting), names(true));
 }

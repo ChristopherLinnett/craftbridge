@@ -3,7 +3,8 @@
 
 use crate::crossing::Limits;
 use crate::{
-    CancelToken, CraftError, Engine, Folders, FrameBytes, GpuChoice, GpuRefusal, PixelFormat, ProgressListener, Recovery, RecoveryNote, craft_error_gpu_refusal,
+    CancelToken, CraftError, Engine, Folders, FrameBytes, GpuChoice, GpuRefusal, PixelFormat, PreviewHandle, PreviewTurn, ProgressListener, Recovery,
+    RecoveryNote, craft_error_gpu_refusal,
 };
 use craftbridge_core::{CraftApp, Presented, Surface};
 use serde_json::{Value, json};
@@ -323,6 +324,35 @@ pub(crate) fn a_preview_follows_the_gpu(engine: &Engine, mut attach: impl FnMut(
     assert_eq!(pollster::block_on(engine.detach_preview()), Ok(()));
     assert_eq!(pollster::block_on(engine.has_preview_surface()), Ok(false), "the detach gave the surface up");
     empty_preview_keeps_the_session(engine);
+}
+
+/// Draw `params`'s frame into the slot `handle` names, through the export, in its turn.
+pub(crate) fn present_into(engine: &Engine, handle: PreviewHandle, params: &str) -> Result<Presented, CraftError> {
+    pollster::block_on(engine.present_into(handle, params.into(), PreviewTurn::InOrder))
+}
+
+/// Whether the slot `handle` names holds its surface, through the export, in its turn.
+pub(crate) fn holds(engine: &Engine, handle: PreviewHandle) -> Result<bool, CraftError> {
+    pollster::block_on(engine.holds_preview_slot(handle, PreviewTurn::InOrder))
+}
+
+/// The core's refusal of an attach of an object the slot `handle` names holds already.
+pub(crate) fn held_in(handle: PreviewHandle) -> CraftError {
+    CraftError::invalid_params(format!("the object is attached already, in handled slot {}", handle.slot))
+}
+
+/// The calls that name a handle reach the slot it names, or are refused as calls are: a handle no engine of
+/// this process gave out is refused by each, in the core's words, as another engine's, and after a shut
+/// down each is refused closed first.
+#[test]
+fn a_handled_call_naming_another_engine_or_made_after_shut_down_is_refused() {
+    let foreign = PreviewHandle { engine: u64::MAX, slot: 0 };
+    let another = CraftError::invalid_params("the preview handle names a slot of another engine");
+    for (engine, refused) in [(engine(), another), (closed_engine(), CraftError::internal(CLOSED))] {
+        assert_eq!(present_into(&engine, foreign, "null"), Err(refused.clone()));
+        assert_eq!(pollster::block_on(engine.detach_preview_slot(foreign, PreviewTurn::InOrder)), Err(refused.clone()));
+        assert_eq!(holds(&engine, foreign), Err(refused));
+    }
 }
 
 /// A present's bad JSON is refused as every call's is, before it reaches the engine.

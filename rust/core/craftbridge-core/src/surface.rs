@@ -14,14 +14,21 @@
 //! An app whose own compositor reads the frame from memory it holds hands a texture over that memory
 //! instead, which no swapchain can stand for: [`PreviewTexture`] draws into it through the same pass
 //! and answers once the GPU has written it.
+//!
+//! No call waits on the platform without a bound: the acquire waits wgpu's own second for a free
+//! buffer, and a configure, which the platform may hold for as long as its consumer holds its
+//! buffers, is waited for no longer than the engine's own second (`CONFIGURE_BOUND`).
 
 use crate::Result;
 use crate::blit::{Blit, Output};
+use crate::engine::guarded;
 use crate::error::CraftError;
 use crate::gpu::{Platform, validated};
 use crate::gpu_refusal::{NO_ALPHA_MODE, NO_FIFO, NO_FORMAT, SURFACE_CHANGED, SURFACE_LOST};
 use std::mem::ManuallyDrop;
-use std::time::Duration;
+use std::sync::mpsc;
+use std::thread;
+use std::time::{Duration, Instant};
 
 /// The formats a platform's surface is configured with, best first: the layer's native one, never
 /// sRGB, because the frame's bytes are already the display's colour and an sRGB target would encode
@@ -118,6 +125,19 @@ const fn alpha_modes(platform: Platform, alpha: PreviewAlpha) -> &'static [(wgpu
 /// blit's wait for a drawable.
 const FRAME_LATENCY: u32 = 1;
 
+/// How long a call waits for the platform to take a configuration of the surface, counted from when the
+/// configure began: the second wgpu's acquire waits for a free buffer before it gives up
+/// (`wgpu-core: src/present.rs:32`, `FRAME_TIMEOUT_MS`), so a present waits on the platform no longer to
+/// configure the surface than to take a frame from it. wgpu's acquire takes no bound of the caller's, so the
+/// two waits share this length, not one deadline. The platform may hold a configure for as long as the
+/// surface's consumer holds its buffers — an Android window whose consumer takes no frame, as a view's off
+/// screen, holds the configure that follows a resize until it takes one — so a configure runs on a thread of
+/// its own, and one the platform has not answered by then goes on there while the surface skips its frames.
+const CONFIGURE_BOUND: Duration = Duration::from_secs(1);
+
+/// The name the thread a surface is configured on carries, so a thread listing of the host app shows it.
+const CONFIGURE_THREAD: &str = "craftbridge-surface";
+
 /// What a surface is configured with, apart from its size.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Choice {
@@ -200,6 +220,11 @@ pub trait Swapchain {
     /// axis with no pixels yet (§17). [`PreviewSurface::present`] compares every present against
     /// this and configures again when it has changed.
     fn current_size(&self) -> (u32, u32);
+    /// Whether the object behind the surface is gone, as the platform can tell: a window whose consumer
+    /// has let it go. A platform that cannot tell keeps this default, which answers no.
+    fn gone(&self) -> bool {
+        false
+    }
 }
 
 /// A platform's surface with its type erased, which is how the engine holds one: the message that
@@ -220,6 +245,10 @@ impl Swapchain for Box<dyn Swapchain + Send> {
 
     fn current_size(&self) -> (u32, u32) {
         (**self).current_size()
+    }
+
+    fn gone(&self) -> bool {
+        (**self).gone()
     }
 }
 
@@ -297,28 +326,53 @@ pub enum Presented {
     /// only once the GPU has finished writing the frame into it.
     Shown,
     /// The surface took no frame and the platform keeps showing its last one: the surface has no
-    /// size, is covered, or its wait for a free buffer ran out the engine's bound — a second — and
-    /// gave up. An app that drew no frame answers so too, having shown nothing either, and that is
-    /// the one way a texture the app owns answers it.
+    /// size, is covered, or a wait on the platform ran out the engine's bound — a second — and gave
+    /// up: the wait for a free buffer, or for the platform to take the surface's new configuration,
+    /// which then goes on apart and every present skips until the platform has taken it. An app that
+    /// drew no frame answers so too, having shown nothing either, and that is the one way a texture
+    /// the app owns answers it.
     Skipped,
+}
+
+/// Where the platform's surface is: in the engine's hand, or with a configure the platform has not
+/// answered, on the thread that configure runs on, which hands it back with the configure's answer.
+/// Nothing touches a surface while it is being configured, so a call never queues behind the platform
+/// on a lock of wgpu's.
+enum Holding<S> {
+    /// In hand, with no configure out.
+    InHand(S),
+    /// With a configure for a surface `size` in pixels, which the calls wait for until `until` and only
+    /// look at after.
+    Configuring { answer: mpsc::Receiver<(S, Result<()>)>, until: Instant, size: (u32, u32) },
+    /// Gone with a configure that ended without handing it back, or that could not begin.
+    Gone,
 }
 
 /// The app's preview surface, configured and ready to blit into. The engine holds one with the
 /// platform's wrapper type erased ([`Box<dyn Swapchain + Send>`]); tests hold a script.
 pub struct PreviewSurface<S: Swapchain = Box<dyn Swapchain + Send>> {
-    swapchain: S,
+    swapchain: Holding<S>,
     choice: Choice,
     blit: Blit,
     size: (u32, u32),
     max_side: u32,
-    /// Whether the surface is configured: not while it has no size.
-    configured: bool,
+    /// The size the surface is configured at: the size of the last configure the platform took, and
+    /// none while no configure has, the surface has no size, or one is out. It is kept apart from the
+    /// size the surface was last seen at, so a configure that failed, which configured nothing, leaves
+    /// the two apart, and the next present configures again.
+    configured_at: Option<(u32, u32)>,
     /// Set once the surface is lost, so every later present answers the same without asking wgpu
     /// to use a surface it said is gone.
     lost: bool,
+    /// How long a configure is waited for: [`CONFIGURE_BOUND`], which a test lengthens to tell a call
+    /// that waits a bound of its own for a configure from one that waits only the configure's.
+    configure_bound: Duration,
+    /// A configure's failure that a question which does not wait took ([`Self::gone`]), kept for the next
+    /// call that waits for the configure, as though that call had taken it.
+    unread_failure: Option<CraftError>,
 }
 
-impl<S: Swapchain> PreviewSurface<S> {
+impl<S: Swapchain + Send + 'static> PreviewSurface<S> {
     /// Take the platform's surface, choose its configuration from what it supports on the core's
     /// `adapter`, make the blit pass for it, and configure it at the size the surface has now.
     /// This is an attach that did not ask to carry the composition's alpha.
@@ -343,7 +397,20 @@ impl<S: Swapchain> PreviewSurface<S> {
         let size = swapchain.current_size();
         let choice = Choice::from_capabilities_with_alpha(platform, &swapchain.capabilities(adapter), alpha)?;
         let blit = Blit::new_with_alpha(device, choice.format, choice.output, alpha)?;
-        let mut surface = Self { swapchain, choice, blit, size, max_side: device.limits().max_texture_dimension_2d, configured: false, lost: false };
+        let max_side = device.limits().max_texture_dimension_2d;
+        let mut surface = Self {
+            swapchain: Holding::InHand(swapchain),
+            choice,
+            blit,
+            size,
+            max_side,
+            configured_at: None,
+            lost: false,
+            configure_bound: CONFIGURE_BOUND,
+            unread_failure: None,
+        };
+        // A configure the platform holds past its bound leaves the surface attached, and its presents
+        // skip until the platform answers.
         surface.reconfigure(device)?;
         Ok(surface)
     }
@@ -354,22 +421,124 @@ impl<S: Swapchain> PreviewSurface<S> {
         self.choice
     }
 
-    /// The size the surface is configured at, which is the size its swapchain last reported; a
-    /// surface of no pixels is unconfigured until it has some.
+    /// The size the surface's swapchain last reported, which a present configures the surface at before
+    /// it draws; a surface of no pixels is unconfigured until it has some.
     #[must_use]
     pub const fn size(&self) -> (u32, u32) {
         self.size
     }
 
-    /// Configure the swapchain for the current size, or note it has none.
-    fn reconfigure(&mut self, device: &wgpu::Device) -> Result<()> {
+    /// Configure the surface for its current size, or note it has none, and answer whether the
+    /// platform has taken the configuration, as [`Self::settled`] does. The surface goes to a thread of
+    /// its own for the configure, which the call waits for until [`Self::configure_bound`] runs out.
+    fn reconfigure(&mut self, device: &wgpu::Device) -> Result<bool> {
+        // What was configured goes as a configure begins: nothing is configured until this one succeeds.
+        self.configured_at = None;
         let Some(configuration) = self.choice.configuration(self.size, self.max_side) else {
-            self.configured = false;
-            return Ok(());
+            return Ok(true);
         };
-        validated(device, "configuring the preview surface", || self.swapchain.configure(device, &configuration))?;
-        self.configured = true;
-        Ok(())
+        // wgpu's configure first waits for every submission to finish, and fails should one be made
+        // meanwhile (`wgpu-core: src/device/resource.rs:5338-5352`). The engine's thread drains the device
+        // here, and submits nothing while it waits for the configure's answer, so a configure the platform
+        // takes within the bound meets no submission, and a GPU still busy with an earlier frame holds the
+        // engine here rather than the thread apart, where the engine's next call could overtake it.
+        drained(device)?;
+        let swapchain = match std::mem::replace(&mut self.swapchain, Holding::Gone) {
+            Holding::InHand(swapchain) => swapchain,
+            // Every caller has settled the configure before it, so the surface is in hand; were it not,
+            // the configure still out is kept, and the call answers as one still waiting for it.
+            out => {
+                self.swapchain = out;
+                return self.settled();
+            }
+        };
+        let until = Instant::now() + self.configure_bound;
+        let (answer, answered) = mpsc::sync_channel(1);
+        let device = device.clone();
+        let configuring = thread::Builder::new().name(CONFIGURE_THREAD.to_string()).spawn(move || {
+            let configured = guarded(|| configure_apart(&swapchain, &device, &configuration)).flatten();
+            // The device goes before the surface is handed back, so this thread holds nothing of the GPU
+            // once the call has the answer: a device's last hold is what lets go of what a surface was
+            // made from.
+            drop(device);
+            if let Err(mpsc::SendError((unwanted, _))) = answer.send((swapchain, configured)) {
+                // The surface was let go while the platform held its configure: it goes here, behind the
+                // guard the engine lets a surface go behind.
+                let _ = guarded(move || drop(unwanted));
+            }
+        });
+        if configuring.is_err() {
+            // The surface went with the thread that never started: nothing is left to preview into, which
+            // is what a lost surface answers.
+            self.lost = true;
+            return Err(Fault::Lost.error());
+        }
+        self.swapchain = Holding::Configuring { answer: answered, until, size: self.size };
+        self.settled()
+    }
+
+    /// Whether the surface is in hand: `true` once any configure begun before has answered — its
+    /// failure answered here, the surface back in hand either way — and `false` while the platform still
+    /// holds it. A configure is waited for until its bound, counted from when it began, has run out, and
+    /// only looked at after, so no call waits on the platform for one configure longer than
+    /// [`CONFIGURE_BOUND`], and the calls after the one that began it do not wait for it at all.
+    fn settled(&mut self) -> Result<bool> {
+        if let Some(failed) = self.unread_failure.take() {
+            return Err(failed);
+        }
+        self.answered(|until| until.saturating_duration_since(Instant::now()))
+    }
+
+    /// Take a configure's answer once it has come within the wait `wait` gives from its deadline, as
+    /// [`Self::settled`] says: a zero wait takes an answer already sent and waits for none.
+    fn answered(&mut self, wait: impl FnOnce(Instant) -> Duration) -> Result<bool> {
+        let Holding::Configuring { answer, until, size } = &self.swapchain else {
+            return if matches!(self.swapchain, Holding::InHand(_)) { Ok(true) } else { Err(Fault::Lost.error()) };
+        };
+        let size = *size;
+        match answer.recv_timeout(wait(*until)) {
+            Ok((swapchain, configured)) => {
+                self.swapchain = Holding::InHand(swapchain);
+                configured?;
+                self.configured_at = Some(size);
+                Ok(true)
+            }
+            Err(mpsc::RecvTimeoutError::Timeout) => Ok(false),
+            // The thread ended without handing the surface back, which only one that died outside its
+            // guard does: nothing is left to preview into.
+            Err(mpsc::RecvTimeoutError::Disconnected) => {
+                self.swapchain = Holding::Gone;
+                self.lost = true;
+                Err(Fault::Lost.error())
+            }
+        }
+    }
+
+    /// Whether the object behind the surface is gone: the surface found lost, gone with a configure that
+    /// never handed it back, or gone as the platform's swapchain says ([`Swapchain::gone`]). A configure's
+    /// answer already sent is taken first, without waiting, and a failure it carries is kept for the next
+    /// call that waits for the configure, which answers it. A surface the platform still holds for a
+    /// configure is not asked, so the question never waits on the platform, and it reads as not gone.
+    pub fn gone(&mut self) -> bool {
+        if matches!(self.swapchain, Holding::Configuring { .. })
+            && let Err(failed) = self.answered(|_| Duration::ZERO)
+        {
+            self.unread_failure = Some(failed);
+        }
+        self.lost
+            || match &self.swapchain {
+                Holding::InHand(swapchain) => swapchain.gone(),
+                Holding::Configuring { .. } => false,
+                Holding::Gone => true,
+            }
+    }
+
+    /// The surface's size now, once it is in hand, or nothing while the platform still holds a configure.
+    fn live_size(&mut self) -> Result<Option<(u32, u32)>> {
+        Ok(match (self.settled()?, &self.swapchain) {
+            (true, Holding::InHand(swapchain)) => Some(swapchain.current_size()),
+            _ => None,
+        })
     }
 
     /// Draw `frame` into the surface, aspect-fit, and present it.
@@ -377,22 +546,35 @@ impl<S: Swapchain> PreviewSurface<S> {
     /// A surface that is outdated is configured again and answers [`CraftError::Gpu`], so the app's
     /// next present works; a lost one answers the same error until the app attaches a new surface.
     /// Any error the device reports while the frame is acquired, drawn or shown answers it too.
+    /// A configure the platform has not taken within the engine's second (`CONFIGURE_BOUND`) answers
+    /// [`Presented::Skipped`] instead, and so does every present after it until the platform has
+    /// taken it, without waiting for it again; the present after that asks the surface for a frame.
+    /// A configure that failed configured nothing, and the present after its refusal configures again.
     /// None of these stops the session or panics, and the frame is simply not shown.
     pub fn present(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, frame: &wgpu::Texture) -> Result<Presented> {
         if self.lost {
             return Err(Fault::Lost.error());
         }
+        // A configure an earlier call began that the platform still holds: no frame can be taken from a
+        // surface being configured, so this one is skipped and the platform keeps showing its last.
+        let Some(size) = self.live_size()? else {
+            return Ok(Presented::Skipped);
+        };
         // §17: a layer or window resized between presents is found here first, from the handle's
         // live size — a CAMetalLayer resized with no error ever reaching wgpu, and a window resized
         // before an acquire could say so: configure again for the new size, answer `Gpu`, and the
-        // next present draws. A surface that only now has a size is not a resize: it configures and
-        // draws this frame.
-        let size = self.swapchain.current_size();
-        if size != self.size {
-            let was_configured = self.configured;
-            self.size = size;
-            self.reconfigure(device)?;
-            if !self.configured {
+        // next present draws. A surface with nothing configured — one that only now has a size, or
+        // whose last configure failed, which that configure's own call answered — is no resize: it
+        // configures and draws this frame.
+        let was_configured = self.configured_at.is_some();
+        self.size = size;
+        // The size a configure is made at, or none for a size of no pixels, which has no configuration.
+        let wanted = self.choice.configuration(size, self.max_side).map(|_| size);
+        if self.configured_at != wanted {
+            if !self.reconfigure(device)? {
+                return Ok(Presented::Skipped);
+            }
+            if self.configured_at.is_none() {
                 // A surface that has no size, whether it never had one or has just lost it: nothing
                 // there can show a frame, so this present skips, as any present on it does.
                 return Ok(Presented::Skipped);
@@ -400,12 +582,17 @@ impl<S: Swapchain> PreviewSurface<S> {
             if was_configured {
                 return Err(Fault::Outdated.error());
             }
-        } else if !self.configured {
+        } else if self.configured_at.is_none() {
             return Ok(Presented::Skipped);
         }
         // wgpu reports an acquire that fails validation to the device's error scopes, and panics
         // when none is open.
-        match acquire(validated(device, "acquiring the preview frame", || self.swapchain.acquire())?) {
+        let current = match &self.swapchain {
+            Holding::InHand(swapchain) => validated(device, "acquiring the preview frame", || swapchain.acquire())?,
+            // Settled above, and every configure since has answered, so the surface is in hand.
+            Holding::Configuring { .. } | Holding::Gone => return Ok(Presented::Skipped),
+        };
+        match acquire(current) {
             Ok(Acquired::Texture { texture, reconfigure }) => self.show(device, queue, frame, texture, reconfigure),
             Ok(Acquired::Skipped) => Ok(Presented::Skipped),
             Err(fault) => {
@@ -414,8 +601,12 @@ impl<S: Swapchain> PreviewSurface<S> {
                     // The resize wgpu itself saw: take the live size with it, so the frame the
                     // next present draws goes into a surface configured for the size it has.
                     Fault::Outdated => {
-                        self.size = self.swapchain.current_size();
-                        self.reconfigure(device)?;
+                        if let Some(size) = self.live_size()? {
+                            self.size = size;
+                        }
+                        if !self.reconfigure(device)? {
+                            return Ok(Presented::Skipped);
+                        }
                     }
                     Fault::Validation => {}
                 }
@@ -425,7 +616,8 @@ impl<S: Swapchain> PreviewSurface<S> {
     }
 
     /// Draw `frame` into `taken`, aspect-fit, and show it, then configure the surface again when it
-    /// asked to be (`reconfigure`). A frame that fails to draw is not shown: it is discarded, and the
+    /// asked to be (`reconfigure`): the frame is shown whether or not the platform takes that
+    /// configuration within its bound. A frame that fails to draw is not shown: it is discarded, and the
     /// surface keeps its last frame instead of showing one the pass never finished. Showing and
     /// discarding report to the device's error scopes too, so both happen inside one.
     fn show(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, frame: &wgpu::Texture, taken: impl Taken, reconfigure: bool) -> Result<Presented> {
@@ -445,11 +637,12 @@ impl<S: Swapchain> PreviewSurface<S> {
     }
 }
 
-/// How long a wait for the GPU to finish writing an app's texture lasts at most: a present's, and the
-/// one a target makes before it lets the texture's memory go. The draw runs behind everything the
-/// queue held before it, the composition's own render among them, so the bound is far above any one
-/// frame's work: it is there only so that a device that has stopped answering hands the engine's
-/// thread back rather than holding it for ever.
+/// How long a wait for the GPU to finish its writes lasts at most: a present's into an app's texture,
+/// the one a target makes before it lets the texture's memory go, and those a surface makes before a
+/// configure. Each runs behind everything the queue held before it, the
+/// composition's own render among them, so the bound is far above any one frame's work: it is there
+/// only so that a device that has stopped answering hands the waiting thread back rather than holding
+/// it for ever.
 const WRITE_BOUND: Duration = Duration::from_secs(5);
 
 /// An app's texture and what keeps its memory alive, held as one from the moment the target takes
@@ -578,10 +771,33 @@ impl PreviewTexture {
     }
 }
 
+/// Configure `swapchain` with `configuration` on `device`, on the thread apart that holds it, draining the
+/// device again first: once a call has stopped waiting for the configure, the engine goes on to its next
+/// calls, an export's threads among them, which submit on the same device, so a thread that starts late
+/// would otherwise begin wgpu's own wait behind them and fail it. A submission made between this drain
+/// and wgpu's check still fails the configure, as `DeviceError`, and the next present configures again:
+/// no submission waits for a configure.
+fn configure_apart<S: Swapchain>(swapchain: &S, device: &wgpu::Device, configuration: &wgpu::SurfaceConfiguration) -> Result<()> {
+    drained(device)?;
+    validated(device, "configuring the preview surface", || swapchain.configure(device, configuration))
+}
+
+/// Wait, for at most [`WRITE_BOUND`], for every submission on `device` to finish, before a configure.
+fn drained(device: &wgpu::Device) -> Result<()> {
+    let finished = device.poll(wgpu::PollType::Wait { submission_index: None, timeout: Some(WRITE_BOUND) });
+    gpu_waited(finished, "waiting for the GPU before configuring the preview surface")
+}
+
 /// What a wait for the GPU to finish writing an app's texture comes to: nothing when it was met, and
 /// otherwise [`CraftError::Gpu`] in wgpu's own words.
 fn written(waited: std::result::Result<wgpu::PollStatus, wgpu::PollError>) -> Result<()> {
-    waited.map(drop).map_err(|failure| CraftError::gpu(format!("waiting for the GPU to write the preview texture: {failure}")))
+    gpu_waited(waited, "waiting for the GPU to write the preview texture")
+}
+
+/// What a wait for the GPU comes to: nothing when it was met, and otherwise [`CraftError::Gpu`] in wgpu's
+/// own words, after what was `waiting`.
+fn gpu_waited(waited: std::result::Result<wgpu::PollStatus, wgpu::PollError>, waiting: &str) -> Result<()> {
+    waited.map(drop).map_err(|failure| CraftError::gpu(format!("{waiting}: {failure}")))
 }
 
 #[cfg(test)]
@@ -590,7 +806,7 @@ pub(crate) mod tests {
     use crate::blit::tests::{assert_matches, frame as texels, ramp_frame, reference, target};
     use crate::gpu::GpuDevice;
     use crate::gpu_refusal::GpuRefusal;
-    use crate::testing::{BOTH, EVERYTHING, MODES, Rig, Scripted, caps, gpu_and_rig, read_back, refusal, refuse, rig, texture};
+    use crate::testing::{BOTH, EVERYTHING, Gate, MODES, Rig, Scripted, caps, eventually, gpu_and_rig, read_back, refusal, refuse, rig, texture};
     use std::cell::Cell;
     use std::sync::{Arc, Mutex};
 
@@ -851,7 +1067,11 @@ pub(crate) mod tests {
     /// The corner and a pixel of the picture of the 8 by 8 texture `surface` hands over, once `frame`, twice
     /// as wide as it is tall, is drawn into it: the corner is a bar, which follows what the attach asked of
     /// the composition's alpha on every platform, so it tells one ask's surface from the other's.
-    pub(crate) fn bar_and_picture<S: Swapchain>(rig: &Rig, mut surface: PreviewSurface<S>, frame: &wgpu::Texture) -> (Option<[u8; 4]>, Option<[u8; 4]>) {
+    pub(crate) fn bar_and_picture<S: Swapchain + Send + 'static>(
+        rig: &Rig,
+        mut surface: PreviewSurface<S>,
+        frame: &wgpu::Texture,
+    ) -> (Option<[u8; 4]>, Option<[u8; 4]>) {
         let texture = target(rig, surface.choice().format, (8, 8));
         let shown = Cell::new(0);
         let taken = Offscreen { texture: texture.clone(), shown: &shown, refuse: None };
@@ -885,6 +1105,239 @@ pub(crate) mod tests {
         // tests above pin that rule for each platform, and this one that attaching applies it.
         let choice = Choice::from_capabilities(Platform::current(), &scripted.capabilities(&rig.adapter)).expect("the script offers the platform's format");
         assert_eq!(surface.choice(), choice);
+    }
+
+    /// What a present answers once it asks the surface for a frame, from a script whose acquire answers
+    /// a validation error: what tells a present that asked for a frame from one that skipped.
+    const ASKED: &str = "the preview surface reported a validation error";
+
+    /// Present a frame into `surface` on the rig's device.
+    fn present_on(rig: &Rig, surface: &mut PreviewSurface<Scripted>) -> Result<Presented> {
+        surface.present(&rig.device, &rig.queue, &frame(rig))
+    }
+
+    /// A script that answers its acquisitions from `acquisitions`, attached as a surface, and the platform
+    /// that holds every configure of the script's from the attach's own on, when `at_attach`, or from
+    /// the first after it.
+    fn held(
+        rig: &Rig,
+        acquisitions: impl IntoIterator<Item = wgpu::CurrentSurfaceTexture>,
+        at_attach: bool,
+    ) -> (Scripted, Arc<Gate>, PreviewSurface<Scripted>) {
+        let (scripted, platform) = (Scripted::new((16, 16), acquisitions), Arc::new(Gate::default()));
+        if at_attach {
+            scripted.hold_configures(platform.clone());
+        }
+        let surface = PreviewSurface::attach(scripted.clone(), &rig.adapter, &rig.device).expect("the scripted surface attaches");
+        scripted.hold_configures(platform.clone());
+        (scripted, platform, surface)
+    }
+
+    /// [`held`]'s surface resized, and the present that finds the new size, which answers `Skipped`
+    /// while the platform still holds the configure it began.
+    fn resized_while_held(rig: &Rig, acquisitions: impl IntoIterator<Item = wgpu::CurrentSurfaceTexture>) -> (Scripted, Arc<Gate>, PreviewSurface<Scripted>) {
+        let (scripted, platform, mut surface) = held(rig, acquisitions, false);
+        scripted.set_size((32, 16));
+        let found = present_on(rig, &mut surface);
+        assert_eq!(found, Ok(Presented::Skipped), "the present that found the new size waited for a configure the platform never answers");
+        assert_eq!(scripted.configured(), [(16, 16)], "the platform still holds the configure the present began");
+        (scripted, platform, surface)
+    }
+
+    /// Let the platform answer the configure `platform` holds, and check that the presents skip until
+    /// it has, and that the first present after that asks `scripted` for a frame, with the surface
+    /// configured as `configured` says.
+    fn a_frame_is_asked_once_the_platform_answers(
+        rig: &Rig,
+        surface: &mut PreviewSurface<Scripted>,
+        scripted: &Scripted,
+        platform: &Gate,
+        configured: &[(u32, u32)],
+    ) {
+        let acquired = scripted.acquired();
+        platform.open();
+        let asked = Err(CraftError::gpu(ASKED));
+        let drew = eventually(|| {
+            let answer = present_on(rig, surface);
+            assert!(answer == Ok(Presented::Skipped) || answer == asked, "a present answered {answer:?} as the platform answered the configure");
+            answer == asked
+        });
+        assert!(drew, "no present asked for a frame once the platform had answered the configure");
+        assert_eq!((scripted.configured(), scripted.acquired()), (configured.to_vec(), acquired + 1));
+    }
+
+    /// The engine's bound on a configure, held with a platform whose configure never returns: the
+    /// present that finds the new size answers `Skipped` while the platform still holds the configure
+    /// it began; a present after it skips at once, waiting for that configure no longer than its own
+    /// bound, though the surface's bound is an hour by then; neither asks the surface for a frame;
+    /// and once the platform answers, a present asks for one from the surface it configured.
+    #[test]
+    fn a_present_answers_within_the_bound_while_the_platform_holds_its_configure() {
+        let rig = rig();
+        let (scripted, platform, mut surface) = resized_while_held(&rig, [wgpu::CurrentSurfaceTexture::Validation]);
+        surface.configure_bound = Duration::from_secs(3600);
+        assert_eq!(present_on(&rig, &mut surface), Ok(Presented::Skipped), "a present while the platform holds the configure");
+        assert_eq!(scripted.configured(), [(16, 16)], "a present waited for the held configure past the bound it began with");
+        assert_eq!(scripted.acquired(), 0, "a frame was asked of a surface the platform was still configuring");
+        a_frame_is_asked_once_the_platform_answers(&rig, &mut surface, &scripted, &platform, &[(16, 16), (32, 16)]);
+    }
+
+    /// A surface let go while the platform holds its configure goes once the platform answers, on the
+    /// configure's own thread: the platform's surface keeps a holder there until then, and none after.
+    #[test]
+    fn a_surface_let_go_while_the_platform_holds_its_configure_goes_once_the_platform_answers() {
+        let (scripted, platform, surface) = resized_while_held(&rig(), []);
+        drop(surface);
+        assert_eq!(scripted.holders(), 2, "the configure's thread holds the platform's surface while the platform holds the configure");
+        platform.open();
+        assert!(eventually(|| scripted.holders() == 1), "the platform's surface was never let go once the platform answered");
+    }
+
+    /// The GPU's own work is waited for on the engine's thread before a configure is handed over: a
+    /// present that configures right behind large draws answers only once they have finished, even with
+    /// a bound of nothing, so the engine's next call cannot overtake a configure still waiting on the GPU.
+    #[test]
+    fn a_configuring_present_answers_once_the_gpus_earlier_work_has_finished() {
+        let (mut preview, _gpu, rig) = large_target(&Arc::default());
+        let scripted = Scripted::new((16, 16), []);
+        let mut surface = PreviewSurface::attach(scripted.clone(), &rig.adapter, &rig.device).expect("the scripted surface attaches");
+        surface.configure_bound = Duration::ZERO;
+        for _ in 0..8 {
+            draw_unwaited(&mut preview, &rig);
+        }
+        scripted.set_size((32, 16));
+        let found = present_on(&rig, &mut surface);
+        let idle = rig.device.poll(wgpu::PollType::Poll).is_ok_and(|status| status.is_queue_empty());
+        assert!(found == Ok(Presented::Skipped) || found == Err(CraftError::gpu(SURFACE_CHANGED)), "the present that found the new size: {found:?}");
+        assert!(idle, "the present answered with the GPU's earlier work still in flight");
+    }
+
+    /// The thread apart drains the device again just before it configures, so a configure it begins
+    /// behind submissions made since the engine stopped waiting for it — a thread that starts late —
+    /// still begins with nothing in flight.
+    #[test]
+    fn a_configure_apart_begins_once_the_gpus_work_has_finished() {
+        let (mut preview, _gpu, rig) = large_target(&Arc::default());
+        let scripted = Scripted::new((16, 16), []);
+        let choice = Choice::from_capabilities(Platform::current(), &scripted.capabilities(&rig.adapter)).expect("the script offers the platform's format");
+        let configuration = choice.configuration((16, 16), rig.device.limits().max_texture_dimension_2d).expect("a surface with a size");
+        for _ in 0..8 {
+            draw_unwaited(&mut preview, &rig);
+        }
+        assert_eq!(configure_apart(&scripted, &rig.device, &configuration), Ok(()));
+        assert_eq!(scripted.busy_at_configure(), [false], "a configure began with the GPU's work still in flight");
+    }
+
+    /// A configure the platform answers only after its bound, and answers with a device error, refuses as
+    /// `DeviceError` on the present that finds the answer: the presents before it skip, and the refusal
+    /// carries the reason the configure's own words read.
+    #[test]
+    fn a_configure_the_platform_answers_late_with_an_error_refuses_as_device_error() {
+        let rig = rig();
+        let (scripted, platform, mut surface) = resized_while_held(&rig, []);
+        scripted.refuse_configures(Some(rig.device.clone()));
+        platform.open();
+        let refused = eventually(|| {
+            let answer = present_on(&rig, &mut surface);
+            assert!(answer == Ok(Presented::Skipped) || answer.is_err(), "a present answered {answer:?} as the platform answered the configure");
+            refusal(answer) == Some(GpuRefusal::DeviceError)
+        });
+        assert!(refused, "the configure's late failure never refused a present as DeviceError");
+    }
+
+    /// The gone question takes a configure's answer already sent, without waiting for one not yet sent: a
+    /// configure answered past the bound for an object since gone reads as gone with no present between, and
+    /// one answered with a device error still refuses the next present as `DeviceError`.
+    #[test]
+    fn the_gone_question_reads_a_configure_s_late_answer() {
+        let rig = rig();
+        let (gone, platform, mut surface) = resized_while_held(&rig, []);
+        assert!(!surface.gone(), "a surface the platform holds read as gone");
+        gone.set_gone();
+        platform.open();
+        assert!(eventually(|| surface.gone()), "the configure's answer, sent, was never read");
+        let (failing, platform, mut surface) = resized_while_held(&rig, []);
+        failing.refuse_configures(Some(rig.device.clone()));
+        platform.open();
+        let taken = eventually(|| !surface.gone() && matches!(surface.swapchain, Holding::InHand(_)));
+        assert!(taken, "the configure's answer, sent, was never read");
+        failing.refuse_configures(None);
+        assert_eq!(refusal(present_on(&rig, &mut surface)), Some(GpuRefusal::DeviceError), "the gone question lost the configure's failure");
+    }
+
+    /// A configure that failed configured nothing, so the next present configures again before it asks for
+    /// a frame, once the device takes configures again: for a surface's first size, which the present that
+    /// found it answered `DeviceError` for, for a resize from a size it was configured at, and for the
+    /// configure at the same size that follows an outdated frame. The present that configures again draws,
+    /// as a surface's first configure does: the failure was the resize's answer.
+    #[test]
+    fn a_present_configures_again_after_a_configure_that_failed() {
+        let rig = rig();
+        for (attached_at, resized_to) in [((0, 0), (16, 16)), ((16, 16), (32, 16))] {
+            let scripted = Scripted::new(attached_at, [wgpu::CurrentSurfaceTexture::Validation]);
+            let mut surface = PreviewSurface::attach(scripted.clone(), &rig.adapter, &rig.device).expect("the scripted surface attaches");
+            let before = scripted.configured();
+            scripted.refuse_configures(Some(rig.device.clone()));
+            scripted.set_size(resized_to);
+            let failed = present_on(&rig, &mut surface);
+            assert_eq!(refusal(failed), Some(GpuRefusal::DeviceError), "{attached_at:?} to {resized_to:?}: the configure that failed");
+            scripted.refuse_configures(None);
+            let retried = present_on(&rig, &mut surface);
+            assert_eq!(retried, Err(CraftError::gpu(ASKED)), "{attached_at:?} to {resized_to:?}: the present after it configured again and asked for a frame");
+            assert_eq!(scripted.configured(), [before, vec![resized_to, resized_to]].concat(), "{attached_at:?} to {resized_to:?}: configured again");
+        }
+        let scripted = Scripted::new((16, 16), [wgpu::CurrentSurfaceTexture::Outdated, wgpu::CurrentSurfaceTexture::Validation]);
+        let mut surface = PreviewSurface::attach(scripted.clone(), &rig.adapter, &rig.device).expect("the scripted surface attaches");
+        scripted.refuse_configures(Some(rig.device.clone()));
+        assert_eq!(refusal(present_on(&rig, &mut surface)), Some(GpuRefusal::DeviceError), "the configure after the outdated frame failed");
+        scripted.refuse_configures(None);
+        assert_eq!(present_on(&rig, &mut surface), Err(CraftError::gpu(ASKED)), "after an outdated frame: the present after it asked for a frame");
+        assert_eq!(scripted.configured(), [(16, 16); 3], "after an outdated frame: configured again at the same size");
+    }
+
+    /// An attach whose own configure the platform answers late, with a failure, leaves nothing configured:
+    /// the present that finds the failure answers `DeviceError`, and the next configures again and asks
+    /// for a frame.
+    #[test]
+    fn a_present_configures_again_after_an_attachs_late_failure() {
+        let rig = rig();
+        let (scripted, platform, mut surface) = held(&rig, [wgpu::CurrentSurfaceTexture::Validation], true);
+        scripted.refuse_configures(Some(rig.device.clone()));
+        platform.open();
+        let refused = eventually(|| refusal(present_on(&rig, &mut surface)) == Some(GpuRefusal::DeviceError));
+        assert!(refused, "the attach's late failure never refused a present as DeviceError");
+        scripted.refuse_configures(None);
+        assert_eq!(present_on(&rig, &mut surface), Err(CraftError::gpu(ASKED)), "the present after it configured again and asked for a frame");
+        assert_eq!(scripted.configured(), [(16, 16), (16, 16)], "configured again at the size the attach failed at");
+    }
+
+    /// Every configure the surface begins is held to the bound, not only a resize's: an attach whose
+    /// configure the platform holds attaches, and its presents skip; a frame the surface reports
+    /// outdated answers `Skipped`, not the `Gpu` that promises the next frame draws; and a frame the
+    /// surface marks suboptimal is shown. In each, no frame is asked of the surface until the platform
+    /// answers, and the first present after it asks for one.
+    #[test]
+    fn a_configure_the_platform_holds_is_bounded_at_an_attach_and_after_an_outdated_or_suboptimal_frame() {
+        let rig = rig();
+        let (scripted, platform, mut attached) = held(&rig, [wgpu::CurrentSurfaceTexture::Validation], true);
+        assert_eq!(present_on(&rig, &mut attached), Ok(Presented::Skipped), "a present into a surface the platform is configuring");
+        assert_eq!((scripted.configured(), scripted.acquired()), (vec![], 0), "the attach's configure is still held, and no frame was asked");
+        a_frame_is_asked_once_the_platform_answers(&rig, &mut attached, &scripted, &platform, &[(16, 16)]);
+
+        let (scripted, platform, mut outdated) = held(&rig, [wgpu::CurrentSurfaceTexture::Outdated, wgpu::CurrentSurfaceTexture::Validation], false);
+        assert_eq!(present_on(&rig, &mut outdated), Ok(Presented::Skipped), "an outdated frame whose configure the platform holds");
+        assert_eq!((scripted.configured(), scripted.acquired()), (vec![(16, 16)], 1), "the configure after the outdated frame is still held");
+        a_frame_is_asked_once_the_platform_answers(&rig, &mut outdated, &scripted, &platform, &[(16, 16), (16, 16)]);
+
+        let (scripted, platform, mut suboptimal) = held(&rig, [wgpu::CurrentSurfaceTexture::Validation], false);
+        let shown = Cell::new(0);
+        let taken = Offscreen { texture: target(&rig, suboptimal.choice().format, (16, 16)), shown: &shown, refuse: None };
+        let source = ramp_frame(&rig, 4, 4);
+        assert_eq!(suboptimal.show(&rig.device, &rig.queue, &source, taken, true), Ok(Presented::Shown), "a suboptimal frame is shown");
+        assert_eq!((shown.get(), scripted.configured()), (1, vec![(16, 16)]), "shown once, its configure still held");
+        assert_eq!(present_on(&rig, &mut suboptimal), Ok(Presented::Skipped), "a present into a surface the platform is configuring");
+        assert_eq!(scripted.acquired(), 0, "no frame was asked of a surface the platform was configuring");
+        a_frame_is_asked_once_the_platform_answers(&rig, &mut suboptimal, &scripted, &platform, &[(16, 16), (16, 16)]);
     }
 
     /// A surface with no size is not configured, presents skip without asking the surface for a

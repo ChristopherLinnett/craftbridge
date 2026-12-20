@@ -56,6 +56,11 @@ pub(crate) struct Command {
     /// before the engine, so every call of a withheld command is refused there ([`Command::callable`]).
     #[serde(rename = "withheldByPlugin", default)]
     pub(crate) withheld_by_plugin: bool,
+    /// Whether the engine's batch command refuses a step of this command whatever the step holds, as
+    /// [`crate::refused`] reads it from the batch: such a step runs in `run` alone, while a call of the
+    /// command is answered as any other.
+    #[serde(rename = "refusedInBatch", default)]
+    pub(crate) refused_in_batch: bool,
     /// In the order the `params` text lists them, which a typed method keeps for its parameters.
     pub(crate) keys: Vec<Key>,
 }
@@ -195,6 +200,7 @@ impl Command {
             journal: true,
             refused_under_confinement: false,
             withheld_by_plugin: false,
+            refused_in_batch: false,
             keys,
         }
     }
@@ -271,8 +277,8 @@ mod tests {
         let read = Surface::parse(text).unwrap();
         assert_eq!(read.commands.first().and_then(|command| command.keys.first()).map(|key| key.doc.as_str()), Some(""));
         assert_eq!(
-            read.commands.first().map(|command| (command.refused_under_confinement, command.withheld_by_plugin)),
-            Some((false, false)),
+            read.commands.first().map(|command| (command.refused_under_confinement, command.withheld_by_plugin, command.refused_in_batch)),
+            Some((false, false, false)),
             "a file written before the refusal marks still reads"
         );
         assert_eq!(read.tools.first().map(|tool| (tool.description.as_str(), tool.bridge_only, tool.refused_under_confinement)), Some(("", false, false)));

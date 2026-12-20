@@ -45,14 +45,17 @@
         return pool
     }
 
-    /// Attaches a buffer of the pool as the target the engine's next present draws into: the pool hands out
-    /// only a buffer nobody holds, so never one the compositor is reading. Nothing when the pool has none to give.
+    /// Draws the frame of `comp` at `time` into a buffer of the pool, and answers the buffer once the frame is in
+    /// it, for the app's compositor: the pool hands out only a buffer nobody holds, so never one the compositor is
+    /// reading. Nothing when the pool has none to give.
     @MainActor
-    func attachFreeBuffer(from pool: CVPixelBufferPool, to target: PreviewTarget) async throws -> CVPixelBuffer? {
+    func previewFrame(
+        _ engine: EffectsEngine, _ comp: ItemReference, at time: Duration, from pool: CVPixelBufferPool
+    ) async throws -> CVPixelBuffer? {
         var buffer: CVPixelBuffer?
         CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &buffer)
         guard let buffer else { return nil }
-        try await target.attach(buffer)
+        try await engine.preview(comp, into: buffer, at: time)
         return buffer
     }
 
@@ -60,6 +63,14 @@
     /// through `exec`, with its parameters as JSON.
     func addTitle(_ engine: EffectsEngine, to comp: ItemReference, title: String) async throws -> JSONValue {
         try await engine.exec("essential.addText", params: ["comp": comp.jsonValue, "text": .string(title)])
+    }
+
+    /// A title and a caption in `comp`, as two typed steps: `run` and the batch command take the same list.
+    func titleAndCaption(in comp: ItemReference, title: String, caption: String) -> [RunStep] {
+        [
+            EffectsEngine.LayerCommands.newTextStep(text: .string(title), extra: ["comp": comp.jsonValue]),
+            EffectsEngine.LayerCommands.newTextStep(text: .string(caption), extra: ["comp": comp.jsonValue]),
+        ]
     }
 
     /// Several commands in succession, in order: a step that fails stops the run there, and the steps
@@ -70,10 +81,20 @@
         title: String,
         caption: String
     ) async throws -> JSONValue {
-        try await engine.run([
-            ("essential.addText", ["comp": comp.jsonValue, "text": .string(title)]),
-            ("essential.addText", ["comp": comp.jsonValue, "text": .string(caption)]),
-        ])
+        try await engine.run(titleAndCaption(in: comp, title: title, caption: caption))
+    }
+
+    /// The same steps as one undo step, through the engine's batch command.
+    func addTitleAndCaptionAsOneUndoStep(
+        _ engine: EffectsEngine,
+        to comp: ItemReference,
+        title: String,
+        caption: String
+    ) async throws -> JSONValue {
+        try await engine.engine.batchSteps(
+            titleAndCaption(in: comp, title: title, caption: caption),
+            label: "Title and caption"
+        )
     }
 
     /// The faces an app may draw with: the phone's own families and the ones it bundles, and nothing else;

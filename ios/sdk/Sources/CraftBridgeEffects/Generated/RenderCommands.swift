@@ -85,6 +85,57 @@ extension EffectsEngine.RenderCommands {
         )
     }
 
+    /// Add Output Module. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {item?|index? (default: the last item), format?, output?, channels?, quality?, bitrate?, proresProfile?, exrCompression?, exrBitDepth?, audio?}
+    ///
+    /// - Parameters:
+    ///   - item: The key `item`: item?|index? (default: the last item)
+    ///   - index: The key `index`: item?|index? (default: the last item)
+    ///   - format: The key `format`: format?
+    ///   - output: The key `output`: output?
+    ///   - channels: The key `channels`: channels?
+    ///   - quality: The key `quality`: quality?
+    ///   - bitrate: The key `bitrate`: bitrate?
+    ///   - proresProfile: The key `proresProfile`: proresProfile?
+    ///   - exrCompression: The key `exrCompression`: exrCompression?
+    ///   - exrBitDepth: The key `exrBitDepth`: exrBitDepth?
+    ///   - audio: The key `audio`: audio?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func addOutputModuleStep(
+        item: JSONValue? = nil,
+        index: JSONValue? = nil,
+        format: JSONValue? = nil,
+        output: JSONValue? = nil,
+        channels: JSONValue? = nil,
+        quality: JSONValue? = nil,
+        bitrate: JSONValue? = nil,
+        proresProfile: JSONValue? = nil,
+        exrCompression: JSONValue? = nil,
+        exrBitDepth: JSONValue? = nil,
+        audio: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "render.addOutputModule",
+            [
+                "item": item?.jsonValue,
+                "index": index?.jsonValue,
+                "format": format?.jsonValue,
+                "output": output?.jsonValue,
+                "channels": channels?.jsonValue,
+                "quality": quality?.jsonValue,
+                "bitrate": bitrate?.jsonValue,
+                "proresProfile": proresProfile?.jsonValue,
+                "exrCompression": exrCompression?.jsonValue,
+                "exrBitDepth": exrBitDepth?.jsonValue,
+                "audio": audio?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Video Rendering and Effects.
     ///
     /// The engine describes its parameters as: {backend?: gpu|cpu}
@@ -99,6 +150,27 @@ extension EffectsEngine.RenderCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "render.backend",
+            [
+                "backend": backend?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Video Rendering and Effects. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {backend?: gpu|cpu}
+    ///
+    /// - Parameters:
+    ///   - backend: The key `backend`: backend?: gpu|cpu
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func backendStep(
+        backend: BackendBackend? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "render.backend",
             [
                 "backend": backend?.jsonValue
@@ -125,6 +197,33 @@ extension EffectsEngine.RenderCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "render.preRender",
+            [
+                "comp": comp?.jsonValue,
+                "output": output?.jsonValue,
+                "format": format?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Pre-render. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, output?: path|template, format?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - output: The key `output`: output?: path|template
+    ///   - format: The key `format`: format?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func preRenderStep(
+        comp: JSONValue? = nil,
+        output: JSONValue? = nil,
+        format: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "render.preRender",
             [
                 "comp": comp?.jsonValue,
