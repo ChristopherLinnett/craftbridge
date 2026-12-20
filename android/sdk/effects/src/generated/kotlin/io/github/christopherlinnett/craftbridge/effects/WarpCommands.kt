@@ -85,4 +85,76 @@ public class WarpCommands internal constructor(
             "layer" to layer?.jsonValue,
             "effect" to effect?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Analyze. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, effect?: uid|name|index, wait?: block until done}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param effect The key `effect`: effect?: uid|name|index
+         * @param wait The key `wait`: wait?: block until done
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun analyzeStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            effect: ItemReference? = null,
+            wait: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "warp.analyze",
+                extra,
+                "layer" to layer?.jsonValue,
+                "effect" to effect?.jsonValue,
+                "wait" to wait?.jsonValue,
+            )
+
+        /**
+         * Cancel. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun cancelStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "warp.cancel",
+                extra,
+            )
+
+        /**
+         * Warp Stabilizer Status. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
+         *
+         * The engine describes its parameters as: {layer?, effect?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param effect The key `effect`: effect?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun statusStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            effect: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "warp.status",
+                extra,
+                "layer" to layer?.jsonValue,
+                "effect" to effect?.jsonValue,
+            )
+    }
 }

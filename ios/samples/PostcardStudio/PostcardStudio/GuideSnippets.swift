@@ -65,6 +65,14 @@
         try await engine.exec("essential.addText", params: ["comp": comp.jsonValue, "text": .string(title)])
     }
 
+    /// A title and a caption in `comp`, as two typed steps: `run` and the batch command take the same list.
+    func titleAndCaption(in comp: ItemReference, title: String, caption: String) -> [RunStep] {
+        [
+            EffectsEngine.LayerCommands.newTextStep(text: .string(title), extra: ["comp": comp.jsonValue]),
+            EffectsEngine.LayerCommands.newTextStep(text: .string(caption), extra: ["comp": comp.jsonValue]),
+        ]
+    }
+
     /// Several commands in succession, in order: a step that fails stops the run there, and the steps
     /// before it keep what they did.
     func addTitleAndCaption(
@@ -73,10 +81,20 @@
         title: String,
         caption: String
     ) async throws -> JSONValue {
-        try await engine.run([
-            ("essential.addText", ["comp": comp.jsonValue, "text": .string(title)]),
-            ("essential.addText", ["comp": comp.jsonValue, "text": .string(caption)]),
-        ])
+        try await engine.run(titleAndCaption(in: comp, title: title, caption: caption))
+    }
+
+    /// The same steps as one undo step, through the engine's batch command.
+    func addTitleAndCaptionAsOneUndoStep(
+        _ engine: EffectsEngine,
+        to comp: ItemReference,
+        title: String,
+        caption: String
+    ) async throws -> JSONValue {
+        try await engine.engine.batchSteps(
+            titleAndCaption(in: comp, title: title, caption: caption),
+            label: "Title and caption"
+        )
     }
 
     /// The faces an app may draw with: the phone's own families and the ones it bundles, and nothing else;

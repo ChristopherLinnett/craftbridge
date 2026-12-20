@@ -78,6 +78,48 @@ extension EffectsEngine.ObjectMatteCommands {
         )
     }
 
+    /// Object Matte. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect? (uid: re-prompt this Object Matte instead of adding one), point: [x, y] (layer pixels: the object), box?: [x0, y0, x1, y1] (layer pixels, around the object), frame? (reference layer frame; default current), track?: follow the object from that frame (default true), before?, after? (frames to follow it; default 30, up to 600)}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect? (uid: re-prompt this Object Matte instead of adding one)
+    ///   - point: The key `point`: point: [x, y] (layer pixels: the object)
+    ///   - box: The key `box`: box?: [x0, y0, x1, y1] (layer pixels, around the object)
+    ///   - frame: The key `frame`: frame? (reference layer frame; default current)
+    ///   - track: The key `track`: track?: follow the object from that frame (default true)
+    ///   - before: The key `before`: before?
+    ///   - after: The key `after`: after? (frames to follow it; default 30, up to 600)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func applyStep(
+        layer: JSONValue? = nil,
+        effect: JSONValue? = nil,
+        point: Vec2,
+        box: JSONValue? = nil,
+        frame: JSONValue? = nil,
+        track: JSONValue? = nil,
+        before: JSONValue? = nil,
+        after: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "objectMatte.apply",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect?.jsonValue,
+                "point": point.jsonValue,
+                "box": box?.jsonValue,
+                "frame": frame?.jsonValue,
+                "track": track?.jsonValue,
+                "before": before?.jsonValue,
+                "after": after?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Freeze Object Matte.
     ///
     /// The engine describes its parameters as: {layer?, effect?, wait?}
@@ -96,6 +138,33 @@ extension EffectsEngine.ObjectMatteCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "objectMatte.freeze",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect?.jsonValue,
+                "wait": wait?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Freeze Object Matte. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect?, wait?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect?
+    ///   - wait: The key `wait`: wait?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func freezeStep(
+        layer: JSONValue? = nil,
+        effect: JSONValue? = nil,
+        wait: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "objectMatte.freeze",
             [
                 "layer": layer?.jsonValue,
@@ -137,6 +206,36 @@ extension EffectsEngine.ObjectMatteCommands {
         )
     }
 
+    /// Track Object Matte. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect?, direction?: forward|backward|both, wait?: block until done} (a background job like Roto Brush propagation; roto.cancel stops it)
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect?
+    ///   - direction: The key `direction`: direction?: forward|backward|both
+    ///   - wait: The key `wait`: wait?: block until done
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func propagateStep(
+        layer: JSONValue? = nil,
+        effect: JSONValue? = nil,
+        direction: PropagateDirection? = nil,
+        wait: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "objectMatte.propagate",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect?.jsonValue,
+                "direction": direction?.jsonValue,
+                "wait": wait?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Object Matte Status.
     ///
     /// The engine describes its parameters as: {layer?, effect?}: the job's progress, whether the instance is frozen, its frames and which are computed
@@ -162,6 +261,30 @@ extension EffectsEngine.ObjectMatteCommands {
         )
     }
 
+    /// Object Matte Status. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect?}: the job's progress, whether the instance is frozen, its frames and which are computed
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func statusStep(
+        layer: JSONValue? = nil,
+        effect: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "objectMatte.status",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Unfreeze Object Matte.
     ///
     /// The engine describes its parameters as: {layer?, effect?}
@@ -178,6 +301,30 @@ extension EffectsEngine.ObjectMatteCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "objectMatte.unfreeze",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Unfreeze Object Matte. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func unfreezeStep(
+        layer: JSONValue? = nil,
+        effect: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "objectMatte.unfreeze",
             [
                 "layer": layer?.jsonValue,

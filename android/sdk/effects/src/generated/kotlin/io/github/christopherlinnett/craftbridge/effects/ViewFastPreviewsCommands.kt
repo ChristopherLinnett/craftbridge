@@ -108,4 +108,101 @@ public class ViewFastPreviewsCommands internal constructor(
             "view.fastPreviews.wireframe",
             extra,
         )
+
+    public companion object {
+        /**
+         * Fast Previews: Adaptive Resolution. The same step as a call of this command makes: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun adaptiveStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.fastPreviews.adaptive",
+                extra,
+            )
+
+        /**
+         * Fast Previews: Draft. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun draftStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.fastPreviews.draft",
+                extra,
+            )
+
+        /**
+         * Fast Previews: Fast Draft. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun fastDraftStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.fastPreviews.fastDraft",
+                extra,
+            )
+
+        /**
+         * Fast Previews: Off (Final Quality). The same step as a call of this command makes: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun offStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.fastPreviews.off",
+                extra,
+            )
+
+        /**
+         * Fast Previews: Wireframe. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun wireframeStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "view.fastPreviews.wireframe",
+                extra,
+            )
+    }
 }

@@ -174,21 +174,34 @@ suspend fun addTitle(
 ```
 
 ```kotlin
+fun titleAndCaption(
+    comp: JSONValue,
+    title: String,
+    caption: String,
+): List<RunStep> =
+    listOf(
+        LayerCommands.newTextStep(text = title.jsonValue, extra = mapOf("comp" to comp)),
+        LayerCommands.newTextStep(text = caption.jsonValue, extra = mapOf("comp" to comp)),
+    )
+
+/** Several commands in succession, in order: a step that fails stops the run there, and the steps before it keep what they did. */
 suspend fun addTitleAndCaption(
     engine: EffectsEngine,
     comp: JSONValue,
     title: String,
     caption: String,
-): JSONValue =
-    engine.run(
-        listOf(
-            RunStep(command = "essential.addText", params = mapOf("comp" to comp, "text" to title.jsonValue)),
-            RunStep(command = "essential.addText", params = mapOf("comp" to comp, "text" to caption.jsonValue)),
-        ),
-    )
+): JSONValue = engine.run(titleAndCaption(comp, title, caption))
+
+/** The same steps as one undo step, through the engine's batch command. */
+suspend fun addTitleAndCaptionAsOneUndoStep(
+    engine: EffectsEngine,
+    comp: JSONValue,
+    title: String,
+    caption: String,
+): JSONValue = engine.engine.batchSteps(steps = titleAndCaption(comp, title, caption), label = "Title and caption".jsonValue)
 ```
 
-`run` reads every step before it runs the first, so a malformed step anywhere runs none of them; it then runs the steps in order and stops at the first that fails, throwing `CommandFailedException` naming that step, while the steps before it keep what they did. Values in and out are `JSONValue`, whose cases mirror JSON; `"text".jsonValue` and `number.jsonValue` lift Kotlin values into it. The [command reference](generated/commands.md) lists every command with its keys, types and requiredness.
+Each command has a typed step beside its typed call, `LayerCommands.newTextStep(...)` for `layer.newText`, which takes the call's own parameters and sends the keys the call sends. `run`, and `batchSteps` of the `engine` namespace, the engine's batch command, take a list of them, which may mix in a `RunStep(command, params)` for a command no typed step covers. `run` reads every step before it runs the first, so a malformed step anywhere runs none of them; it then runs the steps in order and stops at the first that fails, throwing `CommandFailedException` naming that step, while the steps before it keep what they did. The batch runs its steps as one undo step. Before it runs, the confined engine checks every step, and refuses the whole batch, running nothing, for a step that writes or reads again the project's own file, or queues a render to an output the engine would derive from where that file sits, as a save that names no path, `file.incrementAndSave`, `file.revert` and a `renderQueue.add` that names no output do (EffectCraft's `crates/automation/src/confine.rs`:334-355 and :413-431 at the pin): such a step runs on its own. A step whose documentation puts it in `run` alone, as `batchStep`'s does, is refused only when the batch reaches it, since the engine runs no batch inside a batch (`crates/engine/src/cmd/batch.rs`:12-14 and :89-91). What a batch that fails puts back, and what it leaves, is in "Opening a project" below. Values in and out are `JSONValue`, whose cases mirror JSON; `"text".jsonValue` and `number.jsonValue` lift Kotlin values into it. The [command reference](generated/commands.md) lists every command with its keys, types and requiredness.
 
 ## Opening a project
 
@@ -196,7 +209,7 @@ An opening checks the project's media before it answers. A project names each of
 
 A call that failed answers unchecked, as does one that replaced the project or saved it with a path after its latest opening (`file.saveAs`, `file.incrementAndSave`, and `file.save` given a `path`, even one naming the file just opened, since no paths are compared), and a `replay` holding a line that expects an error: once the expectation is met, the report answers that line as it answers a command that succeeded (EffectCraft's `crates/engine/src/replay.rs`:471 at the pin), so it never says how the command ended, and such a line runs no check. The app then runs the check itself and waits for it, as an opening does, once the session stands at the open project's own file (below): `engine.footage.check(wait = true.jsonValue)`.
 
-After an atomic `engine.batch` fails, the session can stand at a file other than the open project's, until EffectCraft rolls the path back too: the batch restores the project, its history and its state, but not the file the session stands at, which an opening inside it moved (EffectCraft's `crates/engine/src/cmd/batch.rs`:102-109 and `crates/engine/src/lib.rs`:121 at the pin). A footage check looks for the media under the folder of that file, and a save that names no path writes the open project over it, so an app saves the project to its own file, by its path, before it runs one. That save writes the project as the batch restored it, with any edits it held that were not yet saved, to that file; whether to save is the app's choice.
+An `engine.batch` that fails, `batchSteps` among them, puts back the project, its history and its editor state when it is atomic, as it is by default, and nothing else (EffectCraft's `crates/engine/src/cmd/batch.rs`:116-121 at the pin); one that is not atomic keeps the steps before the one that failed. What a step did outside those three stays done until EffectCraft takes it back too. A file a step wrote stays written: a save to a path inside the batch keeps on disk what the batch had made before it saved, which the session no longer holds (`:114-118`). And the session can stand at a file other than the open project's: the batch does not put back the file the session stands at, which an opening inside it moved (`crates/engine/src/lib.rs`:129, which the opening sets at `crates/engine/src/session/edit.rs`:347). A footage check looks for the media under the folder of that file, and a save that names no path writes the open project over it, so an app saves the project to its own file, by its path, before it runs one. That save writes the project as the batch restored it, with any edits it held that were not yet saved, to that file; whether to save is the app's choice.
 
 ## Background tasks
 
@@ -253,6 +266,10 @@ Everything the engine can refuse you with is a `CraftException`: bad parameters 
 } catch (failure: CraftException) {
     host.exportIs(ExportState.Failed(failure.message.orEmpty()))
 ```
+
+## Testing on the host
+
+A binding's tests, or an app's, can hold their code to what the SDK answers with no emulator. The conformance runner's `--answers`, which `tools/answers.sh` builds and a CraftBridge release carries beside its libraries, makes each engine call through the native call `EffectsEngine.core.request` makes and answers it on a line: the reply `request` returns, or a refusal as the row of the `CraftException` it throws and that exception's `message`. [conformance/effects/README.md](../conformance/effects/README.md#answering-a-call-as-the-sdks-do) says what each line it reads and writes holds.
 
 ## When the app leaves the foreground
 

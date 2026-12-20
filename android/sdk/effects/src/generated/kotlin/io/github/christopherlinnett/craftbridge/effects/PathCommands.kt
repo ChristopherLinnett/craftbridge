@@ -212,4 +212,202 @@ public class PathCommands internal constructor(
             "layer" to layer?.jsonValue,
             "items" to items?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Convert To Bezier Path. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
+         *
+         * The engine describes its parameters as: {layer?, layers?, mask?, items?: [uid]}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param layers The key `layers`: layers?
+         * @param mask The key `mask`: mask?
+         * @param items The key `items`: items?: [uid]
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun convertToBezierStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            layers: JSONValue? = null,
+            mask: JSONValue? = null,
+            items: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "path.convertToBezier",
+                extra,
+                "layer" to layer?.jsonValue,
+                "layers" to layers?.jsonValue,
+                "mask" to mask?.jsonValue,
+                "items" to items?.jsonValue,
+            )
+
+        /**
+         * Free Transform Points. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
+         *
+         * The engine describes its parameters as: {layer?, mask?, scale?: % | [x%, y%], rotation?: deg, offset?: [dx, dy], anchor?: [x,
+         *  y], merge?: string}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param mask The key `mask`: mask?
+         * @param scale The key `scale`: scale?: % | [x%, y%]
+         * @param rotation The key `rotation`: rotation?: deg
+         * @param offset The key `offset`: offset?: [dx, dy]
+         * @param anchor The key `anchor`: anchor?: [x, y]
+         * @param merge The key `merge`: merge?: string
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun freeTransformStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            mask: JSONValue? = null,
+            scale: JSONValue? = null,
+            rotation: Double? = null,
+            offset: JSONValue? = null,
+            anchor: Vec2? = null,
+            merge: String? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "path.freeTransform",
+                extra,
+                "layer" to layer?.jsonValue,
+                "mask" to mask?.jsonValue,
+                "scale" to scale?.jsonValue,
+                "rotation" to rotation?.jsonValue,
+                "offset" to offset?.jsonValue,
+                "anchor" to anchor?.jsonValue,
+                "merge" to merge?.jsonValue,
+            )
+
+        /**
+         * Group Shapes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {layer?, items?: [uid]}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param items The key `items`: items?: [uid]
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun groupShapesStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            items: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "path.groupShapes",
+                extra,
+                "layer" to layer?.jsonValue,
+                "items" to items?.jsonValue,
+            )
+
+        /**
+         * RotoBezier. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {layer?, mask?, value?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param mask The key `mask`: mask?
+         * @param value The key `value`: value?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun rotoBezierStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            mask: JSONValue? = null,
+            value: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "path.rotoBezier",
+                extra,
+                "layer" to layer?.jsonValue,
+                "mask" to mask?.jsonValue,
+                "value" to value?.jsonValue,
+            )
+
+        /**
+         * Set First Vertex. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {layer?, mask?: uid, index?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param mask The key `mask`: mask?: uid
+         * @param index The key `index`: index?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setFirstVertexStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            mask: JSONValue? = null,
+            index: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "path.setFirstVertex",
+                extra,
+                "layer" to layer?.jsonValue,
+                "mask" to mask?.jsonValue,
+                "index" to index?.jsonValue,
+            )
+
+        /**
+         * Closed. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun toggleClosedStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "path.toggleClosed",
+                extra,
+            )
+
+        /**
+         * Ungroup Shapes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {layer?, items?: [group uid]}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param items The key `items`: items?: [group uid]
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun ungroupShapesStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            items: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "path.ungroupShapes",
+                extra,
+                "layer" to layer?.jsonValue,
+                "items" to items?.jsonValue,
+            )
+    }
 }

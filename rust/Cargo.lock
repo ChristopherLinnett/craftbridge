@@ -1571,12 +1571,15 @@ name = "craftbridge-effects-conformance"
 version = "0.1.0"
 dependencies = [
  "craftbridge-core",
+ "craftbridge-core-ffi",
  "craftbridge-effects",
+ "craftbridge-effects-ffi",
  "craftbridge-process",
  "effectcraft-engine",
  "effectcraft-media",
  "effectcraft-time",
  "image",
+ "pollster",
  "serde",
  "serde_json",
  "tempfile",

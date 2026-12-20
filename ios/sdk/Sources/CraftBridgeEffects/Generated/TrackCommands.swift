@@ -274,6 +274,42 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
+    /// Analyze. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, tracker?, direction?: forward|backward|frameForward|frameBackward, start? (s), end? (s), wait?: block until done}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - tracker: The key `tracker`: tracker?
+    ///   - direction: The key `direction`: direction?: forward|backward|frameForward|frameBackward
+    ///   - start: The key `start`: start? (s)
+    ///   - end: The key `end`: end? (s)
+    ///   - wait: The key `wait`: wait?: block until done
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func analyzeStep(
+        layer: JSONValue? = nil,
+        tracker: JSONValue? = nil,
+        direction: AnalyzeDirection? = nil,
+        start: Double? = nil,
+        end: Double? = nil,
+        wait: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "track.analyze",
+            [
+                "layer": layer?.jsonValue,
+                "tracker": tracker?.jsonValue,
+                "direction": direction?.jsonValue,
+                "start": start?.jsonValue,
+                "end": end?.jsonValue,
+                "wait": wait?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Apply.
     ///
     /// The engine describes its parameters as: {layer?, tracker?, dimensions?: xy|x|y}
@@ -292,6 +328,33 @@ extension EffectsEngine.TrackCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "track.apply",
+            [
+                "layer": layer?.jsonValue,
+                "tracker": tracker?.jsonValue,
+                "dimensions": dimensions?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Apply. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, tracker?, dimensions?: xy|x|y}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - tracker: The key `tracker`: tracker?
+    ///   - dimensions: The key `dimensions`: dimensions?: xy|x|y
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func applyStep(
+        layer: JSONValue? = nil,
+        tracker: JSONValue? = nil,
+        dimensions: ApplyDimensions? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "track.apply",
             [
                 "layer": layer?.jsonValue,
@@ -345,6 +408,48 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
+    /// Track Camera. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, shotType?: fixed|variable|specify, aov?: degrees, solveMethod?: auto|typical|flat|tripod, detailed?, lensDistortion?: solve k1/k2, undistort?: render undistorted, wait?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - shotType: The key `shotType`: shotType?: fixed|variable|specify
+    ///   - aov: The key `aov`: aov?: degrees
+    ///   - solveMethod: The key `solveMethod`: solveMethod?: auto|typical|flat|tripod
+    ///   - detailed: The key `detailed`: detailed?
+    ///   - lensDistortion: The key `lensDistortion`: lensDistortion?: solve k1/k2
+    ///   - undistort: The key `undistort`: undistort?: render undistorted
+    ///   - wait: The key `wait`: wait?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func cameraStep(
+        layer: JSONValue? = nil,
+        shotType: CameraShotType? = nil,
+        aov: JSONValue? = nil,
+        solveMethod: CameraSolveMethod? = nil,
+        detailed: JSONValue? = nil,
+        lensDistortion: JSONValue? = nil,
+        undistort: JSONValue? = nil,
+        wait: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "track.camera",
+            [
+                "layer": layer?.jsonValue,
+                "shotType": shotType?.jsonValue,
+                "aov": aov?.jsonValue,
+                "solveMethod": solveMethod?.jsonValue,
+                "detailed": detailed?.jsonValue,
+                "lensDistortion": lensDistortion?.jsonValue,
+                "undistort": undistort?.jsonValue,
+                "wait": wait?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Delete Tracker.
     ///
     /// The engine describes its parameters as: {layer?, tracker?}
@@ -361,6 +466,30 @@ extension EffectsEngine.TrackCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "track.delete",
+            [
+                "layer": layer?.jsonValue,
+                "tracker": tracker?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Delete Tracker. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, tracker?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - tracker: The key `tracker`: tracker?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func deleteStep(
+        layer: JSONValue? = nil,
+        tracker: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "track.delete",
             [
                 "layer": layer?.jsonValue,
@@ -387,6 +516,22 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
+    /// Edit Target. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func editTargetDialogStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "track.editTargetDialog",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Extract & Copy Face Measurements.
     ///
     /// The engine describes its parameters as: {layer?} → keys a Face Measurements effect from the layer's Face Track Points (one key per tracked frame) and copies those keys
@@ -401,6 +546,27 @@ extension EffectsEngine.TrackCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "track.extractFaceMeasurements",
+            [
+                "layer": layer?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Extract & Copy Face Measurements. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?} → keys a Face Measurements effect from the layer's Face Track Points (one key per tracked frame) and copies those keys
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func extractFaceMeasurementsStep(
+        layer: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "track.extractFaceMeasurements",
             [
                 "layer": layer?.jsonValue
@@ -449,6 +615,45 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
+    /// Track Mask. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, mask?: uid|index|name, method?: position|positionScale|positionScaleRotation|positionScaleRotationSkew|perspective|faceOutline|faceDetailed, direction?: forward|backward|frameForward|frameBackward, start? (s), end? (s), wait?: block until done}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - mask: The key `mask`: mask?: uid|index|name
+    ///   - method: The key `method`: method?: position|positionScale|positionScaleRotation|positionScaleRotationSkew|perspective|faceOutline|faceDetailed
+    ///   - direction: The key `direction`: direction?: forward|backward|frameForward|frameBackward
+    ///   - start: The key `start`: start? (s)
+    ///   - end: The key `end`: end? (s)
+    ///   - wait: The key `wait`: wait?: block until done
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func maskStep(
+        layer: JSONValue? = nil,
+        mask: ItemReference? = nil,
+        method: MaskMethod? = nil,
+        direction: MaskDirection? = nil,
+        start: Double? = nil,
+        end: Double? = nil,
+        wait: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "track.mask",
+            [
+                "layer": layer?.jsonValue,
+                "mask": mask?.jsonValue,
+                "method": method?.jsonValue,
+                "direction": direction?.jsonValue,
+                "start": start?.jsonValue,
+                "end": end?.jsonValue,
+                "wait": wait?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Mask Tracking Method.
     ///
     /// The engine describes its parameters as: {method: position|positionScale|positionScaleRotation|positionScaleRotationSkew|perspective|faceOutline|faceDetailed}
@@ -471,6 +676,27 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
+    /// Mask Tracking Method. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {method: position|positionScale|positionScaleRotation|positionScaleRotationSkew|perspective|faceOutline|faceDetailed}
+    ///
+    /// - Parameters:
+    ///   - method: The key `method`: method: position|positionScale|positionScaleRotation|positionScaleRotationSkew|perspective|faceOutline|faceDetailed
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func maskMethodStep(
+        method: MaskMethodMethod,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "track.maskMethod",
+            [
+                "method": method.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Track Motion.
     ///
     /// The engine describes its parameters as: {layer?}
@@ -485,6 +711,27 @@ extension EffectsEngine.TrackCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "track.motion",
+            [
+                "layer": layer?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Track Motion. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func motionStep(
+        layer: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "track.motion",
             [
                 "layer": layer?.jsonValue
@@ -517,6 +764,42 @@ extension EffectsEngine.TrackCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "track.new",
+            [
+                "layer": layer?.jsonValue,
+                "kind": kind?.jsonValue,
+                "position": position?.jsonValue,
+                "rotation": rotation?.jsonValue,
+                "scale": scale?.jsonValue,
+                "target": target?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// New Tracker. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, kind?: transform|stabilize|affine|perspective|raw, position?, rotation?, scale?, target?: layer}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - kind: The key `kind`: kind?: transform|stabilize|affine|perspective|raw
+    ///   - position: The key `position`: position?
+    ///   - rotation: The key `rotation`: rotation?
+    ///   - scale: The key `scale`: scale?
+    ///   - target: The key `target`: target?: layer
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func newStep(
+        layer: JSONValue? = nil,
+        kind: NewKind? = nil,
+        position: JSONValue? = nil,
+        rotation: JSONValue? = nil,
+        scale: JSONValue? = nil,
+        target: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "track.new",
             [
                 "layer": layer?.jsonValue,
@@ -582,6 +865,57 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
+    /// Motion Tracker Options. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, tracker?, name?, channel?: rgb|luminance|saturation, blur? (px, 0 = off), enhance?, subpixel?, adaptEveryFrame?, threshold? (%), action?: continue|stop|extrapolate|adapt, trackShape?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - tracker: The key `tracker`: tracker?
+    ///   - name: The key `name`: name?
+    ///   - channel: The key `channel`: channel?: rgb|luminance|saturation
+    ///   - blur: The key `blur`: blur? (px, 0 = off)
+    ///   - enhance: The key `enhance`: enhance?
+    ///   - subpixel: The key `subpixel`: subpixel?
+    ///   - adaptEveryFrame: The key `adaptEveryFrame`: adaptEveryFrame?
+    ///   - threshold: The key `threshold`: threshold? (%)
+    ///   - action: The key `action`: action?: continue|stop|extrapolate|adapt
+    ///   - trackShape: The key `trackShape`: trackShape?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func optionsStep(
+        layer: JSONValue? = nil,
+        tracker: JSONValue? = nil,
+        name: JSONValue? = nil,
+        channel: OptionsChannel? = nil,
+        blur: JSONValue? = nil,
+        enhance: JSONValue? = nil,
+        subpixel: JSONValue? = nil,
+        adaptEveryFrame: JSONValue? = nil,
+        threshold: Double? = nil,
+        action: OptionsAction? = nil,
+        trackShape: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "track.options",
+            [
+                "layer": layer?.jsonValue,
+                "tracker": tracker?.jsonValue,
+                "name": name?.jsonValue,
+                "channel": channel?.jsonValue,
+                "blur": blur?.jsonValue,
+                "enhance": enhance?.jsonValue,
+                "subpixel": subpixel?.jsonValue,
+                "adaptEveryFrame": adaptEveryFrame?.jsonValue,
+                "threshold": threshold?.jsonValue,
+                "action": action?.jsonValue,
+                "trackShape": trackShape?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Options.
     ///
     /// The engine describes its parameters as: {}
@@ -593,6 +927,22 @@ extension EffectsEngine.TrackCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "track.optionsDialog",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Options. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func optionsDialogStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "track.optionsDialog",
             [:],
             extra: extra
@@ -615,6 +965,30 @@ extension EffectsEngine.TrackCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "track.property",
+            [
+                "layer": layer?.jsonValue,
+                "source": source?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Track this Property. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, source?: layer}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - source: The key `source`: source?: layer
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func propertyStep(
+        layer: JSONValue? = nil,
+        source: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "track.property",
             [
                 "layer": layer?.jsonValue,
@@ -649,6 +1023,30 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
+    /// Reset. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, tracker?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - tracker: The key `tracker`: tracker?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func resetStep(
+        layer: JSONValue? = nil,
+        tracker: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "track.reset",
+            [
+                "layer": layer?.jsonValue,
+                "tracker": tracker?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Current Track.
     ///
     /// The engine describes its parameters as: {layer?, tracker?: uid|name|#n}
@@ -665,6 +1063,30 @@ extension EffectsEngine.TrackCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "track.select",
+            [
+                "layer": layer?.jsonValue,
+                "tracker": tracker?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Current Track. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, tracker?: uid|name|#n}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - tracker: The key `tracker`: tracker?: uid|name|#n
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func selectStep(
+        layer: JSONValue? = nil,
+        tracker: ItemReference? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "track.select",
             [
                 "layer": layer?.jsonValue,
@@ -723,6 +1145,54 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
+    /// Move Track Point. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, tracker?, point: n (1-based), center?: [x,y], featureSize?: [w,h], searchOffset?: [x,y], searchSize?: [w,h], attachOffset?: [x,y], move?: [dx,dy], time? (s)}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - tracker: The key `tracker`: tracker?
+    ///   - point: The key `point`: point: n (1-based)
+    ///   - center: The key `center`: center?: [x,y]
+    ///   - featureSize: The key `featureSize`: featureSize?: [w,h]
+    ///   - searchOffset: The key `searchOffset`: searchOffset?: [x,y]
+    ///   - searchSize: The key `searchSize`: searchSize?: [w,h]
+    ///   - attachOffset: The key `attachOffset`: attachOffset?: [x,y]
+    ///   - move: The key `move`: move?: [dx,dy]
+    ///   - time: The key `time`: time? (s)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setPointStep(
+        layer: JSONValue? = nil,
+        tracker: JSONValue? = nil,
+        point: Double,
+        center: Vec2? = nil,
+        featureSize: JSONValue? = nil,
+        searchOffset: Vec2? = nil,
+        searchSize: JSONValue? = nil,
+        attachOffset: Vec2? = nil,
+        move: JSONValue? = nil,
+        time: Double? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "track.setPoint",
+            [
+                "layer": layer?.jsonValue,
+                "tracker": tracker?.jsonValue,
+                "point": point.jsonValue,
+                "center": center?.jsonValue,
+                "featureSize": featureSize?.jsonValue,
+                "searchOffset": searchOffset?.jsonValue,
+                "searchSize": searchSize?.jsonValue,
+                "attachOffset": attachOffset?.jsonValue,
+                "move": move?.jsonValue,
+                "time": time?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Edit Target.
     ///
     /// The engine describes its parameters as: {layer?, tracker?, target: layer|null}
@@ -741,6 +1211,33 @@ extension EffectsEngine.TrackCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "track.setTarget",
+            [
+                "layer": layer?.jsonValue,
+                "tracker": tracker?.jsonValue,
+                "target": target.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Edit Target. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, tracker?, target: layer|null}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - tracker: The key `tracker`: tracker?
+    ///   - target: The key `target`: target: layer|null
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setTargetStep(
+        layer: JSONValue? = nil,
+        tracker: JSONValue? = nil,
+        target: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "track.setTarget",
             [
                 "layer": layer?.jsonValue,
@@ -788,6 +1285,42 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
+    /// Track Type. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, tracker?, kind?: transform|stabilize|affine|perspective|raw, position?, rotation?, scale?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - tracker: The key `tracker`: tracker?
+    ///   - kind: The key `kind`: kind?: transform|stabilize|affine|perspective|raw
+    ///   - position: The key `position`: position?
+    ///   - rotation: The key `rotation`: rotation?
+    ///   - scale: The key `scale`: scale?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setTypeStep(
+        layer: JSONValue? = nil,
+        tracker: JSONValue? = nil,
+        kind: SetTypeKind? = nil,
+        position: JSONValue? = nil,
+        rotation: JSONValue? = nil,
+        scale: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "track.setType",
+            [
+                "layer": layer?.jsonValue,
+                "tracker": tracker?.jsonValue,
+                "kind": kind?.jsonValue,
+                "position": position?.jsonValue,
+                "rotation": rotation?.jsonValue,
+                "scale": scale?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Stabilize Motion.
     ///
     /// The engine describes its parameters as: {layer?}
@@ -802,6 +1335,27 @@ extension EffectsEngine.TrackCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "track.stabilize",
+            [
+                "layer": layer?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Stabilize Motion. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func stabilizeStep(
+        layer: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "track.stabilize",
             [
                 "layer": layer?.jsonValue
@@ -835,6 +1389,30 @@ extension EffectsEngine.TrackCommands {
         )
     }
 
+    /// Tracker Status. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, tracker?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - tracker: The key `tracker`: tracker?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func statusStep(
+        layer: JSONValue? = nil,
+        tracker: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "track.status",
+            [
+                "layer": layer?.jsonValue,
+                "tracker": tracker?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Stop Analysis.
     ///
     /// The engine describes its parameters as: {}
@@ -846,6 +1424,22 @@ extension EffectsEngine.TrackCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "track.stop",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Stop Analysis. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func stopStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "track.stop",
             [:],
             extra: extra
@@ -868,6 +1462,30 @@ extension EffectsEngine.TrackCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "track.warpStabilizer",
+            [
+                "layer": layer?.jsonValue,
+                "wait": wait?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Warp Stabilizer VFX. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, wait?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - wait: The key `wait`: wait?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func warpStabilizerStep(
+        layer: JSONValue? = nil,
+        wait: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "track.warpStabilizer",
             [
                 "layer": layer?.jsonValue,

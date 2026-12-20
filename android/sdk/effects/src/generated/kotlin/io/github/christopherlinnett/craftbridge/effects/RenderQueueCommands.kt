@@ -1717,4 +1717,855 @@ public class RenderQueueCommands internal constructor(
             "renderQueue.templates",
             extra,
         )
+
+    public companion object {
+        /**
+         * Add to Render Queue. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {comp?: id|name, comps?: [id|name, …] (one item each, one undo step), template?:
+         *  Render Settings template, format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff, output?:
+         *  path|template, log?: errorsOnly|plusSettings|plusPerFrameInfo, quality?: best|draft|1-100 (jpeg, webm), resolution?:
+         *  full|half|third|quarter|scale, proxyUse?, effects?, solo?, guideLayers?, colorDepth?, frameBlending?, fieldRender?,
+         *  pulldown?, motionBlur?, timeSpan?: workArea|comp|custom, start?: s, end?: s, duration?: s, frameRate?: fps|null,
+         *  skipExisting?: bool, storageOverflow?: bool, channels?: rgb|rgba|alpha, color?, bitrate?: kbps, webmBitrate?,
+         *  keyframeInterval?, proresProfile?, exrCompression?, exrBitDepth?, profile?, level?, rateControl?, webmCodec?, audioBitrate?,
+         *  opusApplication?, crop?, resize?, includeProjectLink?, audio?: auto|on|off, sampleRate?, audioChannels?, audioFormat?,
+         *  loop?: bool (values as in setRenderSettings / setOutputModule)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?: id|name
+         * @param comps The key `comps`: comps?: [id|name, …] (one item each, one undo step)
+         * @param template The key `template`: template?: Render Settings template
+         * @param format The key `format`: format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff
+         * @param output The key `output`: output?: path|template
+         * @param log The key `log`: log?: errorsOnly|plusSettings|plusPerFrameInfo
+         * @param quality The key `quality`: quality?: best|draft|1-100 (jpeg, webm)
+         * @param resolution The key `resolution`: resolution?: full|half|third|quarter|scale
+         * @param proxyUse The key `proxyUse`: proxyUse?
+         * @param effects The key `effects`: effects?
+         * @param solo The key `solo`: solo?
+         * @param guideLayers The key `guideLayers`: guideLayers?
+         * @param colorDepth The key `colorDepth`: colorDepth?
+         * @param frameBlending The key `frameBlending`: frameBlending?
+         * @param fieldRender The key `fieldRender`: fieldRender?
+         * @param pulldown The key `pulldown`: pulldown?
+         * @param motionBlur The key `motionBlur`: motionBlur?
+         * @param timeSpan The key `timeSpan`: timeSpan?: workArea|comp|custom
+         * @param start The key `start`: start?: s
+         * @param end The key `end`: end?: s
+         * @param duration The key `duration`: duration?: s
+         * @param frameRate The key `frameRate`: frameRate?: fps|null
+         * @param skipExisting The key `skipExisting`: skipExisting?: bool
+         * @param storageOverflow The key `storageOverflow`: storageOverflow?: bool
+         * @param channels The key `channels`: channels?: rgb|rgba|alpha
+         * @param color The key `color`: color?
+         * @param bitrate The key `bitrate`: bitrate?: kbps
+         * @param webmBitrate The key `webmBitrate`: webmBitrate?
+         * @param keyframeInterval The key `keyframeInterval`: keyframeInterval?
+         * @param proresProfile The key `proresProfile`: proresProfile?
+         * @param exrCompression The key `exrCompression`: exrCompression?
+         * @param exrBitDepth The key `exrBitDepth`: exrBitDepth?
+         * @param profile The key `profile`: profile?
+         * @param level The key `level`: level?
+         * @param rateControl The key `rateControl`: rateControl?
+         * @param webmCodec The key `webmCodec`: webmCodec?
+         * @param audioBitrate The key `audioBitrate`: audioBitrate?
+         * @param opusApplication The key `opusApplication`: opusApplication?
+         * @param crop The key `crop`: crop?
+         * @param resize The key `resize`: resize?
+         * @param includeProjectLink The key `includeProjectLink`: includeProjectLink?
+         * @param audio The key `audio`: audio?: auto|on|off
+         * @param sampleRate The key `sampleRate`: sampleRate?
+         * @param audioChannels The key `audioChannels`: audioChannels?
+         * @param audioFormat The key `audioFormat`: audioFormat?
+         * @param loop The key `loop`: loop?: bool (values as in setRenderSettings / setOutputModule)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun addStep(
+            vararg namedOnly: NamedArguments,
+            comp: ItemReference? = null,
+            comps: JSONValue? = null,
+            template: JSONValue? = null,
+            format: AddFormat? = null,
+            output: JSONValue? = null,
+            log: AddLog? = null,
+            quality: JSONValue? = null,
+            resolution: JSONValue? = null,
+            proxyUse: JSONValue? = null,
+            effects: JSONValue? = null,
+            solo: JSONValue? = null,
+            guideLayers: JSONValue? = null,
+            colorDepth: JSONValue? = null,
+            frameBlending: JSONValue? = null,
+            fieldRender: JSONValue? = null,
+            pulldown: JSONValue? = null,
+            motionBlur: JSONValue? = null,
+            timeSpan: AddTimeSpan? = null,
+            start: Double? = null,
+            end: Double? = null,
+            duration: Double? = null,
+            frameRate: JSONValue? = null,
+            skipExisting: Boolean? = null,
+            storageOverflow: Boolean? = null,
+            channels: AddChannels? = null,
+            color: JSONValue? = null,
+            bitrate: JSONValue? = null,
+            webmBitrate: JSONValue? = null,
+            keyframeInterval: JSONValue? = null,
+            proresProfile: JSONValue? = null,
+            exrCompression: JSONValue? = null,
+            exrBitDepth: JSONValue? = null,
+            profile: JSONValue? = null,
+            level: JSONValue? = null,
+            rateControl: JSONValue? = null,
+            webmCodec: JSONValue? = null,
+            audioBitrate: JSONValue? = null,
+            opusApplication: JSONValue? = null,
+            crop: JSONValue? = null,
+            resize: JSONValue? = null,
+            includeProjectLink: JSONValue? = null,
+            audio: AddAudio? = null,
+            sampleRate: JSONValue? = null,
+            audioChannels: JSONValue? = null,
+            audioFormat: JSONValue? = null,
+            loop: Boolean? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "renderQueue.add",
+                extra,
+                "comp" to comp?.jsonValue,
+                "comps" to comps?.jsonValue,
+                "template" to template?.jsonValue,
+                "format" to format?.jsonValue,
+                "output" to output?.jsonValue,
+                "log" to log?.jsonValue,
+                "quality" to quality?.jsonValue,
+                "resolution" to resolution?.jsonValue,
+                "proxyUse" to proxyUse?.jsonValue,
+                "effects" to effects?.jsonValue,
+                "solo" to solo?.jsonValue,
+                "guideLayers" to guideLayers?.jsonValue,
+                "colorDepth" to colorDepth?.jsonValue,
+                "frameBlending" to frameBlending?.jsonValue,
+                "fieldRender" to fieldRender?.jsonValue,
+                "pulldown" to pulldown?.jsonValue,
+                "motionBlur" to motionBlur?.jsonValue,
+                "timeSpan" to timeSpan?.jsonValue,
+                "start" to start?.jsonValue,
+                "end" to end?.jsonValue,
+                "duration" to duration?.jsonValue,
+                "frameRate" to frameRate?.jsonValue,
+                "skipExisting" to skipExisting?.jsonValue,
+                "storageOverflow" to storageOverflow?.jsonValue,
+                "channels" to channels?.jsonValue,
+                "color" to color?.jsonValue,
+                "bitrate" to bitrate?.jsonValue,
+                "webmBitrate" to webmBitrate?.jsonValue,
+                "keyframeInterval" to keyframeInterval?.jsonValue,
+                "proresProfile" to proresProfile?.jsonValue,
+                "exrCompression" to exrCompression?.jsonValue,
+                "exrBitDepth" to exrBitDepth?.jsonValue,
+                "profile" to profile?.jsonValue,
+                "level" to level?.jsonValue,
+                "rateControl" to rateControl?.jsonValue,
+                "webmCodec" to webmCodec?.jsonValue,
+                "audioBitrate" to audioBitrate?.jsonValue,
+                "opusApplication" to opusApplication?.jsonValue,
+                "crop" to crop?.jsonValue,
+                "resize" to resize?.jsonValue,
+                "includeProjectLink" to includeProjectLink?.jsonValue,
+                "audio" to audio?.jsonValue,
+                "sampleRate" to sampleRate?.jsonValue,
+                "audioChannels" to audioChannels?.jsonValue,
+                "audioFormat" to audioFormat?.jsonValue,
+                "loop" to loop?.jsonValue,
+            )
+
+        /**
+         * Apply Template. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {item?|index?|items?: [id, …], renderSettings?: template name, outputModule?:
+         *  template name, module?: n}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param item The key `item`: item?|index?|items?: [id, …]
+         * @param index The key `index`: item?|index?|items?: [id, …]
+         * @param items The key `items`: item?|index?|items?: [id, …]
+         * @param renderSettings The key `renderSettings`: renderSettings?: template name
+         * @param outputModule The key `outputModule`: outputModule?: template name
+         * @param module The key `module`: module?: n
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun applyTemplateStep(
+            vararg namedOnly: NamedArguments,
+            item: JSONValue? = null,
+            index: JSONValue? = null,
+            items: JSONValue? = null,
+            renderSettings: JSONValue? = null,
+            outputModule: JSONValue? = null,
+            module: Double? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "renderQueue.applyTemplate",
+                extra,
+                "item" to item?.jsonValue,
+                "index" to index?.jsonValue,
+                "items" to items?.jsonValue,
+                "renderSettings" to renderSettings?.jsonValue,
+                "outputModule" to outputModule?.jsonValue,
+                "module" to module?.jsonValue,
+            )
+
+        /**
+         * Delete Template. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {kind: renderSettings|outputModule, name}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param kind The key `kind`: kind: renderSettings|outputModule
+         * @param name The key `name`: name
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun deleteTemplateStep(
+            vararg namedOnly: NamedArguments,
+            kind: DeleteTemplateKind,
+            name: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "renderQueue.deleteTemplate",
+                extra,
+                "kind" to kind.jsonValue,
+                "name" to name.jsonValue,
+            )
+
+        /**
+         * Duplicate Render Item. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
+         *
+         * The engine describes its parameters as: {item?|index?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param item The key `item`: item?|index?
+         * @param index The key `index`: item?|index?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun duplicateStep(
+            vararg namedOnly: NamedArguments,
+            item: JSONValue? = null,
+            index: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "renderQueue.duplicate",
+                extra,
+                "item" to item?.jsonValue,
+                "index" to index?.jsonValue,
+            )
+
+        /**
+         * Output Formats. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun formatsStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "renderQueue.formats",
+                extra,
+            )
+
+        /**
+         * Render Queue Items. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun listStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "renderQueue.list",
+                extra,
+            )
+
+        /**
+         * Move in Render Queue. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {item?|index?|items?: [id, …], to: n (1-based; the moved items stay together)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param item The key `item`: item?|index?|items?: [id, …]
+         * @param index The key `index`: item?|index?|items?: [id, …]
+         * @param items The key `items`: item?|index?|items?: [id, …]
+         * @param to The key `to`: to: n (1-based; the moved items stay together)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun moveStep(
+            vararg namedOnly: NamedArguments,
+            item: JSONValue? = null,
+            index: JSONValue? = null,
+            items: JSONValue? = null,
+            to: Double,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "renderQueue.move",
+                extra,
+                "item" to item?.jsonValue,
+                "index" to index?.jsonValue,
+                "items" to items?.jsonValue,
+                "to" to to.jsonValue,
+            )
+
+        /**
+         * Render Queue Progress. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun progressStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "renderQueue.progress",
+                extra,
+            )
+
+        /**
+         * Remove from Render Queue. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
+         *
+         * The engine describes its parameters as: {item?: id, index?: n, items?: [id, …]}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param item The key `item`: item?: id
+         * @param index The key `index`: index?: n
+         * @param items The key `items`: items?: [id, …]
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun removeStep(
+            vararg namedOnly: NamedArguments,
+            item: JSONValue? = null,
+            index: Double? = null,
+            items: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "renderQueue.remove",
+                extra,
+                "item" to item?.jsonValue,
+                "index" to index?.jsonValue,
+                "items" to items?.jsonValue,
+            )
+
+        /**
+         * Save Template. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {kind: renderSettings|outputModule, name, item?|index? (save from this item), from?:
+         *  template to copy, module?, params?: {setRenderSettings / setOutputModule keys}}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param kind The key `kind`: kind: renderSettings|outputModule
+         * @param name The key `name`: name
+         * @param item The key `item`: item?|index? (save from this item)
+         * @param index The key `index`: item?|index? (save from this item)
+         * @param from The key `from`: from?: template to copy
+         * @param module The key `module`: module?
+         * @param params The key `params`: params?: {setRenderSettings / setOutputModule keys}
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun saveTemplateStep(
+            vararg namedOnly: NamedArguments,
+            kind: SaveTemplateKind,
+            name: JSONValue,
+            item: JSONValue? = null,
+            index: JSONValue? = null,
+            from: JSONValue? = null,
+            module: JSONValue? = null,
+            params: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "renderQueue.saveTemplate",
+                extra,
+                "kind" to kind.jsonValue,
+                "name" to name.jsonValue,
+                "item" to item?.jsonValue,
+                "index" to index?.jsonValue,
+                "from" to from?.jsonValue,
+                "module" to module?.jsonValue,
+                "params" to params?.jsonValue,
+            )
+
+        /**
+         * Render Queue: Log. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {item?|index?|items?: [id, …], log: errorsOnly|plusSettings|plusPerFrameInfo}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param item The key `item`: item?|index?|items?: [id, …]
+         * @param index The key `index`: item?|index?|items?: [id, …]
+         * @param items The key `items`: item?|index?|items?: [id, …]
+         * @param log The key `log`: log: errorsOnly|plusSettings|plusPerFrameInfo
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setLogStep(
+            vararg namedOnly: NamedArguments,
+            item: JSONValue? = null,
+            index: JSONValue? = null,
+            items: JSONValue? = null,
+            log: SetLogLog,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "renderQueue.setLog",
+                extra,
+                "item" to item?.jsonValue,
+                "index" to index?.jsonValue,
+                "items" to items?.jsonValue,
+                "log" to log.jsonValue,
+            )
+
+        /**
+         * Notify When Done. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {notify?: bool (toggles)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param notify The key `notify`: notify?: bool (toggles)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setNotifyStep(
+            vararg namedOnly: NamedArguments,
+            notify: Boolean? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "renderQueue.setNotify",
+                extra,
+                "notify" to notify?.jsonValue,
+            )
+
+        /**
+         * Output To. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {item?|index?|items?: [id, …], module?: n, path?: file path or template like
+         *  [compName].[fileExtension], folder?: folder (each output keeps its file name)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param item The key `item`: item?|index?|items?: [id, …]
+         * @param index The key `index`: item?|index?|items?: [id, …]
+         * @param items The key `items`: item?|index?|items?: [id, …]
+         * @param module The key `module`: module?: n
+         * @param path The key `path`: path?: file path or template like [compName].[fileExtension]
+         * @param folder The key `folder`: folder?: folder (each output keeps its file name)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setOutputStep(
+            vararg namedOnly: NamedArguments,
+            item: JSONValue? = null,
+            index: JSONValue? = null,
+            items: JSONValue? = null,
+            module: Double? = null,
+            path: JSONValue? = null,
+            folder: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "renderQueue.setOutput",
+                extra,
+                "item" to item?.jsonValue,
+                "index" to index?.jsonValue,
+                "items" to items?.jsonValue,
+                "module" to module?.jsonValue,
+                "path" to path?.jsonValue,
+                "folder" to folder?.jsonValue,
+            )
+
+        /**
+         * Output Module Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
+         *
+         * The engine describes its parameters as: {item?|index?|items?: [id, …], module?: n (1 = first), template?: name, format?:
+         *  h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff, channels?: rgb|rgba|alpha, color?:
+         *  straight|premultiplied, quality?: 1-100, bitrate?: kbps, webmBitrate?: bool, keyframeInterval?: frames (0 = auto),
+         *  proresProfile?: proxy|lt|standard|hq|4444|4444xq, exrCompression?: none|rle|zips|zip|piz|pxr24|b44|b44a|dwaa|dwab (OpenEXR,
+         *  scan lines; default zip; lossy: pxr24 on float, b44/b44a on half, dwaa/dwab), exrBitDepth?: half|float (OpenEXR; default
+         *  float), profile?: main|main10 (HEVC/AV1), level?: auto|4.1, rateControl?: bitrate|quality, webmCodec?: vp9|av1,
+         *  audioBitrate?: Opus kbps, opusApplication?: audio|voice, crop?: bool|{useRoi?, roi?, top?, left?, bottom?, right?},
+         *  cropTop?, cropLeft?, cropBottom?, cropRight?, resize?: bool|{preset?, width?, height?, lockAspect?, quality?: low|high},
+         *  resizeWidth?, resizeHeight?, postRenderAction?: none|import|importAndReplace|setProxy, includeProjectLink?: bool, audio?:
+         *  auto|on|off, sampleRate?, audioChannels?: mono|stereo, audioFormat?: 16|24|32, loop?: bool, output?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param item The key `item`: item?|index?|items?: [id, …]
+         * @param index The key `index`: item?|index?|items?: [id, …]
+         * @param items The key `items`: item?|index?|items?: [id, …]
+         * @param module The key `module`: module?: n (1 = first)
+         * @param template The key `template`: template?: name
+         * @param format The key `format`: format?: h264|hevc|av1|prores|uncompressed|webm|png|jpeg|tiff|exr|tga|gif|wav|aiff
+         * @param channels The key `channels`: channels?: rgb|rgba|alpha
+         * @param color The key `color`: color?: straight|premultiplied
+         * @param quality The key `quality`: quality?: 1-100
+         * @param bitrate The key `bitrate`: bitrate?: kbps
+         * @param webmBitrate The key `webmBitrate`: webmBitrate?: bool
+         * @param keyframeInterval The key `keyframeInterval`: keyframeInterval?: frames (0 = auto)
+         * @param proresProfile The key `proresProfile`: proresProfile?: proxy|lt|standard|hq|4444|4444xq
+         * @param exrCompression The key `exrCompression`: exrCompression?: none|rle|zips|zip|piz|pxr24|b44|b44a|dwaa|dwab (OpenEXR, scan
+         *  lines; default zip; lossy: pxr24 on float, b44/b44a on half, dwaa/dwab)
+         * @param exrBitDepth The key `exrBitDepth`: exrBitDepth?: half|float (OpenEXR; default float)
+         * @param profile The key `profile`: profile?: main|main10 (HEVC/AV1)
+         * @param level The key `level`: level?: auto|4.1
+         * @param rateControl The key `rateControl`: rateControl?: bitrate|quality
+         * @param webmCodec The key `webmCodec`: webmCodec?: vp9|av1
+         * @param audioBitrate The key `audioBitrate`: audioBitrate?: Opus kbps
+         * @param opusApplication The key `opusApplication`: opusApplication?: audio|voice
+         * @param crop The key `crop`: crop?: bool|{useRoi?, roi?, top?, left?, bottom?, right?}
+         * @param cropTop The key `cropTop`: cropTop?
+         * @param cropLeft The key `cropLeft`: cropLeft?
+         * @param cropBottom The key `cropBottom`: cropBottom?
+         * @param cropRight The key `cropRight`: cropRight?
+         * @param resize The key `resize`: resize?: bool|{preset?, width?, height?, lockAspect?, quality?: low|high}
+         * @param resizeWidth The key `resizeWidth`: resizeWidth?
+         * @param resizeHeight The key `resizeHeight`: resizeHeight?
+         * @param postRenderAction The key `postRenderAction`: postRenderAction?: none|import|importAndReplace|setProxy
+         * @param includeProjectLink The key `includeProjectLink`: includeProjectLink?: bool
+         * @param audio The key `audio`: audio?: auto|on|off
+         * @param sampleRate The key `sampleRate`: sampleRate?
+         * @param audioChannels The key `audioChannels`: audioChannels?: mono|stereo
+         * @param audioFormat The key `audioFormat`: audioFormat?: 16|24|32
+         * @param loop The key `loop`: loop?: bool
+         * @param output The key `output`: output?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setOutputModuleStep(
+            vararg namedOnly: NamedArguments,
+            item: JSONValue? = null,
+            index: JSONValue? = null,
+            items: JSONValue? = null,
+            module: Double? = null,
+            template: JSONValue? = null,
+            format: SetOutputModuleFormat? = null,
+            channels: SetOutputModuleChannels? = null,
+            color: SetOutputModuleColor? = null,
+            quality: JSONValue? = null,
+            bitrate: JSONValue? = null,
+            webmBitrate: Boolean? = null,
+            keyframeInterval: JSONValue? = null,
+            proresProfile: JSONValue? = null,
+            exrCompression: SetOutputModuleExrCompression? = null,
+            exrBitDepth: JSONValue? = null,
+            profile: SetOutputModuleProfile? = null,
+            level: JSONValue? = null,
+            rateControl: SetOutputModuleRateControl? = null,
+            webmCodec: SetOutputModuleWebmCodec? = null,
+            audioBitrate: JSONValue? = null,
+            opusApplication: SetOutputModuleOpusApplication? = null,
+            crop: JSONValue? = null,
+            cropTop: JSONValue? = null,
+            cropLeft: JSONValue? = null,
+            cropBottom: JSONValue? = null,
+            cropRight: JSONValue? = null,
+            resize: JSONValue? = null,
+            resizeWidth: JSONValue? = null,
+            resizeHeight: JSONValue? = null,
+            postRenderAction: SetOutputModulePostRenderAction? = null,
+            includeProjectLink: Boolean? = null,
+            audio: SetOutputModuleAudio? = null,
+            sampleRate: JSONValue? = null,
+            audioChannels: SetOutputModuleAudioChannels? = null,
+            audioFormat: JSONValue? = null,
+            loop: Boolean? = null,
+            output: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "renderQueue.setOutputModule",
+                extra,
+                "item" to item?.jsonValue,
+                "index" to index?.jsonValue,
+                "items" to items?.jsonValue,
+                "module" to module?.jsonValue,
+                "template" to template?.jsonValue,
+                "format" to format?.jsonValue,
+                "channels" to channels?.jsonValue,
+                "color" to color?.jsonValue,
+                "quality" to quality?.jsonValue,
+                "bitrate" to bitrate?.jsonValue,
+                "webmBitrate" to webmBitrate?.jsonValue,
+                "keyframeInterval" to keyframeInterval?.jsonValue,
+                "proresProfile" to proresProfile?.jsonValue,
+                "exrCompression" to exrCompression?.jsonValue,
+                "exrBitDepth" to exrBitDepth?.jsonValue,
+                "profile" to profile?.jsonValue,
+                "level" to level?.jsonValue,
+                "rateControl" to rateControl?.jsonValue,
+                "webmCodec" to webmCodec?.jsonValue,
+                "audioBitrate" to audioBitrate?.jsonValue,
+                "opusApplication" to opusApplication?.jsonValue,
+                "crop" to crop?.jsonValue,
+                "cropTop" to cropTop?.jsonValue,
+                "cropLeft" to cropLeft?.jsonValue,
+                "cropBottom" to cropBottom?.jsonValue,
+                "cropRight" to cropRight?.jsonValue,
+                "resize" to resize?.jsonValue,
+                "resizeWidth" to resizeWidth?.jsonValue,
+                "resizeHeight" to resizeHeight?.jsonValue,
+                "postRenderAction" to postRenderAction?.jsonValue,
+                "includeProjectLink" to includeProjectLink?.jsonValue,
+                "audio" to audio?.jsonValue,
+                "sampleRate" to sampleRate?.jsonValue,
+                "audioChannels" to audioChannels?.jsonValue,
+                "audioFormat" to audioFormat?.jsonValue,
+                "loop" to loop?.jsonValue,
+                "output" to output?.jsonValue,
+            )
+
+        /**
+         * Storage Overflow Folders. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
+         *
+         * The engine describes its parameters as: {folders: [path, …] (used in order when the output volume is full)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param folders The key `folders`: folders: [path, …] (used in order when the output volume is full)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setOverflowFoldersStep(
+            vararg namedOnly: NamedArguments,
+            folders: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "renderQueue.setOverflowFolders",
+                extra,
+                "folders" to folders.jsonValue,
+            )
+
+        /**
+         * Render Queue: Render Checkbox. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
+         *
+         * The engine describes its parameters as: {item?|index?|items?: [id, …], render?: bool (toggles the first)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param item The key `item`: item?|index?|items?: [id, …]
+         * @param index The key `index`: item?|index?|items?: [id, …]
+         * @param items The key `items`: item?|index?|items?: [id, …]
+         * @param render The key `render`: render?: bool (toggles the first)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setRenderStep(
+            vararg namedOnly: NamedArguments,
+            item: JSONValue? = null,
+            index: JSONValue? = null,
+            items: JSONValue? = null,
+            render: Boolean? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "renderQueue.setRender",
+                extra,
+                "item" to item?.jsonValue,
+                "index" to index?.jsonValue,
+                "items" to items?.jsonValue,
+                "render" to render?.jsonValue,
+            )
+
+        /**
+         * Render Settings. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {item?|index?|items?: [id, …], template?: name, quality?: best|draft, resolution?:
+         *  full|half|third|quarter|scale, proxyUse?: current|all|comp|none, effects?: current|allOn|allOff, solo?: current|allOff,
+         *  guideLayers?: current|allOff, colorDepth?: current|8|16|32, frameBlending?: current|onForChecked|offForAll, fieldRender?:
+         *  off|upper|lower, pulldown?: off|WSSWW|SSWWW|SWWWS|WWWSS|WWSSW, motionBlur?: bool|current|onForChecked|offForAll, timeSpan?:
+         *  workArea|comp|custom, start?: s, end?: s, duration?: s, frameRate?: fps|null, skipExisting?: bool, storageOverflow?: bool}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param item The key `item`: item?|index?|items?: [id, …]
+         * @param index The key `index`: item?|index?|items?: [id, …]
+         * @param items The key `items`: item?|index?|items?: [id, …]
+         * @param template The key `template`: template?: name
+         * @param quality The key `quality`: quality?: best|draft
+         * @param resolution The key `resolution`: resolution?: full|half|third|quarter|scale
+         * @param proxyUse The key `proxyUse`: proxyUse?: current|all|comp|none
+         * @param effects The key `effects`: effects?: current|allOn|allOff
+         * @param solo The key `solo`: solo?: current|allOff
+         * @param guideLayers The key `guideLayers`: guideLayers?: current|allOff
+         * @param colorDepth The key `colorDepth`: colorDepth?: current|8|16|32
+         * @param frameBlending The key `frameBlending`: frameBlending?: current|onForChecked|offForAll
+         * @param fieldRender The key `fieldRender`: fieldRender?: off|upper|lower
+         * @param pulldown The key `pulldown`: pulldown?: off|WSSWW|SSWWW|SWWWS|WWWSS|WWSSW
+         * @param motionBlur The key `motionBlur`: motionBlur?: bool|current|onForChecked|offForAll
+         * @param timeSpan The key `timeSpan`: timeSpan?: workArea|comp|custom
+         * @param start The key `start`: start?: s
+         * @param end The key `end`: end?: s
+         * @param duration The key `duration`: duration?: s
+         * @param frameRate The key `frameRate`: frameRate?: fps|null
+         * @param skipExisting The key `skipExisting`: skipExisting?: bool
+         * @param storageOverflow The key `storageOverflow`: storageOverflow?: bool
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setRenderSettingsStep(
+            vararg namedOnly: NamedArguments,
+            item: JSONValue? = null,
+            index: JSONValue? = null,
+            items: JSONValue? = null,
+            template: JSONValue? = null,
+            quality: SetRenderSettingsQuality? = null,
+            resolution: JSONValue? = null,
+            proxyUse: SetRenderSettingsProxyUse? = null,
+            effects: SetRenderSettingsEffects? = null,
+            solo: SetRenderSettingsSolo? = null,
+            guideLayers: SetRenderSettingsGuideLayers? = null,
+            colorDepth: JSONValue? = null,
+            frameBlending: SetRenderSettingsFrameBlending? = null,
+            fieldRender: SetRenderSettingsFieldRender? = null,
+            pulldown: SetRenderSettingsPulldown? = null,
+            motionBlur: JSONValue? = null,
+            timeSpan: SetRenderSettingsTimeSpan? = null,
+            start: Double? = null,
+            end: Double? = null,
+            duration: Double? = null,
+            frameRate: JSONValue? = null,
+            skipExisting: Boolean? = null,
+            storageOverflow: Boolean? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "renderQueue.setRenderSettings",
+                extra,
+                "item" to item?.jsonValue,
+                "index" to index?.jsonValue,
+                "items" to items?.jsonValue,
+                "template" to template?.jsonValue,
+                "quality" to quality?.jsonValue,
+                "resolution" to resolution?.jsonValue,
+                "proxyUse" to proxyUse?.jsonValue,
+                "effects" to effects?.jsonValue,
+                "solo" to solo?.jsonValue,
+                "guideLayers" to guideLayers?.jsonValue,
+                "colorDepth" to colorDepth?.jsonValue,
+                "frameBlending" to frameBlending?.jsonValue,
+                "fieldRender" to fieldRender?.jsonValue,
+                "pulldown" to pulldown?.jsonValue,
+                "motionBlur" to motionBlur?.jsonValue,
+                "timeSpan" to timeSpan?.jsonValue,
+                "start" to start?.jsonValue,
+                "end" to end?.jsonValue,
+                "duration" to duration?.jsonValue,
+                "frameRate" to frameRate?.jsonValue,
+                "skipExisting" to skipExisting?.jsonValue,
+                "storageOverflow" to storageOverflow?.jsonValue,
+            )
+
+        /**
+         * Set Template Default. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {kind: renderSettings|outputModule, slot:
+         *  movie|still|preRender|movieProxy|stillProxy, name}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param kind The key `kind`: kind: renderSettings|outputModule
+         * @param slot The key `slot`: slot: movie|still|preRender|movieProxy|stillProxy
+         * @param name The key `name`: name
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setTemplateDefaultStep(
+            vararg namedOnly: NamedArguments,
+            kind: SetTemplateDefaultKind,
+            slot: SetTemplateDefaultSlot,
+            name: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "renderQueue.setTemplateDefault",
+                extra,
+                "kind" to kind.jsonValue,
+                "slot" to slot.jsonValue,
+                "name" to name.jsonValue,
+            )
+
+        /**
+         * Stop Rendering. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun stopStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "renderQueue.stop",
+                extra,
+            )
+
+        /**
+         * Render Templates. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun templatesStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "renderQueue.templates",
+                extra,
+            )
+    }
 }

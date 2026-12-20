@@ -650,4 +650,640 @@ public class EssentialCommands internal constructor(
             "path" to path?.jsonValue,
             "prop" to prop?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Add Comment. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {comp?, text?, group?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param text The key `text`: text?
+         * @param group The key `group`: group?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun addCommentStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            text: JSONValue? = null,
+            group: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "essential.addComment",
+                extra,
+                "comp" to comp?.jsonValue,
+                "text" to text?.jsonValue,
+                "group" to group?.jsonValue,
+            )
+
+        /**
+         * Add Group. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?, name?, index?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param name The key `name`: name?
+         * @param index The key `index`: index?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun addGroupStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            name: JSONValue? = null,
+            index: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "essential.addGroup",
+                extra,
+                "comp" to comp?.jsonValue,
+                "name" to name?.jsonValue,
+                "index" to index?.jsonValue,
+            )
+
+        /**
+         * Add Media Replacement. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
+         *
+         * The engine describes its parameters as: {layer, name?, group?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer
+         * @param name The key `name`: name?
+         * @param group The key `group`: group?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun addMediaStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue,
+            name: JSONValue? = null,
+            group: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "essential.addMedia",
+                extra,
+                "layer" to layer.jsonValue,
+                "name" to name?.jsonValue,
+                "group" to group?.jsonValue,
+            )
+
+        /**
+         * Add Mirror. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {comp?, control, name?, group?, index?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param control The key `control`: control
+         * @param name The key `name`: name?
+         * @param group The key `group`: group?
+         * @param index The key `index`: index?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun addMirrorStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            control: JSONValue,
+            name: JSONValue? = null,
+            group: JSONValue? = null,
+            index: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "essential.addMirror",
+                extra,
+                "comp" to comp?.jsonValue,
+                "control" to control.jsonValue,
+                "name" to name?.jsonValue,
+                "group" to group?.jsonValue,
+                "index" to index?.jsonValue,
+            )
+
+        /**
+         * Add Property to Essential Graphics. The same step as a call of this command makes: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {comp?, layer?, path?|prop?: uid (default: the selected properties), name?, group?:
+         *  control id, index?, as?: font (Source Text font family/style/size) | scale (uniform Scale), mirror?: bool (a property
+         *  already present is added as a mirror; default true)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param layer The key `layer`: layer?
+         * @param path The key `path`: path?|prop?: uid (default: the selected properties)
+         * @param prop The key `prop`: path?|prop?: uid (default: the selected properties)
+         * @param name The key `name`: name?
+         * @param group The key `group`: group?: control id
+         * @param index The key `index`: index?
+         * @param as The key `as`: as?: font (Source Text font family/style/size) | scale (uniform Scale)
+         * @param mirror The key `mirror`: mirror?: bool (a property already present is added as a mirror; default true)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun addPropertyStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            layer: JSONValue? = null,
+            path: JSONValue? = null,
+            prop: JSONValue? = null,
+            name: JSONValue? = null,
+            group: JSONValue? = null,
+            index: JSONValue? = null,
+            `as`: JSONValue? = null,
+            mirror: Boolean? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "essential.addProperty",
+                extra,
+                "comp" to comp?.jsonValue,
+                "layer" to layer?.jsonValue,
+                "path" to path?.jsonValue,
+                "prop" to prop?.jsonValue,
+                "name" to name?.jsonValue,
+                "group" to group?.jsonValue,
+                "index" to index?.jsonValue,
+                "as" to `as`?.jsonValue,
+                "mirror" to mirror?.jsonValue,
+            )
+
+        /**
+         * Can Add Property to Essential Graphics. The same step as a call of this command makes: the same keys as the call, written the
+         *  same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer, path|prop, as?} → {ok, type?, reason?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer
+         * @param path The key `path`: path|prop
+         * @param prop The key `prop`: path|prop
+         * @param as The key `as`: as?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun canAddStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue,
+            path: JSONValue? = null,
+            prop: JSONValue? = null,
+            `as`: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "essential.canAdd",
+                extra,
+                "layer" to layer.jsonValue,
+                "path" to path?.jsonValue,
+                "prop" to prop?.jsonValue,
+                "as" to `as`?.jsonValue,
+            )
+
+        /**
+         * Essential Graphics Template. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
+         *
+         * The engine describes its parameters as: {comp?, path (.ectemplate), name?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param path The key `path`: path (.ectemplate)
+         * @param name The key `name`: name?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun exportTemplateStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            path: JSONValue,
+            name: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "essential.exportTemplate",
+                extra,
+                "comp" to comp?.jsonValue,
+                "path" to path.jsonValue,
+                "name" to name?.jsonValue,
+            )
+
+        /**
+         * Essential Graphics Template. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
+         *
+         * The engine describes its parameters as: {path (.ectemplate), comp?, addToComp?: bool}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param path The key `path`: path (.ectemplate)
+         * @param comp The key `comp`: comp?
+         * @param addToComp The key `addToComp`: addToComp?: bool
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun importTemplateStep(
+            vararg namedOnly: NamedArguments,
+            path: JSONValue,
+            comp: JSONValue? = null,
+            addToComp: Boolean? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "essential.importTemplate",
+                extra,
+                "path" to path.jsonValue,
+                "comp" to comp?.jsonValue,
+                "addToComp" to addToComp?.jsonValue,
+            )
+
+        /**
+         * Essential Properties of a precomp layer. The same step as a call of this command makes: the same keys as the call, written
+         *  the same way, with no call made.
+         *
+         * The engine describes its parameters as: {instance? | layer}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param instance The key `instance`: instance? | layer
+         * @param layer The key `layer`: instance? | layer
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun instanceStep(
+            vararg namedOnly: NamedArguments,
+            instance: JSONValue? = null,
+            layer: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "essential.instance",
+                extra,
+                "instance" to instance?.jsonValue,
+                "layer" to layer?.jsonValue,
+            )
+
+        /**
+         * Link Property to Control. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
+         *
+         * The engine describes its parameters as: {comp?, control, layer?, path?|prop? (default: the selected property)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param control The key `control`: control
+         * @param layer The key `layer`: layer?
+         * @param path The key `path`: path?|prop? (default: the selected property)
+         * @param prop The key `prop`: path?|prop? (default: the selected property)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun linkPropertyStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            control: JSONValue,
+            layer: JSONValue? = null,
+            path: JSONValue? = null,
+            prop: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "essential.linkProperty",
+                extra,
+                "comp" to comp?.jsonValue,
+                "control" to control.jsonValue,
+                "layer" to layer?.jsonValue,
+                "path" to path?.jsonValue,
+                "prop" to prop?.jsonValue,
+            )
+
+        /**
+         * Essential Graphics controls. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
+         *
+         * The engine describes its parameters as: {comp?, supported?: bool}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param supported The key `supported`: supported?: bool
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun listStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            supported: Boolean? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "essential.list",
+                extra,
+                "comp" to comp?.jsonValue,
+                "supported" to supported?.jsonValue,
+            )
+
+        /**
+         * Move Control. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {comp?, control, group?: id (null = top level), index?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param control The key `control`: control
+         * @param group The key `group`: group?: id (null = top level)
+         * @param index The key `index`: index?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun moveStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            control: JSONValue,
+            group: JSONValue? = null,
+            index: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "essential.move",
+                extra,
+                "comp" to comp?.jsonValue,
+                "control" to control.jsonValue,
+                "group" to group?.jsonValue,
+                "index" to index?.jsonValue,
+            )
+
+        /**
+         * Push Override Values to Source. The same step as a call of this command makes: the same keys as the call, written the same
+         *  way, with no call made.
+         *
+         * The engine describes its parameters as: {instance? | layer, control? (default: all overridden)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param instance The key `instance`: instance? | layer
+         * @param layer The key `layer`: instance? | layer
+         * @param control The key `control`: control? (default: all overridden)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun pushToCompStep(
+            vararg namedOnly: NamedArguments,
+            instance: JSONValue? = null,
+            layer: JSONValue? = null,
+            control: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "essential.pushToComp",
+                extra,
+                "instance" to instance?.jsonValue,
+                "layer" to layer?.jsonValue,
+                "control" to control?.jsonValue,
+            )
+
+        /**
+         * Remove Control. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {comp?, control}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param control The key `control`: control
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun removeStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            control: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "essential.remove",
+                extra,
+                "comp" to comp?.jsonValue,
+                "control" to control.jsonValue,
+            )
+
+        /**
+         * Rename Control. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {comp?, control, name}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param control The key `control`: control
+         * @param name The key `name`: name
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun renameStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            control: JSONValue,
+            name: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "essential.rename",
+                extra,
+                "comp" to comp?.jsonValue,
+                "control" to control.jsonValue,
+                "name" to name.jsonValue,
+            )
+
+        /**
+         * Revert. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {instance? | layer, control? (default: all overridden)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param instance The key `instance`: instance? | layer
+         * @param layer The key `layer`: instance? | layer
+         * @param control The key `control`: control? (default: all overridden)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun revertStep(
+            vararg namedOnly: NamedArguments,
+            instance: JSONValue? = null,
+            layer: JSONValue? = null,
+            control: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "essential.revert",
+                extra,
+                "instance" to instance?.jsonValue,
+                "layer" to layer?.jsonValue,
+                "control" to control?.jsonValue,
+            )
+
+        /**
+         * Set Essential Property. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
+         *
+         * The engine describes its parameters as: {instance? | layer, control: id|name, value | item (media)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param instance The key `instance`: instance? | layer
+         * @param layer The key `layer`: instance? | layer
+         * @param control The key `control`: control: id|name
+         * @param value The key `value`: value | item (media)
+         * @param item The key `item`: value | item (media)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setStep(
+            vararg namedOnly: NamedArguments,
+            instance: JSONValue? = null,
+            layer: JSONValue? = null,
+            control: ItemReference,
+            value: JSONValue? = null,
+            item: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "essential.set",
+                extra,
+                "instance" to instance?.jsonValue,
+                "layer" to layer?.jsonValue,
+                "control" to control.jsonValue,
+                "value" to value?.jsonValue,
+                "item" to item?.jsonValue,
+            )
+
+        /**
+         * Essential Graphics Name. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
+         *
+         * The engine describes its parameters as: {comp?, name}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param name The key `name`: name
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setNameStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            name: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "essential.setName",
+                extra,
+                "comp" to comp?.jsonValue,
+                "name" to name.jsonValue,
+            )
+
+        /**
+         * Primary Composition. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {comp}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setPrimaryStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "essential.setPrimary",
+                extra,
+                "comp" to comp.jsonValue,
+            )
+
+        /**
+         * Solo Supported Properties. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
+         *
+         * The engine describes its parameters as: {on?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param on The key `on`: on?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun soloSupportedStep(
+            vararg namedOnly: NamedArguments,
+            on: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "essential.soloSupported",
+                extra,
+                "on" to on?.jsonValue,
+            )
+
+        /**
+         * Read a template's manifest. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
+         *
+         * The engine describes its parameters as: {path}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param path The key `path`: path
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun templateInfoStep(
+            vararg namedOnly: NamedArguments,
+            path: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "essential.templateInfo",
+                extra,
+                "path" to path.jsonValue,
+            )
+
+        /**
+         * Unlink Property. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {comp?, control, layer?, path?|prop? (default: the selected property)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param control The key `control`: control
+         * @param layer The key `layer`: layer?
+         * @param path The key `path`: path?|prop? (default: the selected property)
+         * @param prop The key `prop`: path?|prop? (default: the selected property)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun unlinkPropertyStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            control: JSONValue,
+            layer: JSONValue? = null,
+            path: JSONValue? = null,
+            prop: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "essential.unlinkProperty",
+                extra,
+                "comp" to comp?.jsonValue,
+                "control" to control.jsonValue,
+                "layer" to layer?.jsonValue,
+                "path" to path?.jsonValue,
+                "prop" to prop?.jsonValue,
+            )
+    }
 }

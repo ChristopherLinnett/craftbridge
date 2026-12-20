@@ -79,12 +79,6 @@ public class EffectsEngine internal constructor(
         vararg field: Pair<String, JSONValue?>,
     ): JSONValue = request(name, fields(*field))
 
-    /** The engine's `exec` envelope: the command's id and its parameters, written the one way. */
-    private fun execEnvelope(
-        command: String,
-        params: JSONValue,
-    ): JSONValue = JSONValue.Object(mapOf("command" to JSONValue.Text(command), "params" to params))
-
     /** Runs the command `id`. `extra` holds keys the type rules left untyped, none when it is `null`, and
      * `params` the keys the caller typed, a `null` value for one left out; a typed key replaces an extra
      * one, so a typed value is not lost to a stray key. The generated facade passes its keys as pairs,
@@ -93,15 +87,7 @@ public class EffectsEngine internal constructor(
         id: String,
         extra: Map<String, JSONValue>?,
         vararg params: Pair<String, JSONValue?>,
-    ): JSONValue {
-        val keys = extra.orEmpty().toMutableMap()
-        for ((key, value) in params) {
-            if (value != null) {
-                keys[key] = value
-            }
-        }
-        return request("exec", execEnvelope(id, JSONValue.Object(keys)))
-    }
+    ): JSONValue = request("exec", execEnvelope(id, JSONValue.Object(typedKeys(extra, *params))))
 
     /**
      * Run one command, id and parameters as the engine takes them, and answer its reply. The generated
@@ -125,7 +111,7 @@ public class EffectsEngine internal constructor(
         request(
             "run",
             JSONValue.Object(
-                mapOf("steps" to JSONValue.Array(steps.map { step -> execEnvelope(step.command, JSONValue.Object(step.params)) })),
+                mapOf("steps" to JSONValue.Array(steps.map { step -> step.envelope })),
             ),
         )
 
@@ -442,6 +428,29 @@ private fun presentRequest(
     comp: JSONValue?,
     time: Duration?,
 ): String = frameRequest(comp, time?.toDouble(DurationUnit.SECONDS), null, null, null, null)
+
+/** The engine's `exec` envelope: the command's id and its parameters, written the one way. A step of `run` and
+ * of the batch command is the same envelope. */
+internal fun execEnvelope(
+    command: String,
+    params: JSONValue,
+): JSONValue = JSONValue.Object(mapOf("command" to JSONValue.Text(command), "params" to params))
+
+/** The keys of a typed call or step: the untyped ones in [extra], none when it is `null`, and the typed ones in
+ * [params], a `null` value for one left out; a typed key replaces an extra one, so a typed value is not lost to a
+ * stray key. Every call and step of the generated facade joins its keys here, so they all join them alike. */
+internal fun typedKeys(
+    extra: Map<String, JSONValue>?,
+    vararg params: Pair<String, JSONValue?>,
+): Map<String, JSONValue> {
+    val keys = extra.orEmpty().toMutableMap()
+    for ((key, value) in params) {
+        if (value != null) {
+            keys[key] = value
+        }
+    }
+    return keys
+}
 
 /** The JSON object of these request fields, dropping the ones the caller left out. */
 internal fun fields(vararg entries: Pair<String, JSONValue?>): JSONValue.Object =

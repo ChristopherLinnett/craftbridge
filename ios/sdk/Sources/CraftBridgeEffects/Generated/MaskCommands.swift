@@ -123,6 +123,42 @@ extension EffectsEngine.MaskCommands {
         )
     }
 
+    /// Add Mask Vertex. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, mask, point: [x,y], in?, out?, index?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - mask: The key `mask`: mask
+    ///   - point: The key `point`: point: [x,y]
+    ///   - inValue: The key `in`: in?
+    ///   - out: The key `out`: out?
+    ///   - index: The key `index`: index?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func addVertexStep(
+        layer: JSONValue? = nil,
+        mask: JSONValue,
+        point: Vec2,
+        `in` inValue: JSONValue? = nil,
+        out: JSONValue? = nil,
+        index: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "mask.addVertex",
+            [
+                "layer": layer?.jsonValue,
+                "mask": mask.jsonValue,
+                "point": point.jsonValue,
+                "in": inValue?.jsonValue,
+                "out": out?.jsonValue,
+                "index": index?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Convert Vertex.
     ///
     /// The engine describes its parameters as: {layer?, mask: uid (mask or shape Path item), index, smooth?}
@@ -143,6 +179,36 @@ extension EffectsEngine.MaskCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "mask.convertVertex",
+            [
+                "layer": layer?.jsonValue,
+                "mask": mask.jsonValue,
+                "index": index.jsonValue,
+                "smooth": smooth?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Convert Vertex. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, mask: uid (mask or shape Path item), index, smooth?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - mask: The key `mask`: mask: uid (mask or shape Path item)
+    ///   - index: The key `index`: index
+    ///   - smooth: The key `smooth`: smooth?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func convertVertexStep(
+        layer: JSONValue? = nil,
+        mask: JSONValue,
+        index: JSONValue,
+        smooth: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "mask.convertVertex",
             [
                 "layer": layer?.jsonValue,
@@ -176,6 +242,27 @@ extension EffectsEngine.MaskCommands {
         )
     }
 
+    /// Delete Mask Vertices. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {vertices?}
+    ///
+    /// - Parameters:
+    ///   - vertices: The key `vertices`: vertices?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func deleteVerticesStep(
+        vertices: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "mask.deleteVertices",
+            [
+                "vertices": vertices?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Add Vertex.
     ///
     /// The engine describes its parameters as: {layer?, mask: uid (mask or shape Path item), segment, t?: 0..1}
@@ -196,6 +283,36 @@ extension EffectsEngine.MaskCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "mask.insertVertex",
+            [
+                "layer": layer?.jsonValue,
+                "mask": mask.jsonValue,
+                "segment": segment.jsonValue,
+                "t": t?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Add Vertex. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, mask: uid (mask or shape Path item), segment, t?: 0..1}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - mask: The key `mask`: mask: uid (mask or shape Path item)
+    ///   - segment: The key `segment`: segment
+    ///   - t: The key `t`: t?: 0..1
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func insertVertexStep(
+        layer: JSONValue? = nil,
+        mask: JSONValue,
+        segment: JSONValue,
+        t: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "mask.insertVertex",
             [
                 "layer": layer?.jsonValue,
@@ -265,6 +382,63 @@ extension EffectsEngine.MaskCommands {
         )
     }
 
+    /// Apply Mask Interpolation. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, mask?, times?: [from, to] (s; default the selected Mask Path keys), keyframeRate?: n|auto, keyframeFields?, linearVertexPaths?, bendingResistance? (0-100), quality? (0-100), addVertices?: n|false, addVerticesUnit?: pixels|total|percent, matchingMethod?: auto|curve|polyline, oneToOne?, firstVerticesMatch?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - mask: The key `mask`: mask?
+    ///   - times: The key `times`: times?: [from, to] (s; default the selected Mask Path keys)
+    ///   - keyframeRate: The key `keyframeRate`: keyframeRate?: n|auto
+    ///   - keyframeFields: The key `keyframeFields`: keyframeFields?
+    ///   - linearVertexPaths: The key `linearVertexPaths`: linearVertexPaths?
+    ///   - bendingResistance: The key `bendingResistance`: bendingResistance? (0-100)
+    ///   - quality: The key `quality`: quality? (0-100)
+    ///   - addVertices: The key `addVertices`: addVertices?: n|false
+    ///   - addVerticesUnit: The key `addVerticesUnit`: addVerticesUnit?: pixels|total|percent
+    ///   - matchingMethod: The key `matchingMethod`: matchingMethod?: auto|curve|polyline
+    ///   - oneToOne: The key `oneToOne`: oneToOne?
+    ///   - firstVerticesMatch: The key `firstVerticesMatch`: firstVerticesMatch?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func interpolateStep(
+        layer: JSONValue? = nil,
+        mask: JSONValue? = nil,
+        times: JSONValue? = nil,
+        keyframeRate: JSONValue? = nil,
+        keyframeFields: JSONValue? = nil,
+        linearVertexPaths: JSONValue? = nil,
+        bendingResistance: Double? = nil,
+        quality: Double? = nil,
+        addVertices: JSONValue? = nil,
+        addVerticesUnit: InterpolateAddVerticesUnit? = nil,
+        matchingMethod: InterpolateMatchingMethod? = nil,
+        oneToOne: JSONValue? = nil,
+        firstVerticesMatch: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "mask.interpolate",
+            [
+                "layer": layer?.jsonValue,
+                "mask": mask?.jsonValue,
+                "times": times?.jsonValue,
+                "keyframeRate": keyframeRate?.jsonValue,
+                "keyframeFields": keyframeFields?.jsonValue,
+                "linearVertexPaths": linearVertexPaths?.jsonValue,
+                "bendingResistance": bendingResistance?.jsonValue,
+                "quality": quality?.jsonValue,
+                "addVertices": addVertices?.jsonValue,
+                "addVerticesUnit": addVerticesUnit?.jsonValue,
+                "matchingMethod": matchingMethod?.jsonValue,
+                "oneToOne": oneToOne?.jsonValue,
+                "firstVerticesMatch": firstVerticesMatch?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Mask Interpolation Options.
     ///
     /// The engine describes its parameters as: {keyframeRate?: n|auto, keyframeFields?, linearVertexPaths?, bendingResistance?, quality?, addVertices?: n|false, addVerticesUnit?: pixels|total|percent, matchingMethod?: auto|curve|polyline, oneToOne?, firstVerticesMatch?}
@@ -314,6 +488,54 @@ extension EffectsEngine.MaskCommands {
         )
     }
 
+    /// Mask Interpolation Options. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {keyframeRate?: n|auto, keyframeFields?, linearVertexPaths?, bendingResistance?, quality?, addVertices?: n|false, addVerticesUnit?: pixels|total|percent, matchingMethod?: auto|curve|polyline, oneToOne?, firstVerticesMatch?}
+    ///
+    /// - Parameters:
+    ///   - keyframeRate: The key `keyframeRate`: keyframeRate?: n|auto
+    ///   - keyframeFields: The key `keyframeFields`: keyframeFields?
+    ///   - linearVertexPaths: The key `linearVertexPaths`: linearVertexPaths?
+    ///   - bendingResistance: The key `bendingResistance`: bendingResistance?
+    ///   - quality: The key `quality`: quality?
+    ///   - addVertices: The key `addVertices`: addVertices?: n|false
+    ///   - addVerticesUnit: The key `addVerticesUnit`: addVerticesUnit?: pixels|total|percent
+    ///   - matchingMethod: The key `matchingMethod`: matchingMethod?: auto|curve|polyline
+    ///   - oneToOne: The key `oneToOne`: oneToOne?
+    ///   - firstVerticesMatch: The key `firstVerticesMatch`: firstVerticesMatch?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func interpolationOptionsStep(
+        keyframeRate: JSONValue? = nil,
+        keyframeFields: JSONValue? = nil,
+        linearVertexPaths: JSONValue? = nil,
+        bendingResistance: JSONValue? = nil,
+        quality: JSONValue? = nil,
+        addVertices: JSONValue? = nil,
+        addVerticesUnit: InterpolationOptionsAddVerticesUnit? = nil,
+        matchingMethod: InterpolationOptionsMatchingMethod? = nil,
+        oneToOne: JSONValue? = nil,
+        firstVerticesMatch: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "mask.interpolationOptions",
+            [
+                "keyframeRate": keyframeRate?.jsonValue,
+                "keyframeFields": keyframeFields?.jsonValue,
+                "linearVertexPaths": linearVertexPaths?.jsonValue,
+                "bendingResistance": bendingResistance?.jsonValue,
+                "quality": quality?.jsonValue,
+                "addVertices": addVertices?.jsonValue,
+                "addVerticesUnit": addVerticesUnit?.jsonValue,
+                "matchingMethod": matchingMethod?.jsonValue,
+                "oneToOne": oneToOne?.jsonValue,
+                "firstVerticesMatch": firstVerticesMatch?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Move Mask Vertices.
     ///
     /// The engine describes its parameters as: {vertices?: [{layer, mask, index}], delta: [dx,dy], merge?}
@@ -332,6 +554,33 @@ extension EffectsEngine.MaskCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "mask.moveVertices",
+            [
+                "vertices": vertices?.jsonValue,
+                "delta": delta.jsonValue,
+                "merge": merge?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Move Mask Vertices. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {vertices?: [{layer, mask, index}], delta: [dx,dy], merge?}
+    ///
+    /// - Parameters:
+    ///   - vertices: The key `vertices`: vertices?: [{layer, mask, index}]
+    ///   - delta: The key `delta`: delta: [dx,dy]
+    ///   - merge: The key `merge`: merge?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func moveVerticesStep(
+        vertices: JSONValue? = nil,
+        delta: JSONValue,
+        merge: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "mask.moveVertices",
             [
                 "vertices": vertices?.jsonValue,
@@ -379,6 +628,42 @@ extension EffectsEngine.MaskCommands {
         )
     }
 
+    /// New Mask from Points. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, vertices: [[x,y]…], inTangents?, outTangents?, closed?, mode?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - vertices: The key `vertices`: vertices: [[x,y]…]
+    ///   - inTangents: The key `inTangents`: inTangents?
+    ///   - outTangents: The key `outTangents`: outTangents?
+    ///   - closed: The key `closed`: closed?
+    ///   - mode: The key `mode`: mode?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func newStep(
+        layer: JSONValue? = nil,
+        vertices: JSONValue,
+        inTangents: JSONValue? = nil,
+        outTangents: JSONValue? = nil,
+        closed: JSONValue? = nil,
+        mode: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "mask.new",
+            [
+                "layer": layer?.jsonValue,
+                "vertices": vertices.jsonValue,
+                "inTangents": inTangents?.jsonValue,
+                "outTangents": outTangents?.jsonValue,
+                "closed": closed?.jsonValue,
+                "mode": mode?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Remove Mask.
     ///
     /// The engine describes its parameters as: {layer?, mask}
@@ -395,6 +680,30 @@ extension EffectsEngine.MaskCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "mask.remove",
+            [
+                "layer": layer?.jsonValue,
+                "mask": mask.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Remove Mask. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, mask}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - mask: The key `mask`: mask
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func removeStep(
+        layer: JSONValue? = nil,
+        mask: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "mask.remove",
             [
                 "layer": layer?.jsonValue,
@@ -426,6 +735,27 @@ extension EffectsEngine.MaskCommands {
         )
     }
 
+    /// Remove All Masks. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func removeAllStep(
+        layer: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "mask.removeAll",
+            [
+                "layer": layer?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Select Mask Vertices.
     ///
     /// The engine describes its parameters as: {vertices: [{layer, mask, index}], add?, toggle?}
@@ -444,6 +774,33 @@ extension EffectsEngine.MaskCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "mask.selectVertices",
+            [
+                "vertices": vertices.jsonValue,
+                "add": add?.jsonValue,
+                "toggle": toggle?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Select Mask Vertices. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {vertices: [{layer, mask, index}], add?, toggle?}
+    ///
+    /// - Parameters:
+    ///   - vertices: The key `vertices`: vertices: [{layer, mask, index}]
+    ///   - add: The key `add`: add?
+    ///   - toggle: The key `toggle`: toggle?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func selectVerticesStep(
+        vertices: JSONValue,
+        add: JSONValue? = nil,
+        toggle: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "mask.selectVertices",
             [
                 "vertices": vertices.jsonValue,
@@ -482,6 +839,33 @@ extension EffectsEngine.MaskCommands {
         )
     }
 
+    /// Closed. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, mask, closed?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - mask: The key `mask`: mask
+    ///   - closed: The key `closed`: closed?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setClosedStep(
+        layer: JSONValue? = nil,
+        mask: JSONValue,
+        closed: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "mask.setClosed",
+            [
+                "layer": layer?.jsonValue,
+                "mask": mask.jsonValue,
+                "closed": closed?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Set Mask Roundness.
     ///
     /// The engine describes its parameters as: {layer?, mask, roundness (corner radius in px; 0 = square)}
@@ -500,6 +884,33 @@ extension EffectsEngine.MaskCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "mask.setRoundness",
+            [
+                "layer": layer?.jsonValue,
+                "mask": mask.jsonValue,
+                "roundness": roundness.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Set Mask Roundness. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, mask, roundness (corner radius in px; 0 = square)}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - mask: The key `mask`: mask
+    ///   - roundness: The key `roundness`: roundness (corner radius in px; 0 = square)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setRoundnessStep(
+        layer: JSONValue? = nil,
+        mask: JSONValue,
+        roundness: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "mask.setRoundness",
             [
                 "layer": layer?.jsonValue,
@@ -536,6 +947,45 @@ extension EffectsEngine.MaskCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "mask.setVertex",
+            [
+                "layer": layer?.jsonValue,
+                "mask": mask.jsonValue,
+                "index": index.jsonValue,
+                "point": point?.jsonValue,
+                "in": inValue?.jsonValue,
+                "out": out?.jsonValue,
+                "merge": merge?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Set Mask Vertex. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, mask, index, point?, in?, out?, merge?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - mask: The key `mask`: mask
+    ///   - index: The key `index`: index
+    ///   - point: The key `point`: point?
+    ///   - inValue: The key `in`: in?
+    ///   - out: The key `out`: out?
+    ///   - merge: The key `merge`: merge?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setVertexStep(
+        layer: JSONValue? = nil,
+        mask: JSONValue,
+        index: JSONValue,
+        point: JSONValue? = nil,
+        `in` inValue: JSONValue? = nil,
+        out: JSONValue? = nil,
+        merge: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "mask.setVertex",
             [
                 "layer": layer?.jsonValue,

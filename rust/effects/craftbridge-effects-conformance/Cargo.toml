@@ -24,6 +24,12 @@ effectcraft-time.workspace = true
 # so both sides run as processes under one environment.
 craftbridge-core.workspace = true
 craftbridge-effects.workspace = true
+# The SDKs' own door, which `--answers` makes every call through (`src/answers.rs`): the engine an app starts,
+# its request, and the sentence both SDKs give a refusal, so no second copy of any stands here. pollster drives
+# the door's async calls to their answer with no runtime, as the boundary's own tests do.
+craftbridge-core-ffi.workspace = true
+craftbridge-effects-ffi.workspace = true
+pollster.workspace = true
 # Writes the PNG of a straight-RGBA frame and reads a PNG back as the pixels it holds.
 image.workspace = true
 
