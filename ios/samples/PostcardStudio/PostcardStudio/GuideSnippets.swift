@@ -1,6 +1,6 @@
 // The calls the guides show that Postcard Studio itself never makes: an engine with plug-ins or more fonts, a
-// preview ended, a preview into a pixel buffer, commands sent by their ids, the font listing, an engine ended,
-// and the generic door a binding to another language calls. Every Swift block of the guides is a run of a file
+// preview ended, a preview into a pixel buffer, several previews at once, commands sent by their ids, the font
+// listing, an engine ended, and the generic door a binding to another language calls. Every Swift block of the guides is a run of a file
 // this project compiles (`cargo xtask guide-samples`), the app's own calls quoted from the app's own files; these
 // few are compiled into the Debug build alone, which the gate builds as it builds every configuration, so the
 // Release build an app ships holds none of them.
@@ -10,6 +10,7 @@
     import CraftBridge
     import CraftBridgeEffects
     import Foundation
+    import QuartzCore
 
     /// The engine with WebAssembly plug-ins switched on, loaded from a folder of the app's bundle.
     func startEngineAllowingPlugins(in folder: String) async throws -> EffectsEngine {
@@ -57,6 +58,23 @@
         guard let buffer else { return nil }
         try await engine.preview(comp, into: buffer, at: time)
         return buffer
+    }
+
+    /// Two previews of one engine at once, an editor and a strip beside it: each layer attached into a slot of its
+    /// own, which the app keeps, and drawn into through its slot, with no attach between the two.
+    @MainActor
+    func previewBesideTheEditor(
+        _ engine: EffectsEngine, _ comp: ItemReference, at time: Duration, editor: CAMetalLayer, strip: CAMetalLayer
+    ) async throws -> [PreviewSlot] {
+        let slots = [try await engine.attachPreviewSlot(editor), try await engine.attachPreviewSlot(strip)]
+        try await engine.preview(comp, into: slots[0], at: time)
+        try await engine.preview(comp, into: slots[1], at: .zero)
+        return slots
+    }
+
+    /// Lets a slot's layer go when the app no longer shows it, the other slots drawing on.
+    func stopShowing(_ slot: PreviewSlot) async throws {
+        try await slot.detach()
     }
 
     /// Where EffectCraft's desktop would run a script, an app runs the engine's calls itself: one command

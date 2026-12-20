@@ -1,6 +1,6 @@
 // `shutDown()` from outside the package, with the meaning Kotlin's has: every call made after it is refused
 // as `Internal`, in the core's words, an export still running is stopped as a cancel stops one, the preview
-// goes with the engine, and the folders are free for the next engine once it has answered.
+// and its slots go with the engine, and the folders are free for the next engine once it has answered.
 
 import CraftBridge
 import CraftBridgeEffects
@@ -101,5 +101,26 @@ private func makeReel(on engine: EffectsEngine, seconds: Int) async throws {
         await #expect(throws: closed) { try await engine.preview(into: layer) }
         await #expect(throws: closed) { _ = try await engine.previewShown(into: layer) }
         await #expect(throws: closed) { try await engine.endPreview() }
+    }
+
+    /// A preview slot goes with the engine too: a package outside this one attaches a buffer into a slot of its own
+    /// and draws into it, and once the engine has ended every call of the slot, and a preview into it, is refused
+    /// as every call after the end is.
+    @Test @MainActor func aPreviewSlotGoesWithTheEngine() async throws {
+        let container = scratchFolder("slot")
+        defer { try? FileManager.default.removeItem(at: container) }
+        let engine = try await EffectsEngine.start(folders: engineFolders(in: container), gpu: .preferred)
+        try await makeReel(on: engine, seconds: 1)
+        let buffer = try await engine.frame(maxSide: 64, format: .bgra8Premultiplied).pixelBuffer()
+        let slot: PreviewSlot = try await engine.attachPreviewSlot(buffer)
+        #expect(try await engine.previewShown(into: slot) == .shown)
+        #expect(try await slot.holdsSurface())
+
+        try await engine.shutDown()
+
+        await #expect(throws: closed) { try await engine.preview(into: slot) }
+        await #expect(throws: closed) { try await slot.present(params: "{}") }
+        await #expect(throws: closed) { _ = try await slot.holdsSurface() }
+        await #expect(throws: closed) { try await slot.detach() }
     }
 }

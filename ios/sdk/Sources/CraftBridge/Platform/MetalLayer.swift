@@ -1,14 +1,15 @@
-// The one place a `CAMetalLayer` becomes the integer the engine's attach takes.
+// The one place a `CAMetalLayer` becomes the integer the engine's attaches take.
 
 import CraftBridgeFFI
 import QuartzCore
 
 extension Engine {
-    /// Previews into `layer`: every later `present` of the engine draws its frame there, until
-    /// ``Engine/detachPreview()``, another attach, or ``Engine/suspendGpu()``, which drops the surface with
-    /// the device. Attaching replaces the layer the engine previewed before. After ``Engine/resumeGpu()``
-    /// the app attaches its layer again; ``BackgroundController`` does so for a layer shown through a
-    /// ``PreviewTarget``.
+    /// Previews into `layer` in the engine's default slot: every later `present` of the engine draws its frame
+    /// there, until ``Engine/detachPreview()``, another attach, or ``Engine/suspendGpu()``, which drops the surface
+    /// with the device. Attaching replaces the layer the default slot previewed before. After
+    /// ``Engine/resumeGpu()`` the app attaches its layer again; ``BackgroundController`` does so for a layer shown
+    /// through a ``PreviewTarget``. A layer shown beside it goes into a slot of its own
+    /// (``attachMetalLayerSlot(_:turn:)``).
     ///
     /// The engine takes a retain of its own on the layer for as long as it is attached, so the app may
     /// let go of the layer first: the engine keeps it, and every present still draws on it, unseen, until
@@ -18,12 +19,27 @@ extension Engine {
     /// The attach takes `turn`, as ``PreviewTurn`` says.
     ///
     /// - Throws: ``CraftError/Gpu(detail:)`` when the engine holds no device to preview on or the layer
-    ///   cannot become a surface, its ``CraftError/gpuRefusal`` saying which, and
-    ///   ``CraftError/Unsupported(detail:)`` off Apple platforms.
+    ///   cannot become a surface, its ``CraftError/gpuRefusal`` saying which,
+    ///   ``CraftError/InvalidParams(detail:)`` for a layer another slot of the engine holds, naming that slot,
+    ///   and ``CraftError/Unsupported(detail:)`` off Apple platforms.
     @MainActor
     public func attachMetalLayer(_ layer: CAMetalLayer, turn: PreviewTurn = .inOrder) async throws {
         try await withUnretainedAddress(of: layer) {
             try await CraftBridgeFFI.attachMetalLayerWithTurn(engine: self, layer: $0, turn: turn)
         }
+    }
+
+    /// Previews into `layer` in a ``PreviewSlot`` of its own beside the default slot, and answers the slot, which
+    /// draws there until it lets the layer go, as ``PreviewSlot`` says. The layer is passed and held as
+    /// ``attachMetalLayer(_:turn:)`` passes and holds it, and refused as that call refuses it, the default slot's
+    /// own layer included, and a refused attach makes no slot.
+    ///
+    /// - Throws: what ``attachMetalLayer(_:turn:)`` throws.
+    @MainActor
+    public func attachMetalLayerSlot(_ layer: CAMetalLayer, turn: PreviewTurn = .inOrder) async throws -> PreviewSlot {
+        let handle = try await withUnretainedAddress(of: layer) {
+            try await CraftBridgeFFI.attachMetalLayerSlot(engine: self, layer: $0, turn: turn)
+        }
+        return PreviewSlot(engine: self, handle: handle)
     }
 }

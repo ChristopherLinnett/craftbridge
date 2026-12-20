@@ -11,7 +11,8 @@ public final class EffectsEngine: Sendable {
     /// generated namespaces take `engine`.
     let handle: Engine
 
-    /// The owner of the engine's one preview slot, which every preview attaches its layer or buffer through.
+    /// The owner of the engine's default preview slot, which every preview into a layer or buffer attaches it
+    /// through.
     let previewTarget: PreviewTarget
 
     /// The previews of this engine, each attaching its layer or buffer and presenting its frame as one step, and the

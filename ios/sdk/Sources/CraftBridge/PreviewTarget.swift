@@ -1,4 +1,4 @@
-// The engine's one preview slot as an app previews into it, and whether the engine still draws there.
+// The engine's default preview slot as an app previews into it, and whether the engine still draws there.
 
 import CoreVideo
 import CraftBridgeFFI
@@ -11,7 +11,9 @@ import QuartzCore
 public typealias PreviewTurn = CraftBridgeFFI.PreviewTurn
 
 /// The layer an app previews an engine into, kept attached, or a pixel buffer the app attached in its place:
-/// the owner of the engine's one preview slot.
+/// the owner of the engine's default preview slot. An app that shows several layers or buffers of one engine at
+/// once attaches each one beside it into a slot of its own, a ``PreviewSlot``, which the target neither remembers
+/// nor attaches again.
 ///
 /// The engine reports whether it holds a preview surface (``Engine/hasPreviewSurface()``), and it
 /// drops that surface whenever it gives the GPU up (``Engine/suspendGpu()``) or loses the device,
@@ -47,10 +49,11 @@ public typealias PreviewTurn = CraftBridgeFFI.PreviewTurn
 ///
 /// The target holds the layer weakly: the engine holds a retain of its own while attached, and an
 /// app's view is what decides how long its layer lives. Its attaches and its ending take turns, each
-/// once the one asked for before it has ended, so two previews into two layers at once leave the engine
-/// on the layer the target remembers, whichever reached it last. One on ``PreviewTurn/unlessBusy`` does not wait
-/// out a long job for the steps ahead of it: while they run, it asks the engine a tenth of a second at a time
-/// whether a job holds them up, and once one does it is refused as busy, as the engine refuses such a call.
+/// once the one asked for before it has ended, so two previews into two layers at once through the target leave
+/// its slot on the layer it remembers, whichever reached it last: two layers shown at once are two slots. One on
+/// ``PreviewTurn/unlessBusy`` does not wait out a long job for the steps ahead of it: while they run, it asks the
+/// engine a tenth of a second at a time whether a job holds them up, and once one does it is refused as busy, as
+/// the engine refuses such a call.
 @MainActor
 public final class PreviewTarget {
     /// What the target hands the engine to preview into.
