@@ -50,7 +50,7 @@ import io.github.christopherlinnett.craftbridge.ffi.core.Folders as BoundaryFold
  * holds, [frameBitmap] and [frameHardwareBuffer] answer a rendered frame as the pictures Android draws
  * with, and [frame] answers its raw bytes, which a Craft app plugin hands on as its own `frame` call.
  * [mcp] is the line of the app's MCP transport that such a plugin answers, and [listenForTasks] hands a
- * handler each background task that lands. Each preview call takes a `turn`
+ * handler each event of the app's background work. Each preview call takes a `turn`
  * last: [PreviewTurn.IN_ORDER], the default, waits behind a long job the engine runs, and
  * [PreviewTurn.UNLESS_BUSY] is refused at the job's next progress report with [BusyException] instead,
  * having run nothing, so a surface held stays held; that holds too where the call waits behind an attach, a
@@ -445,14 +445,14 @@ public class Engine internal constructor(
     public suspend fun mcp(line: String): String? = mapped { boundary.mcp(line) }
 
     /**
-     * Hand [onLanded] the record of each background task that lands from now on, in place of the handler handed
-     * so far; `null` hands them to nobody. What lands, and when and how the handler hears it, is the Android
-     * guide's "Background tasks".
+     * Hand [handler] each event of the app's background work from now on, each task that lands and tasks it may
+     * have missed, in place of the handler handed so far; `null` hands them to nobody. What lands, and when and
+     * how the handler hears it, is the Android guide's "Background tasks".
      *
      * @throws CraftException once the engine has been shut down.
      */
-    public suspend fun listenForTasks(onLanded: TaskHandler?) {
-        mapped { boundary.listenForTasks(onLanded?.let(::TaskListenerOf)) }
+    public suspend fun listenForTasks(handler: TaskHandler?) {
+        mapped { boundary.listenForTasks(handler?.let(::TaskListenerOf)) }
     }
 
     /**

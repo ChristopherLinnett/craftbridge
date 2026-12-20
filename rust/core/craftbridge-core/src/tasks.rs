@@ -6,9 +6,19 @@ use crate::app::CraftApp;
 use crate::engine::{dispose, guarded};
 use serde_json::Value;
 
-/// What the engine tells of each task the app's background work landed: the app's own record of it, as JSON,
-/// on the engine thread, between two calls.
-pub type TaskListener = Box<dyn FnMut(Value) + Send>;
+/// What the engine tells a listener of the app's background work, on the engine thread, between two calls.
+#[derive(Clone, Debug, PartialEq)]
+pub enum TaskEvent {
+    /// One task that landed: the app's own record of it, as JSON.
+    Landed(Value),
+    /// Tasks may have landed that the listener was not told of: the app keeps a record of only its newest
+    /// tasks, and as many landed between two ticks as it keeps, or more, so the oldest may have gone before
+    /// the tick read them. It comes before the records that were kept, which follow it as ever.
+    Missed,
+}
+
+/// What the engine tells of the app's background work: each task that landed, and tasks it may have missed.
+pub type TaskListener = Box<dyn FnMut(TaskEvent) + Send>;
 
 /// The engine thread's side of the app's background work.
 #[derive(Default)]
@@ -29,15 +39,15 @@ impl Tasks {
         dispose(Ok(()), move || drop(replaced))
     }
 
-    /// Tick the app behind the never-crash guard (AGENTS.md §3), as a call is run, handing each task that
-    /// landed to the listener behind a guard of its own, so a listener that fails misses that record alone. A
-    /// tick that panicked says nothing of whether work still runs, so the engine ticks again at the next beat.
+    /// Tick the app behind the never-crash guard (AGENTS.md §3), as a call is run, handing what the app tells
+    /// to the listener behind a guard of its own, so a listener that fails misses that event alone. A tick that
+    /// panicked says nothing of whether work still runs, so the engine ticks again at the next beat.
     pub(crate) fn tick(&mut self, app: &mut dyn CraftApp) {
         let listener = &mut self.listener;
         self.running = guarded(|| {
-            app.tick(&mut |record| {
+            app.tick(&mut |event| {
                 if let Some(listener) = listener.as_mut() {
-                    let _ = guarded(|| listener(record));
+                    let _ = guarded(|| listener(event));
                 }
             })
         })
@@ -91,7 +101,7 @@ mod tests {
             Ok(params)
         }
 
-        fn tick(&mut self, landed: &mut dyn FnMut(Value)) -> bool {
+        fn tick(&mut self, told: &mut dyn FnMut(TaskEvent)) -> bool {
             self.0.ticks.fetch_add(1, Ordering::SeqCst);
             lock(&self.0.log).push("tick".to_string());
             let finished: Vec<_> = {
@@ -104,20 +114,20 @@ mod tests {
             thread::sleep(Duration::from_millis(2));
             for (name, _) in finished {
                 assert_ne!(name, "panic", "a planted panic in an apply");
-                landed(json!({ "id": name }));
+                told(TaskEvent::Landed(json!({ "id": name })));
             }
             lock(&self.0.log).push("ticked".to_string());
             !lock(&self.0.tasks).is_empty()
         }
     }
 
-    /// An engine over a [`Ticking`] app, and the channel its listener hands each record it hears to, with the
+    /// An engine over a [`Ticking`] app, and the channel its listener hands each event it hears to, with the
     /// moment it heard it.
-    fn ticking() -> (Engine, Arc<Shared>, mpsc::Receiver<(Instant, Value)>) {
+    fn ticking() -> (Engine, Arc<Shared>, mpsc::Receiver<(Instant, TaskEvent)>) {
         let shared = Arc::new(Shared::default());
         let engine = Engine::start(Ticking(shared.clone()), GpuChoice::CpuOnly).unwrap();
         let (told, heard) = mpsc::channel();
-        engine.listen_for_tasks(Some(Box::new(move |record| drop(told.send((Instant::now(), record)))))).unwrap();
+        engine.listen_for_tasks(Some(Box::new(move |event| drop(told.send((Instant::now(), event)))))).unwrap();
         (engine, shared, heard)
     }
 
@@ -138,8 +148,8 @@ mod tests {
         assert!(eventually(|| shared.ticks.load(Ordering::SeqCst) >= 3), "the engine never ticked on its own");
         let finished = Instant::now();
         shared.finish(&["import"]);
-        let (when, record) = heard.recv_timeout(DEADLINE).expect("the task that finished was never told");
-        assert_eq!(record, json!({ "id": "import" }));
+        let (when, event) = heard.recv_timeout(DEADLINE).expect("the task that finished was never told");
+        assert_eq!(event, TaskEvent::Landed(json!({ "id": "import" })));
         assert!(when - finished <= 2 * PROGRESS_INTERVAL, "the task landed {:?} after it finished", when - finished);
         engine.request("start", json!("long")).unwrap();
         engine.close().unwrap();
@@ -192,7 +202,7 @@ mod tests {
         landed(&engine, &shared, &["panic"]);
         engine.request("start", json!("after")).unwrap();
         shared.finish(&["after"]);
-        assert_eq!(heard.recv_timeout(DEADLINE).map(|(_, record)| record), Ok(json!({ "id": "after" })));
+        assert_eq!(heard.recv_timeout(DEADLINE).map(|(_, event)| event), Ok(TaskEvent::Landed(json!({ "id": "after" }))));
     }
 
     /// A listener that panics misses that record alone, and hears the next task one tick lands, and once the
@@ -202,7 +212,7 @@ mod tests {
         let (engine, shared, first) = ticking();
         let heard = Arc::new(AtomicUsize::new(0));
         let hearing = heard.clone();
-        let panics_first = move |_: Value| assert!(hearing.fetch_add(1, Ordering::SeqCst) > 0, "a listener that panics");
+        let panics_first = move |_: TaskEvent| assert!(hearing.fetch_add(1, Ordering::SeqCst) > 0, "a listener that panics");
         engine.listen_for_tasks(Some(Box::new(panics_first))).unwrap();
         engine.request("start", json!("first")).unwrap();
         engine.request("start", json!("second")).unwrap();
@@ -229,14 +239,14 @@ mod tests {
             .unwrap();
         let (told, heard) = mpsc::channel();
         let ending = PanicsAsItGoes;
-        let replacing = engine.listen_for_tasks(Some(Box::new(move |record| {
+        let replacing = engine.listen_for_tasks(Some(Box::new(move |event| {
             let _ = &ending;
-            drop(told.send(record));
+            drop(told.send(event));
         })));
         assert_eq!(replacing, Err(CraftError::internal(HANDED_IN_PANIC)), "the replaced listener's panic is the call's answer");
         engine.request("start", json!("after")).unwrap();
         shared.finish(&["after"]);
-        assert_eq!(heard.recv_timeout(DEADLINE), Ok(json!({ "id": "after" })), "the listener set was not told");
+        assert_eq!(heard.recv_timeout(DEADLINE), Ok(TaskEvent::Landed(json!({ "id": "after" }))), "the listener set was not told");
         assert_eq!(engine.close(), Err(CraftError::internal(HANDED_IN_PANIC)), "the close's answer");
     }
 }

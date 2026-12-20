@@ -1013,7 +1013,7 @@ fn answer_of<T>(waiting: oneshot::Receiver<Result<T>>) -> Result<T> {
 /// anything made after them (plan §13, L3); `pending` is why the loop takes its next message from
 /// it before it waits on the inbox. The app is ticked after each call and, while its last tick said
 /// work runs, at each beat that passes with no call ([`CraftApp::tick`]): only here, so no tick runs
-/// while a call is being answered.
+/// while a call is being answered. Each call and each tick enters the app through [`entered`].
 fn run(
     mut app: Box<dyn CraftApp>,
     incoming: Receiver<Message>,
@@ -1027,44 +1027,36 @@ fn run(
     let mut tasks = Tasks::default();
     loop {
         let message = match next_message(&mut pending, &incoming, tasks.running) {
-            Next::Call(message) => message,
-            // A tick runs the app as a call does, so it too starts on no lost device.
-            Next::Beat => {
-                gpu.settle(&mut *app);
-                tasks.tick(&mut *app);
-                continue;
-            }
+            Next::Call(message) => Some(message),
+            Next::Beat => None,
             Next::End => break,
         };
-        // A device that failed since the last call is dropped before this one runs, whatever the call is
-        // (plan §17, L7), so no call of the app, an export's included, starts on a lost device.
-        if !matches!(message, Message::Close) {
-            gpu.settle(&mut *app);
+        if let Some(message) = message {
+            // The close enters no work of the app: the GPU goes with everything else once the loop ends.
+            let app: &mut dyn CraftApp = if matches!(message, Message::Close) { &mut *app } else { entered(&mut gpu, &mut *app) };
+            match message {
+                Message::Close => break,
+                Message::ListenForTasks { listener, answer } => answer_call(answer, || tasks.listen(listener)),
+                Message::SuspendGpu { answer } => answer_call(answer, || gpu.suspend(app)),
+                Message::ResumeGpu { answer } => answer_call(answer, || gpu.resume(app)),
+                Message::Request { method, params, answer } => answer_call(answer, || app.request(&method, params)),
+                Message::Frame { params, format, answer } => answer_call(answer, || app.frame(params, format)),
+                Message::Mcp { line, answer } => answer_call(answer, || Ok(app.mcp(&line))),
+                Message::PreviewAttach { make, answer, .. } => answer_call(answer, || gpu.attach_default(make)),
+                Message::PreviewAttachSlot { make, answer, .. } => answer_attach_slot(&mut gpu, make, answer, &receipts),
+                Message::PreviewPresent { slot, params, answer, .. } => answer_call(answer, || gpu.present_preview(slot, app, params)),
+                Message::PreviewPresentShown { slot, params, answer, .. } => answer_call(answer, || gpu.present_shown(slot, app, params)),
+                Message::PreviewDetach { slot, answer, .. } => answer_call(answer, || {
+                    gpu.detach(slot);
+                    Ok(())
+                }),
+                Message::PreviewHolds { slot, answer, .. } => answer_call(answer, || Ok(gpu.holds(slot))),
+                Message::Export { call } => {
+                    export::run_export(app, call, export::EngineSide { inbox: &incoming, pending: &mut pending, closing: &closing, journal: journal.as_ref() })
+                }
+            }
         }
-        match message {
-            Message::Close => break,
-            Message::ListenForTasks { listener, answer } => answer_call(answer, || tasks.listen(listener)),
-            Message::SuspendGpu { answer } => answer_call(answer, || gpu.suspend(&mut *app)),
-            Message::ResumeGpu { answer } => answer_call(answer, || gpu.resume(&mut *app)),
-            Message::Request { method, params, answer } => answer_call(answer, || app.request(&method, params)),
-            Message::Frame { params, format, answer } => answer_call(answer, || app.frame(params, format)),
-            Message::Mcp { line, answer } => answer_call(answer, || Ok(app.mcp(&line))),
-            Message::PreviewAttach { make, answer, .. } => answer_call(answer, || gpu.attach_default(make)),
-            Message::PreviewAttachSlot { make, answer, .. } => answer_attach_slot(&mut gpu, make, answer, &receipts),
-            Message::PreviewPresent { slot, params, answer, .. } => answer_call(answer, || gpu.present_preview(slot, &mut *app, params)),
-            Message::PreviewPresentShown { slot, params, answer, .. } => answer_call(answer, || gpu.present_shown(slot, &mut *app, params)),
-            Message::PreviewDetach { slot, answer, .. } => answer_call(answer, || {
-                gpu.detach(slot);
-                Ok(())
-            }),
-            Message::PreviewHolds { slot, answer, .. } => answer_call(answer, || Ok(gpu.holds(slot))),
-            Message::Export { call } => export::run_export(
-                &mut *app,
-                call,
-                export::EngineSide { inbox: &incoming, pending: &mut pending, closing: &closing, journal: journal.as_ref() },
-            ),
-        }
-        tasks.tick(&mut *app);
+        tasks.tick(entered(&mut gpu, &mut *app));
     }
     // Calls queued behind the close are refused now, not after the session's drop has run: those
     // still in the inbox, and those an export's beats took out of it, which wait in `pending`.
@@ -1092,6 +1084,16 @@ fn run(
     // The listener is the caller's code, let go of through the disposer, before the session it heard of.
     let ended = dispose(ended.and(released), move || drop(tasks));
     dispose(ended, move || drop(app))
+}
+
+/// The app, for work of its own the engine thread runs on it: a call or a tick. A device that failed since the app
+/// last ran is dropped first (plan §17, L7), whoever reported the failure meanwhile — the device on its own while
+/// the engine waited, or the app's own work in the call just answered, which the tick after it follows — so no
+/// work of the app, an export's included, starts on a lost device. Every way into the app's work goes through
+/// here; only the close does not, since the GPU goes with everything else at the end.
+fn entered<'a>(gpu: &mut GpuLifecycle, app: &'a mut dyn CraftApp) -> &'a mut dyn CraftApp {
+    gpu.settle(app);
+    app
 }
 
 /// Run a handled attach and answer it with its slot's [`Receipt`], letting the slot go again in the same

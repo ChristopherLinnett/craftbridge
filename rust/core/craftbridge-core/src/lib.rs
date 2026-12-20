@@ -43,7 +43,7 @@ pub use journal::{JOURNAL_FILE, Recovery};
 pub use platform::memory::available_memory;
 pub use preview::{Attaching, Surface, SurfaceMaker};
 pub use surface::{Presented, PreviewAlpha, PreviewSurface, PreviewTexture};
-pub use tasks::TaskListener;
+pub use tasks::{TaskEvent, TaskListener};
 
 /// The result of a runtime call: what the call answers, or the [`CraftError`] it failed with. The
 /// error has a default so a signature can name just its answer, as the plan's runtime sketches write it.

@@ -663,7 +663,7 @@ internal interface UniffiCallbackInterfaceProgressListenerMethod0 : com.sun.jna.
     fun callback(`uniffiHandle`: Long,`done`: Long,`total`: Long,`secondsLeft`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 internal interface UniffiCallbackInterfaceTaskListenerMethod0 : com.sun.jna.Callback {
-    fun callback(`uniffiHandle`: Long,`record`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
+    fun callback(`uniffiHandle`: Long,`event`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,)
 }
 @Structure.FieldOrder("uniffiFree", "uniffiClone", "progress")
 internal open class UniffiVTableCallbackInterfaceProgressListener(
@@ -684,22 +684,22 @@ internal open class UniffiVTableCallbackInterfaceProgressListener(
     }
 
 }
-@Structure.FieldOrder("uniffiFree", "uniffiClone", "landed")
+@Structure.FieldOrder("uniffiFree", "uniffiClone", "told")
 internal open class UniffiVTableCallbackInterfaceTaskListener(
     @JvmField internal var `uniffiFree`: UniffiCallbackInterfaceFree? = null,
     @JvmField internal var `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-    @JvmField internal var `landed`: UniffiCallbackInterfaceTaskListenerMethod0? = null,
+    @JvmField internal var `told`: UniffiCallbackInterfaceTaskListenerMethod0? = null,
 ) : Structure() {
     class UniffiByValue(
         `uniffiFree`: UniffiCallbackInterfaceFree? = null,
         `uniffiClone`: UniffiCallbackInterfaceClone? = null,
-        `landed`: UniffiCallbackInterfaceTaskListenerMethod0? = null,
-    ): UniffiVTableCallbackInterfaceTaskListener(`uniffiFree`,`uniffiClone`,`landed`,), Structure.ByValue
+        `told`: UniffiCallbackInterfaceTaskListenerMethod0? = null,
+    ): UniffiVTableCallbackInterfaceTaskListener(`uniffiFree`,`uniffiClone`,`told`,), Structure.ByValue
 
    internal fun uniffiSetValue(other: UniffiVTableCallbackInterfaceTaskListener) {
         `uniffiFree` = other.`uniffiFree`
         `uniffiClone` = other.`uniffiClone`
-        `landed` = other.`landed`
+        `told` = other.`told`
     }
 
 }
@@ -808,7 +808,7 @@ internal object IntegrityCheckingUniffiLib {
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_method_progresslistener_progress(
     ): Int
-    external fun uniffi_craftbridge_core_ffi_checksum_method_tasklistener_landed(
+    external fun uniffi_craftbridge_core_ffi_checksum_method_tasklistener_told(
     ): Int
     external fun uniffi_craftbridge_core_ffi_checksum_constructor_canceltoken_new(
     ): Int
@@ -924,7 +924,7 @@ internal object UniffiLib {
     ): Unit
     external fun uniffi_craftbridge_core_ffi_fn_init_callback_vtable_tasklistener(`vtable`: UniffiVTableCallbackInterfaceTaskListener,
     ): Unit
-    external fun uniffi_craftbridge_core_ffi_fn_method_tasklistener_landed(`ptr`: Long,`record`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
+    external fun uniffi_craftbridge_core_ffi_fn_method_tasklistener_told(`ptr`: Long,`event`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
     external fun uniffi_craftbridge_core_ffi_fn_func_set_device_codecs(`codecs`: RustBuffer.ByValue,uniffi_out_err: UniffiRustCallStatus, 
     ): Unit
@@ -1122,7 +1122,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_holds_preview_slot() and 0xFFFF) != 45687) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_listen_for_tasks() and 0xFFFF) != 37222) {
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_listen_for_tasks() and 0xFFFF) != 37517) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_engine_mcp() and 0xFFFF) != 14783) {
@@ -1185,7 +1185,7 @@ private fun uniffiCheckApiChecksums(lib: IntegrityCheckingUniffiLib) {
     if ((lib.uniffi_craftbridge_core_ffi_checksum_method_progresslistener_progress() and 0xFFFF) != 54350) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_tasklistener_landed() and 0xFFFF) != 35027) {
+    if ((lib.uniffi_craftbridge_core_ffi_checksum_method_tasklistener_told() and 0xFFFF) != 53210) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if ((lib.uniffi_craftbridge_core_ffi_checksum_constructor_canceltoken_new() and 0xFFFF) != 38661) {
@@ -2044,8 +2044,9 @@ public interface EngineInterface {
     
     /**
      * Tell `listener` of each background task that lands from now on, in place of the listener told so far,
-     * as the JSON text of the app's own record of it; `None` tells nobody. It waits its turn as every call
-     * does, so once it answers, the listener it replaced hears nothing more.
+     * as the JSON text of the app's own record of it, and of tasks it may have missed
+     * ([`crate::TaskEvent`]); `None` tells nobody. It waits its turn as every call does, so once it answers,
+     * the listener it replaced hears nothing more.
      */
     suspend fun `listenForTasks`(`listener`: TaskListener?)
     
@@ -2502,8 +2503,9 @@ open class Engine: Disposable, AutoCloseable, EngineInterface
     
     /**
      * Tell `listener` of each background task that lands from now on, in place of the listener told so far,
-     * as the JSON text of the app's own record of it; `None` tells nobody. It waits its turn as every call
-     * does, so once it answers, the listener it replaced hears nothing more.
+     * as the JSON text of the app's own record of it, and of tasks it may have missed
+     * ([`crate::TaskEvent`]); `None` tells nobody. It waits its turn as every call does, so once it answers,
+     * the listener it replaced hears nothing more.
      */
     @Throws(CraftException::class)
     @Suppress("ASSIGNED_BUT_NEVER_ACCESSED_VARIABLE")
@@ -3798,22 +3800,22 @@ public object FfiConverterTypeProgressListener: FfiConverter<ProgressListener, L
 
 
 /**
- * Told of each background task that lands, on the engine's thread, between two calls. The engine ignores a
- * listener that fails, so a listener that throws misses that record alone.
+ * Told of the app's background work, on the engine's thread, between two calls. The engine ignores a listener
+ * that fails, so a listener that throws misses that event alone.
  */
 public interface TaskListener {
     
     /**
-     * One task that landed, as the JSON text of the app's own record of it.
+     * One event of the app's background work.
      */
-    fun `landed`(`record`: kotlin.String)
+    fun `told`(`event`: TaskEvent)
     
     companion object
 }
 
 /**
- * Told of each background task that lands, on the engine's thread, between two calls. The engine ignores a
- * listener that fails, so a listener that throws misses that record alone.
+ * Told of the app's background work, on the engine's thread, between two calls. The engine ignores a listener
+ * that fails, so a listener that throws misses that event alone.
  */
 open class TaskListenerImpl: Disposable, AutoCloseable, TaskListener
 {
@@ -3918,15 +3920,15 @@ open class TaskListenerImpl: Disposable, AutoCloseable, TaskListener
 
     
     /**
-     * One task that landed, as the JSON text of the app's own record of it.
-     */override fun `landed`(`record`: kotlin.String)
+     * One event of the app's background work.
+     */override fun `told`(`event`: TaskEvent)
         = 
     callWithHandle {
     uniffiRustCall() { _status ->
-    UniffiLib.uniffi_craftbridge_core_ffi_fn_method_tasklistener_landed(
+    UniffiLib.uniffi_craftbridge_core_ffi_fn_method_tasklistener_told(
         it,
         
-        FfiConverterString.lower(`record`),_status)
+        FfiConverterTypeTaskEvent.lower(`event`),_status)
 }
     }
     
@@ -3950,12 +3952,12 @@ open class TaskListenerImpl: Disposable, AutoCloseable, TaskListener
 
 // Put the implementation in an object so we don't pollute the top-level namespace
 internal object uniffiCallbackInterfaceTaskListener {
-    internal object `landed`: UniffiCallbackInterfaceTaskListenerMethod0 {
-        override fun callback(`uniffiHandle`: Long,`record`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
+    internal object `told`: UniffiCallbackInterfaceTaskListenerMethod0 {
+        override fun callback(`uniffiHandle`: Long,`event`: RustBuffer.ByValue,`uniffiOutReturn`: Pointer,uniffiCallStatus: UniffiRustCallStatus,) {
             val uniffiObj = FfiConverterTypeTaskListener.handleMap.get(uniffiHandle)
             val makeCall = { ->
-                uniffiObj.`landed`(
-                    FfiConverterString.lift(`record`),
+                uniffiObj.`told`(
+                    FfiConverterTypeTaskEvent.lift(`event`),
                 )
             }
             val writeReturn = { _: Unit -> Unit }
@@ -3978,7 +3980,7 @@ internal object uniffiCallbackInterfaceTaskListener {
     internal var vtable = UniffiVTableCallbackInterfaceTaskListener.UniffiByValue(
         uniffiFree,
         uniffiClone,
-        `landed`,
+        `told`,
     )
 
     // Registers the foreign callback with the Rust side.
@@ -4822,6 +4824,93 @@ public object FfiConverterTypePreviewTurn: FfiConverterRustBuffer<PreviewTurn> {
 
     override fun write(value: PreviewTurn, buf: ByteBuffer) {
         buf.putInt(value.ordinal + 1)
+    }
+}
+
+
+
+
+
+/**
+ * What a task listener is told of the app's background work.
+ */
+sealed class TaskEvent {
+    
+    /**
+     * One task that landed: the JSON text of the app's own record of it.
+     */
+    data class Landed(
+        /**
+         * The record, as `jobs.list` lists it under `finished`.
+         */
+        val `record`: kotlin.String) : TaskEvent()
+        
+    {
+        
+
+        companion object
+    }
+    
+    /**
+     * Tasks may have landed that the listener was not told of: as many landed between two ticks as the app's
+     * record of its tasks keeps, or more, so the oldest may have gone before they were read. It comes before
+     * the records that were kept.
+     */
+    object Missed : TaskEvent()
+    
+    
+
+    
+
+    
+    
+
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeTaskEvent : FfiConverterRustBuffer<TaskEvent>{
+    override fun read(buf: ByteBuffer): TaskEvent {
+        return when(buf.getInt()) {
+            1 -> TaskEvent.Landed(
+                FfiConverterString.read(buf),
+                )
+            2 -> TaskEvent.Missed
+            else -> throw RuntimeException("invalid enum value, something is very wrong!!")
+        }
+    }
+
+    override fun allocationSize(value: TaskEvent): ULong = when(value) {
+        is TaskEvent.Landed -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+                + FfiConverterString.allocationSize(value.`record`)
+            )
+        }
+        is TaskEvent.Missed -> {
+            // Add the size for the Int that specifies the variant plus the size needed for all fields
+            (
+                4UL
+            )
+        }
+    }
+
+    override fun write(value: TaskEvent, buf: ByteBuffer) {
+        when(value) {
+            is TaskEvent.Landed -> {
+                buf.putInt(1)
+                FfiConverterString.write(value.`record`, buf)
+                Unit
+            }
+            is TaskEvent.Missed -> {
+                buf.putInt(2)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
     }
 }
 

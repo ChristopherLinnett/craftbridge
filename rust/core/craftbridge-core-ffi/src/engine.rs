@@ -215,10 +215,12 @@ impl Engine {
     }
 
     /// Tell `listener` of each background task that lands from now on, in place of the listener told so far,
-    /// as the JSON text of the app's own record of it; `None` tells nobody. It waits its turn as every call
-    /// does, so once it answers, the listener it replaced hears nothing more.
+    /// as the JSON text of the app's own record of it, and of tasks it may have missed
+    /// ([`crate::TaskEvent`]); `None` tells nobody. It waits its turn as every call does, so once it answers,
+    /// the listener it replaced hears nothing more.
     pub async fn listen_for_tasks(&self, listener: Option<Arc<dyn TaskListener>>) -> Result<(), CraftError> {
-        let told = listener.map(|listener| -> craftbridge_core::TaskListener { Box::new(move |record: Value| listener.landed(record.to_string())) });
+        let told =
+            listener.map(|listener| -> craftbridge_core::TaskListener { Box::new(move |event: craftbridge_core::TaskEvent| listener.told(event.into())) });
         self.core.send_listen_for_tasks(told)?.answered().await
     }
 

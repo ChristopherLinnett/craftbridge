@@ -314,15 +314,17 @@ struct BoundarySmokeTests {
         // and the project lists the file. The listener is the library's to call: what it heard is its record.
         let photo = URL(filePath: folders.cache).appending(path: "swift-landed.png")
         try picture(.red, to: photo)
-        let (records, told) = AsyncStream.makeStream(of: String.self)
+        let (events, told) = AsyncStream.makeStream(of: TaskEvent.self)
         try await calls.made("Engine.listen_for_tasks") { try await sdk.listenForTasks { told.yield($0) } }
         let importing = """
             {"command":"file.import","params":{"background":true,"paths":["\(photo.path(percentEncoded: false))"]}}
             """
         let started = try JSONValue(jsonText: try await engine.request(method: "exec", params: importing))
-        var heard = records.makeAsyncIterator()
-        let record = try JSONValue(jsonText: try #require(await heard.next(), "the background import was never told"))
-        calls.heard("TaskListener.landed")
+        var heard = events.makeAsyncIterator()
+        let event = try #require(await heard.next(), "the background import was never told")
+        calls.heard("TaskListener.told")
+        let landed: String? = if case .landed(let record) = event { record } else { nil }
+        let record = try JSONValue(jsonText: try #require(landed, "the background import was told as \(event)"))
         #expect(
             record.value(at: "/id") == started.value(at: "/job") && record.value(at: "/status") == "done",
             "the background import's record: \(record)")

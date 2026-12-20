@@ -21,6 +21,7 @@ import io.github.christopherlinnett.craftbridge.ffi.core.PreviewAlpha
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewHandle
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewTurn
 import io.github.christopherlinnett.craftbridge.ffi.core.ProgressListener
+import io.github.christopherlinnett.craftbridge.ffi.core.TaskEvent
 import io.github.christopherlinnett.craftbridge.ffi.core.attachMetalLayer
 import io.github.christopherlinnett.craftbridge.ffi.core.attachMetalLayerSlot
 import io.github.christopherlinnett.craftbridge.ffi.core.attachMetalLayerWithTurn
@@ -293,12 +294,13 @@ internal val boundarySmokeChecks: List<Case> =
                 // record, and the project lists the file. The listener is the library's to call: what it heard is
                 // its record.
                 val photo = exportInto(context, "kotlin-landed.png").apply { writeBytes(solidPng(0xFF, 0x00, 0x00)) }
-                val records = LinkedBlockingQueue<String>()
-                called.made("Engine.listen_for_tasks") { engine.listenForTasks { records.put(it) } }
+                val events = LinkedBlockingQueue<TaskEvent>()
+                called.made("Engine.listen_for_tasks") { engine.listenForTasks { events.put(it) } }
                 val importing = mapOf("command" to "file.import", "params" to mapOf("background" to true, "paths" to listOf(photo.path)))
                 val started = JSONObject(boundary.request("exec", JSONObject(importing).toString()))
-                val record = JSONObject(records.poll(1, TimeUnit.MINUTES) ?: error("the background import was never told"))
-                called += "TaskListener.landed"
+                val event = events.poll(1, TimeUnit.MINUTES) ?: error("the background import was never told")
+                called += "TaskListener.told"
+                val record = JSONObject((event as? TaskEvent.Landed)?.record ?: error("the background import was told as $event"))
                 require(record.getString("id") == started.getString("job") && record.getString("status") == "done") {
                     "the background import's record: $record"
                 }

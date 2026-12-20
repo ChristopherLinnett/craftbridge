@@ -830,8 +830,9 @@ public protocol EngineProtocol: AnyObject, Sendable {
 
     /**
      * Tell `listener` of each background task that lands from now on, in place of the listener told so far,
-     * as the JSON text of the app's own record of it; `None` tells nobody. It waits its turn as every call
-     * does, so once it answers, the listener it replaced hears nothing more.
+     * as the JSON text of the app's own record of it, and of tasks it may have missed
+     * ([`crate::TaskEvent`]); `None` tells nobody. It waits its turn as every call does, so once it answers,
+     * the listener it replaced hears nothing more.
      */
     func listenForTasks(listener: TaskListener?) async throws
 
@@ -1190,8 +1191,9 @@ open class Engine: EngineProtocol, @unchecked Sendable {
 
     /**
      * Tell `listener` of each background task that lands from now on, in place of the listener told so far,
-     * as the JSON text of the app's own record of it; `None` tells nobody. It waits its turn as every call
-     * does, so once it answers, the listener it replaced hears nothing more.
+     * as the JSON text of the app's own record of it, and of tasks it may have missed
+     * ([`crate::TaskEvent`]); `None` tells nobody. It waits its turn as every call does, so once it answers,
+     * the listener it replaced hears nothing more.
      */
     open func listenForTasks(listener: TaskListener?) async throws {
         return
@@ -1994,18 +1996,18 @@ public func FfiConverterTypeProgressListener_lower(_ value: ProgressListener) ->
     return FfiConverterTypeProgressListener.lower(value)
 }
 
-/// Told of each background task that lands, on the engine's thread, between two calls. The engine ignores a
-/// listener that fails, so a listener that throws misses that record alone.
+/// Told of the app's background work, on the engine's thread, between two calls. The engine ignores a listener
+/// that fails, so a listener that throws misses that event alone.
 public protocol TaskListener: AnyObject, Sendable {
 
     /**
-     * One task that landed, as the JSON text of the app's own record of it.
+     * One event of the app's background work.
      */
-    func landed(record: String)
+    func told(event: TaskEvent)
 
 }
-/// Told of each background task that lands, on the engine's thread, between two calls. The engine ignores a
-/// listener that fails, so a listener that throws misses that record alone.
+/// Told of the app's background work, on the engine's thread, between two calls. The engine ignores a listener
+/// that fails, so a listener that throws misses that event alone.
 open class TaskListenerImpl: TaskListener, @unchecked Sendable {
     fileprivate let handle: UInt64
 
@@ -2057,14 +2059,14 @@ open class TaskListenerImpl: TaskListener, @unchecked Sendable {
     }
 
     /**
-     * One task that landed, as the JSON text of the app's own record of it.
+     * One event of the app's background work.
      */
-    open func landed(record: String) {
+    open func told(event: TaskEvent) {
         try! rustCall {
             uniffiCallStatus in
-            uniffi_craftbridge_core_ffi_fn_method_tasklistener_landed(
+            uniffi_craftbridge_core_ffi_fn_method_tasklistener_told(
                 self.uniffiCloneHandle(),
-                FfiConverterString.lower(record), uniffiCallStatus
+                FfiConverterTypeTaskEvent_lower(event), uniffiCallStatus
             )
         }
     }
@@ -2093,10 +2095,10 @@ private struct UniffiCallbackInterfaceTaskListener {
                 fatalError("Uniffi callback interface TaskListener: handle missing in uniffiClone")
             }
         },
-        landed: {
+        told: {
             (
                 uniffiHandle: UInt64,
-                record: RustBuffer,
+                event: RustBuffer,
                 uniffiOutReturn: UnsafeMutableRawPointer,
                 uniffiCallStatus: UnsafeMutablePointer<RustCallStatus>
             ) in
@@ -2105,8 +2107,8 @@ private struct UniffiCallbackInterfaceTaskListener {
                 guard let uniffiObj = try? FfiConverterTypeTaskListener.handleMap.get(handle: uniffiHandle) else {
                     throw UniffiInternalError.unexpectedStaleHandle
                 }
-                return uniffiObj.landed(
-                    record: try FfiConverterString.lift(record)
+                return uniffiObj.told(
+                    event: try FfiConverterTypeTaskEvent_lift(event)
                 )
             }
 
@@ -3176,6 +3178,83 @@ public func FfiConverterTypePreviewTurn_lower(_ value: PreviewTurn) -> RustBuffe
     return FfiConverterTypePreviewTurn.lower(value)
 }
 
+/**
+ * What a task listener is told of the app's background work.
+ */
+
+public enum TaskEvent: Equatable, Hashable {
+
+    /**
+     * One task that landed: the JSON text of the app's own record of it.
+     */
+    case landed(
+        /**
+         * The record, as `jobs.list` lists it under `finished`.
+         */
+        record: String
+    )
+    /**
+     * Tasks may have landed that the listener was not told of: as many landed between two ticks as the app's
+     * record of its tasks keeps, or more, so the oldest may have gone before they were read. It comes before
+     * the records that were kept.
+     */
+    case missed
+
+}
+
+#if compiler(>=6)
+    extension TaskEvent: Sendable {}
+#endif
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeTaskEvent: FfiConverterRustBuffer {
+    typealias SwiftType = TaskEvent
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> TaskEvent {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+
+        case 1:
+            return .landed(
+                record: try FfiConverterString.read(from: &buf)
+            )
+
+        case 2: return .missed
+
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: TaskEvent, into buf: inout [UInt8]) {
+        switch value {
+
+        case .landed(let record):
+            writeInt(&buf, Int32(1))
+            FfiConverterString.write(record, into: &buf)
+
+        case .missed:
+            writeInt(&buf, Int32(2))
+
+        }
+    }
+}
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTaskEvent_lift(_ buf: RustBuffer) throws -> TaskEvent {
+    return try FfiConverterTypeTaskEvent.lift(buf)
+}
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+public func FfiConverterTypeTaskEvent_lower(_ value: TaskEvent) -> RustBuffer {
+    return FfiConverterTypeTaskEvent.lower(value)
+}
+
 #if swift(>=5.8)
     @_documentation(visibility: private)
 #endif
@@ -3693,7 +3772,7 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_method_engine_holds_preview_slot() != 45687 {
         return InitializationResult.apiChecksumMismatch
     }
-    if uniffi_craftbridge_core_ffi_checksum_method_engine_listen_for_tasks() != 37222 {
+    if uniffi_craftbridge_core_ffi_checksum_method_engine_listen_for_tasks() != 37517 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_mcp() != 14783 {
@@ -3756,7 +3835,7 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_method_progresslistener_progress() != 54350 {
         return InitializationResult.apiChecksumMismatch
     }
-    if uniffi_craftbridge_core_ffi_checksum_method_tasklistener_landed() != 35027 {
+    if uniffi_craftbridge_core_ffi_checksum_method_tasklistener_told() != 53210 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_constructor_canceltoken_new() != 38661 {

@@ -60,6 +60,6 @@ pub use native_reply::NativeReply;
 pub use platform::PreviewAlpha;
 pub use progress::ProgressListener;
 pub use recovery::{Recovery, RecoveryNote};
-pub use tasks::TaskListener;
+pub use tasks::{TaskEvent, TaskListener};
 
 uniffi::setup_scaffolding!();

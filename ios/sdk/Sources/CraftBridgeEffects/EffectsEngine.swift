@@ -104,9 +104,9 @@ public final class EffectsEngine: Sendable {
         try await handle.frame(params: params, format: format)
     }
 
-    /// Hands `handler` the record of each background task that lands from now on, in place of the handler
-    /// handed so far; `nil` hands them to nobody. What lands, and when and how the handler hears it, is the iOS
-    /// guide's "Background tasks".
+    /// Hands `handler` each event of the app's background work from now on, each task that lands and tasks it may
+    /// have missed, in place of the handler handed so far; `nil` hands them to nobody. What lands, and when and
+    /// how the handler hears it, is the iOS guide's "Background tasks".
     ///
     /// - Throws: ``CraftError/Internal(detail:)`` once the engine has been shut down.
     public func listenForTasks(_ handler: TaskHandler?) async throws {
