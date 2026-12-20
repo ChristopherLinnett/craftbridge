@@ -147,21 +147,24 @@ fn make(app: &mut EffectCraftApp, call: &Call, before: &str, stdin: &str, contai
 /// `params`, the parameters of the request `method`, with each parameter `from_answer` names given the value at
 /// its pointer in the answer the request before the call printed, `before`, as `conformance/effects/from-answer.toml`
 /// says, which every runner's tests hold it to: the parameters must be a table before any pointer is read, and the
-/// names are taken in the order of their Unicode scalars, which is a `String`'s own order, its UTF-8 bytes'. The
-/// pointer is read by `serde_json`'s own RFC 6901 reader, which names a key by its bytes. A failure is the
-/// runner's, never the plug-in's: the plug-in answered what it answered, and the corpus named a value it does not
-/// hold.
+/// names are taken in the order of their Unicode scalars, which is a `String`'s own order, its UTF-8 bytes'. Each
+/// pointer is read by the runner's one parser and resolver ([`crate::pointer`]); the corpus's reader has refused a
+/// malformed one before any step runs. The answer is read back from its printed text with every float to its
+/// last bit (`serde_json`'s `float_roundtrip`), so the plug-in is sent the number the answer held. A failure is
+/// the runner's, never the plug-in's: the plug-in answered what it answered, and the corpus named a value it does
+/// not hold.
 fn taking(method: &str, mut params: Value, from_answer: &BTreeMap<String, String>, before: &str) -> Result<Value, String> {
     if from_answer.is_empty() {
         return Ok(params);
     }
     let object = params.as_object_mut().ok_or_else(|| format!("`{method}`: parameters that take from an answer must be a table"))?;
-    let answer = crate::documents::stream(before)?.into_iter().next();
+    let mut answer = crate::documents::stream(before)?.into_iter().next();
     for (name, pointer) in from_answer {
         // `Value`'s own text of a string is a JSON string literal, the one way every runner writes a pointer.
         let written = Value::from(pointer.as_str());
-        let held = answer.as_ref().ok_or_else(|| format!("there is no answer before the call to take {written} from"))?;
-        let taken = held.pointer(pointer).ok_or_else(|| format!("the answer before the call holds nothing at {written}"))?;
+        let tokens = crate::pointer::parse(pointer)?;
+        let held = answer.as_mut().ok_or_else(|| format!("there is no answer before the call to take {written} from"))?;
+        let taken = crate::pointer::resolve(held, &tokens).ok_or_else(|| format!("the answer before the call holds nothing at {written}"))?;
         object.insert(name.clone(), taken.clone());
     }
     Ok(params)
@@ -305,8 +308,7 @@ mod tests {
                 let before = case.answer.as_ref().map(Value::to_string).unwrap_or_default();
                 // The corpus is refused before any call is made, so what its reader refuses is the case's outcome.
                 let after_request = case.answer.is_some() && case.before.is_none();
-                let refused = crate::corpus::refused_carry(&case.call, after_request).or_else(|| crate::corpus::refused_name(&case.call));
-                let made = refused.map_or_else(|| taking(method, params.clone(), from_answer, &before), Err);
+                let made = crate::corpus::refusal(&case.call, after_request).map_or_else(|| taking(method, params.clone(), from_answer, &before), Err);
                 (made != outcome).then(|| format!("{}: {made:?}, where the table says {outcome:?}", case.name))
             })
             .collect();

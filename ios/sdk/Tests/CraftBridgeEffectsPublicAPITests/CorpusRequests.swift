@@ -33,35 +33,15 @@ extension JSONValue {
         self = try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))
     }
 
-    /// The value with whatever `pointer` (RFC 6901) names taken out: a key of an object removed, an item of
-    /// an array made null, so the items after it keep their places. A pointer that names nothing changes
-    /// nothing.
+    /// The value with whatever `pointer` (RFC 6901) names taken out, through the conformance module's one parser
+    /// and one resolver: a key of an object removed, an item of an array made null, so the items after it keep
+    /// their places. A pointer that names nothing, or the whole value, changes nothing; the corpus's reader has
+    /// refused one RFC 6901 does not allow.
     func omitting(_ pointer: String) -> JSONValue {
-        guard let tokens = Self.pointerTokens(pointer) else { return self }
-        return omitting(tokens[...])
-    }
-
-    private func omitting(_ tokens: ArraySlice<String>) -> JSONValue {
-        guard let token = tokens.first else { return self }
-        let rest = tokens.dropFirst()
-        switch self {
-        case .object(var fields):
-            // The member is found by its key's scalars, as the pointer's token names it. The key found is the
-            // dictionary's own, so the subscript then reaches that member and no other.
-            guard let (key, inner) = Self.member(of: fields, named: token) else { return self }
-            if rest.isEmpty {
-                fields.removeValue(forKey: key)
-            } else {
-                fields[key] = inner.omitting(rest)
-            }
-            return .object(fields)
-        case .array(var items):
-            guard let at = Self.arrayIndex(token), items.indices.contains(at) else { return self }
-            items[at] = rest.isEmpty ? .null : items[at].omitting(rest)
-            return .array(items)
-        default:
-            return self
-        }
+        guard let tokens = try? Self.pointerTokens(pointer), !tokens.isEmpty else { return self }
+        var kept = self
+        kept.resolve(tokens[...]) { $0 = nil }
+        return kept
     }
 
     /// The value with every number made zero: what is left says what was measured, and not how long it took.

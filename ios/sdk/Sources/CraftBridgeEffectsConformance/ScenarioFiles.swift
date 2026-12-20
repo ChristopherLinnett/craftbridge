@@ -65,38 +65,66 @@ extension JSONValue {
         }
     }
 
-    /// The member of `fields` whose key is `token` scalar for scalar, as the desktop runner's `serde_json`
-    /// and Kotlin name a member, or nil when there is none. Swift's own `String` equality, which a
-    /// `String`-keyed subscript uses, takes canonically equivalent spellings for one key, a composed and a
-    /// decomposed accent alike.
-    public static func member(of fields: [String: JSONValue], named token: String) -> (
-        key: String, value: JSONValue
-    )? {
-        fields.first { $0.key.unicodeScalars.elementsEqual(token.unicodeScalars) }
+    /// The value at `pointer` (RFC 6901), if the document holds one, read by ``pointerTokens(_:)`` and
+    /// ``resolve(_:change:)``: nil too for a text that is no pointer, which the corpus's reader refuses before any
+    /// scenario runs.
+    public func value(at pointer: String) -> JSONValue? {
+        guard let tokens = try? Self.pointerTokens(pointer) else { return nil }
+        var copy = self
+        var found: JSONValue?
+        copy.resolve(tokens[...]) { found = $0 }
+        return found
     }
 
-    /// The value at `pointer` (RFC 6901), if the document holds one.
-    public func value(at pointer: String) -> JSONValue? {
-        guard let keys = Self.pointerTokens(pointer) else { return nil }
-        var found = self
-        for key in keys {
-            switch found {
-            case .object(let fields):
-                guard let next = Self.member(of: fields, named: key)?.value else { return nil }
-                found = next
-            case .array(let items):
-                guard let at = Self.arrayIndex(key), items.indices.contains(at) else { return nil }
-                found = items[at]
-            default: return nil
-            }
+    /// Hands `change` the value `tokens`, as ``pointerTokens(_:)`` reads them, name in this one, in place, and
+    /// answers whether this one holds a value there; `change` is not called where it holds none. A member of an
+    /// object is named by its key's Unicode scalars, as the desktop runner's `serde_json` and Kotlin name one:
+    /// Swift's own `String` equality, which a `String`-keyed subscript uses, takes canonically equivalent spellings
+    /// for one key, a composed and a decomposed accent alike. An item of an array is named by its index as RFC 6901
+    /// writes one (``arrayIndex(_:)``). Set to nil, the value is taken out of its object, or left null in its
+    /// array, so the items after it keep their places. It is the one walk a pointer's tokens take, a reading among
+    /// them, made on a copy, so what a token names is decided here alone.
+    @discardableResult
+    public mutating func resolve(_ tokens: ArraySlice<String>, change: (inout JSONValue?) -> Void) -> Bool {
+        var found: JSONValue? = self
+        let held = Self.resolve(&found, tokens, change)
+        self = found ?? .null
+        return held
+    }
+
+    private static func resolve(
+        _ value: inout JSONValue?, _ tokens: ArraySlice<String>, _ change: (inout JSONValue?) -> Void
+    ) -> Bool {
+        guard let token = tokens.first else {
+            change(&value)
+            return true
         }
-        return found
+        switch value {
+        case .object(var fields)?:
+            // The key found is the dictionary's own, so the subscript then reaches that member and no other.
+            guard let key = fields.keys.first(where: { $0.unicodeScalars.elementsEqual(token.unicodeScalars) }) else {
+                return false
+            }
+            var inner = fields[key]
+            guard resolve(&inner, tokens.dropFirst(), change) else { return false }
+            fields[key] = inner
+            value = .object(fields)
+        case .array(var items)?:
+            guard let at = arrayIndex(token), items.indices.contains(at) else { return false }
+            var inner: JSONValue? = items[at]
+            guard resolve(&inner, tokens.dropFirst(), change) else { return false }
+            items[at] = inner ?? .null
+            value = .array(items)
+        default:
+            return false
+        }
+        return true
     }
 
     /// The index into an array `token` names (RFC 6901): `0`, or ASCII digits with no leading zero, never with a
     /// sign; nil for any other token. Swift's own reading of a number takes a sign and leading zeros, neither of
     /// which names an item to the desktop runner's `serde_json`.
-    public static func arrayIndex(_ token: String) -> Int? {
+    private static func arrayIndex(_ token: String) -> Int? {
         let digits = UInt8(ascii: "0")...UInt8(ascii: "9")
         guard !token.isEmpty, token.utf8.allSatisfy(digits.contains), token == "0" || !token.hasPrefix("0") else {
             return nil
@@ -104,16 +132,29 @@ extension JSONValue {
         return Int(token)
     }
 
-    /// The keys and indexes a pointer (RFC 6901) names, in order, each with its escapes read: none for the
-    /// empty pointer, which names the whole document, and nil for a text that is no pointer, since every
-    /// other pointer starts with a slash. The pointer is read scalar by scalar, as the other runners read it:
-    /// read as characters, a slash or an escape that a combining mark follows is part of another character.
-    public static func pointerTokens(_ pointer: String) -> [String]? {
+    /// The reference tokens `pointer` names (RFC 6901), in order, each with its escapes read: the one parser of a
+    /// pointer the runners here have. The empty pointer names the whole document and has none; any other starts
+    /// with a slash, and each slash begins a token. In a token a `~` stands only in `~0`, a tilde, and `~1`, a
+    /// slash, so a `~` followed by anything else or by nothing is refused rather than read as itself, which would
+    /// let a malformed pointer name a key that holds that text; `~1` is read before `~0`, as RFC 6901 §4 orders it.
+    /// The pointer is read scalar by scalar, as the other runners read it: read as characters, a slash or an escape
+    /// that a combining mark follows is part of another character.
+    ///
+    /// - Throws: ``RunnerFailure`` naming the pointer and why RFC 6901 refuses it, in the words every runner's
+    ///   reader refuses it with.
+    public static func pointerTokens(_ pointer: String) throws -> [String] {
         let scalars = pointer.unicodeScalars
         guard let first = scalars.first else { return [] }
-        guard first == "/" else { return nil }
-        return scalars.dropFirst().split(separator: "/", omittingEmptySubsequences: false).map {
-            String(String.UnicodeScalarView($0)).replacingScalars(of: "~1", with: "/")
+        func refused(_ why: String) throws -> RunnerFailure {
+            RunnerFailure(description: "\(try literal(pointer)) is no RFC 6901 pointer: \(why)")
+        }
+        guard first == "/" else { throw try refused("it neither is empty nor starts with a slash") }
+        return try scalars.dropFirst().split(separator: "/", omittingEmptySubsequences: false).map { token in
+            let escapes = token.split(separator: "~", omittingEmptySubsequences: false).dropFirst()
+            guard escapes.allSatisfy({ $0.first == "0" || $0.first == "1" }) else {
+                throw try refused("a ~ in it is followed by neither 0 nor 1")
+            }
+            return String(String.UnicodeScalarView(token)).replacingScalars(of: "~1", with: "/")
                 .replacingScalars(of: "~0", with: "~")
         }
     }
@@ -132,7 +173,8 @@ extension Call {
     /// - Throws: ``CraftError/InvalidParams(detail:)`` for parameters that take a file and are no object,
     ///   ``CraftError/Io(detail:)`` for a file that does not read, and ``RunnerFailure`` for parameters that
     ///   take from an answer and are no object, or an answer that holds nothing at a pointer, or none: the
-    ///   corpus then names a value the plug-in did not answer, which is no failure of the plug-in's.
+    ///   corpus then names a value the plug-in did not answer, which is no failure of the plug-in's. A pointer
+    ///   RFC 6901 does not allow is refused when the corpus is read, before any call is made.
     public static func parameters(
         of method: String,
         _ params: JSONValue,
@@ -160,10 +202,13 @@ extension Call {
         }
         for (name, pointer) in fromAnswer.sorted(by: { inScalarOrder($0.key, $1.key) }) {
             let written = try literal(pointer)
-            guard let answer else {
+            let tokens = try JSONValue.pointerTokens(pointer)
+            guard var held = answer else {
                 throw RunnerFailure(description: "there is no answer before the call to take \(written) from")
             }
-            guard let taken = answer.value(at: pointer) else {
+            var taken: JSONValue?
+            held.resolve(tokens[...]) { taken = $0 }
+            guard let taken else {
                 throw RunnerFailure(description: "the answer before the call holds nothing at \(written)")
             }
             fields[name] = taken

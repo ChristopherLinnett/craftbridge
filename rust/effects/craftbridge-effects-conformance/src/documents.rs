@@ -3,6 +3,7 @@
 //! aside, and equality in which a number is its value.
 
 use crate::corpus::{Entries, Within};
+use crate::pointer;
 use serde_json::{Number, Value};
 use std::path::Path;
 
@@ -32,7 +33,7 @@ pub(crate) fn without_folder(text: &str, folder: &Path) -> String {
 pub(crate) fn set_aside(document: &mut Value, omit: &[String], entries: &[Entries], within: &[Within]) {
     for rule in within {
         // A string that holds no JSON is left as it is, and compared as the text it is.
-        if let Some(Value::String(text)) = document.pointer_mut(&rule.pointer)
+        if let Some(Value::String(text)) = found(document, &rule.pointer)
             && let Ok(mut inner) = serde_json::from_str::<Value>(text)
         {
             rule.omit.iter().for_each(|pointer| remove(&mut inner, pointer));
@@ -43,7 +44,7 @@ pub(crate) fn set_aside(document: &mut Value, omit: &[String], entries: &[Entrie
         remove(document, pointer);
     }
     for rule in entries {
-        if let Some(Value::Array(items)) = document.pointer_mut(&rule.pointer) {
+        if let Some(Value::Array(items)) = found(document, &rule.pointer) {
             let named = |item: &Value| item.get(&rule.key).and_then(Value::as_str).is_some_and(|text| text.starts_with(&rule.prefix));
             for item in items.iter_mut().filter(|item| named(item)) {
                 rule.omit.iter().for_each(|pointer| remove(item, pointer));
@@ -52,21 +53,24 @@ pub(crate) fn set_aside(document: &mut Value, omit: &[String], entries: &[Entrie
     }
 }
 
-/// Removes the value at `pointer`, if there is one: `serde_json`'s own reader says whether there is, so an item
-/// of an array is named as RFC 6901 names one, which a number's own reading of the last key is not (it takes
-/// `01` and `+1`), and the parent is found by the pointer's own rules.
-fn remove(document: &mut Value, pointer: &str) {
-    if document.pointer(pointer).is_none() {
-        return;
-    }
-    let Some((parent, key)) = pointer.rsplit_once('/') else { return };
-    let key = key.replace("~1", "/").replace("~0", "~");
-    match document.pointer_mut(parent) {
-        Some(Value::Object(entries)) => {
-            entries.remove(&key);
+/// What `named` names in `document`, through the runner's one parser and resolver. The corpus's reader has refused
+/// every pointer that does not parse before any step runs, so none reaches here or [`remove`].
+fn found<'a>(document: &'a mut Value, named: &str) -> Option<&'a mut Value> {
+    pointer::parse(named).ok().and_then(|tokens| pointer::resolve(document, &tokens))
+}
+
+/// Removes the value at `named`, if there is one: the parent is found by the one resolver, and an item of an array
+/// is named by the index RFC 6901 writes, which a number's own reading of the last token is not (it takes `01` and
+/// `+1`).
+fn remove(document: &mut Value, named: &str) {
+    let Ok(tokens) = pointer::parse(named) else { return };
+    let Some((last, parent)) = tokens.split_last() else { return };
+    match pointer::resolve(document, parent) {
+        Some(Value::Object(members)) => {
+            members.remove(last);
         }
         Some(Value::Array(items)) => {
-            if let Some(at) = key.parse::<usize>().ok().filter(|at| *at < items.len()) {
+            if let Some(at) = pointer::index(last).filter(|at| *at < items.len()) {
                 items.remove(at);
             }
         }
@@ -96,7 +100,7 @@ fn differ(ours: &Value, theirs: &Value, at: &str) -> Option<String> {
             if let Some(key) = b.keys().find(|key| !a.contains_key(*key)) {
                 return Some(format!("{}: only the reference has `{key}`", place(at)));
             }
-            a.iter().find_map(|(key, a)| b.get(key).and_then(|b| differ(a, b, &format!("{at}/{}", key.replace('~', "~0").replace('/', "~1")))))
+            a.iter().find_map(|(key, a)| b.get(key).and_then(|b| differ(a, b, &format!("{at}/{}", pointer::token(key)))))
         }
         _ if same(ours, theirs) => None,
         _ => Some(format!("{}: {} against {}", place(at), shown(ours), shown(theirs))),

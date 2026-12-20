@@ -13,7 +13,10 @@ publish.workspace = true
 # and holds an export where a scenario stops it through the engine's own `Exporter` (`src/hold.rs`).
 [dependencies]
 serde.workspace = true
-serde_json.workspace = true
+# Every answer and output the runner judges is read back from printed text. `float_roundtrip` reads each float
+# there to its last bit, as it was printed, where the default reader can be a unit in the last place off, and a
+# value a call takes from an answer would reach the plug-in changed.
+serde_json = { workspace = true, features = ["float_roundtrip"] }
 toml.workspace = true
 tempfile.workspace = true
 craftbridge-process.workspace = true

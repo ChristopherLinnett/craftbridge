@@ -111,7 +111,18 @@ private fun refusedCorpora(): List<Pair<String, String>> =
         corpusOfOneStep().replace("kind = \"request\"\nmethod = \"info\"", "kind = \"frame\"\nformat = \"gif\"\nout = \"a\"") to
             "the runner does not read the frame format `gif`",
         "[[scenario\nid = \"X\"\n" to "the corpus is not TOML",
+        // A pointer RFC 6901 does not allow, wherever the corpus holds one the runner reads, naming the scenario and
+        // where it stands: what a call takes from an answer by, as the table words it, and what an expectation reads.
+        corpusOfOneStep(
+            "from_answer = { at = \"/a~2\" }",
+            step = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"info\"",
+        ) to "X: step 0, call 1: `info`: the parameter \"at\": \"/a~2\" is no RFC 6901 pointer: $ESCAPE",
+        corpusOfOneStep() + "[[scenario.expect]]\nstep = 0\npointer = \"a\"\nlength = 1\n" to
+            "X: the expectation of step 0: \"a\" is no RFC 6901 pointer: it neither is empty nor starts with a slash",
     )
+
+/** Why RFC 6901 refuses a pointer whose `~` is followed by neither `0` nor `1`. */
+private const val ESCAPE = "a ~ in it is followed by neither 0 nor 1"
 
 /** The keys each kind of check has, written in one corpus. */
 private val everyKey =

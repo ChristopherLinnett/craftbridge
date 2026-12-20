@@ -29,6 +29,7 @@ mod hold;
 mod host;
 mod oracle;
 mod plugin;
+mod pointer;
 #[cfg(test)]
 mod testing;
 mod timings;

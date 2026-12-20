@@ -101,19 +101,34 @@ public struct Corpus: Decodable, Sendable {
     }
 
     /// The corpus `text` holds, parsed as TOML, refused for its first call that the reader refuses (see
-    /// `refusal(ofCall:afterRequest:)`).
+    /// `refusal(ofCall:afterRequest:)`), and for the first pointer an expectation reads or a comparison sets aside
+    /// that RFC 6901 does not allow (``JSONValue/pointerTokens(_:)``), each refusal naming its scenario and where in
+    /// it the refused text stands. So no scenario meets a malformed pointer when it runs.
     public init(toml text: String) throws {
-        let scenarios = (try? TOMLTable(source: text).array(forKey: "scenario"))?.tables ?? []
-        for step in scenarios.flatMap({ (try? $0.array(forKey: "step"))?.tables ?? [] }) {
-            let calls = (try? step.array(forKey: "call"))?.tables ?? []
-            for (place, call) in calls.enumerated() {
-                let afterRequest = place > 0 && (try? calls[place - 1].string(forKey: "kind")) == "request"
-                if let line = try refusal(ofCall: call, afterRequest: afterRequest) {
-                    throw RunnerFailure(description: line)
+        for scenario in (try? TOMLTable(source: text).array(forKey: "scenario"))?.tables ?? [] {
+            let id = (try? scenario.string(forKey: "id")) ?? ""
+            for (index, step) in ((try? scenario.array(forKey: "step"))?.tables ?? []).enumerated() {
+                let calls = (try? step.array(forKey: "call"))?.tables ?? []
+                for (place, call) in calls.enumerated() {
+                    let afterRequest = place > 0 && (try? calls[place - 1].string(forKey: "kind")) == "request"
+                    if let line = try refusal(ofCall: call, afterRequest: afterRequest) {
+                        throw RunnerFailure(description: "\(id): step \(index), call \(place): \(line)")
+                    }
                 }
             }
         }
         self = try decoded(Corpus.self, toml: text, of: "the corpus")
+        for scenario in scenarios {
+            let read = scenario.expects.map { ("the expectation of step \($0.step)", $0.pointer) }
+            let setAside = scenario.sames.flatMap { same in
+                same.omit.map { ("the comparison of step \(same.step)", $0) }
+            }
+            for (place, pointer) in read + setAside {
+                if let why = try refusal(ofPointer: pointer) {
+                    throw RunnerFailure(description: "\(scenario.id): \(place): \(why)")
+                }
+            }
+        }
     }
 
     /// The corpus in `file`.
@@ -212,18 +227,39 @@ public struct AnswerCase: Decodable, Sendable {
 ///   scalars is named. The names are read as the file writes them, before anything compares them: TOMLDecoder
 ///   keeps two keys apart by their bytes, where a `String`-keyed dictionary takes two canonically equal names for
 ///   one, the Kelvin sign and `K` among them. A key inside an argument's value is data, and is read as written.
+/// - A pointer it takes from an answer by is one RFC 6901 allows (``JSONValue/pointerTokens(_:)``): the first that
+///   is not, in the order of the names, which are ASCII by then, so TOMLDecoder looks each up by its own bytes.
+///   So no runner meets a malformed pointer when it runs a step, and none reads one as a key that holds its text.
 ///
-/// `from-answer.toml` beside the corpus holds both refusals word for word, the first first.
+/// `from-answer.toml` beside the corpus holds the three refusals word for word, the first first.
 private func refusal(ofCall table: TOMLTable, afterRequest: Bool) throws -> String? {
     let said = (try? table.string(forKey: "kind")) == "frame" ? "frame" : (try? table.string(forKey: "method")) ?? ""
-    if !afterRequest, let taking = try? table.table(forKey: "from_answer"), !taking.keys.isEmpty {
+    let taking = try? table.table(forKey: "from_answer")
+    if !afterRequest, let taking, !taking.keys.isEmpty {
         return "`\(said)`: a call takes from an answer only straight after a request"
     }
     let names = ["params", "from_answer", "files"].flatMap { (try? table.table(forKey: $0))?.keys ?? [] }
-    guard let name = names.filter({ !$0.unicodeScalars.allSatisfy(\.isASCII) }).min(by: inScalarOrder) else {
-        return nil
+    if let name = names.filter({ !$0.unicodeScalars.allSatisfy(\.isASCII) }).min(by: inScalarOrder) {
+        return "`\(said)`: the parameter name \(try literal(name)) is not ASCII"
     }
-    return "`\(said)`: the parameter name \(try literal(name)) is not ASCII"
+    for name in (taking?.keys ?? []).sorted(by: inScalarOrder) {
+        // A value that is no text is refused, by name, when the corpus is decoded.
+        guard let pointer = try? taking?.string(forKey: name), let why = try refusal(ofPointer: pointer) else {
+            continue
+        }
+        return "`\(said)`: the parameter \(try literal(name)): \(why)"
+    }
+    return nil
+}
+
+/// Why RFC 6901 refuses `pointer`, in ``JSONValue/pointerTokens(_:)``'s words, or nil when it allows it.
+private func refusal(ofPointer pointer: String) throws -> String? {
+    do {
+        _ = try JSONValue.pointerTokens(pointer)
+        return nil
+    } catch let refused as RunnerFailure {
+        return refused.description
+    }
 }
 
 extension TOMLArray {

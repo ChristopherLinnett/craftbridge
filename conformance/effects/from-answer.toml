@@ -9,15 +9,18 @@
 #            no request: "frame" or "mcp"), and one of sent (the parameters the call is then sent with) or
 #            fails (the runner's failure, which ends the step)
 #
-# A pointer is read as RFC 6901 reads it: in each key, `~1` is a slash and then `~0` a tilde; a key of an
-# object is any text, digits with a leading zero among them; and an index into an array is `0` or ASCII
-# digits with no leading zero, never with a sign. Once a call takes anything from an answer its parameters
-# must be a table, which is checked before any pointer is read; the parameters are then taken in the order
-# of their names, and the first whose pointer finds nothing fails the step. A failure writes the pointer as
-# a JSON string literal, as serde_json writes one: Swift's JSONEncoder writes the same once it is told to
-# leave a slash as it is, and kotlinx.serialization writes it so.
+# A pointer is read as RFC 6901 reads it, by one parser and one resolver in each runner: in each key, `~1` is
+# a slash and then `~0` a tilde; a key of an object is any text, digits with a leading zero among them; and an
+# index into an array is `0` or ASCII digits with no leading zero, never with a sign. RFC 6901's own examples
+# (its §5) are a case below. A value is carried as the answer holds it, whatever its type and whatever the
+# method reads under that name, which is the engine's to judge, and a number to its last bit, as the answer
+# printed it. Once a call takes anything from an answer its parameters must be a table, which is checked
+# before any pointer is read; the parameters are then taken in the order of their names, and the first whose
+# pointer finds nothing fails the step. A failure writes the pointer as a JSON string literal, as serde_json
+# writes one: Swift's JSONEncoder writes the same once it is told to leave a slash as it is, and
+# kotlinx.serialization writes it so.
 #
-# A runner refuses two things when it reads the corpus, before any call is made, the first of them first.
+# A runner refuses three things when it reads the corpus, before any call is made, the first of them first.
 # A call that takes from an answer and is not straight after a request in its step, as the corpus writes the
 # step (first in it, or after a frame or a line of MCP): `<method>`: a call takes from an answer only straight
 # after a request. So no runner tells at run time which call answered last, and one that leaves a frame or a
@@ -31,7 +34,11 @@
 # names, and is sent as written. An answer's keys are the engine's data too and may be any text: a pointer is
 # read as its Unicode scalars, as serde_json reads it, so a slash or `~1` before a combining mark is still
 # one, and a token names the member whose key has the same scalars, so a composed and a decomposed accent are
-# two keys. A case that turns on which scalars a text holds writes them with TOML's escapes.
+# two keys. And a pointer RFC 6901 does not allow, the first in the order of the names: `<method>`: the
+# parameter "<name>": "<pointer>" is no RFC 6901 pointer: <why>, the why being that it neither is empty nor
+# starts with a slash, or that a ~ in it is followed by neither 0 nor 1. Read as a key instead, such a pointer
+# would name a member that holds its text. A case that turns on which scalars a text holds writes them with
+# TOML's escapes.
 
 [[case]]
 name = "the empty pointer names the whole answer"
@@ -160,10 +167,52 @@ answer = { a = 1 }
 fails = 'the answer before the call holds nothing at "/a/0"'
 
 [[case]]
-name = "a text that does not start with a slash is no pointer"
-call = { kind = "request", method = "exec", from_answer = { at = "a" } }
-answer = { a = 1 }
-fails = 'the answer before the call holds nothing at "a"'
+name = "RFC 6901's own examples (its §5), each naming what the RFC says it names"
+call = { kind = "request", method = "exec", from_answer = { whole = "", foo = "/foo", first = "/foo/0", empty = "/", slash = "/a~1b", percent = "/c%d", caret = "/e^f", bar = "/g|h", backslash = "/i\\j", quote = "/k\"l", space = "/ ", tilde = "/m~0n" } }
+answer = { foo = ["bar", "baz"], "" = 0, "a/b" = 1, "c%d" = 2, "e^f" = 3, "g|h" = 4, "i\\j" = 5, "k\"l" = 6, " " = 7, "m~n" = 8 }
+sent = { whole = { foo = ["bar", "baz"], "" = 0, "a/b" = 1, "c%d" = 2, "e^f" = 3, "g|h" = 4, "i\\j" = 5, "k\"l" = 6, " " = 7, "m~n" = 8 }, foo = ["bar", "baz"], first = "bar", empty = 0, slash = 1, percent = 2, caret = 3, bar = 4, backslash = 5, quote = 6, space = 7, tilde = 8 }
+
+[[case]]
+name = "a text that does not start with a slash is no pointer, and is refused before the answer is read"
+call = { kind = "request", method = "exec", from_answer = { at = "a/b" } }
+answer = { "a/b" = 1, a = { b = 2 } }
+fails = '`exec`: the parameter "at": "a/b" is no RFC 6901 pointer: it neither is empty nor starts with a slash'
+
+[[case]]
+name = "~2 is no escape, and is refused, though the answer holds a key spelt so"
+call = { kind = "request", method = "exec", from_answer = { at = "/a~2" } }
+answer = { "a~2" = 1 }
+fails = '`exec`: the parameter "at": "/a~2" is no RFC 6901 pointer: a ~ in it is followed by neither 0 nor 1'
+
+[[case]]
+name = "a ~ that ends the pointer is no escape, and is refused, though the answer holds a key spelt so"
+call = { kind = "request", method = "exec", from_answer = { at = "/a~" } }
+answer = { "a~" = 1 }
+fails = '`exec`: the parameter "at": "/a~" is no RFC 6901 pointer: a ~ in it is followed by neither 0 nor 1'
+
+[[case]]
+name = "the first malformed pointer in the order of the names is refused"
+call = { kind = "request", method = "exec", from_answer = { b = "/~", a = "x", c = "/ok" } }
+answer = { ok = 1 }
+fails = '`exec`: the parameter "a": "x" is no RFC 6901 pointer: it neither is empty nor starts with a slash'
+
+[[case]]
+name = "a name outside ASCII is refused before a malformed pointer"
+call = { kind = "request", method = "exec", from_answer = { "\u00E9" = "/ok", a = "x" } }
+answer = { ok = 1 }
+fails = "`exec`: the parameter name \"\u00E9\" is not ASCII"
+
+[[case]]
+name = "a value is carried as the answer holds it, whatever the method reads there: the whole of an info answer as props' layer, which the engine refuses"
+call = { kind = "request", method = "props", params = { comp = 1 }, from_answer = { layer = "" } }
+answer = { version = "0.26.0", commands = 769, effects = 308 }
+sent = { comp = 1, layer = { version = "0.26.0", commands = 769, effects = 308 } }
+
+[[case]]
+name = "a number is carried to its last bit: 49771.864470014276, which a float reader that is not correctly rounded reads a unit in the last place lower"
+call = { kind = "request", method = "exec", from_answer = { at = "/t" } }
+answer = { t = 49771.864470014276 }
+sent = { at = 49771.864470014276 }
 
 [[case]]
 name = "a value taken from the answer replaces the parameter written under its name"

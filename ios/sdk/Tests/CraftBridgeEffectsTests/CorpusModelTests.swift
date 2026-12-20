@@ -49,6 +49,8 @@ import Testing
 
     @Test func aKeyOrAKindTheRunnerDoesNotReadIsRefusedNotIgnored() {
         let unread = "the runner does not read the key"
+        let slash = "it neither is empty nor starts with a slash"
+        let escape = "a ~ in it is followed by neither 0 nor 1"
         let refused: [(text: String, why: String)] = [
             (corpus().replacingOccurrences(of: "title =", with: "titel ="), "\(unread) `titel`"),
             (corpus(step: "surplus = 1"), "\(unread) `surplus`"),
@@ -96,6 +98,23 @@ import Testing
                     of: "kind = \"request\"\nmethod = \"info\"",
                     with: #"kind = "frame"\#nformat = "png"\#nout = "a.png"\#nparams = { "\u00E9" = 1 }"#),
                 "`frame`: the parameter name \"\u{e9}\" is not ASCII"
+            ),
+            // A pointer RFC 6901 does not allow, wherever the corpus holds one the runner reads, naming the scenario
+            // and where it stands: what a call takes from an answer by, as the table words it, what an expectation
+            // reads and what a comparison sets aside.
+            (
+                corpus(
+                    #"from_answer = { at = "/a~2" }"#,
+                    step: "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"info\""),
+                "X: step 0, call 1: `info`: the parameter \"at\": \"/a~2\" is no RFC 6901 pointer: \(escape)"
+            ),
+            (
+                corpus() + "[[scenario.expect]]\nstep = 0\npointer = \"a\"\nlength = 1\n",
+                "X: the expectation of step 0: \"a\" is no RFC 6901 pointer: \(slash)"
+            ),
+            (
+                corpus() + "[[scenario.same]]\nkind = \"output\"\nstep = 0\nomit = [\"/ok\", \"/~\"]\n",
+                "X: the comparison of step 0: \"/~\" is no RFC 6901 pointer: \(escape)"
             ),
         ]
         for (text, why) in refused {

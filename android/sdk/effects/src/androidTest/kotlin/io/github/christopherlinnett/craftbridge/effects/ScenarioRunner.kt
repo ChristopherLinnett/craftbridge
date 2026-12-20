@@ -402,7 +402,8 @@ internal class ScenarioRunner(
  * [sent], the parameters of [call], with each parameter its `from_answer` names given the value at its pointer
  * (RFC 6901) of [before], the answer of the request just before it in its step, as `from-answer.toml` beside the
  * corpus says, which every runner's tests hold it to: the parameters must be a table before any pointer is read,
- * and the names are taken in the order of their Unicode scalars. A failure is the runner's own, never the
+ * and the names are taken in the order of their Unicode scalars. Each pointer is read by the one resolver, [valueAt];
+ * the corpus's reader has refused a malformed one before any step runs. A failure is the runner's own, never the
  * plug-in's: the corpus names a value the plug-in did not answer.
  */
 internal fun taking(

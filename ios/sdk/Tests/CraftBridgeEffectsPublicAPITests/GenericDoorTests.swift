@@ -50,6 +50,12 @@ enum Answer: Equatable, Sendable, CustomStringConvertible {
         guard case .reply(let reply) = self else { return nil }
         return reply
     }
+
+    /// Whether the engine refused the call.
+    var isRefusal: Bool {
+        guard case .refused = self else { return false }
+        return true
+    }
 }
 
 /// One call as it was made: the door it goes through, the method it asks, what the corpus's rules name its
@@ -147,30 +153,44 @@ private struct Replay {
     /// declares; what is judged here, on every making, is what that judgement cannot see: the values an
     /// answer gave the call, which exist only once that answer does. A typed call must spell the call as it
     /// was sent exactly when it spells the call the corpus declares, which an issue at `place` records
-    /// otherwise.
+    /// otherwise; but where a typed argument refuses the type of a value the answer gave, which the corpus
+    /// cannot declare and the carry hands on as it is, no typed call spells the call as it was sent, and the
+    /// engine must refuse that value too.
     private func make(_ call: Call, on engine: EffectsEngine, after before: JSONValue?, at place: String)
         async throws -> Made?
     {
         guard let (door, method) = door(of: call), let measuredAs = call.measuredAs,
-            let (answer, spelt) = try await answer(to: call, on: engine, after: before)
+            let (answer, spelt, refusesCarried) = try await answer(to: call, on: engine, after: before)
         else { return nil }
-        let declared = try isSpelt(call)
-        let judged = "a typed call \(declared ? "spells" : "does not spell") the `\(method)` request as declared"
-        #expect(spelt == declared, "\(place): \(judged), and \(spelt ? "spells" : "does not spell") it as it was sent")
+        if refusesCarried {
+            #expect(
+                answer.isRefusal,
+                """
+                \(place): a typed argument of `\(method)` refuses a value the answer before it gave, \
+                so the engine must refuse it too, and it answered \(answer)
+                """)
+        } else {
+            let declared = try isSpelt(call)
+            let judged = "a typed call \(declared ? "spells" : "does not spell") the `\(method)` request as declared"
+            #expect(
+                spelt == declared, "\(place): \(judged), and \(spelt ? "spells" : "does not spell") it as it was sent")
+        }
         return Made(door: door, method: method, measuredAs: measuredAs, typed: spelt && route == .typed, answer: answer)
     }
 
-    /// What `call` answers on `engine` after the call that answered `before`, and whether a typed call spells
-    /// it with the parameters it was sent, which on the typed route is the call that made it; or nil for a call
-    /// that goes through no door.
+    /// What `call` answers on `engine` after the call that answered `before`; whether a typed call spells it with
+    /// the parameters it was sent, which on the typed route is the call that made it; and whether a typed argument
+    /// refuses the type of a value the answer gave it, so that a typed call spells it with each such value standing
+    /// for one of its argument's type and not with the value itself. Nil for a call that goes through no door.
     private func answer(to call: Call, on engine: EffectsEngine, after before: JSONValue?) async throws
-        -> (Answer, spelt: Bool)?
+        -> (Answer, spelt: Bool, refusesCarried: Bool)?
     {
         switch call {
         case .request(let method, let params, let files, nil, let fromAnswer):
             let sent = try Call.parameters(
                 of: method, params, files: files, in: container, taking: fromAnswer, from: before)
             let spelling = typedRequest(method, sent)
+            let refusesCarried = spelling == nil && typedRequest(method, sent, carrying: Set(fromAnswer.keys)) != nil
             let typed = route == .typed ? spelling : nil
             let answer = try await answered {
                 if let typed { return .reply(try await typed(engine)) }
@@ -181,11 +201,12 @@ private struct Replay {
                 }
                 return .reply(try await engine.request(method, try handed(sent)))
             }
-            return (answer, spelling != nil)
+            return (answer, spelling != nil, refusesCarried)
         case .request(let method, let params, let files, let stop?, let fromAnswer):
             let sent = try Call.parameters(
                 of: method, params, files: files, in: container, taking: fromAnswer, from: before)
             let spelling = typedJob(method, sent)
+            let refusesCarried = spelling == nil && typedJob(method, sent, carrying: Set(fromAnswer.keys)) != nil
             let typed = route == .typed ? spelling : nil
             let hearing = Hearing(stop: stop)
             let progress: ProgressHandler = { done, total, _ in hearing.hear(done: done, total: total) }
@@ -202,7 +223,7 @@ private struct Replay {
                 if route == .text { return .reply(try JSONValue(readingJSON: try await job.resultJSON)) }
                 return .reply(try await job.result)
             }
-            return (answer, spelling != nil)
+            return (answer, spelling != nil, refusesCarried)
         case .frame(let params, let format, _):
             let sent = params.replacing(containerMarker, with: container.path(percentEncoded: false))
             let spelling = TypedFrame(sent)
@@ -222,7 +243,8 @@ private struct Replay {
                 return .picture(
                     width: frame.width, height: frame.height, format: "\(frame.format)", bytes: frame.data)
             }
-            return (answer, spelling != nil)
+            // A frame takes nothing from an answer.
+            return (answer, spelling != nil, false)
         case .mcp:
             return nil
         }

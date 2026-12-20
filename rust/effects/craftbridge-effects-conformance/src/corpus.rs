@@ -3,6 +3,7 @@
 //! calls that make the same step on the plug-in), run in order in one scratch folder per side, and what to
 //! check afterwards.
 
+use crate::pointer;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -300,6 +301,18 @@ impl Same {
             Same::Output { step, .. } | Same::Timings { step } => *step,
         }
     }
+
+    /// Every pointer the rule names: what it sets aside, and where it looks for entries and for a document a
+    /// string holds.
+    fn pointers(&self) -> impl Iterator<Item = &str> {
+        let (omit, entries, within): (&[String], &[Entries], &[Within]) = match self {
+            Same::Output { omit, entries, within, .. } => (omit, entries, within),
+            Same::Timings { .. } => (&[], &[], &[]),
+        };
+        let entries = entries.iter().flat_map(|rule| std::iter::once(&rule.pointer).chain(&rule.omit));
+        let within = within.iter().flat_map(|rule| std::iter::once(&rule.pointer).chain(&rule.omit));
+        omit.iter().chain(entries).chain(within).map(String::as_str)
+    }
 }
 
 /// A comparison of two files the steps wrote: `reference` the oracle's, which it is taken to have right, and
@@ -409,10 +422,7 @@ fn scenario_errors(scenario: &Scenario) -> Vec<String> {
                 errors.push(format!("{id}: step {index} cancels at {at}, which must be a fraction of the frames above 0 and up to 1"));
             }
             let before = place.checked_sub(1).and_then(|before| step.calls.get(before));
-            if let Some(refusal) = refused_carry(call, matches!(before, Some(Call::Request { .. }))) {
-                errors.push(format!("{id}: step {index}, call {place}: {refusal}"));
-            }
-            if let Some(refusal) = refused_name(call) {
+            if let Some(refusal) = refusal(call, matches!(before, Some(Call::Request { .. }))) {
                 errors.push(format!("{id}: step {index}, call {place}: {refusal}"));
             }
         }
@@ -429,10 +439,16 @@ fn scenario_errors(scenario: &Scenario) -> Vec<String> {
         if expect.equals.is_some() == expect.length.is_some() {
             errors.push(format!("{id}: the expectation of step {} {} needs exactly one of `equals` and `length`", expect.step, expect.pointer));
         }
+        if let Err(refused) = pointer::parse(&expect.pointer) {
+            errors.push(format!("{id}: the expectation of step {}: {refused}", expect.step));
+        }
     }
     for same in &scenario.sames {
         if !reads(same.step()) {
             errors.push(format!("{id}: a comparison reads step {}, but the scenario has {} steps", same.step(), scenario.steps.len()));
+        }
+        for refused in same.pointers().filter_map(|named| pointer::parse(named).err()) {
+            errors.push(format!("{id}: the comparison of step {}: {refused}", same.step()));
         }
     }
     if (!scenario.sames.is_empty()) && scenario.sides != Sides::Both {
@@ -454,11 +470,18 @@ fn scenario_errors(scenario: &Scenario) -> Vec<String> {
 }
 
 /// Why every runner refuses `call` when it reads the corpus, if it does, where `after_request` says whether the
+/// call just before it in its step, as the corpus writes the step, is a request: the first of [`refused_carry`],
+/// [`refused_name`] and [`refused_pointer`], in that order, which `conformance/effects/from-answer.toml` holds
+/// word for word.
+pub(crate) fn refusal(call: &Call, after_request: bool) -> Option<String> {
+    refused_carry(call, after_request).or_else(|| refused_name(call)).or_else(|| refused_pointer(call))
+}
+
+/// Why every runner refuses `call` when it reads the corpus, if it does, where `after_request` says whether the
 /// call just before it in its step, as the corpus writes the step, is a request: a call takes from an answer only
 /// there. So no runner has to tell at run time which call answered last, and a runner that leaves a frame or a
-/// line of MCP out of a step cannot reach back past it to an older answer. `conformance/effects/from-answer.toml`
-/// holds the refusal word for word.
-pub(crate) fn refused_carry(call: &Call, after_request: bool) -> Option<String> {
+/// line of MCP out of a step cannot reach back past it to an older answer.
+fn refused_carry(call: &Call, after_request: bool) -> Option<String> {
     match call {
         Call::Request { method, from_answer, .. } if !from_answer.is_empty() && !after_request => {
             Some(format!("`{method}`: a call takes from an answer only straight after a request"))
@@ -473,8 +496,8 @@ pub(crate) fn refused_carry(call: &Call, after_request: bool) -> Option<String> 
 /// texts are given as. Two ASCII names are one name only when they are the same text, so no runner's map can take
 /// two of them for one, which a platform that compares text by canonical equivalence would do with two spellings
 /// of one accent. A key inside an argument's value is data, such as a template's control names, and is passed as
-/// written. `conformance/effects/from-answer.toml` holds the refusal word for word.
-pub(crate) fn refused_name(call: &Call) -> Option<String> {
+/// written.
+fn refused_name(call: &Call) -> Option<String> {
     let (said, params, named) = match call {
         Call::Request { method, params, files, from_answer, .. } => (method.as_str(), params, from_answer.keys().chain(files.keys()).collect()),
         Call::Frame { params, .. } => ("frame", params, Vec::new()),
@@ -483,6 +506,17 @@ pub(crate) fn refused_name(call: &Call) -> Option<String> {
     let argued = params.as_object().into_iter().flat_map(serde_json::Map::keys);
     let name = argued.chain::<Vec<&String>>(named).filter(|name| !name.is_ascii()).min()?;
     Some(format!("`{said}`: the parameter name {} is not ASCII", Value::from(name.as_str())))
+}
+
+/// Why every runner refuses `call` when it reads the corpus, if it does: a pointer it takes from an answer by that
+/// RFC 6901 does not allow, as [`pointer::parse`] refuses it, the first in the order of the parameters' names, which
+/// are ASCII by then. So no runner meets a malformed pointer when it runs a step, and none reads one as a key that
+/// happens to hold its text.
+fn refused_pointer(call: &Call) -> Option<String> {
+    let Call::Request { method, from_answer, .. } = call else { return None };
+    from_answer
+        .iter()
+        .find_map(|(name, taken)| pointer::parse(taken).err().map(|refused| format!("`{method}`: the parameter {}: {refused}", Value::from(name.as_str()))))
 }
 
 /// The paths of a call inside the scenario's folder.
@@ -667,12 +701,39 @@ reference_frame = 0
         let refused = |name: &str| format!("T5: step 0, call 0: `info`: the parameter name \"{name}\" is not ASCII");
         assert!(errors(&named("params = { \"\\u00E9\" = 1 }")).contains(&refused("\u{e9}")));
         assert!(!errors(&named("params = { run = { \"\\u00E9\" = 1 } }")).contains("not ASCII"), "a key inside a value is data");
-        assert!(errors(&named("from_answer = { \"\\u212A\" = \"/k\", Z = \"/z\" }")).contains(&refused("\u{212a}")));
+        // A call takes from an answer only after a request, which is refused first.
+        let taking = named("[[scenario.step.call]]\nkind = \"request\"\nmethod = \"info\"\nfrom_answer = { \"\\u212A\" = \"/k\", Z = \"/z\" }");
+        assert!(errors(&taking).contains(&refused("\u{212a}").replace("call 0", "call 1")), "{}", errors(&taking));
         assert!(errors(&named("files = { \"\\uE000\" = \"a.jsonl\", \"\\U00010000\" = \"b.jsonl\" }")).contains(&refused("\u{e000}")));
         let frame =
             GOOD.replace("kind = \"request\"\nmethod = \"info\"\n", "kind = \"frame\"\nformat = \"png\"\nout = \"a.png\"\nparams = { \"\\u00E9\" = 1 }\n");
         assert!(errors(&frame).contains("T5: step 0, call 0: `frame`: the parameter name \"\u{e9}\" is not ASCII"), "{}", errors(&frame));
         assert!(!errors(&named("params = { run = { name = \"\\u00E9\" } }")).contains("not ASCII"), "a value outside ASCII is no name");
+    }
+
+    /// Every pointer the corpus holds is read when the corpus is, and one RFC 6901 does not allow is refused before
+    /// anything runs, naming the scenario and where it stands: what a call takes from an answer by, as the table
+    /// words it, what an expectation reads, and what a comparison sets aside or looks in.
+    #[test]
+    fn a_malformed_pointer_is_refused_when_the_corpus_is_read_naming_the_scenario() {
+        let slash = "is no RFC 6901 pointer: it neither is empty nor starts with a slash";
+        let escape = "is no RFC 6901 pointer: a ~ in it is followed by neither 0 nor 1";
+        let taking = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"exec\"\nfrom_answer = { b = \"/x~2\", a = \"a/b\" }\n";
+        let carried = GOOD.replace("method = \"info\"\n", &format!("method = \"info\"\n{taking}"));
+        assert!(errors(&carried).contains(&format!("T5: step 0, call 1: `exec`: the parameter \"a\": \"a/b\" {slash}")), "{}", errors(&carried));
+        let read = GOOD.replace("pointer = \"/commands\"", "pointer = \"/commands~\"");
+        assert!(errors(&read).contains(&format!("T5: the expectation of step 0: \"/commands~\" {escape}")), "{}", errors(&read));
+        let set_aside = |rule: &str| GOOD.replace("omit = [\"/engine\"]", rule);
+        for (rule, named) in [
+            ("omit = [\"/engine\", \"engine\"]", "\"engine\""),
+            ("entries = [{ pointer = \"list\", key = \"id\", prefix = \"x\", omit = [] }]", "\"list\""),
+            ("entries = [{ pointer = \"\", key = \"id\", prefix = \"x\", omit = [\"on\"] }]", "\"on\""),
+            ("within = [{ pointer = \"text\", omit = [] }]", "\"text\""),
+            ("within = [{ pointer = \"/text\", omit = [\"why\"] }]", "\"why\""),
+        ] {
+            assert!(errors(&set_aside(rule)).contains(&format!("T5: the comparison of step 0: {named} {slash}")), "{rule}: {}", errors(&set_aside(rule)));
+        }
+        assert!(Corpus::parse(&carried.replace("\"/x~2\"", "\"/x~1\"").replace("\"a/b\"", "\"\"")).is_ok(), "well-formed pointers read");
     }
 
     #[test]

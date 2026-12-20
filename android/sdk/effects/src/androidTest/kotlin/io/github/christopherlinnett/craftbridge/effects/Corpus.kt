@@ -305,7 +305,7 @@ private fun decodeHost(value: JSONValue): Host {
 
 private fun decodeStop(value: JSONValue): Stop = Stop(Table(value, setOf("cancel_at")).number("cancel_at"))
 
-/** The call [value] holds, as the model reads it: the step that holds it refuses it as [refusal] says. */
+/** The call [value] holds, as the model reads it: the scenario that holds it refuses it as [refusal] says. */
 private fun decodeCall(value: JSONValue): Call {
     val (kind, table) =
         tableOf(
@@ -352,12 +352,7 @@ private fun decodeStep(value: JSONValue): Step {
     return Step(
         stdin = table.texts("stdin").orEmpty(),
         host = table.value("host")?.let(::decodeHost),
-        calls =
-            table.tables("call", ::decodeCall).also { calls ->
-                calls.forEachIndexed { place, call ->
-                    refusal(call, afterRequest = calls.getOrNull(place - 1) is Call.Request)?.let { throw RunnerFailure(it) }
-                }
-            },
+        calls = table.tables("call", ::decodeCall),
     )
 }
 
@@ -413,25 +408,42 @@ private fun decodeFixture(value: JSONValue): Fixture {
     return Fixture(table.text("from"), table.text("to"), table.flag("names_container") ?: false)
 }
 
+/**
+ * The scenario [value] holds, refused for its first call that [refusal] refuses and for the first pointer an expectation
+ * reads that RFC 6901 does not allow ([pointerTokens]), each refusal naming the scenario and where in it the refused
+ * text stands. So no scenario meets a malformed pointer when it runs.
+ */
 private fun decodeScenario(value: JSONValue): Scenario {
     val table = Table(value, setOf("id", "title", "sides", "fixture", "step", "expect", "same", "compare", "folder"))
-    return Scenario(
-        id = table.text("id"),
-        title = table.text("title"),
-        sides =
-            when (val sides = table.textOrNull("sides") ?: "both") {
-                "both" -> Sides.BOTH
-                "oracle" -> Sides.ORACLE
-                "plugin" -> Sides.PLUGIN
-                else -> throw RunnerFailure("the runner does not read the sides `$sides`")
-            },
-        fixtures = table.tables("fixture", ::decodeFixture),
-        steps = table.tables("step", ::decodeStep),
-        expects = table.tables("expect", ::decodeExpect),
-        sames = table.tables("same", ::decodeSame),
-        compares = table.tables("compare", ::decodeCompare),
-        folders = table.tables("folder", ::decodeFolder),
-    )
+    val scenario =
+        Scenario(
+            id = table.text("id"),
+            title = table.text("title"),
+            sides =
+                when (val sides = table.textOrNull("sides") ?: "both") {
+                    "both" -> Sides.BOTH
+                    "oracle" -> Sides.ORACLE
+                    "plugin" -> Sides.PLUGIN
+                    else -> throw RunnerFailure("the runner does not read the sides `$sides`")
+                },
+            fixtures = table.tables("fixture", ::decodeFixture),
+            steps = table.tables("step", ::decodeStep),
+            expects = table.tables("expect", ::decodeExpect),
+            sames = table.tables("same", ::decodeSame),
+            compares = table.tables("compare", ::decodeCompare),
+            folders = table.tables("folder", ::decodeFolder),
+        )
+    scenario.steps.forEachIndexed { index, step ->
+        step.calls.forEachIndexed { place, call ->
+            refusal(call, afterRequest = step.calls.getOrNull(place - 1) is Call.Request)?.let {
+                throw RunnerFailure("${scenario.id}: step $index, call $place: $it")
+            }
+        }
+    }
+    for (expect in scenario.expects) {
+        pointerRefusal(expect.pointer)?.let { throw RunnerFailure("${scenario.id}: the expectation of step ${expect.step}: $it") }
+    }
+    return scenario
 }
 
 /**
@@ -475,26 +487,52 @@ internal fun corpusOf(text: String): Corpus {
 /** The JSON text of a value, which is how a failure names it. */
 internal val JSONValue.shown: String get() = jsonText(this)
 
-/** The value at [pointer] (RFC 6901), if the document holds one. */
-internal fun JSONValue.valueAt(pointer: String): JSONValue? {
-    if (pointer.isEmpty()) {
-        return this
+/**
+ * The value at [pointer] (RFC 6901), if the document holds one: the one resolver of a pointer the runners here have,
+ * over the tokens [pointerTokens] reads. A member of an object is named by its key, and an item of an array by its
+ * [arrayIndex].
+ *
+ * @throws RunnerFailure for a text that is no pointer, which the corpus's reader refuses before any scenario runs.
+ */
+internal fun JSONValue.valueAt(pointer: String): JSONValue? =
+    pointerTokens(pointer).fold(this as JSONValue?) { found, token ->
+        when (found) {
+            is JSONValue.Object -> found.entries[token]
+            is JSONValue.Array -> arrayIndex(token)?.let { found.values.getOrNull(it) }
+            else -> null
+        }
     }
-    if (!pointer.startsWith("/")) {
-        return null
+
+/**
+ * The reference tokens [pointer] names (RFC 6901), in order, each with its escapes read: the one parser of a pointer the
+ * runners here have. The empty pointer names the whole document and has none; any other starts with a slash, and each
+ * slash begins a token. In a token a `~` stands only in `~0`, a tilde, and `~1`, a slash, so a `~` followed by anything
+ * else or by nothing is refused rather than read as itself, which would let a malformed pointer name a key that holds
+ * that text; `~1` is read before `~0`, as RFC 6901 §4 orders it.
+ *
+ * @throws RunnerFailure naming the pointer and why RFC 6901 refuses it, in the words every runner's reader refuses it with.
+ */
+internal fun pointerTokens(pointer: String): List<String> {
+    if (pointer.isEmpty()) return emptyList()
+
+    fun refused(why: String) = RunnerFailure("${jsonText(JSONValue.Text(pointer))} is no RFC 6901 pointer: $why")
+    if (!pointer.startsWith("/")) throw refused("it neither is empty nor starts with a slash")
+    return pointer.drop(1).split("/").map { token ->
+        if (!token.split("~").drop(1).all { it.startsWith('0') || it.startsWith('1') }) {
+            throw refused("a ~ in it is followed by neither 0 nor 1")
+        }
+        token.replace("~1", "/").replace("~0", "~")
     }
-    var found = this
-    for (token in pointer.drop(1).split("/")) {
-        val key = token.replace("~1", "/").replace("~0", "~")
-        found =
-            when (val here = found) {
-                is JSONValue.Object -> here.entries[key]
-                is JSONValue.Array -> arrayIndex(key)?.let { here.values.getOrNull(it) }
-                else -> null
-            } ?: return null
-    }
-    return found
 }
+
+/** Why RFC 6901 refuses [pointer], in [pointerTokens]' words, or null when it allows it. */
+private fun pointerRefusal(pointer: String): String? =
+    try {
+        pointerTokens(pointer)
+        null
+    } catch (refused: RunnerFailure) {
+        refused.description
+    }
 
 /**
  * The index into an array [token] names (RFC 6901): `0`, or ASCII digits with no leading zero, never with a sign;
@@ -512,8 +550,10 @@ private fun arrayIndex(token: String): Int? =
  * its `files`, whose keys name the parameters the files' texts are given as, the first outside ASCII in the order of
  * its Unicode scalars named. Two ASCII names are one name only when they are the same text, so no runner's map can
  * take two of them for one, which a platform that compares text by canonical equivalence does with two spellings of
- * an accent; a key inside an argument's value is data, and is passed as written. `from-answer.toml` beside the corpus
- * holds both refusals word for word, the first first.
+ * an accent; a key inside an argument's value is data, and is passed as written. And a pointer it takes from an answer
+ * by is one RFC 6901 allows ([pointerTokens]), the first that is not in the order of the names refused, so no runner
+ * meets a malformed pointer when it runs a step, and none reads one as a key that holds its text. `from-answer.toml`
+ * beside the corpus holds the three refusals word for word, the first first.
  */
 private fun refusal(
     call: Call,
@@ -530,7 +570,13 @@ private fun refusal(
     }
     val argued = (params as? JSONValue.Object)?.entries?.keys.orEmpty()
     val name = (named + argued).filter { name -> name.any { it.code > 0x7F } }.minWithOrNull(scalarOrder)
-    return name?.let { "`$said`: the parameter name ${jsonText(JSONValue.Text(it))} is not ASCII" }
+    if (name != null) {
+        return "`$said`: the parameter name ${jsonText(JSONValue.Text(name))} is not ASCII"
+    }
+    val taking = (call as? Call.Request)?.fromAnswer.orEmpty().toSortedMap(scalarOrder)
+    return taking.firstNotNullOfOrNull { (taken, pointer) ->
+        pointerRefusal(pointer)?.let { "`$said`: the parameter ${jsonText(JSONValue.Text(taken))}: $it" }
+    }
 }
 
 /**

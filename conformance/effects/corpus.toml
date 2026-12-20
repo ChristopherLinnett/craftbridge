@@ -25,8 +25,10 @@
 #                            the step, so a call names what that request answered as it answered it, with no
 #                            number copied here; from-answer.toml holds how every runner reads the pointer and
 #                            words what it finds nothing at, case by case, and how every runner refuses a call
-#                            that takes from an answer anywhere but straight after a request, and an argument's
-#                            name outside ASCII, a top key of params, from_answer or files)
+#                            that takes from an answer anywhere but straight after a request, an argument's
+#                            name outside ASCII, a top key of params, from_answer or files, and a pointer RFC
+#                            6901 does not allow, which every runner's reader refuses wherever it reads
+#                            one, naming the scenario, before any scenario runs)
 #                            kind = "frame": params, format = "png" | "rgba8", out
 #                            kind = "mcp": every line of stdin, each reply printed
 #   [[scenario.expect]]      step, output, pointer (RFC 6901), equals or length: a value in a JSON document
@@ -1372,3 +1374,24 @@ from_answer = { comp = "/comp", layer = "/instance" }
 step = 12
 pointer = "/kind"
 equals = "NotFound"
+
+[[scenario]]
+id = "T29"
+title = "a value taken from the answer before a request is sent as that answer holds it, and one its parameter does not take is the engine's to refuse"
+sides = "plugin"
+# The corpus's reader and every runner's carry leave a carried value's type to the engine, which judges a call's
+# parameters as it judges any: the whole of `info`'s answer, an object, given to `props` as its layer is refused
+# as no reference to a layer. The command line has no call that takes from an answer.
+[[scenario.step]]
+[[scenario.step.call]]
+kind = "request"
+method = "info"
+[[scenario.step.call]]
+kind = "request"
+method = "props"
+params = { comp = 1 }
+from_answer = { layer = "" }
+[[scenario.expect]]
+step = 0
+pointer = "/kind"
+equals = "InvalidParams"

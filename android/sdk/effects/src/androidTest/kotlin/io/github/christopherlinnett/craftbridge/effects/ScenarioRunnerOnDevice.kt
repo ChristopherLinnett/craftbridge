@@ -291,9 +291,14 @@ private val answerChecks =
         require(taken.failures.isEmpty() && taken.checks == 1) { "${taken.failures}" }
         val missing = outcomeOf(context, scenarioWith(made + info("/nope")))
         agreed(missing.failures, listOf("step 0: the answer before the call holds nothing at \"/nope\""), "a missing value's failures")
-        // A call that takes from an answer first in its step never runs: the corpus is refused as it is read.
+        // A call that takes from an answer first in its step never runs: the corpus is refused as it is read, naming the
+        // scenario and where the call stands.
         val first = runCatching { scenarioWith(info("")) }.exceptionOrNull() as? RunnerFailure
-        agreed(first?.description, "`exec`: a call takes from an answer only straight after a request", "the first call's refusal")
+        agreed(
+            first?.description,
+            "X: step 0, call 0: `exec`: a call takes from an answer only straight after a request",
+            "the first call's refusal",
+        )
         val listed = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"exec\"\nparams = [1]\nfrom_answer = { params = \"\" }\n"
         val refused = outcomeOf(context, scenarioWith(made + listed))
         agreed(refused.failures, listOf("step 0: `exec`: parameters that take from an answer must be a table"), "a listed call's failures")
