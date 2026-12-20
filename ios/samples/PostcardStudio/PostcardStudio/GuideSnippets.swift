@@ -1,11 +1,12 @@
 // The calls the guides show that Postcard Studio itself never makes: an engine with plug-ins or more fonts, a
-// preview ended, commands sent by their ids, the font listing, an engine ended, and the generic door a binding
-// to another language calls. Every Swift block of the guides is a run of a file this project compiles
-// (`cargo xtask guide-samples`), the app's own calls quoted from the app's own files; these few are compiled
-// into the Debug build alone, which the gate builds as it builds every configuration, so the Release build an
-// app ships holds none of them.
+// preview ended, a preview into a pixel buffer, commands sent by their ids, the font listing, an engine ended,
+// and the generic door a binding to another language calls. Every Swift block of the guides is a run of a file
+// this project compiles (`cargo xtask guide-samples`), the app's own calls quoted from the app's own files; these
+// few are compiled into the Debug build alone, which the gate builds as it builds every configuration, so the
+// Release build an app ships holds none of them.
 
 #if DEBUG
+    import CoreVideo
     import CraftBridge
     import CraftBridgeEffects
     import Foundation
@@ -29,10 +30,47 @@
         try await engine.endPreview()
     }
 
+    /// A pool of the buffers a preview draws into, each the size the app shows the preview at: 32BGRA, over an
+    /// IOSurface the GPU writes, and Metal-compatible.
+    func previewBuffers(width: Int, height: Int) -> CVPixelBufferPool? {
+        let attributes: [CFString: Any] = [
+            kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey: width,
+            kCVPixelBufferHeightKey: height,
+            kCVPixelBufferIOSurfacePropertiesKey: [String: Any](),
+            kCVPixelBufferMetalCompatibilityKey: true,
+        ]
+        var pool: CVPixelBufferPool?
+        CVPixelBufferPoolCreate(kCFAllocatorDefault, nil, attributes as CFDictionary, &pool)
+        return pool
+    }
+
+    /// Draws the frame of `comp` at `time` into a buffer of the pool, and answers the buffer once the frame is in
+    /// it, for the app's compositor: the pool hands out only a buffer nobody holds, so never one the compositor is
+    /// reading. Nothing when the pool has none to give.
+    @MainActor
+    func previewFrame(
+        _ engine: EffectsEngine, _ comp: ItemReference, at time: Duration, from pool: CVPixelBufferPool
+    ) async throws -> CVPixelBuffer? {
+        var buffer: CVPixelBuffer?
+        CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &buffer)
+        guard let buffer else { return nil }
+        try await engine.preview(comp, into: buffer, at: time)
+        return buffer
+    }
+
     /// Where EffectCraft's desktop would run a script, an app runs the engine's calls itself: one command
     /// through `exec`, with its parameters as JSON.
     func addTitle(_ engine: EffectsEngine, to comp: ItemReference, title: String) async throws -> JSONValue {
         try await engine.exec("essential.addText", params: ["comp": comp.jsonValue, "text": .string(title)])
+    }
+
+    /// A title and a caption in `comp`, as two typed steps: `run` and the batch command take the same list.
+    func titleAndCaption(in comp: ItemReference, title: String, caption: String) -> [RunStep] {
+        [
+            EffectsEngine.LayerCommands.newTextStep(text: .string(title), extra: ["comp": comp.jsonValue]),
+            EffectsEngine.LayerCommands.newTextStep(text: .string(caption), extra: ["comp": comp.jsonValue]),
+        ]
     }
 
     /// Several commands in succession, in order: a step that fails stops the run there, and the steps
@@ -43,10 +81,20 @@
         title: String,
         caption: String
     ) async throws -> JSONValue {
-        try await engine.run([
-            ("essential.addText", ["comp": comp.jsonValue, "text": .string(title)]),
-            ("essential.addText", ["comp": comp.jsonValue, "text": .string(caption)]),
-        ])
+        try await engine.run(titleAndCaption(in: comp, title: title, caption: caption))
+    }
+
+    /// The same steps as one undo step, through the engine's batch command.
+    func addTitleAndCaptionAsOneUndoStep(
+        _ engine: EffectsEngine,
+        to comp: ItemReference,
+        title: String,
+        caption: String
+    ) async throws -> JSONValue {
+        try await engine.engine.batchSteps(
+            titleAndCaption(in: comp, title: title, caption: caption),
+            label: "Title and caption"
+        )
     }
 
     /// The faces an app may draw with: the phone's own families and the ones it bundles, and nothing else;

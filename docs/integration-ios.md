@@ -99,6 +99,8 @@ if let layer = previewLayer {
 }
 ```
 
+An app that counts the frames its layer showed, not the frames it asked for, calls `previewShown(_:into:at:turn:)` instead: it draws the same frame and answers `Presented.shown` when the layer took the frame and queued it for display, and `Presented.skipped` when it took none, as with a layer that has no size, or a wait on the platform that gave up after the engine's second. A present waits on the platform for a drawable, and, once it finds the layer resized, for the platform to take the layer's new size, and no longer than that second for either: a present whose configure runs out that second answers `Presented.skipped` — `preview` returns, as for any frame the layer did not take — in place of the `.surfaceChanged` refusal, every present after it answers the same at once until the platform has taken the new size, and the present after that takes a frame as any present does. The answer is the layer's own, and no word from the display stands behind it. `preview` answers nothing and refuses what it always refused.
+
 When the view goes, end the preview, and attach a fresh layer when it comes back. Postcard Studio's one screen never goes, so the call is one of the snippets:
 
 ```swift
@@ -110,7 +112,71 @@ func stopPreview(_ engine: EffectsEngine) async throws {
 
 By default the engine also lets its layer go when the app enters the background, and the next `preview` attaches it again (see [background-exports.md](background-exports.md)).
 
+Every `CraftError.Gpu` a preview's attach or draw throws carries a reason, its `gpuRefusal`, so the app decides what to do next from it alone, never from the words and never by attaching another layer to find out:
+
+| `gpuRefusal` | What happened | What the app does next |
+|---|---|---|
+| `.surfaceChanged` | The layer changed size, and the engine configured its surface again. | Draw again: the next draw goes to the new configuration, though it may be skipped, as any draw may, while the layer is covered or has no size (`previewShown` answers `.skipped`). |
+| `.surfaceLost` | The surface is gone. Metal never reports a layer lost, and the engine keeps its own retain of the layer it draws into, so a layer the app lets go of is still drawn on, unseen, until the preview ends: an iOS preview does not answer this reason. | Attach a new layer. |
+| `.noSurface` | The engine has a device and no layer on it: none was attached, the preview ended, or its attach was refused. | Call `preview` again: it attaches the layer whenever the engine holds none. |
+| `.noDevice` | The engine renders on the CPU: it was started `.cpuOnly`, found no GPU, or gave its GPU up for the background or lost it, the layer going with it. A device is the first thing an attach and a draw need, so both answer this, whether or not a layer was attached before. | Draw frames instead (`frame(params:format:)`). Under the default `BackgroundPolicy.cpuWhenBackgrounded` the engine asks for the GPU again each time the app returns to the foreground, and attaches the layer of the last preview again; nothing asks for it again while the app stays in the foreground. |
+| `.surfaceRefused` | The layer or pixel buffer cannot be previewed on: no surface can be made of the layer, or it offers no format, present mode or alpha mode the attach needs, or the device cannot draw into the buffer. | Attach another layer or buffer, or draw frames instead. |
+| `.deviceError` | The device reported an error while the surface was set up or a frame was acquired, drawn or shown. | Try again: the session is kept. A device that was lost is given up before the engine's next call, and the refusals after it say so. |
+
+Where the next step is to try again, make again the call that was refused: an attach that was refused leaves no surface attached, so attach again before drawing, and a draw that was refused draws again. `preview` does both, since it attaches the layer whenever the engine holds none.
+
 An app that draws the frames into a texture or buffer of its own asks the engine how big to make it: `previewRequest(_:at:width:height:)` takes the box in pixels, the composition (the active one when left out) and the moment, and answers a `PreviewRequest`. Its `request` is the `frame` request that draws the composition with its own alpha, as large as fits the box and never above the composition's own pixels, which `frame(params:format:)` renders; `contentWidth` and `contentHeight` are the composition's pixel size, the size of the texture or buffer to draw it into; and `requestText` is `request` as the JSON text the engine wrote it in, which `frameJSON(params:format:)` takes, and so the same text Android answers for the same composition, moment and box. A box with a side below 1 throws `CraftError.InvalidParams` naming the side, and a composition that is not there throws as `frame` throws it.
+
+### Into a pixel buffer
+
+An app whose own compositor shows the frame, rather than Core Animation — as a binding to another language's interface does, whose texture is a pixel buffer — previews into a `CVPixelBuffer` it owns instead of a layer: `preview(_:into:at:turn:)` and `previewShown(_:into:at:turn:)` take a buffer as they take a layer. The call attaches the buffer and draws the frame into the buffer's memory on the GPU, fitted and centred as on a layer, premultiplied, between transparent bars, and answers once the GPU has written it, which is when the app hands the buffer to its compositor. `previewShown` answers `Presented.shown` once the frame is in the buffer, and `Presented.skipped` when the engine drew no frame at all. The buffer takes the engine's one preview slot from the layer, so the next preview into the layer attaches the layer again rather than draw into the buffer. Unlike a layer, the buffer is attached on every call, even one the engine holds already: the free buffer a pool hands out for the next frame is never the one the engine holds.
+
+The buffer is `kCVPixelFormatType_32BGRA` over an IOSurface. Another format and a buffer with no IOSurface are refused with `CraftError.InvalidParams` naming what each lacks, before the engine is asked. An engine with no device refuses the buffer with `CraftError.Gpu`, as it refuses a layer, and so does one whose device cannot draw into it, a side longer than the device draws or rows Metal cannot address, whose `gpuRefusal` is `.surfaceRefused`. The call writes into the buffer, so name one the compositor is not reading. A pool the app owns gives one, since it hands out only buffers nobody holds any more:
+
+```swift
+func previewBuffers(width: Int, height: Int) -> CVPixelBufferPool? {
+    let attributes: [CFString: Any] = [
+        kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
+        kCVPixelBufferWidthKey: width,
+        kCVPixelBufferHeightKey: height,
+        kCVPixelBufferIOSurfacePropertiesKey: [String: Any](),
+        kCVPixelBufferMetalCompatibilityKey: true,
+    ]
+    var pool: CVPixelBufferPool?
+    CVPixelBufferPoolCreate(kCFAllocatorDefault, nil, attributes as CFDictionary, &pool)
+    return pool
+}
+```
+
+```swift
+@MainActor
+func previewFrame(
+    _ engine: EffectsEngine, _ comp: ItemReference, at time: Duration, from pool: CVPixelBufferPool
+) async throws -> CVPixelBuffer? {
+    var buffer: CVPixelBuffer?
+    CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &buffer)
+    guard let buffer else { return nil }
+    try await engine.preview(comp, into: buffer, at: time)
+    return buffer
+}
+```
+
+The engine holds the buffer it drew into until another is attached, and lets it go once the GPU has finished with it, so it goes back to the pool once the compositor lets go of it too. The engine lets the buffer go as well when it gives the GPU up for the background, as it lets a layer go, and the next preview attaches the buffer it names, so a return from the background asks nothing more of the app. A buffer's attach and presents are refused with the reasons of the table above: with no device, both answer `.noDevice`; with a device and no buffer attached, a present answers `.noSurface`, and a preview into the buffer attaches it again.
+
+A binding to another language, which carries the request a preview draws as the `requestText` that `previewRequest(_:at:width:height:)` answers, hands that text and its buffer to `previewJSON(params:into:turn:)`, or to `previewShownJSON(params:into:turn:)`, which answers `Presented` as `previewShown` does. The text reaches the engine's `present` exactly as written, so a time of 1/24 s draws the frame `frameJSON(params:format:)` renders for the same text, where the typed call's `Duration` is rounded to a whole nanosecond. The buffer is attached, and the frame drawn, in the same turn as the typed calls', and text that is not JSON is the engine's own `CraftError.InvalidParams`, as `frameJSON` throws it.
+
+An app that holds the core `Engine` alone attaches its buffer through a `PreviewTarget` of that engine, the owner of its one preview slot, with `attach(_:turn:)`, and draws each frame into it with `present(params:)`.
+
+### When a preview call waits
+
+The engine runs one call at a time, in the order the calls were made, so a preview call — `preview(_:into:at:turn:)`, `previewShown(_:into:at:turn:)`, their JSON forms `previewJSON(params:into:turn:)` and `previewShownJSON(params:into:turn:)`, and `endPreview(turn:)`, a `PreviewTarget`'s `attach(_:turn:)`, of a layer or of a pixel buffer, and `detach(turn:)` under them, and the engine handle's `attachMetalLayer(_:turn:)`, `attachPixelBuffer(_:turn:)`, `present`, `presentShown`, `detachPreview` and `hasPreviewSurface` — waits:
+
+- behind the call the engine is running when it is made, until that call ends;
+- behind every call made before it that the engine has not run yet;
+- for a long job — `export`, `template.render` or `contentFill.generate`, each a method that reports progress — for the job's whole length, whether the job was running when the call was made or was made before it;
+- behind what was asked before it through the same `EffectsEngine` or `PreviewTarget`: `preview` and `previewShown`, and their JSON forms, each attach and present as one step, which another of them enters only once it has ended, and a `PreviewTarget`'s attaches and endings, and the `BackgroundController`'s suspension and resume of the GPU, which it asks of the target, take turns with one another, so that the layer the target remembers is the one the engine was handed last.
+
+Each takes a `turn` (the handle's own calls in their `WithTurn` forms). `.inOrder`, what a call that names none takes, waits in every one of those cases. `.unlessBusy` waits in the same ones but the job's: once a long job runs ahead of it, the call is answered at the job's next progress report — at most a tenth of a second and the report's own work after the call — with `CraftError.Busy`, whose detail names the job. It does not wait out a job for a call ahead of it through the same `EffectsEngine` or `PreviewTarget` either: while that call has not ended, it asks the engine every tenth of a second whether a job holds it up, so it is answered so within two tenths of a second and the report's own work. A refused engine call ran nothing and leaves nothing queued: a layer or buffer the engine held stays attached, and the app keeps showing its last frame and asks again, in either turn. A preview, `preview` or `previewShown` or a JSON form of either, is an attach then a draw, so a `CraftError.Busy` on its draw leaves its attach in place, and asking again with the same layer or buffer completes the draw. With no job running, a call that does not wait answers exactly as one that waits.
 
 ## Export
 
@@ -158,28 +224,48 @@ func addTitle(_ engine: EffectsEngine, to comp: ItemReference, title: String) as
 ```
 
 ```swift
+func titleAndCaption(in comp: ItemReference, title: String, caption: String) -> [RunStep] {
+    [
+        EffectsEngine.LayerCommands.newTextStep(text: .string(title), extra: ["comp": comp.jsonValue]),
+        EffectsEngine.LayerCommands.newTextStep(text: .string(caption), extra: ["comp": comp.jsonValue]),
+    ]
+}
+
+/// Several commands in succession, in order: a step that fails stops the run there, and the steps
+/// before it keep what they did.
 func addTitleAndCaption(
     _ engine: EffectsEngine,
     to comp: ItemReference,
     title: String,
     caption: String
 ) async throws -> JSONValue {
-    try await engine.run([
-        ("essential.addText", ["comp": comp.jsonValue, "text": .string(title)]),
-        ("essential.addText", ["comp": comp.jsonValue, "text": .string(caption)]),
-    ])
+    try await engine.run(titleAndCaption(in: comp, title: title, caption: caption))
+}
+
+/// The same steps as one undo step, through the engine's batch command.
+func addTitleAndCaptionAsOneUndoStep(
+    _ engine: EffectsEngine,
+    to comp: ItemReference,
+    title: String,
+    caption: String
+) async throws -> JSONValue {
+    try await engine.engine.batchSteps(
+        titleAndCaption(in: comp, title: title, caption: caption),
+        label: "Title and caption"
+    )
 }
 ```
 
-`run` reads every step before it runs the first, so a malformed step anywhere runs none of them; it then runs the steps in order and stops at the first that fails, throwing `CraftError.CommandFailed` naming that step, while the steps before it keep what they did. Values in and out are `JSONValue`, whose cases mirror JSON. The [command reference](generated/commands.md) lists every command with its keys, types and requiredness.
+Each command has a typed step beside its typed call, `EffectsEngine.LayerCommands.newTextStep(...)` for `layer.newText`, which takes the call's own parameters and sends the keys the call sends. `run`, and `batchSteps` of the `engine` namespace, the engine's batch command, take a list of them, which may mix in a `RunStep("command", params:)` for a command no typed step covers. `run` reads every step before it runs the first, so a malformed step anywhere runs none of them; it then runs the steps in order and stops at the first that fails, throwing `CraftError.CommandFailed` naming that step, while the steps before it keep what they did. The batch runs its steps as one undo step. Before it runs, the confined engine checks every step, and refuses the whole batch, running nothing, for a step that writes or reads again the project's own file, or queues a render to an output the engine would derive from where that file sits, as a save that names no path, `file.incrementAndSave`, `file.revert` and a `renderQueue.add` that names no output do (EffectCraft's `crates/automation/src/confine.rs`:334-355 and :413-431 at the pin): such a step runs on its own. A step whose documentation puts it in `run` alone, as `batchStep`'s does, is refused only when the batch reaches it, since the engine runs no batch inside a batch (`crates/engine/src/cmd/batch.rs`:12-14 and :89-91). What a batch that fails puts back, and what it leaves, is in "Opening a project" below. Values in and out are `JSONValue`, whose cases mirror JSON. The [command reference](generated/commands.md) lists every command with its keys, types and requiredness.
 
 ## The generic door, for a binding to another language
 
-The typed calls are what an app uses: `exec`, `run`, `export`, `frame` and the rest name what each request takes, and the compiler checks what the app hands them. Under them sits a generic door of three calls on `EffectsEngine`, which a Swift app has no need of. It is for a binding to another language — a Flutter plugin, for one — which carries every engine call as a method's name with its parameters as JSON text, so that a method the engine gains reaches the other language with no new Swift. Each call has a form in JSON text, which a binding uses, and a form in `JSONValue`, which the typed calls are built on:
+The typed calls are what an app uses: `exec`, `run`, `export`, `frame` and the rest name what each request takes, and the compiler checks what the app hands them. Under them sits a generic door of three calls on `EffectsEngine`, and a buffer preview beside them, which a Swift app has no need of. It is for a binding to another language — a Flutter plugin, for one — which carries every engine call as a method's name with its parameters as JSON text, so that a method the engine gains reaches the other language with no new Swift. Each call has a form in JSON text, which a binding uses, and a form in `JSONValue`, which the typed calls are built on:
 
 - `requestJSON(_:params:)`, and `request(_:_:)` beside it, send one request of the engine's method table and answer its reply;
 - `jobJSON(_:params:progress:)`, and `job(_:_:progress:)`, start a method that reports progress, as `export` does, and answer its `ExportJob` at once;
-- `frameJSON(params:format:)`, and `frame(params:format:)`, render one frame from the `frame` request's own keys and answer its bytes.
+- `frameJSON(params:format:)`, and `frame(params:format:)`, render one frame from the `frame` request's own keys and answer its bytes;
+- `previewJSON(params:into:turn:)` and `previewShownJSON(params:into:turn:)` draw the frame of a `present` request, that request's own keys as JSON text, into a `CVPixelBuffer` ([Into a pixel buffer](#into-a-pixel-buffer)), taking the `turn` the typed calls take ([When a preview call waits](#when-a-preview-call-waits)). They have no `JSONValue` form: the typed `preview(_:into:at:turn:)` and `previewShown(_:into:at:turn:)` are built on them.
 
 The engine answers each method at one of the three alone, so a binding sends a method through the door that answers it: `requestJSON` and `request` refuse a method that reports progress, and `frame`, with `CraftError.Unsupported`, whose words name the methods it does answer, and a job of a method that reports no progress ends in the same refusal. A binding keeps no list of methods for that: each call reaches it through the entry its caller chose by what it wants back, a reply, a job to watch and stop, or a frame, and a method sent through another door, like a method the engine does not have, is refused before anything runs.
 
@@ -230,7 +316,7 @@ An opening checks the project's media before it answers. A project names each of
 
 A call that failed answers unchecked, as does one that replaced the project or saved it with a path after its latest opening (`file.saveAs`, `file.incrementAndSave`, and `file.save` given a `path`, even one naming the file just opened, since no paths are compared), and a `replay` holding a line that expects an error: once the expectation is met, the report answers that line as it answers a command that succeeded (EffectCraft's `crates/engine/src/replay.rs`:471 at the pin), so it never says how the command ended, and such a line runs no check. The app then runs the check itself and waits for it, as an opening does, once the session stands at the open project's own file (below): `try await engine.footage.check(wait: true)`.
 
-After an atomic `engine.batch` fails, the session can stand at a file other than the open project's, until EffectCraft rolls the path back too: the batch restores the project, its history and its state, but not the file the session stands at, which an opening inside it moved (EffectCraft's `crates/engine/src/cmd/batch.rs`:102-109 and `crates/engine/src/lib.rs`:121 at the pin). A footage check looks for the media under the folder of that file, and a save that names no path writes the open project over it, so an app saves the project to its own file, by its path, before it runs one. That save writes the project as the batch restored it, with any edits it held that were not yet saved, to that file; whether to save is the app's choice.
+An `engine.batch` that fails, `batchSteps` among them, puts back the project, its history and its editor state when it is atomic, as it is by default, and nothing else (EffectCraft's `crates/engine/src/cmd/batch.rs`:116-121 at the pin); one that is not atomic keeps the steps before the one that failed. What a step did outside those three stays done until EffectCraft takes it back too. A file a step wrote stays written: a save to a path inside the batch keeps on disk what the batch had made before it saved, which the session no longer holds (`:114-118`). And the session can stand at a file other than the open project's: the batch does not put back the file the session stands at, which an opening inside it moved (`crates/engine/src/lib.rs`:129, which the opening sets at `crates/engine/src/session/edit.rs`:347). A footage check looks for the media under the folder of that file, and a save that names no path writes the open project over it, so an app saves the project to its own file, by its path, before it runs one. That save writes the project as the batch restored it, with any edits it held that were not yet saved, to that file; whether to save is the app's choice.
 
 ## Project identity
 
@@ -252,7 +338,7 @@ Every listing that reaches the app is trimmed this way: `exec`'s, each `run` ste
 
 ## Errors
 
-Everything the engine can refuse you with is a `CraftError`: bad parameters (`InvalidParams`), a command that failed (`CommandFailed`, naming the step of a `run`), a missing item (`NotFound`), something this phone or build cannot do (`Unsupported`), a stopped export (`Cancelled`), disk trouble (`Io`), GPU trouble (`Gpu`), and `Internal` for anything else — never a crash. Each carries the engine's own words as its `errorDescription`. The sample tells a stopped export from a failed one:
+Everything the engine can refuse you with is a `CraftError`: bad parameters (`InvalidParams`), a command that failed (`CommandFailed`, naming the step of a `run`), a missing item (`NotFound`), something this phone or build cannot do (`Unsupported`), a stopped export (`Cancelled`), disk trouble (`Io`), GPU trouble (`Gpu`), a preview call that would not wait for a long job (`Busy`, above), and `Internal` for anything else — never a crash. Each carries the engine's own words as its `errorDescription`. The sample tells a stopped export from a failed one:
 
 ```swift
 } catch CraftError.Cancelled {
@@ -271,6 +357,10 @@ private func describe(_ error: any Error) -> String {
     error.localizedDescription
 }
 ```
+
+## Testing on the host
+
+A binding's tests, or an app's, can hold their code to what the SDK answers with no simulator. The conformance runner's `--answers`, which `tools/answers.sh` builds and a CraftBridge release carries beside its libraries, makes each engine call through the native call `requestJSON` makes and answers it on a line: the reply `requestJSON` returns, or a refusal as the `CraftError` case it throws and that error's `errorDescription`. [conformance/effects/README.md](../conformance/effects/README.md#answering-a-call-as-the-sdks-do) says what each line it reads and writes holds.
 
 ## When the app leaves the foreground
 

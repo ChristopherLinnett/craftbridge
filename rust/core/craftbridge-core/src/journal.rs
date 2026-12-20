@@ -2217,9 +2217,9 @@ mod tests {
     use super::*;
     use crate::app::CraftApp;
     use crate::cancel::CancelToken;
-    use crate::engine::Engine;
+    use crate::engine::{Engine, Message, PreviewTurn};
     use crate::gpu::{GpuChoice, Platform};
-    use crate::testing::{Arrives, DEADLINE, Gate, eventually};
+    use crate::testing::{Arrives, DEADLINE, Gate, Scripted as ScriptedSurface, eventually};
     use serde_json::json;
     use std::sync::Arc;
     use std::sync::mpsc;
@@ -3244,6 +3244,43 @@ mod tests {
         let answered = engine.request_with_progress("export", Value::Null, |_, _, _| {}, &CancelToken::new());
         assert!(matches!(answered, Err(CraftError::Internal { .. })), "{answered:?}");
         assert!(!done.exists(), "a panic left a file it listed as finished");
+        engine.close()?;
+        Ok(())
+    }
+
+    /// A preview attach that asked not to wait, refused as busy at an export's beat, lets go of its maker
+    /// behind its own guard: a maker that panics as it is dropped is the attach's own answer, and the
+    /// export the beat ran inside ends with its own answer and keeps the file it finished.
+    #[test]
+    fn a_refused_attach_whose_maker_panics_as_it_goes_leaves_the_export_and_its_file_alone() -> Test {
+        let sand = Sandbox::new()?;
+        let done = sand.folders.container.join("done.mp4");
+        let written = done.clone();
+        let (finished, reported) = (Arc::new(Gate::default()), Arc::new(Gate::default()));
+        let (at_end, go_on) = (finished.clone(), reported.clone());
+        let script: Script = Box::new(move |on_progress, list_outputs| {
+            list_outputs(std::slice::from_ref(&written))?;
+            fs::write(&written, b"the whole movie").unwrap();
+            at_end.open();
+            // The test hands the engine its attach before this report, whose beat takes it out of the inbox.
+            if !go_on.wait() {
+                return Err(CraftError::internal("the test never let the export report"));
+            }
+            on_progress(1, 1, Some(0.0));
+            Ok(json!({ "done": 1 }))
+        });
+        let engine = Arc::new(sand.start_running(script)?);
+        let exporting = engine.clone();
+        let export = thread::spawn(move || exporting.request_with_progress("export", Value::Null, |_, _, _| {}, &CancelToken::new()));
+        assert!(finished.wait(), "the export never wrote its file");
+        let surface = ScriptedSurface::new((8, 8), []);
+        surface.panic_when_dropped();
+        let attach = engine.submit(Message::preview_attach(surface.maker(), PreviewTurn::UnlessBusy))?;
+        reported.open();
+        let panicked = CraftError::internal("the scripted surface panicked as it was dropped");
+        assert_eq!(attach.within(DEADLINE), Some(Err(panicked)), "the refused attach was not answered with its own maker's panic");
+        assert_eq!(export.join().map_err(|_| "the export's caller panicked")?, Ok(json!({ "done": 1 })), "the export lost its own answer");
+        assert_eq!(fs::read(&done)?, b"the whole movie", "the export's finished file went");
         engine.close()?;
         Ok(())
     }

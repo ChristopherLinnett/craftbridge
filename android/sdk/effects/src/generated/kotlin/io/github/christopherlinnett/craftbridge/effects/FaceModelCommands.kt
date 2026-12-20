@@ -89,4 +89,82 @@ public class FaceModelCommands internal constructor(
             "id" to id.jsonValue,
             "wait" to wait?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Install Face Tracking Model. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
+         *
+         * The engine describes its parameters as: {path: model file, id?, wait?} — verified against the registry's SHA-256
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param path The key `path`: path: model file
+         * @param id The key `id`: id?
+         * @param wait The key `wait`: wait?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun installStep(
+            vararg namedOnly: NamedArguments,
+            path: JSONValue,
+            id: JSONValue? = null,
+            wait: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "face.model.install",
+                extra,
+                "path" to path.jsonValue,
+                "id" to id?.jsonValue,
+                "wait" to wait?.jsonValue,
+            )
+
+        /**
+         * Remove Face Tracking Model. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
+         *
+         * The engine describes its parameters as: {id}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param id The key `id`: id
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun removeStep(
+            vararg namedOnly: NamedArguments,
+            id: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "face.model.remove",
+                extra,
+                "id" to id.jsonValue,
+            )
+
+        /**
+         * Use Face Tracking Model. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
+         *
+         * The engine describes its parameters as: {id: classical|mediapipe-face, wait?} (face tracking uses it; wait: loaded before
+         *  returning)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param id The key `id`: id: classical|mediapipe-face
+         * @param wait The key `wait`: wait?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun selectStep(
+            vararg namedOnly: NamedArguments,
+            id: JSONValue,
+            wait: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "face.model.select",
+                extra,
+                "id" to id.jsonValue,
+                "wait" to wait?.jsonValue,
+            )
+    }
 }

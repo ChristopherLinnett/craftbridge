@@ -61,6 +61,27 @@ extension EffectsEngine.StorageCommands {
         )
     }
 
+    /// Clear Browser Storage. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {what: diskCache|media|projects|autoSaves|all} → {cleared, entries, bytes}
+    ///
+    /// - Parameters:
+    ///   - what: The key `what`: what: diskCache|media|projects|autoSaves|all
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func clearStep(
+        what: ClearWhat,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "storage.clear",
+            [
+                "what": what.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Browser Storage.
     ///
     /// The engine describes its parameters as: {} → {available, backend, usage, quota, persisted, files: {count, bytes, media, projects, autoSaves}, diskCache: {enabled, entries, bytes, maxBytes, hits, misses, writes, evictions}}
@@ -78,6 +99,22 @@ extension EffectsEngine.StorageCommands {
         )
     }
 
+    /// Browser Storage. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {} → {available, backend, usage, quota, persisted, files: {count, bytes, media, projects, autoSaves}, diskCache: {enabled, entries, bytes, maxBytes, hits, misses, writes, evictions}}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func infoStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "storage.info",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Request Persistent Storage.
     ///
     /// The engine describes its parameters as: {} → {requested, persisted}
@@ -89,6 +126,22 @@ extension EffectsEngine.StorageCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "storage.persist",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Request Persistent Storage. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {} → {requested, persisted}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func persistStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "storage.persist",
             [:],
             extra: extra

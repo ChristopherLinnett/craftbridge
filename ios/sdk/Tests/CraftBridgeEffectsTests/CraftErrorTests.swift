@@ -29,10 +29,44 @@ import Testing
             ),
             (.Gpu(detail: "no Metal adapter"), "no Metal adapter"),
             (.Internal(detail: "engine is closed"), "engine is closed"),
+            (.Busy(detail: "the engine is running `export`"), "the engine is running `export`"),
         ]
         for (error, expected) in words {
             #expect(error.errorDescription == expected)
             #expect((error as any Error).localizedDescription == expected)
         }
+    }
+
+    /// Each `Gpu` refusal reads the reason the core reads in its words, one of the six Kotlin's `GpuRefusal`
+    /// holds too, words the core does not know read `deviceError`, and every other case reads none.
+    @Test func eachGpuRefusalReadsTheReasonInItsWords() {
+        let refusals: [(String, GpuRefusal)] = [
+            (
+                "the preview surface changed size or format; it is configured again, so the next frame draws",
+                .surfaceChanged
+            ),
+            ("the preview surface was lost; attach a new surface to preview again", .surfaceLost),
+            ("no surface", .noSurface),
+            ("there is no device to preview on", .noDevice),
+            ("the preview surface does not offer Fifo, only [Mailbox]", .surfaceRefused),
+            ("no Metal adapter", .deviceError),
+        ]
+        for (words, reason) in refusals {
+            #expect(CraftError.Gpu(detail: words).gpuRefusal == reason, "\(words)")
+        }
+        #expect(Set(refusals.map { named($0.1) }).count == 6, "the six reasons are six")
+        #expect(CraftError.NotFound(detail: "no surface").gpuRefusal == nil)
+    }
+}
+
+/// A reason's name, from a `switch` with no `default`: a seventh reason, or one fewer, stops it compiling.
+private func named(_ reason: GpuRefusal) -> String {
+    switch reason {
+    case .surfaceChanged: "surfaceChanged"
+    case .surfaceLost: "surfaceLost"
+    case .noSurface: "noSurface"
+    case .noDevice: "noDevice"
+    case .surfaceRefused: "surfaceRefused"
+    case .deviceError: "deviceError"
     }
 }

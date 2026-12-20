@@ -5,6 +5,7 @@
 // tests, over the boundary's stand-in: the real engine keeps every number as a double and answers no such
 // whole number, and the one number of a real export's report is a measured time.
 
+import CoreVideo
 import CraftBridge
 import CraftBridgeEffects
 import Foundation
@@ -144,5 +145,28 @@ private let notJSONRefusal = CraftError.InvalidParams(detail: "expected ident at
                 expectUnsupported(await #expect(throws: CraftError.self) { try await started.result }, method: "info")
             }
         }
+    }
+
+    /// A binding draws the `requestText` of `previewRequest` into a buffer of its own through both JSON text
+    /// forms, with nothing of the package's own in reach, and hears the engine's refusal of text that is not JSON.
+    @Test @MainActor func aBindingPreviewsRequestTextIntoABufferByBothJSONForms() async throws {
+        let container = scratchFolder("text-preview")
+        defer { try? FileManager.default.removeItem(at: container) }
+        let engine = try await EffectsEngine.start(folders: engineFolders(in: container), gpu: .preferred)
+        _ = try await engine.requestJSON("run", params: makeCard)
+        var made: CVPixelBuffer?
+        let surface: [CFString: Any] = [kCVPixelBufferIOSurfacePropertiesKey: [String: Any]()]
+        CVPixelBufferCreate(kCFAllocatorDefault, 64, 36, kCVPixelFormatType_32BGRA, surface as CFDictionary, &made)
+        let buffer = try #require(made, "Core Video made no buffer")
+        let text = try await engine.previewRequest(width: 64, height: 36).requestText
+
+        try await engine.previewJSON(params: text, into: buffer)
+        let answer: Presented = try await engine.previewShownJSON(params: text, into: buffer)
+        #expect(answer == .shown)
+        await #expect(throws: notJSONRefusal) { try await engine.previewJSON(params: "not json", into: buffer) }
+        await #expect(throws: notJSONRefusal) {
+            _ = try await engine.previewShownJSON(params: "not json", into: buffer)
+        }
+        try await engine.shutDown()
     }
 }

@@ -11,9 +11,12 @@ public final class EffectsEngine: Sendable {
     /// generated namespaces take `engine`.
     let handle: Engine
 
-    /// The layer the engine previews into, attached only when the engine does not hold it already:
-    /// ``preview(_:into:at:)`` goes through it.
+    /// The owner of the engine's one preview slot, which every preview attaches its layer or buffer through.
     let previewTarget: PreviewTarget
+
+    /// The previews of this engine, each attaching its layer or buffer and presenting its frame as one step, and the
+    /// ending of the preview, which gives the surface up between two previews and never inside one.
+    let previewTurns = Turns()
 
     /// What the engine does with the GPU and with a running export when the app leaves the foreground:
     /// the policy ``start(folders:gpu:background:)`` was given, applied for as long as the engine lives.
@@ -31,7 +34,7 @@ public final class EffectsEngine: Sendable {
         handle = engine
         let target = previewTarget ?? PreviewTarget(engine: engine)
         self.previewTarget = target
-        background = BackgroundController(engine: engine, policy: policy, preview: target, host: host)
+        background = BackgroundController(policy: policy, preview: target, host: host)
     }
 
     /// Sends one request of the engine's method table, such as `"exec"`, and returns its reply: the generic

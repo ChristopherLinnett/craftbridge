@@ -159,6 +159,7 @@ fn on_line(error: CraftError, line: usize) -> CraftError {
         CraftError::Io { message } => CraftError::io(at(message)),
         CraftError::Gpu { message } => CraftError::gpu(at(message)),
         CraftError::Internal { message } => CraftError::internal(at(message)),
+        CraftError::Busy { message } => CraftError::busy(at(message)),
         CraftError::CommandFailed { command, message, step } => CraftError::command_failed(command, at(message), step),
         CraftError::Cancelled => CraftError::Cancelled,
     }

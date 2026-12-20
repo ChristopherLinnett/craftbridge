@@ -107,4 +107,67 @@ public class StorageCommands internal constructor(
             "storage.persist",
             extra,
         )
+
+    public companion object {
+        /**
+         * Clear Browser Storage. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
+         *
+         * The engine describes its parameters as: {what: diskCache|media|projects|autoSaves|all} → {cleared, entries, bytes}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param what The key `what`: what: diskCache|media|projects|autoSaves|all
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun clearStep(
+            vararg namedOnly: NamedArguments,
+            what: ClearWhat,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "storage.clear",
+                extra,
+                "what" to what.jsonValue,
+            )
+
+        /**
+         * Browser Storage. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {} → {available, backend, usage, quota, persisted, files: {count, bytes, media,
+         *  projects, autoSaves}, diskCache: {enabled, entries, bytes, maxBytes, hits, misses, writes, evictions}}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun infoStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "storage.info",
+                extra,
+            )
+
+        /**
+         * Request Persistent Storage. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
+         *
+         * The engine describes its parameters as: {} → {requested, persisted}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun persistStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "storage.persist",
+                extra,
+            )
+    }
 }

@@ -113,6 +113,33 @@ extension EffectsEngine.TextCommands {
         )
     }
 
+    /// Add Text Selector. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, animator?: uid|index (1-based; a uid match wins over an index), kind: range|wiggly|expression}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - animator: The key `animator`: animator?: uid|index (1-based; a uid match wins over an index)
+    ///   - kind: The key `kind`: kind: range|wiggly|expression
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func addSelectorStep(
+        layer: JSONValue? = nil,
+        animator: ItemReference? = nil,
+        kind: AddSelectorKind,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "text.addSelector",
+            [
+                "layer": layer?.jsonValue,
+                "animator": animator?.jsonValue,
+                "kind": kind.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Variable Font Axes.
     ///
     /// The engine describes its parameters as: {layer?, axis?: tag|name (omit to list the font's axes), animator?: uid|index (1-based; a uid match wins over an index)}
@@ -141,6 +168,33 @@ extension EffectsEngine.TextCommands {
         )
     }
 
+    /// Variable Font Axes. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, axis?: tag|name (omit to list the font's axes), animator?: uid|index (1-based; a uid match wins over an index)}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - axis: The key `axis`: axis?: tag|name (omit to list the font's axes)
+    ///   - animator: The key `animator`: animator?: uid|index (1-based; a uid match wins over an index)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func animatorFontAxesStep(
+        layer: JSONValue? = nil,
+        axis: JSONValue? = nil,
+        animator: ItemReference? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "text.animatorFontAxes",
+            [
+                "layer": layer?.jsonValue,
+                "axis": axis?.jsonValue,
+                "animator": animator?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Text Animator Properties.
     ///
     /// The engine describes its parameters as: {}
@@ -152,6 +206,22 @@ extension EffectsEngine.TextCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "text.animatorProperties",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Text Animator Properties. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func animatorPropertiesStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "text.animatorProperties",
             [:],
             extra: extra
@@ -180,6 +250,39 @@ extension EffectsEngine.TextCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "text.delete",
+            [
+                "layer": layer?.jsonValue,
+                "direction": direction?.jsonValue,
+                "word": word?.jsonValue,
+                "range": range?.jsonValue,
+                "merge": merge?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Delete Text. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, direction?: backward|forward, word?, range?: [start, end], merge?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - direction: The key `direction`: direction?: backward|forward
+    ///   - word: The key `word`: word?
+    ///   - range: The key `range`: range?: [start, end]
+    ///   - merge: The key `merge`: merge?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func deleteStep(
+        layer: JSONValue? = nil,
+        direction: DeleteDirection? = nil,
+        word: JSONValue? = nil,
+        range: JSONValue? = nil,
+        merge: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "text.delete",
             [
                 "layer": layer?.jsonValue,
@@ -226,6 +329,39 @@ extension EffectsEngine.TextCommands {
         )
     }
 
+    /// Delete Text Around Selection. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, before?, after?, bytes?, merge?} (input-method replacement: the characters before and after the selection are deleted, the selection stays; bytes counts UTF-8 bytes)
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - before: The key `before`: before?
+    ///   - after: The key `after`: after?
+    ///   - bytes: The key `bytes`: bytes?
+    ///   - merge: The key `merge`: merge?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func deleteSurroundingStep(
+        layer: JSONValue? = nil,
+        before: JSONValue? = nil,
+        after: JSONValue? = nil,
+        bytes: JSONValue? = nil,
+        merge: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "text.deleteSurrounding",
+            [
+                "layer": layer?.jsonValue,
+                "before": before?.jsonValue,
+                "after": after?.jsonValue,
+                "bytes": bytes?.jsonValue,
+                "merge": merge?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Edit Text.
     ///
     /// The engine describes its parameters as: {layer?, select?: [anchor, caret]|"none", caret?, created?} → {layer, anchor, caret}
@@ -257,6 +393,36 @@ extension EffectsEngine.TextCommands {
         )
     }
 
+    /// Edit Text. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, select?: [anchor, caret]|"none", caret?, created?} → {layer, anchor, caret}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - select: The key `select`: select?: [anchor, caret]|"none"
+    ///   - caret: The key `caret`: caret?
+    ///   - created: The key `created`: created?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func editStep(
+        layer: JSONValue? = nil,
+        select: JSONValue? = nil,
+        caret: JSONValue? = nil,
+        created: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "text.edit",
+            [
+                "layer": layer?.jsonValue,
+                "select": select?.jsonValue,
+                "caret": caret?.jsonValue,
+                "created": created?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Exit Text Editing.
     ///
     /// The engine describes its parameters as: {}
@@ -268,6 +434,22 @@ extension EffectsEngine.TextCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "text.endEdit",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Exit Text Editing. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func endEditStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "text.endEdit",
             [:],
             extra: extra
@@ -302,6 +484,33 @@ extension EffectsEngine.TextCommands {
         )
     }
 
+    /// OpenType Features. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, font?, style?} → {family, style, features: [tags], options: {smallCaps, superscript, stylisticSets: [n], fractions, …}} (what the font sets with its own glyphs)
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - font: The key `font`: font?
+    ///   - style: The key `style`: style?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func fontFeaturesStep(
+        layer: JSONValue? = nil,
+        font: JSONValue? = nil,
+        style: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "text.fontFeatures",
+            [
+                "layer": layer?.jsonValue,
+                "font": font?.jsonValue,
+                "style": style?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// List Fonts.
     ///
     /// The engine describes its parameters as: {query?, variable?, rescan?} → {count, families: [{family, styles, origin: bundled|system|user, variable, nativeName?}], added} (variable: only variable fonts; rescan picks up fonts installed since launch)
@@ -320,6 +529,33 @@ extension EffectsEngine.TextCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "text.fonts",
+            [
+                "query": query?.jsonValue,
+                "variable": variable?.jsonValue,
+                "rescan": rescan?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// List Fonts. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {query?, variable?, rescan?} → {count, families: [{family, styles, origin: bundled|system|user, variable, nativeName?}], added} (variable: only variable fonts; rescan picks up fonts installed since launch)
+    ///
+    /// - Parameters:
+    ///   - query: The key `query`: query?
+    ///   - variable: The key `variable`: variable?
+    ///   - rescan: The key `rescan`: rescan?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func fontsStep(
+        query: JSONValue? = nil,
+        variable: JSONValue? = nil,
+        rescan: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "text.fonts",
             [
                 "query": query?.jsonValue,
@@ -361,6 +597,36 @@ extension EffectsEngine.TextCommands {
         )
     }
 
+    /// Type Text. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, text, range?: [start, end], merge?} (replaces the selection)
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - text: The key `text`: text
+    ///   - range: The key `range`: range?: [start, end]
+    ///   - merge: The key `merge`: merge?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func insertStep(
+        layer: JSONValue? = nil,
+        text: JSONValue,
+        range: JSONValue? = nil,
+        merge: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "text.insert",
+            [
+                "layer": layer?.jsonValue,
+                "text": text.jsonValue,
+                "range": range?.jsonValue,
+                "merge": merge?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Move Text Caret.
     ///
     /// The engine describes its parameters as: {to: left|right|wordLeft|wordRight|lineStart|lineEnd|up|down|paraStart|paraEnd|start|end, extend?}
@@ -386,6 +652,30 @@ extension EffectsEngine.TextCommands {
         )
     }
 
+    /// Move Text Caret. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {to: left|right|wordLeft|wordRight|lineStart|lineEnd|up|down|paraStart|paraEnd|start|end, extend?}
+    ///
+    /// - Parameters:
+    ///   - to: The key `to`: to: left|right|wordLeft|wordRight|lineStart|lineEnd|up|down|paraStart|paraEnd|start|end
+    ///   - extend: The key `extend`: extend?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func moveCaretStep(
+        to: MoveCaretTo,
+        extend: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "text.moveCaret",
+            [
+                "to": to.jsonValue,
+                "extend": extend?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Text Animation Presets.
     ///
     /// The engine describes its parameters as: {}
@@ -397,6 +687,22 @@ extension EffectsEngine.TextCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "text.presets",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Text Animation Presets. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func presetsStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "text.presets",
             [:],
             extra: extra
@@ -425,6 +731,27 @@ extension EffectsEngine.TextCommands {
         )
     }
 
+    /// Remove All Text Animators. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?}
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func removeAllAnimatorsStep(
+        layers: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "text.removeAllAnimators",
+            [
+                "layers": layers?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Set Text Selection.
     ///
     /// The engine describes its parameters as: {layer?, start, end?} | {anchor, caret} | {select: "all"} (character indices)
@@ -443,6 +770,33 @@ extension EffectsEngine.TextCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "text.setSelection",
+            [
+                "layer": layer?.jsonValue,
+                "start": start.jsonValue,
+                "end": end?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Set Text Selection. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, start, end?} | {anchor, caret} | {select: "all"} (character indices)
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - start: The key `start`: start
+    ///   - end: The key `end`: end?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func setSelectionStep(
+        layer: JSONValue? = nil,
+        start: JSONValue,
+        end: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "text.setSelection",
             [
                 "layer": layer?.jsonValue,

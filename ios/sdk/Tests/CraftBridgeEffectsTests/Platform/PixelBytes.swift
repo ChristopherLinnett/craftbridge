@@ -1,11 +1,12 @@
 // The tests' reads of memory a system call owns, a pixel buffer's rows or one of its pixels and a bitmap
 // context's, as plain bytes, and Apple's own conversion of straight pixels, which writes into the bytes it is
-// handed.
+// handed; and the pixel buffers the tests make, written through their own memory.
 
 import Accelerate
 import CoreGraphics
 import CoreVideo
 import Metal
+import Testing
 
 /// `straight`, `width` by `height` pixels of straight red, green, blue and alpha, as Apple premultiplies them
 /// (`vImagePremultiplyData_RGBA8888`) and orders them for a `kCVPixelFormatType_32BGRA` buffer
@@ -72,4 +73,25 @@ func pixel(of texture: MTLTexture, x: Int, y: Int) -> [UInt8] {
         texture.getBytes(base, bytesPerRow: 4, from: MTLRegionMake2D(x, y, 1, 1), mipmapLevel: 0)
     }
     return bytes
+}
+
+/// A `width` by `height` pixel buffer of `format` that Core Video makes over an IOSurface, or with none when
+/// `surface` is false, holding 9 in every byte, so that what a test reads from it afterwards was written there.
+func pixelBuffer(
+    width: Int, height: Int, format: OSType = kCVPixelFormatType_32BGRA, surface: Bool = true
+) throws -> CVPixelBuffer {
+    let options: [CFString: Any] = surface ? [kCVPixelBufferIOSurfacePropertiesKey: [String: Any]()] : [:]
+    var made: CVPixelBuffer?
+    let created = CVPixelBufferCreate(kCFAllocatorDefault, width, height, format, options as CFDictionary, &made)
+    let buffer = try #require(made, "Core Video made no \(width) by \(height) buffer (CVReturn \(created))")
+    fill(buffer, with: 9)
+    return buffer
+}
+
+/// Writes `byte` into every byte of `buffer`'s memory, the padding that ends each row included.
+func fill(_ buffer: CVPixelBuffer, with byte: UInt8) {
+    CVPixelBufferLockBaseAddress(buffer, [])
+    defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+    guard let base = CVPixelBufferGetBaseAddress(buffer) else { return }
+    base.initializeMemory(as: UInt8.self, repeating: byte, count: CVPixelBufferGetDataSize(buffer))
 }

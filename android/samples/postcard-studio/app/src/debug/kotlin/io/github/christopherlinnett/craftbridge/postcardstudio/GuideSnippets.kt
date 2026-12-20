@@ -10,7 +10,10 @@ import io.github.christopherlinnett.craftbridge.core.Folders
 import io.github.christopherlinnett.craftbridge.core.JSONValue
 import io.github.christopherlinnett.craftbridge.core.jsonValue
 import io.github.christopherlinnett.craftbridge.effects.EffectsEngine
+import io.github.christopherlinnett.craftbridge.effects.LayerCommands
 import io.github.christopherlinnett.craftbridge.effects.RunStep
+import io.github.christopherlinnett.craftbridge.effects.batchSteps
+import io.github.christopherlinnett.craftbridge.effects.engine
 import io.github.christopherlinnett.craftbridge.effects.text
 import java.io.File
 
@@ -32,19 +35,32 @@ suspend fun addTitle(
     title: String,
 ): JSONValue = engine.exec("essential.addText", mapOf("comp" to comp, "text" to title.jsonValue))
 
+/** A title and a caption in [comp], as two typed steps: `run` and the batch command take the same list. */
+fun titleAndCaption(
+    comp: JSONValue,
+    title: String,
+    caption: String,
+): List<RunStep> =
+    listOf(
+        LayerCommands.newTextStep(text = title.jsonValue, extra = mapOf("comp" to comp)),
+        LayerCommands.newTextStep(text = caption.jsonValue, extra = mapOf("comp" to comp)),
+    )
+
 /** Several commands in succession, in order: a step that fails stops the run there, and the steps before it keep what they did. */
 suspend fun addTitleAndCaption(
     engine: EffectsEngine,
     comp: JSONValue,
     title: String,
     caption: String,
-): JSONValue =
-    engine.run(
-        listOf(
-            RunStep(command = "essential.addText", params = mapOf("comp" to comp, "text" to title.jsonValue)),
-            RunStep(command = "essential.addText", params = mapOf("comp" to comp, "text" to caption.jsonValue)),
-        ),
-    )
+): JSONValue = engine.run(titleAndCaption(comp, title, caption))
+
+/** The same steps as one undo step, through the engine's batch command. */
+suspend fun addTitleAndCaptionAsOneUndoStep(
+    engine: EffectsEngine,
+    comp: JSONValue,
+    title: String,
+    caption: String,
+): JSONValue = engine.engine.batchSteps(steps = titleAndCaption(comp, title, caption), label = "Title and caption".jsonValue)
 
 /** The faces an app may draw with: the phone's own font folder, the app's in `Folders.fonts`, and the engine's own. */
 suspend fun faceListing(engine: EffectsEngine): JSONValue = engine.text.fonts()

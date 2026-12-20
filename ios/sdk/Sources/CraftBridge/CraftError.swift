@@ -21,6 +21,18 @@ extension CraftError: LocalizedError {
     public var errorDescription: String? { craftErrorMessage(error: self) }
 }
 
+/// Why a GPU preview refused an attach or a present, which says what the app does next, as the iOS guide's
+/// table does. The type is UniFFI's own, declared in the bindings module, which is no product: the name
+/// here is the one a package outside this one writes it by.
+public typealias GpuRefusal = CraftBridgeFFI.GpuRefusal
+
+extension CraftError {
+    /// Why a GPU preview refused the attach or present that threw this error: the reason the core reads in
+    /// a ``CraftError/Gpu(detail:)``, and `nil` for every other case. A `Gpu` thrown by another call, or
+    /// made by the app itself in words the core does not know, reads ``GpuRefusal/deviceError``.
+    public var gpuRefusal: GpuRefusal? { craftErrorGpuRefusal(error: self) }
+}
+
 extension CraftError {
     /// The project a value holding ids was opened in has been replaced, so those ids now name another
     /// project's items, or nothing: the SDK's own guard answers with this before it sends anything,

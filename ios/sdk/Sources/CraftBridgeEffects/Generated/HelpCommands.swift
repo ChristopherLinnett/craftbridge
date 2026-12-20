@@ -94,6 +94,22 @@ extension EffectsEngine.HelpCommands {
         )
     }
 
+    /// EffectCraft Home Page. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func appPageStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "help.appPage",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Join the ArtCraft Discord.
     ///
     /// The engine describes its parameters as: {}
@@ -105,6 +121,22 @@ extension EffectsEngine.HelpCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "help.discord",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Join the ArtCraft Discord. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func discordStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "help.discord",
             [:],
             extra: extra
@@ -125,6 +157,27 @@ extension EffectsEngine.HelpCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "help.docs",
+            [
+                "page": page?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// EffectCraft Help. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {page?: help|scripting|expressions|effects|agents}
+    ///
+    /// - Parameters:
+    ///   - page: The key `page`: page?: help|scripting|expressions|effects|agents
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func docsStep(
+        page: DocsPage? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "help.docs",
             [
                 "page": page?.jsonValue
@@ -155,6 +208,27 @@ extension EffectsEngine.HelpCommands {
         )
     }
 
+    /// Enable Logging. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {on?}
+    ///
+    /// - Parameters:
+    ///   - on: The key `on`: on?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func enableLoggingStep(
+        on: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "help.enableLogging",
+            [
+                "on": on?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Save Bug Repro.
     ///
     /// The engine describes its parameters as: {path? (default: Repros in the settings folder)} → {path, steps}: the steps since the project was opened, for a bug report (commands and parameters only)
@@ -169,6 +243,27 @@ extension EffectsEngine.HelpCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "help.exportRepro",
+            [
+                "path": path?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Save Bug Repro. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path? (default: Repros in the settings folder)} → {path, steps}: the steps since the project was opened, for a bug report (commands and parameters only)
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path? (default: Repros in the settings folder)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func exportReproStep(
+        path: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "help.exportRepro",
             [
                 "path": path?.jsonValue
@@ -194,6 +289,22 @@ extension EffectsEngine.HelpCommands {
         )
     }
 
+    /// EffectCraft on GitHub. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func githubStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "help.github",
+            [:],
+            extra: extra
+        )
+    }
+
     /// In-App Tutorials.
     ///
     /// The engine describes its parameters as: {} → the Home screen's Learn tab
@@ -205,6 +316,22 @@ extension EffectsEngine.HelpCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "help.inAppTutorials",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// In-App Tutorials. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {} → the Home screen's Learn tab
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func inAppTutorialsStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "help.inAppTutorials",
             [:],
             extra: extra
@@ -228,6 +355,22 @@ extension EffectsEngine.HelpCommands {
         )
     }
 
+    /// Online Tutorials. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func onlineTutorialsStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "help.onlineTutorials",
+            [:],
+            extra: extra
+        )
+    }
+
     /// Provide Feedback.
     ///
     /// The engine describes its parameters as: {}
@@ -239,6 +382,22 @@ extension EffectsEngine.HelpCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "help.reportIssue",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Provide Feedback. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func reportIssueStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "help.reportIssue",
             [:],
             extra: extra
@@ -270,6 +429,30 @@ extension EffectsEngine.HelpCommands {
         )
     }
 
+    /// Other ArtCraft Apps. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {app: photocraft|vectorcraft|filmcraft|lightcraft|pdfcraft|designcraft, kind?: page|github}
+    ///
+    /// - Parameters:
+    ///   - app: The key `app`: app: photocraft|vectorcraft|filmcraft|lightcraft|pdfcraft|designcraft
+    ///   - kind: The key `kind`: kind?: page|github
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func siblingStep(
+        app: SiblingApp,
+        kind: SiblingKind? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "help.sibling",
+            [
+                "app": app.jsonValue,
+                "kind": kind?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// System Information.
     ///
     /// The engine describes its parameters as: {}
@@ -281,6 +464,22 @@ extension EffectsEngine.HelpCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "help.systemInfo",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// System Information. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func systemInfoStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "help.systemInfo",
             [:],
             extra: extra
@@ -309,6 +508,27 @@ extension EffectsEngine.HelpCommands {
         )
     }
 
+    /// System Compatibility Report. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {quiet?}
+    ///
+    /// - Parameters:
+    ///   - quiet: The key `quiet`: quiet?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func systemReportStep(
+        quiet: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "help.systemReport",
+            [
+                "quiet": quiet?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// ArtCraft Website.
     ///
     /// The engine describes its parameters as: {}
@@ -320,6 +540,22 @@ extension EffectsEngine.HelpCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "help.website",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// ArtCraft Website. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func websiteStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "help.website",
             [:],
             extra: extra

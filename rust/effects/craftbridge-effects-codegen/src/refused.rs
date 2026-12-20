@@ -41,6 +41,12 @@
 //!     when it is given a path and `file.newProject` when it is told to start a new one. So no answer
 //!     read here says that every call of a tool is refused, and such a tool is judged as one an app can
 //!     call.
+//!
+//! What the engine's batch command refuses as a step is read the same way, through the batch's own
+//! refusal and never from its list, which EffectCraft keeps private ([`Batch`]). The batch reads a step's
+//! command before the step's parameters, so each command is asked as the one step of a batch on a
+//! throwaway session, with parameters that refer to a step that never ran: a command the batch refuses is
+//! refused by its id, and any other stops at that reference, before it runs.
 
 use effectcraft_automation::confine::Confinement;
 use effectcraft_automation::tools::{self, ToolDef};
@@ -88,6 +94,63 @@ fn args_for(name: &str, bridge_only: bool, descriptor: &Value) -> Result<Value, 
         ));
     }
     Ok(Value::Object(args))
+}
+
+/// The batch command whose refusal of a step [`Batch::refuses`] reads.
+const BATCH: &str = "engine.batch";
+
+/// The parameters each command is asked with as the batch's one step: its first step's result, which no
+/// step has answered when that first step reads it.
+const UNANSWERED: &str = "$1";
+
+/// What the batch answers, built as EffectCraft builds it, when it refuses a step of `id`: the batch
+/// names the step and its command, and the refusal is its own, about the batch.
+pub(crate) fn batch_refusal(id: &str) -> String {
+    batch_answer(id, &format!("`{id}` can't run inside a batch"))
+}
+
+/// What the batch answers when it takes a step of `id` and stops at its parameters, [`UNANSWERED`].
+fn batch_unanswered(id: &str) -> String {
+    batch_answer(id, &format!("`{UNANSWERED}` refers to step 1, but only 0 step(s) ran before"))
+}
+
+/// The batch's failure at its one step, a step of `id`, for `why`, rolled back.
+fn batch_answer(id: &str, why: &str) -> String {
+    format!("step 1 ({id}): invalid parameters for `{BATCH}`: {why}; the batch was rolled back (nothing changed)")
+}
+
+/// The throwaway session the batch is asked on; [`Batch::refuses`] answers per command.
+pub(crate) struct Batch {
+    session: effectcraft_engine::Session,
+}
+
+impl Batch {
+    pub(crate) fn open() -> Self {
+        Batch { session: effectcraft_engine::Session::default() }
+    }
+
+    /// Does the engine's batch refuse a step of the command `id`, whatever the step holds? Only the
+    /// batch's two answers are read: its refusal, and its stop at the step's parameters, which says it
+    /// took the command. Any other answer, a step run among them, fails the reading with what the
+    /// batch said, so a pin that moves the batch's reading of a step is looked at before it is trusted.
+    pub(crate) fn refuses(&mut self, id: &str) -> Result<bool, String> {
+        // Built by hand, not with `json!`, whose expansion unwraps a value it is handed.
+        let step: Map<String, Value> = [("command".to_string(), Value::from(id)), ("params".to_string(), Value::from(UNANSWERED))].into_iter().collect();
+        let steps: Map<String, Value> = [("steps".to_string(), Value::Array(vec![Value::Object(step)]))].into_iter().collect();
+        let answer = self.session.execute_checked(BATCH, Value::Object(steps));
+        batch_refused(id, answer.map_err(|error| error.to_string()))
+    }
+}
+
+/// What the batch's answer to a step of `id` says ([`Batch::refuses`]): its refusal, or its stop at the
+/// step's parameters; any other answer is an error that quotes it.
+fn batch_refused(id: &str, answer: Result<Value, String>) -> Result<bool, String> {
+    match answer {
+        Err(said) if said == batch_refusal(id) => Ok(true),
+        Err(said) if said == batch_unanswered(id) => Ok(false),
+        Err(said) => Err(format!("asked whether `{BATCH}` takes a step of `{id}`, it answered neither its refusal nor the step's parameters: {said}")),
+        Ok(said) => Err(format!("asked whether `{BATCH}` takes a step of `{id}`, it ran the step: {said}")),
+    }
 }
 
 /// The throwaway confined backend the tools are asked on; [`Tools::refused`] answers per tool.
@@ -180,6 +243,36 @@ mod tests {
         let mut tools = Tools::open().unwrap();
         assert!(tools::run(&mut tools.backend, "list_fonts", &bounded_args(tool("list_fonts")).unwrap()).is_err());
         assert_eq!(tools.refused(tool("list_fonts")), Ok(false));
+    }
+
+    /// The batch refuses a batch as its step in the words read here, and takes any other command as far as
+    /// its parameters, which no command reads before the batch has refused or taken it.
+    #[test]
+    fn the_batch_refuses_a_batch_inside_it_and_takes_other_commands() {
+        let mut batch = Batch::open();
+        assert_eq!(batch.refuses("engine.batch"), Ok(true));
+        assert_eq!(batch.refuses("layer.newText"), Ok(false));
+        assert_eq!(batch.refuses("comp.new"), Ok(false));
+        assert!(batch.session.project.items.is_empty(), "a step ran");
+    }
+
+    /// An answer that is neither of the batch's two is no answer: the reading fails with it, naming the
+    /// command, rather than call the command taken or refused — a batch that ran the step, or one whose
+    /// words for either answer moved.
+    #[test]
+    fn an_answer_the_reading_does_not_know_fails_it() {
+        let ran = batch_refused("comp.new", Ok(json!({"steps": 1})));
+        assert_eq!(ran, Err("asked whether `engine.batch` takes a step of `comp.new`, it ran the step: {\"steps\":1}".to_string()));
+        let reworded = batch_refused("engine.batch", Err("`engine.batch` cannot be nested".to_string()));
+        assert_eq!(
+            reworded,
+            Err("asked whether `engine.batch` takes a step of `engine.batch`, it answered neither its refusal nor the step's parameters: `engine.batch` cannot be nested".to_string())
+        );
+        assert_eq!(
+            batch_refused("comp.new", Err(batch_refusal("engine.batch"))).map_err(|_| ()),
+            Err(()),
+            "another command's refusal is no refusal of this one"
+        );
     }
 
     /// The bound holds for every tool of the pin: each can be asked, one that takes an argument and is

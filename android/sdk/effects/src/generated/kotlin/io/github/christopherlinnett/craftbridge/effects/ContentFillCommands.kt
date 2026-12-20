@@ -131,4 +131,44 @@ public class ContentFillCommands internal constructor(
             "referenceLayer" to referenceLayer?.jsonValue,
             "referenceTime" to referenceTime?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Content-Aware Fill Settings. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
+         *
+         * The engine describes its parameters as: {method?: object|surface|edgeBlend, range?: workArea|entire, alphaExpansion? (px),
+         *  lightingCorrection?: none|subtle|moderate|strong, referenceLayer?: layer|null, referenceTime? (s)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param method The key `method`: method?: object|surface|edgeBlend
+         * @param range The key `range`: range?: workArea|entire
+         * @param alphaExpansion The key `alphaExpansion`: alphaExpansion? (px)
+         * @param lightingCorrection The key `lightingCorrection`: lightingCorrection?: none|subtle|moderate|strong
+         * @param referenceLayer The key `referenceLayer`: referenceLayer?: layer|null
+         * @param referenceTime The key `referenceTime`: referenceTime? (s)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun setStep(
+            vararg namedOnly: NamedArguments,
+            method: SetMethod? = null,
+            range: SetRange? = null,
+            alphaExpansion: Double? = null,
+            lightingCorrection: SetLightingCorrection? = null,
+            referenceLayer: JSONValue? = null,
+            referenceTime: Double? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "contentFill.set",
+                extra,
+                "method" to method?.jsonValue,
+                "range" to range?.jsonValue,
+                "alphaExpansion" to alphaExpansion?.jsonValue,
+                "lightingCorrection" to lightingCorrection?.jsonValue,
+                "referenceLayer" to referenceLayer?.jsonValue,
+                "referenceTime" to referenceTime?.jsonValue,
+            )
+    }
 }

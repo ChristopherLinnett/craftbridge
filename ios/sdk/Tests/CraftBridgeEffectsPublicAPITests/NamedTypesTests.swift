@@ -34,7 +34,22 @@ private func json(of report: Recovery) -> JSONValue {
     ]
 }
 
+/// What a binding answers for a preview frame: the word of the layer's own answer.
+private func word(of answer: Presented) -> String {
+    switch answer {
+    case .shown: "shown"
+    case .skipped: "skipped"
+    }
+}
+
 @Suite struct NamedTypesTests {
+    /// A preview's answer is kept and passed on in declarations of a caller's own, a stored answer and a
+    /// function that takes and gives one, as a binding to another language does.
+    @Test func aCallerKeepsAPreviewsAnswerInDeclarationsOfItsOwn() {
+        let last: Presented? = .skipped
+        #expect(last.map(word(of:)) == "skipped" && word(of: .shown) == "shown")
+    }
+
     @Test func aCallerKeepsWhatTheEnginesCallsTakeAndAnswerInDeclarationsOfItsOwn() async throws {
         let container = scratchFolder("named")
         defer { try? FileManager.default.removeItem(at: container) }
