@@ -10,9 +10,9 @@
 #   tools/release.sh --stage          the owner's run: stage the release in the repository itself, at its
 #                                     fetched main's tip, which tags that commit X.Y.Z there, unpushed,
 #                                     and keeps what it staged — the proof repository, the XCFramework
-#                                     zip, the distribution package, the release's AARs and the notes of
-#                                     both releases — in the repository's ignored release/X.Y.Z, for its
-#                                     owner to publish from.
+#                                     zip, the distribution package, the release's AARs and host command
+#                                     line and the notes of both releases — in the repository's ignored
+#                                     release/X.Y.Z, for its owner to publish from.
 #                                     A run names one of the two, so no run tags a repository it was not
 #                                     told to. The run holds the machine's release lock on the repository
 #                                     for its whole life: a release stages one version of one tree once,
@@ -52,11 +52,11 @@
 # release's artifacts stand in that list now: the XCFramework zip with the checksum SwiftPM will verify,
 # and the Swift distribution package written from ios/sdk, which is what an app resolves (D-24); beside
 # them the two release AARs, taken out of the proof repository the run already holds rather than built
-# again, and the notes of the two releases, which say what ships and how large each thing is, what the
-# acceptance phones recorded, and the release's own rows from CHANGELOG.md. Where each of them stands in
-# the run's folder is named once, and the run's last line names them. Every step takes the version from
-# `version`, which one step reads once and no step can change, so a release runs this one script start
-# to finish and no step moves for their coming.
+# again, the host command line a binding's tests record the SDKs' answers with, and the notes of the two
+# releases, which say what ships and how large each thing is, what the acceptance phones recorded, and the
+# release's own rows from CHANGELOG.md. Where each of them stands in the run's folder is named once, and the
+# run's last line names them. Every step takes the version from `version`, which one step reads once and no
+# step can change, so a release runs this one script start to finish and no step moves for their coming.
 #
 # A release's sizes are recorded in its tag, as the tag's message, which the next release reads back:
 # nothing is published yet, so no release stands anywhere but in the repository's tags, and the tag is
@@ -405,9 +405,9 @@ refusing_a_released_version() {
 release_folder="release"
 # Where the folders of the run's artifacts stand, named once here for every later step and for the run's
 # last line. The run's folder is what a staging run keeps, so these names are the release's shape: the
-# proof repository Gradle publishes into, CraftBridge's own release folder — the AARs this release ships,
-# beside the distribution tree — and the two releases' notes beside those. The zip takes its name from the
-# framework the package's manifest declares, so it is named once where that is read
+# proof repository Gradle publishes into, CraftBridge's own release folder — the AARs and the host command
+# line this release ships, beside the distribution tree — and the two releases' notes beside those. The zip
+# takes its name from the framework the package's manifest declares, so it is named once where that is read
 # (building_the_xcframework_zip), and the distribution tree once for the repository it becomes
 # (writing_the_distribution_package).
 proof_repository="$run/maven"
@@ -679,6 +679,24 @@ staging_the_release_aars() {
     naming_an_artifact "$name" "$craftbridge_release/$name" "$coordinate"
     say "the release's $name stands in ${craftbridge_release#"$run/"}: the bytes the proof repository holds, as an app asks for them at $coordinate"
   done <<<"$aars"
+}
+
+# The host command line a binding's tests record what the SDKs answer with, refusals in their kinds
+# (conformance/effects/README.md), built by the tree's own tools/answers.sh: the one build of it, which a
+# binding runs too, so the release ships no bytes another build made. It runs on the kind of machine it was
+# built on, the one the release is staged on, so its name says that machine's target beside the version, and
+# it stands beside the AARs, the copy read back against the bytes it was taken of.
+staging_the_host_answers() {
+  local built host name
+  built="$(with_the_run_temporary bash "$repo/tools/answers.sh")" ||
+    fail "the host command line could not be built from the tree being released"
+  host="$(craftbridge_in "$repo/rust" rustc --print host-tuple)" ||
+    fail "rustc could not name the target the host command line was built for"
+  name="${built##*/}-$version-$host"
+  cp "$built" "$craftbridge_release/$name" || fail "$name could not be copied into ${craftbridge_release#"$run/"}"
+  cmp -s "$built" "$craftbridge_release/$name" || fail "$name is not the copy it was taken of"
+  naming_an_artifact "$name" "$craftbridge_release/$name" "CraftBridge's release $version, for $host"
+  say "the release's $name stands in ${craftbridge_release#"$run/"}: the host command line tools/answers.sh built, for $host"
 }
 
 # The run's own temporary folder, for the tools that leave theirs behind: SwiftPM's commands, the
@@ -1129,7 +1147,7 @@ writing_the_release_notes() {
   )"
   mkdir -p "$notes_folder" || fail "$notes_folder could not be made to write the releases' notes in"
   a_note_in "$notes_craftbridge" "CraftBridge $version" \
-    "This release carries CraftBridge's Android libraries, the AARs below, each at the coordinate it is asked for."
+    "This release carries CraftBridge's Android libraries, the AARs below, each at the coordinate it is asked for, and the host command line a binding's tests record the SDKs' answers with, for the target its name says."
   a_note_in "$notes_distribution" "${distribution_repository##*/} $version" \
     "This release carries the Swift package written from CraftBridge's ios/sdk, and the zip its binary target downloads, at the address and with the checksum below."
   say "the notes of the two releases are written in ${notes_folder#"$run/"}: ${notes_craftbridge#"$run/"} and ${notes_distribution#"$run/"}, each artifact weighed, the baseline of both phones read, and CHANGELOG.md's $changelog_rows rows quoted"
@@ -1188,12 +1206,12 @@ tagging_the_release() {
 }
 
 saying_what_was_staged() {
-  say "every artifact this stage makes reads $version: the crates of rust/Cargo.toml, the AARs the proof repository holds and stand in ${craftbridge_release#"$run/"}, the XCFramework zip and the release url the ${distribution_repository##*/} package names it by, the notes of the two releases, and the tag on the Swift package's source"
+  say "every artifact this stage makes reads $version: the crates of rust/Cargo.toml, the AARs the proof repository holds and stand in ${craftbridge_release#"$run/"} beside the host command line, the XCFramework zip and the release url the ${distribution_repository##*/} package names it by, the notes of the two releases, and the tag on the Swift package's source"
   if [ "$mode" = --dry-run ]; then
-    say "the rehearsal wrote only its own folder, which goes now with its clone, its tag, its zip, its written package, its staged AARs and its notes: nothing of $src was written"
+    say "the rehearsal wrote only its own folder, which goes now with its clone, its tag, its zip, its written package, its staged AARs and host command line and its notes: nothing of $src was written"
   else
     say "the tag $version stands in $src, unpushed: nothing was pushed, no release was made and no package was uploaded, which the owner decides"
-    say "the release stands staged in $staged as the run ends, for its owner to publish from: the ${distribution_repository##*/} tree in ${distribution_tree#"$run/"}, the zip ${zip_name} its release serves at $zip_url, the release's AARs in ${craftbridge_release#"$run/"}, the notes of the two releases in ${notes_craftbridge#"$run/"} and ${notes_distribution#"$run/"}, and the proof repository in ${proof_repository#"$run/"}"
+    say "the release stands staged in $staged as the run ends, for its owner to publish from: the ${distribution_repository##*/} tree in ${distribution_tree#"$run/"}, the zip ${zip_name} its release serves at $zip_url, the release's AARs and host command line in ${craftbridge_release#"$run/"}, the notes of the two releases in ${notes_craftbridge#"$run/"} and ${notes_distribution#"$run/"}, and the proof repository in ${proof_repository#"$run/"}"
   fi
 }
 
@@ -1208,6 +1226,7 @@ reading_the_previous_sizes
 building_the_android_native_libraries
 proving_the_aar_versions
 staging_the_release_aars
+staging_the_host_answers
 building_the_xcframework_zip
 writing_the_distribution_package
 writing_the_release_notes
