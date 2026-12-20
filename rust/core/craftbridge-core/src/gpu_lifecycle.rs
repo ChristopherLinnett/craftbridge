@@ -200,11 +200,12 @@ impl GpuLifecycle {
     }
 
     /// Drop the GPU if the notice of the device the app holds has a report: the first device-lost
-    /// or uncaptured error, which the app's own callbacks wrote there. It runs before every call the
-    /// engine makes on the app, so no call runs on a device that already failed, and the render
-    /// goes to the CPU from then on (plan §17, L7). The GPU goes as [`GpuLifecycle::release`] lets it
-    /// go, and a panic there has no caller to answer: it is caught, the GPU is gone either way, and the
-    /// call that follows runs on the session as the panic left it.
+    /// or uncaptured error, which the app's own callbacks wrote there. It runs before every call and
+    /// every tick the engine makes on the app (the engine's `entered`), so no work of the app runs on
+    /// a device that already failed, and the render goes to the CPU from then on (plan §17, L7). The
+    /// GPU goes as [`GpuLifecycle::release`] lets it go, and a panic there has no caller to answer: it
+    /// is caught, the GPU is gone either way, and the work that follows runs on the session as the
+    /// panic left it.
     pub(crate) fn settle(&mut self, app: &mut dyn CraftApp) {
         if self.held.as_ref().is_some_and(|device| device.device_failure_notifier().failed()) {
             let _ = guarded(|| self.release(app));
@@ -320,7 +321,7 @@ mod tests {
     use crate::gpu::GpuFailure;
     use crate::gpu_refusal::{GpuRefusal, NO_DEVICE};
     use crate::surface::{PreviewTexture, Swapchain};
-    use crate::testing::{Gate, Scripted, maker_that_panics_as_it_goes, refusal, rig, texture};
+    use crate::testing::{Gate, Scripted, eventually, maker_that_panics_as_it_goes, refusal, rig, texture};
     use serde_json::{Value, json};
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -339,6 +340,10 @@ mod tests {
         refuse: AtomicBool,
         panic_on_attach: AtomicBool,
         panic_on_drop_gpu: AtomicBool,
+        /// While set, each tick renders where the app is, as a call does, and logs where it rendered.
+        log_ticks: AtomicBool,
+        /// What each tick answers: whether work runs, so that the engine ticks again at its next beat.
+        running: AtomicBool,
         /// While set, an export stops after its first beat until the test opens `release`, and after
         /// its second until the test opens `finish`, so a test can hand the engine calls mid-export.
         hold_export: AtomicBool,
@@ -367,7 +372,8 @@ mod tests {
 
     /// An app that does what the EffectCraft app does with a device: takes its queue, installs both
     /// failure callbacks into the device's notice, and renders on it while it holds it, submitting
-    /// one batch of GPU work per render and per beat of an export. It answers where it rendered.
+    /// one batch of GPU work per render and per beat of an export. It answers where it rendered. Its
+    /// `fail` call has the device report a failure while the call runs.
     struct Probe {
         shared: Arc<Shared>,
         queue: Option<wgpu::Queue>,
@@ -395,7 +401,18 @@ mod tests {
     impl CraftApp for Probe {
         fn request(&mut self, method: &str, _params: Value) -> Result<Value> {
             self.shared.log(format!("call {method}"));
+            if method == "fail" {
+                assert!(self.shared.notice(0).report("reported while a call runs".to_string()));
+            }
             Ok(if method == "render" { self.render() } else { Value::Null })
+        }
+
+        fn tick(&mut self, _told: &mut dyn FnMut(crate::TaskEvent)) -> bool {
+            if self.shared.log_ticks.load(Ordering::SeqCst) {
+                let rendered = self.render();
+                self.shared.log(format!("tick {}", rendered.as_str().unwrap_or_default()));
+            }
+            self.shared.running.load(Ordering::SeqCst)
         }
 
         fn request_with_progress(
@@ -597,6 +614,42 @@ mod tests {
             expected.extend(logged);
             assert_eq!(shared.events(), expected, "{name}: the GPU is dropped before the call runs");
         }
+    }
+
+    /// A tick enters the app as a call does, so it too never starts on a device that failed: a failure
+    /// reported while a call runs, after the GPU was settled for that call, drops the GPU before the tick
+    /// that follows the call, and one reported while the engine waits for its next beat drops it before
+    /// that beat's tick. Each tick after the drop renders on the CPU.
+    #[test]
+    fn a_failure_drops_the_gpu_before_every_tick() {
+        let (app, shared) = Probe::new();
+        let engine = Engine::start(app, GpuChoice::Preferred).expect("the engine starts");
+        shared.log_ticks.store(true, Ordering::SeqCst);
+        engine.request("fail", json!({})).expect("the call answers");
+        assert_eq!(rendered(&engine), json!("cpu"));
+        let mut expected = vec![attached_host()];
+        expected.extend(["call fail", "drop_gpu", "tick cpu", "call render"].map(String::from));
+        assert_eq!(shared.events().get(..expected.len()), Some(expected.as_slice()), "the tick after the call ran on the failed device");
+
+        let (app, shared) = Probe::new();
+        let engine = Engine::start(app, GpuChoice::Preferred).expect("the engine starts");
+        shared.log_ticks.store(true, Ordering::SeqCst);
+        shared.running.store(true, Ordering::SeqCst);
+        assert_eq!(rendered(&engine), json!("gpu"));
+        let on_the_gpu = |events: &[String]| events.iter().filter(|event| *event == "tick gpu").count();
+        assert!(eventually(|| on_the_gpu(&shared.events()) >= 2), "the engine never ticked on its beat");
+        assert!(shared.notice(0).report("reported between beats".to_string()));
+        // What the app logged from the drop on, once it has dropped the GPU.
+        let since_the_drop = || {
+            let events = shared.events();
+            events.iter().position(|event| event == "drop_gpu").map(|at| events[at..].to_vec())
+        };
+        let ticked_on_the_cpu = || since_the_drop().is_some_and(|after| after.contains(&"tick cpu".to_string()));
+        assert!(eventually(ticked_on_the_cpu), "the beat's tick ran on without the GPU dropped: {:?}", shared.events());
+        shared.running.store(false, Ordering::SeqCst);
+        let after = since_the_drop().unwrap_or_default();
+        assert_eq!(on_the_gpu(&after), 0, "a tick ran on the failed device: {:?}", shared.events());
+        drop(engine);
     }
 
     /// What a test does to the engine while its export is held mid-way, answering the suspend it
