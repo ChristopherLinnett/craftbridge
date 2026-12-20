@@ -92,7 +92,7 @@ fn run_steps(side: &dyn Side, command_line: bool, scenario: &Scenario, folder: &
 }
 
 /// A fixture copied from the corpus's folder into a side's.
-fn place(fixture: &Fixture, corpus: &Path, folder: &Path) -> Result<(), String> {
+pub(crate) fn place(fixture: &Fixture, corpus: &Path, folder: &Path) -> Result<(), String> {
     let (from, to) = (corpus.join(&fixture.from), folder.join(&fixture.to));
     if let Some(parent) = to.parent() {
         std::fs::create_dir_all(parent).map_err(|error| format!("cannot make {}: {error}", parent.display()))?;

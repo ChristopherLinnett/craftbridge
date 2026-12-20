@@ -339,6 +339,10 @@ private func describe(_ error: any Error) -> String {
 }
 ```
 
+## Testing on the host
+
+A binding's tests, or an app's, can hold their code to what the SDK answers with no simulator. The conformance runner's `--answers`, which `tools/answers.sh` builds and a CraftBridge release carries beside its libraries, makes each engine call through the native call `requestJSON` makes and answers it on a line: the reply `requestJSON` returns, or a refusal as the `CraftError` case it throws and that error's `errorDescription`. [conformance/effects/README.md](../conformance/effects/README.md#answering-a-call-as-the-sdks-do) says what each line it reads and writes holds.
+
 ## When the app leaves the foreground
 
 An export longer than a few seconds needs the platform's background machinery. For iOS — continued processing tasks on iOS 26, the engine's own background task on 17–25, and recovery from a kill — read [background-exports.md](background-exports.md).
