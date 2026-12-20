@@ -13,8 +13,8 @@ import os
 /// has entered the background, and ask for it again (``Engine/resumeGpu()``) when it returns and attach the
 /// layer it remembers, since the engine's surface went with its device: each a step of the target's turn, so
 /// neither lands between an attach of the target and what the target remembers of it. Each takes its place, in
-/// the controller's own order and in the target's turn, in the notification's own callback, before any task of
-/// the controller's starts, so a preview made once the notification is out waits for it. Under
+/// the controller's own order and in the target's turn, as one step, in the notification's own callback, before
+/// any task of the controller's starts, so a preview made once the notification is out waits for it. Under
 /// ``BackgroundPolicy/keepGpu`` it does neither.
 ///
 /// **A running export**, whichever policy, whatever folders the engine was started in. An export holds the
@@ -64,6 +64,11 @@ public final class BackgroundController {
     public private(set) var lastFailure: (any Error)?
 
     private let preview: PreviewTarget
+    /// Held while a hand-over takes its two places, so every hand-over takes them in one order, whatever threads
+    /// their callbacks run on: two hand-overs that took them in opposite orders would each wait for the other.
+    private nonisolated let reserving = OSAllocatedUnfairLock()
+    /// What runs between a hand-over's two reservations: nothing, unless a test makes two callbacks meet there.
+    package nonisolated let betweenReservations = OSAllocatedUnfairLock<@Sendable () -> Void>(initialState: {})
     private let host: any BackgroundHost
     private let lifecycle: Lifecycle
     private var running: [ObjectIdentifier: Running] = [:]
@@ -167,10 +172,14 @@ public final class BackgroundController {
     }
 
     /// The places of a GPU hand-over, taken at once, from any thread: in the controller's own line of hand-overs
-    /// and in the preview target's turn. None where the policy hands nothing over.
+    /// and in the preview target's turn, as one step under ``reserving``. None where the policy hands nothing over.
     fileprivate nonisolated func handOverPlace() -> HandOverPlace? {
         guard policy == .cpuWhenBackgrounded else { return nil }
-        return HandOverPlace(controller: transitions.reserve(), target: preview.reservePlace())
+        return reserving.withLock {
+            let controller = transitions.reserve()
+            betweenReservations.withLock { $0 }()
+            return HandOverPlace(controller: controller, target: preview.reservePlace())
+        }
     }
 
     /// ``enteredBackground()`` in the places `place` holds, taken when the app was heard to leave.

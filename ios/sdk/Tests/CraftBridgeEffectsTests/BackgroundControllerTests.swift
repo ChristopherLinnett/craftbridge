@@ -6,6 +6,7 @@ import CraftBridgeFFI
 import Foundation
 import Testing
 import UIKit
+import os
 
 private let entering = UIApplication.didEnterBackgroundNotification
 private let returning = UIApplication.willEnterForegroundNotification
@@ -30,6 +31,22 @@ private func previewing(on host: FakeHost = FakeHost()) -> (engine: EffectsEngin
         fake.holdsPreview = true
     }
     return (EffectsEngine(engine: fake, host: host, previewTarget: target), host, fake)
+}
+
+/// A flag set once, from any thread: whether it was taken already.
+private final class Once: Sendable {
+    private let state = OSAllocatedUnfairLock(initialState: false)
+
+    var taken: Bool { state.withLock { $0 } }
+
+    /// Takes the flag, answering whether this call was the first.
+    func take() -> Bool {
+        state.withLock { taken in
+            let first = !taken
+            taken = true
+            return first
+        }
+    }
 }
 
 /// What the app's own observer of the return starts, and the engine it starts it on.
@@ -144,6 +161,49 @@ private final class Redraw {
         fake.busy = CraftError.Busy(detail: "held")
         _ = turns.reserve()
         #expect(try await turns.attempt(on: .unlessBusy, of: fake) { true })
+    }
+
+    /// Two notifications whose callbacks run at once on two threads, the first held between its two reservations
+    /// while the second takes both of its own, still take both lines in one order: both hand-overs end, and a
+    /// preview made after them is shown. The first is held only for a bound, since a second that waits for it to
+    /// take its pair would otherwise wait on a first that waits for the second.
+    @Test func twoCallbacksAtOnceTakeBothLinesInOneOrder() async throws {
+        let (engine, host, fake) = previewing()
+        let (reached, letGo, firstCall) = (DispatchSemaphore(value: 0), DispatchSemaphore(value: 0), Once())
+        let missedHook = Once()
+        engine.background.betweenReservations.withLock {
+            $0 = {
+                guard firstCall.take() else {
+                    _ = letGo.signal()
+                    return
+                }
+                reached.signal()
+                _ = letGo.wait(timeout: .now() + .milliseconds(500))
+            }
+        }
+        // Sendable, so that the main actor these tests run on is not assumed where the posting threads run them.
+        await withCheckedContinuation { posted in
+            let both = DispatchGroup()
+            DispatchQueue.global().async(group: both) { @Sendable in host.post(entering) }
+            DispatchQueue.global().async(group: both) { @Sendable in
+                // Bounded, so that a first callback that never reaches the hook fails the test below by name
+                // rather than waiting for it for ever: the return is posted either way.
+                if reached.wait(timeout: .now() + .seconds(5)) == .timedOut {
+                    _ = missedHook.take()
+                }
+                host.post(returning)
+            }
+            both.notify(queue: .global()) { @Sendable in posted.resume() }
+        }
+        #expect(!missedHook.taken, "the first callback never reached the hook between its reservations")
+        let ended = Once()
+        Task { @MainActor in
+            await engine.background.settled()
+            _ = ended.take()
+        }
+        try #require(await eventually { ended.taken }, "the two hand-overs wait on each other")
+        #expect(try await engine.previewShown(into: CAMetalLayer()) == .shown)
+        #expect(await fake.asked.all.map(\.method) == ["suspendGpu", "resumeGpu", "present_shown"])
     }
 
     @Test func aCpuNoteAfterTheResumeIsNoFailureAndAttachesNothing() async throws {
