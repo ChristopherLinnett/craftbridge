@@ -4,6 +4,7 @@ use crate::Result;
 use crate::error::CraftError;
 use crate::frames::{FrameBytes, PixelFormat};
 use crate::preview::Surface;
+use crate::tasks::TaskEvent;
 use serde_json::Value;
 use std::path::PathBuf;
 
@@ -161,6 +162,24 @@ pub trait CraftApp: Send {
     /// refused until then. Dropping a GPU the app does not hold is not a failure, so an app with
     /// nothing to drop keeps this default, which does nothing.
     fn drop_gpu(&mut self) {}
+
+    /// Apply the background work that has finished, tell `told` of each task that landed since the last
+    /// tick, once, as the app's own record of it ([`TaskEvent::Landed`]), and answer whether work still runs
+    /// (plan §16). An app whose record of its tasks keeps only its newest tells [`TaskEvent::Missed`] first,
+    /// once, when that record has passed the last one told before this tick could read what came after it.
+    ///
+    /// The engine ticks on its own thread after every call it answers, a long job included once it has ended,
+    /// and, while the last tick answered `true`, at every [`crate::PROGRESS_INTERVAL`] that passes with no
+    /// call; never while a call is being answered. So work that finishes lands within one beat with no call
+    /// from the app, and with none running the engine blocks between calls and ticks nothing. A tick enters
+    /// the app as a call does: a device that failed is dropped before it, and a panic is caught as a call's
+    /// is, the engine ticking again at its next beat. What `told` is told goes to the listener of
+    /// [`crate::Engine::listen_for_tasks`]. An app with no background work keeps this default, which tells of
+    /// nothing and answers that nothing runs.
+    fn tick(&mut self, told: &mut dyn FnMut(TaskEvent)) -> bool {
+        let _ = told;
+        false
+    }
 }
 
 #[cfg(test)]
