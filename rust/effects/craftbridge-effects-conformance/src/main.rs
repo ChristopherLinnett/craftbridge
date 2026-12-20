@@ -6,12 +6,16 @@
 //! ```text
 //! craftbridge-effects-conformance --oracle <effectcraft-cli> [--corpus <corpus.toml>] [--scenario <id>]…
 //! craftbridge-effects-conformance --list [--corpus <corpus.toml>]
+//! craftbridge-effects-conformance --answers
 //! ```
 //!
 //! `tools/oracle.sh` builds the oracle from the pinned official revision. The plug-in runs as this runner
 //! started again for each step (`--plugin-step`, which is not for a person), so both sides are processes
 //! in the one environment `oracle.rs` makes. Exit status: 0 when every scenario passed, 1 when one failed
 //! (each is named), 2 for a bad command line or corpus.
+//!
+//! `--answers` runs no scenario: it answers the engine calls on its input as the SDKs answer them, for a
+//! binding's tests (`answers.rs`; `conformance/effects/README.md` says what each line holds).
 
 // Every line goes through `say!` or `complain!`: `print!`, `dbg!` and their kin panic on a closed pipe,
 // and the runner's output is piped, so a line written any other way would crash it where its reader stops
@@ -21,6 +25,7 @@
 // bodies are held by `tests/closed_pipes.rs`.
 #![forbid(clippy::print_stdout, clippy::print_stderr, clippy::dbg_macro)]
 
+mod answers;
 mod check;
 mod corpus;
 mod documents;
@@ -70,6 +75,8 @@ struct Options {
     list: bool,
     /// The plan of one step the plug-in makes, which is what this process then does (see `plugin.rs`).
     plugin_step: Option<String>,
+    /// Answer the calls on standard input, which is all this process then does (see `answers.rs`).
+    answers: bool,
 }
 
 /// The corpus beside the repository's other platform-independent data: this crate is at
@@ -84,7 +91,7 @@ fn default_corpus() -> PathBuf {
 /// The arguments as the system gives them: a path is any bytes the system allows, and a flag or a scenario
 /// id that is no UTF-8 is an error the runner names, never the panic `std::env::args` would raise.
 fn parse_options(args: impl IntoIterator<Item = OsString>) -> Result<Options, String> {
-    let mut options = Options { oracle: None, corpus: default_corpus(), only: Vec::new(), list: false, plugin_step: None };
+    let mut options = Options { oracle: None, corpus: default_corpus(), only: Vec::new(), list: false, plugin_step: None, answers: false };
     let mut args = args.into_iter();
     while let Some(flag) = args.next() {
         let flag = flag.into_string().map_err(|flag| format!("unknown argument {flag:?}"))?;
@@ -101,10 +108,11 @@ fn parse_options(args: impl IntoIterator<Item = OsString>) -> Result<Options, St
                 let plan = value("the step's calls")?.into_string().map_err(|_| "the step's calls are not UTF-8".to_string())?;
                 options.plugin_step = Some(plan);
             }
+            answers::FLAG => options.answers = true,
             other => return Err(format!("unknown argument {other:?}")),
         }
     }
-    if options.oracle.is_none() && !options.list && options.plugin_step.is_none() {
+    if options.oracle.is_none() && !options.list && options.plugin_step.is_none() && !options.answers {
         return Err("--oracle <effectcraft-cli> is required (tools/oracle.sh builds it from the pin)".to_string());
     }
     Ok(options)
@@ -154,10 +162,31 @@ fn run(options: &Options) -> Result<bool, String> {
 /// output. The step's lines are read from standard input only when a call answers them.
 fn step_host(plan: &str) -> Result<(), String> {
     let stdin = std::io::read_to_string(std::io::stdin()).map_err(|error| format!("cannot read the step's input: {error}"))?;
-    let container = std::env::current_dir().map_err(|error| format!("no working folder: {error}"))?;
     let config = std::env::var_os(oracle::CONFIG_VARIABLE).map(PathBuf::from).ok_or_else(|| format!("{} is not set", oracle::CONFIG_VARIABLE))?;
-    say!("{}", host::run(plan, &stdin, &container, config)?);
+    say!("{}", host::run(plan, &stdin, &working_folder()?, config)?);
     Ok(())
+}
+
+/// Every call on standard input answered on standard output, by an engine whose container is the working
+/// folder, as an app's engine works in the app's own.
+fn answer_calls() -> Result<(), String> {
+    answers::answer_all(std::io::stdin().lock(), &mut std::io::stdout().lock(), &working_folder()?)
+}
+
+/// The folder the process was started in, which is the container of the app it makes.
+fn working_folder() -> Result<PathBuf, String> {
+    std::env::current_dir().map_err(|error| format!("no working folder: {error}"))
+}
+
+/// The status of a mode that does one job: 0 once it is done, and 2 when it could not be, with why said.
+fn done(job: Result<(), String>) -> ExitCode {
+    match job {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            complain!("craftbridge-effects-conformance: {error}");
+            ExitCode::from(2)
+        }
+    }
 }
 
 fn main() -> ExitCode {
@@ -169,13 +198,10 @@ fn main() -> ExitCode {
         }
     };
     if let Some(plan) = &options.plugin_step {
-        return match step_host(plan) {
-            Ok(_) => ExitCode::SUCCESS,
-            Err(error) => {
-                complain!("craftbridge-effects-conformance: {error}");
-                ExitCode::from(2)
-            }
-        };
+        return done(step_host(plan));
+    }
+    if options.answers {
+        return done(answer_calls());
     }
     match run(&options) {
         Ok(true) => ExitCode::SUCCESS,
@@ -208,6 +234,12 @@ mod tests {
         let options = parsed(&["--plugin-step", "{\"host\":{},\"calls\":[]}"]).expect("parses without an oracle");
         assert_eq!(options.plugin_step.as_deref(), Some("{\"host\":{},\"calls\":[]}"));
         assert!(parsed(&["--plugin-step"]).err().is_some_and(|error| error.contains("needs the step's calls")));
+    }
+
+    #[test]
+    fn answering_calls_needs_no_oracle() {
+        assert!(parsed(&["--answers"]).is_ok_and(|options| options.answers && options.oracle.is_none()));
+        assert!(parsed(&["--corpus", "c.toml"]).err().is_some_and(|error| error.contains("--oracle")), "only the flag itself stands in for an oracle");
     }
 
     #[test]

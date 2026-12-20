@@ -8,6 +8,42 @@
     },
     {
       "kind": "function",
+      "name": "attach_metal_layer_slot",
+      "namespace": "craftbridge_core_ffi",
+      "owner": null
+    },
+    {
+      "kind": "function",
+      "name": "attach_metal_layer_with_turn",
+      "namespace": "craftbridge_core_ffi",
+      "owner": null
+    },
+    {
+      "kind": "function",
+      "name": "attach_pixel_buffer",
+      "namespace": "craftbridge_core_ffi",
+      "owner": null
+    },
+    {
+      "kind": "function",
+      "name": "attach_pixel_buffer_slot",
+      "namespace": "craftbridge_core_ffi",
+      "owner": null
+    },
+    {
+      "kind": "function",
+      "name": "attach_pixel_buffer_with_turn",
+      "namespace": "craftbridge_core_ffi",
+      "owner": null
+    },
+    {
+      "kind": "function",
+      "name": "craft_error_gpu_refusal",
+      "namespace": "craftbridge_core_ffi",
+      "owner": null
+    },
+    {
+      "kind": "function",
       "name": "craft_error_message",
       "namespace": "craftbridge_core_ffi",
       "owner": null
@@ -50,13 +86,37 @@
     },
     {
       "kind": "method",
+      "name": "attach_window_slot",
+      "namespace": "craftbridge_core_ffi",
+      "owner": "Engine"
+    },
+    {
+      "kind": "method",
       "name": "attach_window_with_alpha",
       "namespace": "craftbridge_core_ffi",
       "owner": "Engine"
     },
     {
       "kind": "method",
+      "name": "attach_window_with_turn",
+      "namespace": "craftbridge_core_ffi",
+      "owner": "Engine"
+    },
+    {
+      "kind": "method",
       "name": "detach_preview",
+      "namespace": "craftbridge_core_ffi",
+      "owner": "Engine"
+    },
+    {
+      "kind": "method",
+      "name": "detach_preview_slot",
+      "namespace": "craftbridge_core_ffi",
+      "owner": "Engine"
+    },
+    {
+      "kind": "method",
+      "name": "detach_preview_with_turn",
       "namespace": "craftbridge_core_ffi",
       "owner": "Engine"
     },
@@ -74,6 +134,18 @@
     },
     {
       "kind": "method",
+      "name": "has_preview_surface_with_turn",
+      "namespace": "craftbridge_core_ffi",
+      "owner": "Engine"
+    },
+    {
+      "kind": "method",
+      "name": "holds_preview_slot",
+      "namespace": "craftbridge_core_ffi",
+      "owner": "Engine"
+    },
+    {
+      "kind": "method",
       "name": "mcp",
       "namespace": "craftbridge_core_ffi",
       "owner": "Engine"
@@ -86,7 +158,25 @@
     },
     {
       "kind": "method",
+      "name": "present_into",
+      "namespace": "craftbridge_core_ffi",
+      "owner": "Engine"
+    },
+    {
+      "kind": "method",
       "name": "present_shown",
+      "namespace": "craftbridge_core_ffi",
+      "owner": "Engine"
+    },
+    {
+      "kind": "method",
+      "name": "present_shown_with_turn",
+      "namespace": "craftbridge_core_ffi",
+      "owner": "Engine"
+    },
+    {
+      "kind": "method",
+      "name": "present_with_turn",
       "namespace": "craftbridge_core_ffi",
       "owner": "Engine"
     },

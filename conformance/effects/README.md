@@ -13,3 +13,24 @@ tools/ci.sh conformance
 ```
 
 `baseline.toml` is not part of the corpus: it is the per-device baseline of the running example (plan §9, §29, V5). It defines what the Swift real-app test (`RealAppBaselineTests`) and the Kotlin instrumented check (`BaselineOnDevice`) measure, the names of their figures (the costs a release is flagged on, on every platform but those a figure's `unheld_on` names, and the conditions each run was made under, each marked by a `condition` that says what a run must read of it for a release to be compared on that run) and the one line each prints (the figures, then every warm preview repeat), how a release is compared with the record, and it holds the record of those figures on each acceptance phone, which the release script reads, beside the figures the owner measured of a release, which `cargo xtask release-figures add` writes from each run's output and `cargo xtask release-figures judge` judges by that same rule. The Swift tests check that a record is complete (`BaselineTests`). The measurement is only a baseline when it ran alone, in an app of its own, on a quiet phone, so the Swift test runs only on the device runner or where `CRAFTBRIDGE_BASELINE=1` in its environment asks for it (`TEST_RUNNER_CRAFTBRIDGE_BASELINE=1` through `xcodebuild test`), and never beside the gate's other suites.
+
+## Answering a call as the SDKs do
+
+`craftbridge-effects-conformance --answers` answers engine calls on the host as the SDKs answer them, so a binding's tests can hold its code to what the SDKs answer, refusals in their kinds, with no device. `tools/answers.sh` builds it and prints its path, and a release carries that build beside the libraries.
+
+It starts the engine an app starts, through `start_effects_engine` as both SDKs start theirs, with the folder it is started in as the container and every working folder inside it, rendering on the CPU, with plug-ins off. It reads calls on standard input, one a line: a method of the engine's request table, a space, and the parameters as JSON text on the rest of the line, which reach the SDKs' request door (`EffectsEngine.requestJSON` in Swift, `Engine.request` in Kotlin) as written. It answers each call on one line of standard output before it reads the next, as that door answers it:
+
+- a reply is the JSON text the door returns;
+- a refusal is `{"refused":{"kind":…,"message":…}}`: `kind` is the name of the refusal's row of the mapping table, the name of Swift's `CraftError` case (Kotlin's exception for the row is that name and `Exception`, and `InternalErrorException` for `Internal`), and `message` is the sentence both SDKs give the refusal, Swift's `errorDescription` and Kotlin's `message`.
+
+Every call is made on the one engine, so a call meets what the calls before it made. A method the request door does not answer, `export` among them, is refused as the door refuses it. When its input ends the engine shuts down and the runner ends with 0; whatever stops it answering, an engine that does not start or shut down, a call it cannot read or an answer it cannot write, ends it with 2, the reason on standard error.
+
+```sh
+answers="$(tools/answers.sh)"
+cd "$(mktemp -d)" && printf '%s\n' 'run {"steps":[{"command":"comp.new"}]}' 'exec {"command":"comp.info","params":{"comp":9}}' | "$answers" --answers
+```
+
+```text
+[{"command":"comp.new","result":{"comp":1}}]
+{"refused":{"kind":"NotFound","message":"no composition 9"}}
+```

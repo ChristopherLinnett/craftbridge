@@ -8,9 +8,11 @@ import os
 /// Applies a ``BackgroundPolicy`` to one engine for the life of the app, and sees to every export that is
 /// running when the app leaves the foreground.
 ///
-/// **The GPU.** Under ``BackgroundPolicy/cpuWhenBackgrounded`` the controller calls ``Engine/suspendGpu()``
-/// once the app has entered the background and ``Engine/resumeGpu()`` when it returns, and then attaches
-/// the layer of a ``PreviewTarget`` again, since the engine's surface went with its device. Under
+/// **The GPU.** Under ``BackgroundPolicy/cpuWhenBackgrounded`` the controller has the engine's
+/// ``PreviewTarget``, the owner of its one preview slot, give the GPU up (``Engine/suspendGpu()``) once the app
+/// has entered the background, and ask for it again (``Engine/resumeGpu()``) when it returns and attach the
+/// layer it remembers, since the engine's surface went with its device: each a step of the target's turn, so
+/// neither lands between an attach of the target and what the target remembers of it. Under
 /// ``BackgroundPolicy/keepGpu`` it does neither.
 ///
 /// **A running export**, whichever policy, whatever folders the engine was started in. An export holds the
@@ -59,7 +61,6 @@ public final class BackgroundController {
     /// one went through.
     public private(set) var lastFailure: (any Error)?
 
-    private let engine: Engine
     private let preview: PreviewTarget
     private let host: any BackgroundHost
     private let lifecycle: Lifecycle
@@ -74,16 +75,14 @@ public final class BackgroundController {
         var systemHeld = false
     }
 
-    /// Applies `policy` to `engine` from now on: it listens for the app entering the background and
-    /// returning to the foreground. `preview` is the target whose layer is attached again after the GPU
-    /// came back.
+    /// Applies `policy` from now on to the engine `preview` previews: it listens for the app entering the
+    /// background and returning to the foreground. `preview`, the owner of the engine's preview slot, is what
+    /// gives the GPU up and asks for it again, and attaches its layer again after the GPU came back.
     package nonisolated init(
-        engine: Engine,
         policy: BackgroundPolicy = .default,
         preview: PreviewTarget,
         host: any BackgroundHost = UIKitHost()
     ) {
-        self.engine = engine
         self.policy = policy
         self.preview = preview
         self.host = host
@@ -158,20 +157,14 @@ public final class BackgroundController {
     package func enteredBackground() async {
         holdExports()
         guard policy == .cpuWhenBackgrounded else { return }
-        await next { try await $0.engine.suspendGpu() }
+        await next { try await $0.preview.suspendGpu() }
     }
 
     /// What the app returning to the foreground asks of the controller: a device again, and the layer
     /// back on it.
     package func returnedToForeground() async {
         guard policy == .cpuWhenBackgrounded else { return }
-        await next {
-            // Nil says the engine holds a device; the note says why it renders on the CPU, which is no
-            // failure and leaves nothing to attach a layer to.
-            if try await $0.engine.resumeGpu() == nil {
-                try await $0.preview.reattach()
-            }
-        }
+        await next { _ = try await $0.preview.resumeGpu() }
     }
 
     private func begin(for key: ObjectIdentifier) -> Int? {

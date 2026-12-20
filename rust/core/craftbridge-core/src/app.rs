@@ -34,9 +34,9 @@ pub trait CraftApp: Send {
     /// * calls `on_progress(done, total, seconds_left)` from the start of the work to its end, once
     ///   every [`crate::PROGRESS_INTERVAL`] (the CLI's interval, waited between one report and the
     ///   next), in the work's own units, with `seconds_left` `None` while it has no estimate. The
-    ///   engine answers progress, cancel and `info` only inside these calls and reaches the
-    ///   session through no other call until this one returns (plan §13, L3), so their spacing is
-    ///   how late a cancel is seen;
+    ///   engine answers progress, cancel, `info` and a preview call that asked not to wait only inside
+    ///   these calls and reaches the session through no other call until this one returns (plan §13,
+    ///   L3), so their spacing is how late a cancel, or that call's answer, is seen;
     /// * on the first `false`, stops the work straight away, winding it off as the app's own cancel
     ///   does — for an export, stopping the render so the exporter removes the files it opened for
     ///   that output (L4) — and returns. A `false` means the caller's `CancelToken` was set or the
@@ -152,10 +152,14 @@ pub trait CraftApp: Send {
     }
 
     /// Take the GPU away: every render runs on the CPU again and `info.gpu` says why (plan §17). The
-    /// engine calls it between two calls once the device's failure notice has its first report, and
-    /// on [`crate::Engine::suspend_gpu`], so the app never checks the notice itself. Dropping a GPU the
-    /// app does not hold is not a failure, so an app with nothing to drop keeps this default, which
-    /// does nothing.
+    /// engine calls it between two calls once the device's failure notice has its first report, on
+    /// [`crate::Engine::suspend_gpu`], and as the engine ends, before the session is dropped, so the app
+    /// never checks the notice itself. Each time, it runs once the engine has let go of every preview
+    /// surface it holds. A swapchain whose configure the platform still holds past the engine's bound is
+    /// not the engine's to let go ([`crate::preview`]): it keeps its target until the platform returns
+    /// it, and the engine does not wait for that, so on Android a new attach of that window can be
+    /// refused until then. Dropping a GPU the app does not hold is not a failure, so an app with
+    /// nothing to drop keeps this default, which does nothing.
     fn drop_gpu(&mut self) {}
 }
 

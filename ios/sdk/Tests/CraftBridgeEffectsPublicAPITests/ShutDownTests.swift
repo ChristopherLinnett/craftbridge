@@ -99,6 +99,7 @@ private func makeReel(on engine: EffectsEngine, seconds: Int) async throws {
         try await engine.shutDown()
 
         await #expect(throws: closed) { try await engine.preview(into: layer) }
+        await #expect(throws: closed) { _ = try await engine.previewShown(into: layer) }
         await #expect(throws: closed) { try await engine.endPreview() }
     }
 }

@@ -238,11 +238,20 @@ impl Blit {
     }
 
     /// Draw `frame`, aspect-fit, into `target`, a view of a texture `target_size` pixels across,
-    /// and submit the work. The whole target is cleared first, to the colour [`clear_color`] gave the
-    /// pass — [`BAR_COLOR`] for one made without the ask, fully transparent for one made with it — so
-    /// a frame with no pixels leaves a target of bars. A `frame` the pass cannot sample — without
-    /// `TEXTURE_BINDING`, or a format that is not filterable colour — answers [`CraftError::Gpu`](crate::CraftError::Gpu).
-    pub fn draw(&self, device: &wgpu::Device, queue: &wgpu::Queue, frame: &wgpu::Texture, target: &wgpu::TextureView, target_size: (u32, u32)) -> Result<()> {
+    /// and submit the work, answering its submission: a caller that must know the GPU has finished the
+    /// draw waits on that submission, and on nothing submitted after it. The whole target is cleared
+    /// first, to the colour [`clear_color`] gave the pass — [`BAR_COLOR`] for one made without the ask,
+    /// fully transparent for one made with it — so a frame with no pixels leaves a target of bars. A
+    /// `frame` the pass cannot sample — without `TEXTURE_BINDING`, or a format that is not filterable
+    /// colour — answers [`CraftError::Gpu`](crate::CraftError::Gpu).
+    pub fn draw(
+        &self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        frame: &wgpu::Texture,
+        target: &wgpu::TextureView,
+        target_size: (u32, u32),
+    ) -> Result<wgpu::SubmissionIndex> {
         let rect = fit((frame.width(), frame.height()), target_size);
         validated(device, "the blit draw", || {
             let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
@@ -279,7 +288,7 @@ impl Blit {
                     pass.draw(0..3, 0..1);
                 }
             }
-            queue.submit([encoder.finish()]);
+            queue.submit([encoder.finish()])
         })
     }
 }
@@ -624,7 +633,7 @@ pub(crate) mod tests {
         let blit = Blit::new(&rig.device, wgpu::TextureFormat::Bgra8Unorm, Output::Opaque).expect("the blit pass is made");
         let source = ramp_frame(&rig, 4, 4);
         let view = target(&rig, wgpu::TextureFormat::Bgra8Unorm, (4, 4)).create_view(&Default::default());
-        assert_eq!(blit.draw(&rig.device, &rig.queue, &source, &view, (0, 4)), Ok(()));
+        assert_eq!(blit.draw(&rig.device, &rig.queue, &source, &view, (0, 4)).map(drop), Ok(()));
     }
 
     /// A frame the pass cannot sample is a `Gpu` error with the device's words, not a panic: here a

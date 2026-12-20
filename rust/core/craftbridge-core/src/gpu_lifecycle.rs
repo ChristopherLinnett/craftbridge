@@ -8,22 +8,42 @@
 
 use crate::Result;
 use crate::app::CraftApp;
-use crate::engine::guarded;
+use crate::engine::{dispose, guarded};
 use crate::error::CraftError;
 use crate::gpu::{GpuChoice, GpuDevice};
-use crate::preview::{NO_DEVICE, Surface, SurfaceMaker};
+use crate::gpu_refusal::{need_device, need_surface};
+use crate::preview::{Attaching, Surface, SurfaceMaker};
 use crate::surface::Presented;
 use serde_json::Value;
+use std::collections::HashMap;
 
-/// What the engine holds of the GPU: the device it handed the app, and the preview surface made on
-/// that device. Neither is held with no device: a surface outlives its device by nothing but a
-/// background submission, which iOS ends an app for.
+/// Which of the engine's preview slots a call acts on: the default slot, which every call that names no
+/// handle acts on, or the handled slot of a number an attach answered ([`crate::engine::PreviewHandle`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Slot {
+    /// The slot an engine has from its start, which an attach that names no handle fills.
+    Default,
+    /// The handled slot of this number, which only an attach of its own fills.
+    Handled(u64),
+}
+
+/// What the engine holds of the GPU: the device it handed the app, and the preview surfaces made on
+/// that device, one in each slot that holds one. None is held with no device: a surface outlives its
+/// device by nothing but a background submission, which iOS ends an app for.
 pub(crate) struct GpuLifecycle {
     /// What the app asked for when it started the engine, which every later request for a device
     /// asks again, so an engine that chose `CpuOnly` never gets one by resuming (plan §14).
     choice: GpuChoice,
-    /// Declared before `held`, so the surface is dropped before the device it was configured on.
+    /// The default slot. Declared before `held`, so the surface is dropped before the device it was
+    /// configured on.
     preview: Option<Surface>,
+    /// The handled slots that hold a surface, by number, declared before `held` for the same reason. A
+    /// slot let go leaves the map, so a number the map lacks is a slot that holds nothing.
+    slots: HashMap<u64, Surface>,
+    /// The number the next handled slot takes. It only grows, so no slot takes the number of one let go
+    /// before it, and a handle of that slot never names a later surface; it wraps only after 2^64
+    /// attaches of one engine, which no app makes.
+    next_slot: u64,
     /// The device the app was handed, kept for its failure notice: `Some` only while the app holds
     /// a real device, so the engine is on the GPU exactly when this is.
     held: Option<GpuDevice>,
@@ -35,7 +55,7 @@ impl GpuLifecycle {
     /// the CPU with `info.gpu` saying why: no GPU with `Preferred` is not a failure to start (plan
     /// §16).
     pub(crate) fn start(app: &mut dyn CraftApp, choice: GpuChoice) -> Self {
-        let mut lifecycle = Self { choice, preview: None, held: None };
+        let mut lifecycle = Self { choice, preview: None, slots: HashMap::new(), next_slot: 0, held: None };
         if let Err(refused) = guarded(|| lifecycle.attach(app)).flatten() {
             // A start has no caller to throw the refusal to, so the app is handed it as its CPU note
             // and `info.gpu` names it, rather than a note that says nothing of why.
@@ -45,25 +65,60 @@ impl GpuLifecycle {
         lifecycle
     }
 
-    /// Make the preview surface `make` builds on the device the app was handed, in place of the one
-    /// attached: that one is given up first, since Vulkan makes one surface of an Android window at
-    /// a time and an app may attach the window it already attached, so an attach that fails leaves
-    /// no surface and every present answers so until one succeeds. With no device, whether the engine
-    /// chose the CPU, found no adapter or gave its device up for the background, there is nothing to
-    /// preview on and `make` never runs: the app attaches again once it holds a device.
+    /// Make the preview surface `make` builds on the device the app was handed, in the default slot in
+    /// place of the one attached there: that one is given up first, since Vulkan makes one surface of an
+    /// Android window at a time and an app may attach the window it already attached, so an attach that
+    /// fails leaves no surface and every present answers so until one succeeds. With no device, whether
+    /// the engine chose the CPU, found no adapter or gave its device up for the background, there is
+    /// nothing to preview on and `make` never runs: the app attaches again once it holds a device.
     pub(crate) fn attach_preview(&mut self, make: SurfaceMaker) -> Result<()> {
-        self.preview = None;
-        let device = self.held.as_ref().ok_or_else(|| CraftError::gpu(NO_DEVICE))?;
-        self.preview = Some(make(device)?);
+        let replaced = self.preview.take();
+        if let Err(failed) = dispose(Ok(()), move || drop(replaced)) {
+            return dispose(Err(failed), move || drop(make));
+        }
+        self.preview = Some(surface_on(self.held.as_ref(), make)?);
         Ok(())
     }
 
+    /// The default slot's attach of `attaching`: refused before its maker runs while another slot holds
+    /// its object ([`Attaching`]), and otherwise made as [`GpuLifecycle::attach_preview`] makes it, of that
+    /// object.
+    pub(crate) fn attach_default(&mut self, attaching: Attaching) -> Result<()> {
+        let Attaching { make, identity } = attaching;
+        if let Err(refused) = self.make_room(identity, Slot::Default) {
+            return dispose(Err(refused), move || drop(make));
+        }
+        self.attach_preview(make)?;
+        if let Some(surface) = self.preview.as_mut() {
+            surface.identify(identity);
+        }
+        Ok(())
+    }
+
+    /// Make the preview surface `attaching` builds in a new handled slot, and answer the slot's number. It
+    /// is made and refused as [`GpuLifecycle::attach_preview`] makes and refuses the default slot's, and a
+    /// refused attach makes no slot. Every other slot keeps its surface.
+    pub(crate) fn attach_slot(&mut self, attaching: Attaching) -> Result<u64> {
+        let Attaching { make, identity } = attaching;
+        let number = self.next_slot;
+        if let Err(refused) = self.make_room(identity, Slot::Handled(number)) {
+            return dispose(Err(refused), move || drop(make));
+        }
+        let mut surface = surface_on(self.held.as_ref(), make)?;
+        surface.identify(identity);
+        self.next_slot = number.wrapping_add(1);
+        self.slots.insert(number, surface);
+        Ok(number)
+    }
+
     /// Run one `present` call on the app: the app takes the frame for its `params` and draws it
-    /// through the surface. With no surface — never attached, after an attach that failed, after
-    /// `detach_preview` or with the GPU gone — the call answers `Gpu { "no surface" }` and the
-    /// session is untouched (plan §17).
-    pub(crate) fn present_preview(&mut self, app: &mut dyn CraftApp, params: Value) -> Result<()> {
-        self.present_shown(app, params).map(|_| ())
+    /// through the surface `slot` holds. With no device — the engine on the CPU, or the GPU gone, and
+    /// every surface with it — the call is refused as an attach would be; with a device and no surface
+    /// in the slot — never attached, after an attach that failed or a detach — it answers
+    /// `Gpu { "no surface" }` (`gpu_refusal::need_surface` says which). Either way the session is
+    /// untouched (plan §17).
+    pub(crate) fn present_preview(&mut self, slot: Slot, app: &mut dyn CraftApp, params: Value) -> Result<()> {
+        self.present_shown(slot, app, params).map(|_| ())
     }
 
     /// The same call as [`GpuLifecycle::present_preview`], answered with what the surface did with
@@ -72,44 +127,99 @@ impl GpuLifecycle {
     /// a present is never answered with the answer of a present before it, and one that failed
     /// leaves none to read. Every answer of [`GpuLifecycle::present_preview`] is here too, and means
     /// the same: the app, the surface and the session are touched in no other way.
-    pub(crate) fn present_shown(&mut self, app: &mut dyn CraftApp, params: Value) -> Result<Presented> {
-        let surface = self.preview.as_mut().ok_or_else(|| CraftError::gpu("no surface"))?;
+    pub(crate) fn present_shown(&mut self, slot: Slot, app: &mut dyn CraftApp, params: Value) -> Result<Presented> {
+        let held = match slot {
+            Slot::Default => self.preview.as_mut(),
+            Slot::Handled(number) => self.slots.get_mut(&number),
+        };
+        let surface = need_surface(self.held.as_ref(), held)?;
         let _ = surface.take_answer();
         app.present(params, surface)?;
         Ok(surface.take_answer().unwrap_or(Presented::Skipped))
     }
 
-    /// Drop the preview surface, and the platform handle and frame upload it holds. A detach with
-    /// nothing attached changes nothing.
+    /// Drop the default slot's surface, and the platform handle and frame upload it holds. A detach
+    /// with nothing attached changes nothing.
     pub(crate) fn detach_preview(&mut self) {
         self.preview = None;
     }
 
-    /// Whether a surface is attached to preview into: whether a `present` has something to draw on.
-    /// The engine is the one holder of that answer — a device lost or a [`GpuLifecycle::suspend`]
-    /// takes the surface with no notice to anyone else — so a preview that attaches only when it
-    /// must asks here rather than keeping a copy of the fact of its own.
+    /// Drop the surface `slot` holds, as [`GpuLifecycle::detach_preview`] drops the default slot's.
+    /// A handled slot that held one is let go for good: no later attach takes its number.
+    pub(crate) fn detach(&mut self, slot: Slot) {
+        match slot {
+            Slot::Default => self.detach_preview(),
+            Slot::Handled(number) => drop(self.slots.remove(&number)),
+        }
+    }
+
+    /// Whether a surface is attached to preview into in the default slot: whether a `present` that
+    /// names no handle has something to draw on. The engine is the one holder of that answer — a device
+    /// lost or a [`GpuLifecycle::suspend`] takes the surface with no notice to anyone else — so a
+    /// preview that attaches only when it must asks here rather than keeping a copy of the fact of its
+    /// own.
     pub(crate) const fn holds_preview(&self) -> bool {
         self.preview.is_some()
+    }
+
+    /// Whether `slot` holds a surface, as [`GpuLifecycle::holds_preview`] answers for the default slot. A
+    /// handled slot holds one only while its object is live ([`Liveness`]): gone, or not known, it can
+    /// promise no surface, and the answer is made without throwing, whatever the platform's query does.
+    pub(crate) fn holds(&mut self, slot: Slot) -> bool {
+        match slot {
+            Slot::Default => self.holds_preview(),
+            Slot::Handled(number) => self.slots.get_mut(&number).is_some_and(|surface| liveness(surface) == Liveness::Live),
+        }
+    }
+
+    /// Make room for an attach of the object `identity` names into `into`, as [`Attaching`] says. It is
+    /// refused while another slot's surface of that object is live, or not known to be gone, since then the
+    /// object cannot be promised free; otherwise every other slot's surface of it, gone or lost, is let go
+    /// first, through the disposer, as a detach lets it go, so the engine never admits an object while it
+    /// still owns a surface on it. A slot attached into is not counted against itself.
+    fn make_room(&mut self, identity: Option<u64>, into: Slot) -> Result<()> {
+        let Some(identity) = identity else { return Ok(()) };
+        let default = self.preview.iter_mut().map(|surface| (Slot::Default, surface));
+        let every = default.chain(self.slots.iter_mut().map(|(number, surface)| (Slot::Handled(*number), surface)));
+        let holders: Vec<(Slot, Liveness)> =
+            every.filter(|(slot, surface)| *slot != into && surface.identity() == Some(identity)).map(|(slot, surface)| (slot, liveness(surface))).collect();
+        match holders.iter().find(|(_, liveness)| *liveness != Liveness::Gone) {
+            Some((Slot::Default, _)) => return Err(CraftError::invalid_params(format!("{ATTACHED_ALREADY}the default slot"))),
+            Some((Slot::Handled(number), _)) => return Err(CraftError::invalid_params(format!("{ATTACHED_ALREADY}handled slot {number}"))),
+            None => {}
+        }
+        let mut let_go = Ok(());
+        for (holder, _) in holders {
+            let surface = match holder {
+                Slot::Default => self.preview.take(),
+                Slot::Handled(number) => self.slots.remove(&number),
+            };
+            let_go = dispose(let_go, move || drop(surface));
+        }
+        let_go
     }
 
     /// Drop the GPU if the notice of the device the app holds has a report: the first device-lost
     /// or uncaptured error, which the app's own callbacks wrote there. It runs before every call the
     /// engine makes on the app, so no call runs on a device that already failed, and the render
-    /// goes to the CPU from then on (plan §17, L7). A panic in the app's `drop_gpu` is the app's:
-    /// it is caught, the GPU is gone either way, and the call that follows runs on the session as
-    /// the panic left it.
+    /// goes to the CPU from then on (plan §17, L7). The GPU goes as [`GpuLifecycle::release`] lets it
+    /// go, and a panic there has no caller to answer: it is caught, the GPU is gone either way, and the
+    /// call that follows runs on the session as the panic left it.
     pub(crate) fn settle(&mut self, app: &mut dyn CraftApp) {
         if self.held.as_ref().is_some_and(|device| device.device_failure_notifier().failed()) {
             let _ = guarded(|| self.release(app));
         }
     }
 
-    /// Give up the GPU for the background: the preview surface, the app's device and the engine's
-    /// own handle, so nothing of the engine holds a device that could take a submission. Every
-    /// render answers on the CPU until [`GpuLifecycle::resume`]. Suspending twice is not an error.
-    pub(crate) fn suspend(&mut self, app: &mut dyn CraftApp) {
-        self.release(app);
+    /// Give up the GPU for the background, as [`GpuLifecycle::release`] does, so nothing of the engine
+    /// holds a device that could take a submission. Every render answers on the CPU until
+    /// [`GpuLifecycle::resume`]. Suspending twice is not an error.
+    ///
+    /// # Errors
+    ///
+    /// What [`GpuLifecycle::release`] answers.
+    pub(crate) fn suspend(&mut self, app: &mut dyn CraftApp) -> Result<()> {
+        self.release(app)
     }
 
     /// Ask for a device again and hand it to `app`, as the start does, answering `None` once the app
@@ -129,14 +239,26 @@ impl GpuLifecycle {
         self.attach(app)
     }
 
-    /// Drop the surface, take the device out of the app, and let go of the engine's handle, in that
-    /// order: a surface is configured on a device, and the handle goes last so the device lives
-    /// until the app has taken its own out of the session. The handles are out of the engine's
-    /// hands before the app's call runs, so a panic in it leaves nothing held.
-    fn release(&mut self, app: &mut dyn CraftApp) {
-        self.preview = None;
-        let _held = self.held.take();
-        app.drop_gpu();
+    /// Give the GPU up: the one way it goes, on a suspend, a device loss and the engine's end. Every
+    /// surface, the default slot's and each handled one's, and the device leave the lifecycle first, so
+    /// nothing that fails below leaves one held. Then each surface goes through the disposer, a surface
+    /// being configured on the device, and then the app takes its own device out of the session through
+    /// it too, whatever the surfaces did. The engine's handle goes last, so the device lives until the
+    /// app is done with it.
+    ///
+    /// # Errors
+    ///
+    /// The first panic as `Internal`, a surface's before the app's, once all of the above has run.
+    pub(crate) fn release(&mut self, app: &mut dyn CraftApp) -> Result<()> {
+        let surfaces: Vec<Surface> = self.preview.take().into_iter().chain(self.slots.drain().map(|(_, surface)| surface)).collect();
+        let device = self.held.take();
+        let mut released = Ok(());
+        for surface in surfaces {
+            released = dispose(released, move || drop(surface));
+        }
+        released = dispose(released, || app.drop_gpu());
+        drop(device);
+        released
     }
 
     /// Ask for a device and hand it over, answering the CPU note when no device came. The engine
@@ -155,16 +277,50 @@ impl GpuLifecycle {
     }
 }
 
+/// How the refusal of an attach of an object another slot holds begins; the slot that holds it follows.
+pub(crate) const ATTACHED_ALREADY: &str = "the object is attached already, in ";
+
+/// What the engine can say of the object behind a surface, each question it answers reading it on the safe
+/// side: a slot holds a surface only while it is live, and an object is free for another slot only once it
+/// is gone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Liveness {
+    Live,
+    Gone,
+    /// The platform's query panicked, so the surface can be vouched for neither way.
+    Unknown,
+}
+
+/// Ask whether the object behind `surface` is gone ([`Surface::gone`]), under a guard, so the question never
+/// throws.
+fn liveness(surface: &mut Surface) -> Liveness {
+    match guarded(|| surface.gone()) {
+        Ok(false) => Liveness::Live,
+        Ok(true) => Liveness::Gone,
+        Err(_) => Liveness::Unknown,
+    }
+}
+
+/// The surface `make` builds on `device`, or, with no device, the refusal, `make` let go unrun through
+/// the disposer.
+fn surface_on(device: Option<&GpuDevice>, make: SurfaceMaker) -> Result<Surface> {
+    match need_device(device) {
+        Ok(device) => make(device),
+        Err(refused) => dispose(Err(refused), move || drop(make)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::cancel::CancelToken;
-    use crate::engine::{Answer, Engine};
+    use crate::engine::{Answer, Engine, PreviewHandle, PreviewTurn};
     use crate::error::CraftError;
     use crate::frames::{FrameBytes, PixelFormat};
     use crate::gpu::GpuFailure;
-    use crate::surface::Swapchain;
-    use crate::testing::{Gate, Scripted, rig};
+    use crate::gpu_refusal::{GpuRefusal, NO_DEVICE};
+    use crate::surface::{PreviewTexture, Swapchain};
+    use crate::testing::{Gate, Scripted, maker_that_panics_as_it_goes, refusal, rig, texture};
     use serde_json::{Value, json};
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -182,6 +338,7 @@ mod tests {
         keep_devices: AtomicBool,
         refuse: AtomicBool,
         panic_on_attach: AtomicBool,
+        panic_on_drop_gpu: AtomicBool,
         /// While set, an export stops after its first beat until the test opens `release`, and after
         /// its second until the test opens `finish`, so a test can hand the engine calls mid-export.
         hold_export: AtomicBool,
@@ -309,6 +466,9 @@ mod tests {
         fn drop_gpu(&mut self) {
             self.shared.log("drop_gpu".to_string());
             self.queue = None;
+            if self.shared.panic_on_drop_gpu.load(Ordering::SeqCst) {
+                panic!("{DROP_GPU_PANIC}");
+            }
         }
     }
 
@@ -639,12 +799,33 @@ mod tests {
         Box::new(move |gpu| Surface::new(Box::new(Flagged(dropped, Arc::default())), gpu))
     }
 
+    /// A platform's call that makes a target of a texture the app owns on the engine's device, kept
+    /// alive by a [`Flagged`] holder that flips `dropped` when the target lets it go.
+    fn on_texture(dropped: Arc<AtomicBool>) -> SurfaceMaker {
+        on_texture_held_by(Box::new(Flagged(dropped, Arc::default())))
+    }
+
+    /// A platform's call that makes a target of a texture the app owns on the engine's device, kept
+    /// alive by `holder`, which the target lets go when it goes.
+    fn on_texture_held_by(holder: Box<dyn Send>) -> SurfaceMaker {
+        Box::new(move |gpu| {
+            let (_, device, _) = gpu.parts().expect("a maker runs only on a device");
+            let texture = texture(device, (4, 4), 1, PreviewTexture::FORMAT, wgpu::TextureUsages::RENDER_ATTACHMENT);
+            Surface::new_on_texture(texture, holder, gpu)
+        })
+    }
+
     /// A lifecycle on a device, holding a preview surface that flips `dropped` when it goes.
     fn with_preview() -> (GpuLifecycle, Probe, Arc<Shared>, Arc<AtomicBool>) {
+        with_preview_from(flagged)
+    }
+
+    /// A lifecycle on a device, holding the preview `make` makes, which flips `dropped` when it goes.
+    fn with_preview_from(make: fn(Arc<AtomicBool>) -> SurfaceMaker) -> (GpuLifecycle, Probe, Arc<Shared>, Arc<AtomicBool>) {
         let (mut app, shared) = Probe::new();
         let mut lifecycle = GpuLifecycle::start(&mut app, GpuChoice::Preferred);
         let dropped = Arc::new(AtomicBool::new(false));
-        lifecycle.attach_preview(flagged(dropped.clone())).expect("the surface attaches");
+        lifecycle.attach_preview(make(dropped.clone())).expect("the surface attaches");
         (lifecycle, app, shared, dropped)
     }
 
@@ -663,7 +844,7 @@ mod tests {
         lifecycle.settle(&mut app);
         assert!(!dropped.load(Ordering::SeqCst), "a healthy device keeps its surface");
         assert!(lifecycle.held.is_some(), "the engine holds the device it handed over");
-        lifecycle.suspend(&mut app);
+        assert_eq!(lifecycle.suspend(&mut app), Ok(()));
         assert!(dropped.load(Ordering::SeqCst), "the surface is dropped with the device");
         assert!(lifecycle.preview.is_none());
         assert!(lifecycle.held.is_none(), "the engine's own handle to the device is dropped, so nothing of it can submit work");
@@ -700,14 +881,14 @@ mod tests {
         assert_eq!(engine.present(json!({})), Ok(()));
         engine.suspend_gpu().expect("the GPU is given up");
         assert!(dropped.load(Ordering::SeqCst), "the surface goes with the device");
-        let no_surface = Err(CraftError::gpu("no surface"));
-        assert_eq!(engine.present(json!({})), no_surface);
+        let no_device = Err(CraftError::gpu(NO_DEVICE));
+        assert_eq!(engine.present(json!({})), no_device, "no device, so the present is refused for it first");
         let made = Arc::new(AtomicBool::new(false));
         let refused = engine.attach_preview(noting_maker(&made));
-        assert_eq!(refused, Err(CraftError::gpu(NO_DEVICE)), "no device, nothing to preview on");
+        assert_eq!(refused, no_device, "no device, nothing to preview on");
         assert!(!made.load(Ordering::SeqCst), "no surface is made without a device");
         assert_eq!(engine.resume_gpu(), Ok(None));
-        assert_eq!(engine.present(json!({})), no_surface, "a resume does not bring the surface back");
+        assert_eq!(engine.present(json!({})), Err(CraftError::gpu("no surface")), "a resume does not bring the surface back");
         let again = Arc::new(AtomicBool::new(false));
         engine.attach_preview(flagged(again.clone())).expect("the app attaches its surface again");
         assert_eq!(engine.present(json!({})), Ok(()));
@@ -737,7 +918,7 @@ mod tests {
         let mut lifecycle = GpuLifecycle::start(&mut app, GpuChoice::Preferred);
         let first = Scripted::new((8, 8), []);
         let watch = first.clone();
-        lifecycle.attach_preview(Box::new(move |gpu| Surface::new(Box::new(first), gpu))).expect("the first surface attaches");
+        lifecycle.attach_preview(first.maker()).expect("the first surface attaches");
         assert_eq!(watch.holders(), 2, "the lifecycle holds the first surface");
         let held_when_made = Arc::new(Mutex::new(None));
         let noted = held_when_made.clone();
@@ -752,5 +933,482 @@ mod tests {
         lifecycle.detach_preview();
         lifecycle.detach_preview();
         assert!(lifecycle.preview.is_none(), "a detach drops the surface and a second changes nothing");
+    }
+
+    /// A target of a texture the app owns goes, and what keeps the texture's memory alive with it, every
+    /// way a surface goes: a detach, another attach, a suspend, and a device loss its notice reported.
+    #[test]
+    fn a_texture_target_lets_its_holder_go_on_a_detach_another_attach_a_suspend_and_a_device_loss() {
+        let ways: [(&str, fn(&mut GpuLifecycle, &mut Probe, &Shared)); 4] = [
+            ("a detach", |lifecycle, _, _| lifecycle.detach_preview()),
+            ("another attach", |lifecycle, _, _| lifecycle.attach_preview(flagged(Arc::default())).expect("another surface attaches")),
+            ("a suspend", |lifecycle, app, _| lifecycle.suspend(app).expect("the surface goes")),
+            ("a device loss", |lifecycle, app, shared| {
+                assert!(shared.notice(0).report("planted device loss".to_string()));
+                lifecycle.settle(app);
+            }),
+        ];
+        for (way, go) in ways {
+            let (mut lifecycle, mut app, shared, dropped) = with_preview_from(on_texture);
+            assert!(lifecycle.holds_preview() && !dropped.load(Ordering::SeqCst), "{way}: the attached target holds its holder");
+            go(&mut lifecycle, &mut app, &shared);
+            assert!(dropped.load(Ordering::SeqCst), "{way}: the holder went with the target");
+        }
+    }
+
+    /// The two ways an engine holding a preview loses its device, and the surface with it: the app gives the
+    /// GPU up, or the device's notice reports it lost.
+    const DEVICE_GOES: [(&str, fn(&Engine, &Shared)); 2] = [
+        ("a suspend", |engine, _| engine.suspend_gpu().expect("the GPU is given up")),
+        ("a device loss", |_, shared| assert!(shared.notice(0).report("planted device loss".to_string()))),
+    ];
+
+    /// A present on an engine that holds a device and no surface refuses as `NoSurface`: it never attached
+    /// one, the app detached it, or a resume brought the device back, which brings no surface back with it.
+    #[test]
+    fn a_present_with_a_device_and_no_surface_refuses_as_no_surface() {
+        let (app, _) = Probe::new();
+        let never = Engine::start(app, GpuChoice::Preferred).expect("the engine starts");
+        assert_eq!(refusal(never.present(json!({}))), Some(GpuRefusal::NoSurface), "nothing was ever attached");
+        let (detached, _, _) = engine_with_preview();
+        detached.detach_preview().expect("the detach answers");
+        assert_eq!(refusal(detached.present(json!({}))), Some(GpuRefusal::NoSurface), "a detach");
+        for (way, go) in DEVICE_GOES {
+            let (engine, shared, _) = engine_with_preview();
+            go(&engine, &shared);
+            assert_eq!(engine.resume_gpu(), Ok(None), "{way}: a resume takes a device again");
+            assert_eq!(refusal(engine.present(json!({}))), Some(GpuRefusal::NoSurface), "{way}, then a resume");
+        }
+    }
+
+    /// With no device, an attach and a present both refuse as `NoDevice`, the first of a preview's
+    /// prerequisites they lack, whether or not a surface was attached before the device went: on an engine
+    /// started on the CPU, and on one that gave its device up or lost it, until a resume holds one again.
+    #[test]
+    fn with_no_device_an_attach_and_a_present_refuse_as_no_device() {
+        let (app, _) = Probe::new();
+        let cpu = Engine::start(app, GpuChoice::CpuOnly).expect("the engine starts");
+        assert_eq!(refusal(cpu.present(json!({}))), Some(GpuRefusal::NoDevice), "a present on an engine started on the CPU");
+        assert_eq!(refusal(cpu.attach_preview(flagged(Arc::default()))), Some(GpuRefusal::NoDevice), "an attach there");
+        for (way, go) in DEVICE_GOES {
+            let (engine, shared, _) = engine_with_preview();
+            go(&engine, &shared);
+            assert_eq!(refusal(engine.present(json!({}))), Some(GpuRefusal::NoDevice), "{way}: the present of the surface that went");
+            assert_eq!(refusal(engine.attach_preview(flagged(Arc::default()))), Some(GpuRefusal::NoDevice), "{way}: an attach");
+            assert_eq!(engine.resume_gpu(), Ok(None), "{way}: a resume takes a device again");
+            assert_eq!(engine.attach_preview(flagged(Arc::default())), Ok(()), "{way}: and the attach after it is made");
+        }
+    }
+
+    /// An engine with no device refuses a target of a texture the app owns in the words every attach
+    /// without one answers, and a surface made on a texture with no device to draw on answers the same.
+    #[test]
+    fn a_texture_target_without_a_device_is_refused() {
+        let no_device = Err(CraftError::gpu("there is no device to preview on"));
+        let (app, _) = Probe::new();
+        let engine = Engine::start(app, GpuChoice::CpuOnly).expect("the engine starts");
+        assert_eq!(engine.attach_preview(on_texture(Arc::default())), no_device.clone());
+        let rig = rig();
+        let texture = texture(&rig.device, (4, 4), 1, PreviewTexture::FORMAT, wgpu::TextureUsages::RENDER_ATTACHMENT);
+        let cpu = GpuDevice::CpuOnly { reason: "the app chose the CPU".to_string() };
+        assert_eq!(Surface::new_on_texture(texture, Box::new(()), &cpu).map(drop), no_device);
+    }
+
+    /// Acquisitions that each time out, as a surface whose frame is not ready answers: each present that
+    /// reaches the surface takes one and answers `Skipped`.
+    fn timeouts(count: usize) -> impl Iterator<Item = wgpu::CurrentSurfaceTexture> {
+        std::iter::repeat_with(|| wgpu::CurrentSurfaceTexture::Timeout).take(count)
+    }
+
+    /// An engine on the host's device, whose app draws each present through the surface it is handed.
+    fn engine_on_device() -> Engine {
+        Engine::start(Probe::new().0, GpuChoice::Preferred).expect("the engine starts")
+    }
+
+    /// Attach the surface `make` builds in a new slot of `engine`, and take the slot's handle.
+    fn attach_slot(engine: &Engine, make: impl Into<Attaching>) -> PreviewHandle {
+        engine.send_attach_preview_slot_of(make.into(), PreviewTurn::InOrder).and_then(Answer::wait).expect("the surface attaches in a slot of its own")
+    }
+
+    /// Attach `script` in a new slot of `engine`, as a platform attaches its surface, keeping the script
+    /// to read, and take the slot's handle.
+    fn attach_script_slot(engine: &Engine, script: &Scripted) -> PreviewHandle {
+        attach_slot(engine, script.clone().maker())
+    }
+
+    /// Attach `attaching` in `engine`'s default slot, of the object it names, and wait for the answer.
+    fn attach_default(engine: &Engine, attaching: Attaching) -> Result<()> {
+        engine.send_attach_preview_of(attaching, PreviewTurn::InOrder).and_then(Answer::wait)
+    }
+
+    /// Present into the slot `handle` names, answered with what the surface did with the frame.
+    fn present_into(engine: &Engine, handle: PreviewHandle) -> Result<Presented> {
+        engine.send_present_shown_slot(handle, json!({}), PreviewTurn::InOrder).and_then(Answer::wait)
+    }
+
+    /// Ask whether the slot `handle` names holds a surface.
+    fn holds(engine: &Engine, handle: PreviewHandle) -> Result<bool> {
+        engine.send_has_preview_surface_slot(handle, PreviewTurn::InOrder).and_then(Answer::wait)
+    }
+
+    /// Detach the slot `handle` names.
+    fn detach(engine: &Engine, handle: PreviewHandle) -> Result<()> {
+        engine.send_detach_preview_slot(handle, PreviewTurn::InOrder).and_then(Answer::wait)
+    }
+
+    /// Two surfaces attached by handle are both held, and presents alternating between the handles, in
+    /// both forms, each reach their own surface alone: each script counts only its own presents'
+    /// acquisitions, and neither is configured again past its own attach. No attach runs between them.
+    #[test]
+    fn presents_alternating_between_two_handles_each_reach_their_own_surface() {
+        let engine = engine_on_device();
+        let (first, second) = (Scripted::new((8, 8), timeouts(4)), Scripted::new((16, 12), timeouts(4)));
+        let (one, two) = (attach_script_slot(&engine, &first), attach_script_slot(&engine, &second));
+        assert_ne!(one, two, "each attach answers a slot of its own");
+        assert_eq!((holds(&engine, one), holds(&engine, two)), (Ok(true), Ok(true)), "the second attach left the first surface attached");
+        for round in 1..=2 {
+            for (handle, expected) in [(one, (2 * round, 2 * round - 2)), (two, (2 * round, 2 * round))] {
+                assert_eq!(present_into(&engine, handle), Ok(Presented::Skipped), "round {round}: {handle:?} answers its own script");
+                assert_eq!(engine.send_present_slot(handle, json!({}), PreviewTurn::InOrder).and_then(Answer::wait), Ok(()), "round {round}: {handle:?}");
+                assert_eq!((first.acquired(), second.acquired()), expected, "round {round}: the presents into {handle:?} reached its own surface alone");
+            }
+        }
+        assert_eq!((first.configured(), second.configured()), (vec![(8, 8)], vec![(16, 12)]), "a surface was configured past its attach");
+    }
+
+    /// One of two surfaces attached by handle is resized: its next present answers the resize and
+    /// configures that surface alone again, at its new size, and the present after it draws; a present
+    /// into the other answers its own script and configures nothing. A scripted swapchain answers its
+    /// script and never `Shown`, since wgpu hands out a frame to draw into only from a real surface, so a
+    /// texture target in a third slot is the one that shows its frame, beside the resize.
+    #[test]
+    fn a_resize_of_one_handled_surface_configures_that_surface_alone() {
+        let engine = engine_on_device();
+        let (resized, other) = (Scripted::new((8, 8), timeouts(1)), Scripted::new((16, 12), timeouts(1)));
+        let (one, two) = (attach_script_slot(&engine, &resized), attach_script_slot(&engine, &other));
+        let texture = attach_slot(&engine, on_texture(Arc::default()));
+        resized.set_size((10, 6));
+        assert_eq!(refusal(present_into(&engine, one)), Some(GpuRefusal::SurfaceChanged), "the resized surface's present answers the resize");
+        assert_eq!(resized.configured(), [(8, 8), (10, 6)], "the resized surface was configured again, at its new size");
+        assert_eq!(present_into(&engine, two), Ok(Presented::Skipped), "the other surface answers its own script");
+        assert_eq!(present_into(&engine, texture), Ok(Presented::Shown), "the texture target shows its frame");
+        assert_eq!(other.configured(), [(16, 12)], "the other surface was configured by its attach alone");
+        assert_eq!(present_into(&engine, one), Ok(Presented::Skipped), "the resized surface draws at the present after the resize");
+        assert_eq!((resized.acquired(), other.acquired()), (1, 1), "each surface was acquired by its own present alone");
+    }
+
+    /// Detaching one handle lets its surface go and leaves the other drawing. Detaching it again answers
+    /// `Ok`, its holding check answers no, and a present into it answers as the empty default slot's does.
+    #[test]
+    fn detaching_one_handle_leaves_the_other_drawing() {
+        let engine = engine_on_device();
+        let (first, second) = (Scripted::new((8, 8), timeouts(1)), Scripted::new((16, 12), timeouts(1)));
+        let (one, two) = (attach_script_slot(&engine, &first), attach_script_slot(&engine, &second));
+        assert_eq!(detach(&engine, one), Ok(()));
+        assert_eq!((first.holders(), second.holders()), (1, 2), "the detach let its own surface go, and only that one");
+        assert_eq!(present_into(&engine, two), Ok(Presented::Skipped), "the other handle still draws");
+        assert_eq!(second.acquired(), 1);
+        assert_eq!(detach(&engine, one), Ok(()), "a second detach answers Ok, as it does on the default slot");
+        assert_eq!(holds(&engine, one), Ok(false));
+        assert_eq!(refusal(present_into(&engine, one)), Some(GpuRefusal::NoSurface), "the empty default slot's answer");
+        assert_eq!(first.acquired(), 0, "no present reached the surface let go");
+        assert_eq!(holds(&engine, two), Ok(true));
+    }
+
+    /// A suspend and a reported device loss each let every handled surface go: each handle answers not
+    /// held and its present no device. After a resume they still hold nothing and present into no
+    /// surface, while a new attach of each surface answers a new handle, which draws. The engine's end
+    /// lets every slot's surface go as well.
+    #[test]
+    fn every_way_the_device_goes_lets_every_handled_surface_go() {
+        for (way, go) in DEVICE_GOES {
+            let (app, shared) = Probe::new();
+            let engine = Engine::start(app, GpuChoice::Preferred).expect("the engine starts");
+            let (first, second) = (Scripted::new((8, 8), timeouts(1)), Scripted::new((16, 12), timeouts(1)));
+            let before = [attach_script_slot(&engine, &first), attach_script_slot(&engine, &second)];
+            go(&engine, &shared);
+            for handle in before {
+                assert_eq!(holds(&engine, handle), Ok(false), "{way}: {handle:?} holds its surface");
+                assert_eq!(refusal(present_into(&engine, handle)), Some(GpuRefusal::NoDevice), "{way}: {handle:?}");
+            }
+            assert_eq!((first.holders(), second.holders()), (1, 1), "{way}: a surface was kept");
+            assert_eq!(engine.resume_gpu(), Ok(None), "{way}: a resume takes a device again");
+            for handle in before {
+                assert_eq!(holds(&engine, handle), Ok(false), "{way}: the resume brought {handle:?}'s surface back");
+                assert_eq!(refusal(present_into(&engine, handle)), Some(GpuRefusal::NoSurface), "{way}: {handle:?} after the resume");
+            }
+            let after = [attach_script_slot(&engine, &first), attach_script_slot(&engine, &second)];
+            assert!(after.iter().all(|handle| !before.contains(handle)), "{way}: an attach answered a handle let go: {before:?}, {after:?}");
+            for handle in after {
+                assert_eq!(present_into(&engine, handle), Ok(Presented::Skipped), "{way}: {handle:?} draws");
+            }
+            assert_eq!((first.acquired(), second.acquired()), (1, 1), "{way}: each new handle drew into its own surface");
+            engine.close().expect("the engine closes");
+            assert_eq!((first.holders(), second.holders()), (1, 1), "{way}: the engine's end kept a surface");
+        }
+    }
+
+    /// Every handled call refuses a handle of another engine, in the engine's words, whose slot of the
+    /// same number it leaves alone, as it leaves the slot the handle names on its own engine; after
+    /// close, every handled call is refused as every call after close is, whoever's handle it names.
+    #[test]
+    fn a_handle_of_another_engine_is_refused_and_after_close_every_handle_is() {
+        let (theirs_engine, ours_engine) = (engine_on_device(), engine_on_device());
+        let (their_script, our_script) = (Scripted::new((8, 8), []), Scripted::new((8, 8), []));
+        let (theirs, ours) = (attach_script_slot(&theirs_engine, &their_script), attach_script_slot(&ours_engine, &our_script));
+        assert_eq!(theirs.slot, ours.slot, "the two slots share a number, so only the engine tells the handles apart");
+        let calls: [(&str, fn(&Engine, PreviewHandle) -> Option<CraftError>); 4] = [
+            ("present", |engine, handle| engine.send_present_slot(handle, json!({}), PreviewTurn::InOrder).and_then(Answer::wait).err()),
+            ("present_shown", |engine, handle| present_into(engine, handle).err()),
+            ("detach", |engine, handle| detach(engine, handle).err()),
+            ("holding check", |engine, handle| holds(engine, handle).err()),
+        ];
+        let foreign = CraftError::invalid_params("the preview handle names a slot of another engine");
+        for (name, call) in calls {
+            assert_eq!(call(&ours_engine, theirs), Some(foreign.clone()), "{name}");
+        }
+        assert_eq!((holds(&ours_engine, ours), holds(&theirs_engine, theirs)), (Ok(true), Ok(true)), "a refused call touched a slot");
+        assert_eq!((our_script.acquired(), their_script.acquired()), (0, 0), "a refused present reached a surface");
+        ours_engine.close().expect("the engine closes");
+        for (name, call) in calls {
+            for handle in [ours, theirs] {
+                assert_eq!(call(&ours_engine, handle), Some(CraftError::internal("engine is closed")), "{name} of {handle:?} after close");
+            }
+        }
+    }
+
+    /// The calls that name no handle act on the default slot alone: with a surface held by handle and
+    /// none in the default slot, `has_preview_surface` answers no and a present answers no surface; a
+    /// present into the default slot reaches its surface alone; the default slot's detach leaves the
+    /// handled surface held, and a handled detach leaves the default slot's.
+    #[test]
+    fn the_calls_that_name_no_handle_act_on_the_default_slot_alone() {
+        let engine = engine_on_device();
+        let (handled, default) = (Scripted::new((8, 8), timeouts(1)), Scripted::new((16, 12), timeouts(1)));
+        let handle = attach_script_slot(&engine, &handled);
+        assert_eq!(engine.has_preview_surface(), Ok(false), "a handled slot is no default slot");
+        assert_eq!(refusal(engine.present_shown(json!({}))), Some(GpuRefusal::NoSurface), "the default present with only a handled surface");
+        engine.attach_preview(default.clone().maker()).expect("the default slot attaches");
+        assert_eq!(engine.present_shown(json!({})), Ok(Presented::Skipped));
+        assert_eq!((default.acquired(), handled.acquired()), (1, 0), "the default present reached the default slot's surface alone");
+        engine.detach_preview().expect("the default slot detaches");
+        assert_eq!((holds(&engine, handle), handled.holders()), (Ok(true), 2), "the default slot's detach let the handled surface go");
+        engine.attach_preview(default.clone().maker()).expect("the default slot attaches again");
+        assert_eq!(detach(&engine, handle), Ok(()));
+        assert_eq!((engine.has_preview_surface(), default.holders()), (Ok(true), 2), "the handled detach let the default slot's surface go");
+    }
+
+    /// What a surface that panics as it is let go panics with.
+    const LET_GO_PANIC: &str = "a surface panicked as it was let go";
+
+    /// What keeps a texture target's memory alive, here a holder that logs in the app's log that it was let
+    /// go, and then panics, as a platform's handle that fails as it goes.
+    struct PanicsWhenLetGo(Arc<Shared>);
+
+    impl Drop for PanicsWhenLetGo {
+        fn drop(&mut self) {
+            self.0.log("surface let go".to_string());
+            panic!("{LET_GO_PANIC}");
+        }
+    }
+
+    /// One way the GPU goes, with what the call that makes it go answers, and what a resume then answers.
+    type Going = (&'static str, fn(&Engine, &Shared) -> Result<()>, Result<()>, Result<Option<String>>);
+
+    /// Every way the GPU goes — a suspend, a reported device loss and the engine's end — lets the default
+    /// slot's surface and every handled one go, though each panics as it goes: none aborts the process or
+    /// keeps another, the app then drops its GPU, and the engine lets its device go, so a resume takes a
+    /// device again. A suspend and the engine's end answer the first surface's panic; a device loss has no
+    /// caller to answer it to, and the call it was settled before answers as it would have.
+    #[test]
+    fn surfaces_that_panic_as_they_go_keep_neither_a_surface_nor_the_device() {
+        let panicked = Err(CraftError::internal(LET_GO_PANIC));
+        let ways: [Going; 3] = [
+            ("a suspend", |engine, _| engine.suspend_gpu(), panicked.clone(), Ok(None)),
+            (
+                "a device loss",
+                |engine, shared| {
+                    assert!(shared.notice(0).report("planted device loss".to_string()));
+                    engine.has_preview_surface().map(drop)
+                },
+                Ok(()),
+                Ok(None),
+            ),
+            ("the engine's end", |engine, _| engine.close(), panicked, Err(CraftError::internal("engine is closed"))),
+        ];
+        for (way, go, answer, resumed) in ways {
+            let (app, shared) = Probe::new();
+            let engine = Engine::start(app, GpuChoice::Preferred).expect("the engine starts");
+            let panicking = || on_texture_held_by(Box::new(PanicsWhenLetGo(shared.clone())));
+            engine.attach_preview(panicking()).expect("the default slot attaches");
+            let handles = [attach_slot(&engine, panicking()), attach_slot(&engine, panicking())];
+            assert_eq!(go(&engine, &shared), answer, "{way}");
+            let mut gone = vec![attached_host()];
+            gone.extend(["surface let go", "surface let go", "surface let go", "drop_gpu"].map(String::from));
+            assert_eq!(shared.events(), gone, "{way}: every surface went, each before the app dropped its GPU");
+            assert_eq!(engine.resume_gpu(), resumed, "{way}: the resume after it");
+            if resumed.is_ok() {
+                assert_eq!(shared.events().last(), Some(&attached_host()), "{way}: the resume took no device, so the engine still held one");
+                assert!(handles.into_iter().all(|handle| holds(&engine, handle) == Ok(false)), "{way}: a handle holds a surface again");
+            }
+        }
+    }
+
+    /// What the probe app panics with as it drops its GPU, when told to.
+    const DROP_GPU_PANIC: &str = "the app panicked dropping its GPU";
+
+    /// An app whose `drop_gpu` panics keeps nothing held either: a suspend answers its panic, or, when a
+    /// surface panicked as it went before it, the surface's, and the device is let go all the same, so a
+    /// resume hands the app a device again.
+    #[test]
+    fn an_app_that_panics_dropping_its_gpu_keeps_nothing_held() {
+        for (surface_panics, first) in [(false, DROP_GPU_PANIC), (true, LET_GO_PANIC)] {
+            let (app, shared) = Probe::new();
+            let engine = Engine::start(app, GpuChoice::Preferred).expect("the engine starts");
+            shared.panic_on_drop_gpu.store(true, Ordering::SeqCst);
+            if surface_panics {
+                attach_slot(&engine, on_texture_held_by(Box::new(PanicsWhenLetGo(shared.clone()))));
+            }
+            assert_eq!(engine.suspend_gpu(), Err(CraftError::internal(first)), "a surface panicked: {surface_panics}");
+            shared.panic_on_drop_gpu.store(false, Ordering::SeqCst);
+            assert_eq!(engine.resume_gpu(), Ok(None), "a surface panicked: {surface_panics}");
+            let mut gone = vec![attached_host()];
+            gone.extend(surface_panics.then(|| "surface let go".to_string()));
+            gone.extend(["drop_gpu".to_string(), attached_host()]);
+            assert_eq!(shared.events(), gone, "a surface panicked: {surface_panics}: the device was kept, or the app's GPU never dropped");
+        }
+    }
+
+    /// A default attach whose surface before it panics as it is given up answers that panic, and lets its
+    /// own maker go unrun through the disposer, so a maker that panics too aborts nothing; the slot is left
+    /// empty.
+    #[test]
+    fn a_default_attach_whose_old_surface_panics_answers_that_panic_and_lets_its_maker_go() {
+        let (app, shared) = Probe::new();
+        let engine = Engine::start(app, GpuChoice::Preferred).expect("the engine starts");
+        engine.attach_preview(on_texture_held_by(Box::new(PanicsWhenLetGo(shared.clone())))).expect("the first surface attaches");
+        assert_eq!(engine.attach_preview(maker_that_panics_as_it_goes()), Err(CraftError::internal(LET_GO_PANIC)));
+        assert_eq!(engine.has_preview_surface(), Ok(false), "a surface was left in the default slot");
+    }
+
+    /// An attach refused for want of a device lets its maker go unrun through the disposer, so a maker that
+    /// panics as it goes changes nothing of the refusal, the default attach's or a handled one's.
+    #[test]
+    fn an_attach_with_no_device_answers_no_device_whatever_its_maker_does_as_it_goes() {
+        let (app, _) = Probe::new();
+        let engine = Engine::start(app, GpuChoice::CpuOnly).expect("the engine starts");
+        assert_eq!(refusal(engine.attach_preview(maker_that_panics_as_it_goes())), Some(GpuRefusal::NoDevice), "the default attach");
+        let handled = engine.send_attach_preview_slot(maker_that_panics_as_it_goes(), PreviewTurn::InOrder).and_then(Answer::wait);
+        assert_eq!(refusal(handled), Some(GpuRefusal::NoDevice), "a handled attach");
+    }
+
+    /// The refusal of an attach of an object the slot `holder` names holds, in the engine's words.
+    fn attached_already(holder: &str) -> CraftError {
+        CraftError::invalid_params(format!("the object is attached already, in {holder}"))
+    }
+
+    /// A second handled attach of an object a handled slot holds is refused, naming that slot, before its
+    /// maker runs, which goes unrun through the disposer whatever it does as it goes; the first slot still
+    /// draws, and another object attaches beside it.
+    #[test]
+    fn a_second_handled_attach_of_an_object_a_slot_holds_is_refused_naming_the_slot() {
+        let engine = engine_on_device();
+        let (first, second, other) = (Scripted::new((8, 8), timeouts(1)), Scripted::new((16, 12), []), Scripted::new((4, 6), []));
+        let held = attach_slot(&engine, first.clone().maker_of(7));
+        let refusal_words = attached_already(&format!("handled slot {}", held.slot));
+        let refused = engine.send_attach_preview_slot_of(second.clone().maker_of(7), PreviewTurn::InOrder).and_then(Answer::wait);
+        assert_eq!(refused.err(), Some(refusal_words.clone()), "a second attach of the slot's object");
+        assert_eq!((second.configured(), second.holders()), (vec![], 1), "the refused attach's maker ran, or was kept");
+        let panicking = engine.send_attach_preview_slot_of(Attaching::of(7, maker_that_panics_as_it_goes()), PreviewTurn::InOrder).and_then(Answer::wait);
+        assert_eq!(panicking.err(), Some(refusal_words), "a refused maker that panics as it goes");
+        assert_eq!((present_into(&engine, held), first.acquired()), (Ok(Presented::Skipped), 1), "the first slot stopped drawing");
+        let beside = attach_slot(&engine, other.clone().maker_of(8));
+        assert_eq!(holds(&engine, beside), Ok(true), "another object was refused");
+    }
+
+    /// The default slot and a handled slot refuse each other's object, either way round, naming the slot
+    /// that holds it, and a refused attach changes nothing; the default slot attached again with its own
+    /// object attaches, giving its old surface up, as it does when no object is named.
+    #[test]
+    fn the_default_slot_and_a_handled_slot_refuse_each_other_s_object() {
+        let engine = engine_on_device();
+        let script = || Scripted::new((8, 8), []);
+        let (default, refused_handled, again, handled, refused_default) = (script(), script(), script(), script(), script());
+        attach_default(&engine, default.clone().maker_of(7)).expect("the default slot attaches");
+        let refused = engine.send_attach_preview_slot_of(refused_handled.clone().maker_of(7), PreviewTurn::InOrder).and_then(Answer::wait);
+        assert_eq!(refused.err(), Some(attached_already("the default slot")), "a handled attach of the default slot's object");
+        assert_eq!(attach_default(&engine, again.clone().maker_of(7)), Ok(()), "the default slot attached again with its own object");
+        assert_eq!((default.holders(), again.holders()), (1, 2), "the default slot kept its old surface");
+        let slot = attach_slot(&engine, handled.clone().maker_of(9));
+        let refused = attach_default(&engine, refused_default.clone().maker_of(9));
+        assert_eq!(refused, Err(attached_already(&format!("handled slot {}", slot.slot))), "a default attach of a handled slot's object");
+        assert_eq!((engine.has_preview_surface(), again.holders()), (Ok(true), 2), "the refused default attach gave the old surface up");
+        let untouched = [&refused_handled, &refused_default].map(|script| (script.configured(), script.holders()));
+        assert_eq!(untouched, [(vec![], 1), (vec![], 1)], "a refused attach's maker ran, or was kept");
+    }
+
+    /// A handled slot whose object the platform says is gone, or whose surface was found lost, answers not
+    /// held, without throwing even when the platform's query panics, and its object attaches again; the
+    /// default slot's holding check answers as it always has.
+    #[test]
+    fn a_handled_slot_whose_object_is_gone_answers_not_held() {
+        let engine = engine_on_device();
+        let (gone, lost, panics, default) =
+            (Scripted::new((8, 8), []), Scripted::new((8, 8), [wgpu::CurrentSurfaceTexture::Lost]), Scripted::new((8, 8), []), Scripted::new((8, 8), []));
+        let handles =
+            [attach_slot(&engine, gone.clone().maker_of(3)), attach_slot(&engine, lost.clone().maker()), attach_slot(&engine, panics.clone().maker())];
+        engine.attach_preview(default.clone().maker()).expect("the default slot attaches");
+        assert_eq!(handles.map(|handle| holds(&engine, handle)), [Ok(true), Ok(true), Ok(true)], "before anything went");
+        gone.set_gone();
+        panics.panic_when_asked_gone();
+        default.set_gone();
+        assert_eq!(refusal(present_into(&engine, handles[1])), Some(GpuRefusal::SurfaceLost), "the lost surface's present");
+        assert_eq!(handles.map(|handle| holds(&engine, handle)), [Ok(false), Ok(false), Ok(false)], "gone, lost, and a query that panics");
+        assert_eq!(engine.has_preview_surface(), Ok(true), "the default slot's holding check changed");
+        let again = engine.send_attach_preview_slot_of(Scripted::new((8, 8), []).maker_of(3), PreviewTurn::InOrder).and_then(Answer::wait);
+        assert_eq!(again.map(drop), Ok(()), "a gone object still held its slot");
+    }
+
+    /// A slot whose platform query panics can be vouched for neither way: its holding check answers no, as
+    /// it can promise no surface, while an attach of its object stays refused, as the object cannot be
+    /// promised free, and the slot keeps its surface.
+    #[test]
+    fn a_slot_whose_query_panics_is_not_held_and_still_holds_its_object() {
+        let engine = engine_on_device();
+        let (unknown, second) = (Scripted::new((8, 8), []), Scripted::new((16, 12), []));
+        let handle = attach_slot(&engine, unknown.clone().maker_of(5));
+        unknown.panic_when_asked_gone();
+        assert_eq!(holds(&engine, handle), Ok(false), "a slot that cannot be vouched for answered held");
+        let refused = engine.send_attach_preview_slot_of(second.clone().maker_of(5), PreviewTurn::InOrder).and_then(Answer::wait);
+        assert_eq!(refused.err(), Some(attached_already(&format!("handled slot {}", handle.slot))), "a second attach of its object");
+        assert_eq!((second.configured(), second.holders(), unknown.holders()), (vec![], 1, 2), "the refused attach ran, or the slot let its surface go");
+    }
+
+    /// An attach of an object whose slot's surface is gone, or was found lost, lets that surface go before its
+    /// own maker runs, as a detach would, and the old handle then answers as one let go: not held, and its
+    /// present the empty slot's refusal.
+    #[test]
+    fn an_attach_of_an_object_whose_surface_went_lets_that_surface_go_first() {
+        for way in ["gone", "lost"] {
+            let engine = engine_on_device();
+            let old = Scripted::new((8, 8), [wgpu::CurrentSurfaceTexture::Lost]);
+            let handle = attach_slot(&engine, old.clone().maker_of(4));
+            if way == "gone" {
+                old.set_gone();
+            } else {
+                assert_eq!(refusal(present_into(&engine, handle)), Some(GpuRefusal::SurfaceLost), "the surface found lost");
+            }
+            let (watch, held_when_made) = (old.clone(), Arc::new(Mutex::new(None)));
+            let (noted, maker) = (held_when_made.clone(), Scripted::new((8, 8), []).maker());
+            let make: SurfaceMaker = Box::new(move |gpu| {
+                *noted.lock().unwrap() = Some(watch.holders());
+                maker(gpu)
+            });
+            let fresh = attach_slot(&engine, Attaching::of(4, make));
+            // The test's `old` and the maker's `watch` are the only holders left once the engine let go.
+            assert_eq!(*held_when_made.lock().unwrap(), Some(2), "{way}: the old surface was still held as the new one was made");
+            assert_eq!((holds(&engine, handle), holds(&engine, fresh)), (Ok(false), Ok(true)), "{way}");
+            assert_eq!(refusal(present_into(&engine, handle)), Some(GpuRefusal::NoSurface), "{way}: the old handle answers as one let go");
+        }
     }
 }
