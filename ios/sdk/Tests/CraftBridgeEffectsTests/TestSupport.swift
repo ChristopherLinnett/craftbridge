@@ -82,6 +82,9 @@ final class FakeEngine: Engine, @unchecked Sendable {
     /// What a GPU resume waits for once it has reached the engine and been recorded, as a resume waits behind a long
     /// job in the engine's queue: nothing unless the test says.
     var resuming: @Sendable () async -> Void = {}
+    /// What a GPU suspension waits for once it has reached the engine and been recorded, before the device goes, as a
+    /// suspension waits behind a long job in the engine's queue: nothing unless the test says.
+    var suspending: @Sendable () async -> Void = {}
 
     init(recording asked: Requests = Requests()) {
         self.asked = asked
@@ -161,8 +164,24 @@ final class FakeEngine: Engine, @unchecked Sendable {
         return mcpReply
     }
 
+    /// Draws into the slot `handle` names as a present does: refused for want of a device as the engine refuses it,
+    /// and otherwise recorded as `present_into` with its params, answering what the test set.
+    override func presentInto(handle: PreviewHandle, params: String, turn: PreviewTurn) async throws -> Presented {
+        try takes(turn)
+        try previewsOnADevice()
+        await asked.record("present_into", await asked.read(params))
+        return await presentedAnswer()
+    }
+
+    /// Records the detach of the slot `handle` names, which a slot a stand-in attach answered sends when it is let
+    /// go, so the stand-in is never asked of the real library.
+    override func detachPreviewSlot(handle: PreviewHandle, turn: PreviewTurn) async throws {
+        await asked.record("detachPreviewSlot", .number(Double(handle.slot)))
+    }
+
     override func suspendGpu() async throws {
         await asked.record("suspendGpu", .null)
+        await suspending()
         if let refusal = gpuRefusal { throw refusal }
         // The engine's surface goes with its device.
         holdsPreview = false

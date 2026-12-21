@@ -21,15 +21,23 @@ private func controlled(
     return (EffectsEngine(engine: fake, background: policy, host: host), host, fake)
 }
 
-/// An engine over a fake whose preview target attaches as the engine would, refused for want of a device once the
-/// GPU is given up, listening to `host`'s notifications under the default policy, and the host.
+/// An engine over a fake whose preview target attaches as the engine would, into its own slot and into a slot of
+/// its own, refused for want of a device once the GPU is given up, listening to `host`'s notifications under the
+/// default policy, and the host. A slot attach is recorded as `attachSlot`.
 @MainActor
 private func previewing(on host: FakeHost = FakeHost()) -> (engine: EffectsEngine, host: FakeHost, fake: FakeEngine) {
     let fake = FakeEngine()
-    let target = PreviewTarget(engine: fake) { _, _ in
-        try fake.previewsOnADevice()
-        fake.holdsPreview = true
-    }
+    let target = PreviewTarget(
+        engine: fake,
+        attaching: { _, _ in
+            try fake.previewsOnADevice()
+            fake.holdsPreview = true
+        },
+        attachingSlot: { _, _ in
+            try fake.previewsOnADevice()
+            await fake.asked.record("attachSlot", .null)
+            return PreviewHandle(engine: 1, slot: 1)
+        })
     return (EffectsEngine(engine: fake, host: host, previewTarget: target), host, fake)
 }
 
@@ -117,6 +125,76 @@ private final class Redraw {
         #expect(shown == .shown)
         #expect(engine.background.lastFailure == nil)
         #expect(await fake.asked.all.map(\.method) == ["suspendGpu", "resumeGpu", "present_shown"])
+    }
+
+    /// A layer's and a buffer's slot attached the moment the app is heard back in the foreground wait for the GPU the
+    /// controller asks back, and are attached on it: the controller's resume took its place in the preview target's
+    /// turn in the notification's own callback, and each attach, started at once after it in a task that runs up to
+    /// its first wait, took its place behind. The stand-in's resume is held until both attaches have been asked, so
+    /// an attach not held behind it meets no device and is refused before the resume is let go.
+    @available(iOS 26.0, *)
+    @Test func aSlotAttachedAsTheAppReturnsWaitsForTheGpuAndIsAttachedOnIt() async throws {
+        let (engine, host, fake) = previewing()
+        host.post(entering)
+        await engine.background.settled()
+        try #require(!fake.hasDevice, "the GPU was given up for the background")
+        let (held, release) = AsyncStream<Void>.makeStream()
+        fake.resuming = { for await _ in held {} }
+        host.post(returning)
+        let buffer = try pixelBuffer(width: 4, height: 4)
+        let attached = [
+            Task.immediate { try await engine.attachPreviewSlot(CAMetalLayer()) },
+            Task.immediate { try await engine.attachPreviewSlot(buffer) },
+        ]
+        release.finish()
+        var slots: [PreviewSlot] = []
+        for attach in attached { slots.append(try await attach.value) }
+        await engine.background.settled()
+        #expect(engine.background.lastFailure == nil)
+        #expect(await fake.asked.all.map(\.method) == ["suspendGpu", "resumeGpu", "attachSlot", "attachSlot"])
+        withExtendedLifetime(slots) {}
+    }
+
+    /// A slot attached while the app is away, with the GPU given up and no resume asked for, is refused for want of
+    /// a device, as the engine refuses it, and attaches nothing.
+    @Test func aSlotAttachedWhileTheAppIsAwayIsRefusedForWantOfADevice() async throws {
+        let (engine, host, fake) = previewing()
+        host.post(entering)
+        await engine.background.settled()
+        let refused = await #expect(throws: CraftError.self) { _ = try await engine.attachPreviewSlot(CAMetalLayer()) }
+        #expect(refused?.gpuRefusal == .noDevice)
+        #expect(await fake.asked.all.map(\.method) == ["suspendGpu"])
+    }
+
+    /// A slot's present made the moment the app is heard to leave, through the slot or through the effects engine,
+    /// waits for the GPU's suspension, which took its place in the preview target's turn in the notification's own
+    /// callback, and is refused for want of a device, never drawn on the GPU about to go. The stand-in's suspension is
+    /// held once it has reached the engine, and let go only then. Each present is started at once after the
+    /// notification, in a task that runs up to its first wait, so a present not held behind the suspension is sent to
+    /// the stand-in before the controller's task has even begun, and is drawn there on the device it still has.
+    @available(iOS 26.0, *)
+    @Test func aSlotPresentMadeAsTheAppLeavesWaitsForTheSuspensionAndIsRefused() async throws {
+        let (engine, host, fake) = previewing()
+        let slot = try await engine.attachPreviewSlot(CAMetalLayer())
+        let (reached, reaching) = AsyncStream<Void>.makeStream()
+        let (held, release) = AsyncStream<Void>.makeStream()
+        fake.suspending = {
+            reaching.yield()
+            for await _ in held {}
+        }
+        host.post(entering)
+        let presents = [
+            Task.immediate { try await slot.presentShown(params: "{}") },
+            Task.immediate { try await engine.previewShown(into: slot) },
+        ]
+        for await _ in reached { break }
+        release.finish()
+        for present in presents {
+            let refused = await #expect(throws: CraftError.self) { try await present.value }
+            #expect(refused?.gpuRefusal == .noDevice)
+        }
+        await engine.background.settled()
+        #expect(await fake.asked.all.map(\.method) == ["attachSlot", "suspendGpu"])
     }
 
     /// A preview made the moment the app is heard to leave waits for the GPU's suspension, which took its place in

@@ -32,14 +32,24 @@ extension Engine {
     /// Previews into `layer` in a ``PreviewSlot`` of its own beside the default slot, and answers the slot, which
     /// draws there until it lets the layer go, as ``PreviewSlot`` says. The layer is passed and held as
     /// ``attachMetalLayer(_:turn:)`` passes and holds it, and refused as that call refuses it, the default slot's
-    /// own layer included, and a refused attach makes no slot.
+    /// own layer included, and a refused attach makes no slot. Neither it nor the slot's presents take a turn of a
+    /// ``PreviewTarget``, which a ``BackgroundController``'s hand-overs of the GPU take: where one hands the GPU over,
+    /// a layer is attached through the target's ``PreviewTarget/attachSlot(_:turn:)-(CAMetalLayer,_)``.
     ///
     /// - Throws: what ``attachMetalLayer(_:turn:)`` throws.
     @MainActor
     public func attachMetalLayerSlot(_ layer: CAMetalLayer, turn: PreviewTurn = .inOrder) async throws -> PreviewSlot {
-        let handle = try await withUnretainedAddress(of: layer) {
+        let handle = try await slotHandle(of: layer, turn: turn)
+        return PreviewSlot(engine: self, handle: handle)
+    }
+
+    /// Attaches `layer` into a slot of its own, as ``attachMetalLayerSlot(_:turn:)`` says, and answers the slot's
+    /// handle: the one attach of a layer into a slot, which the engine's own call and a ``PreviewTarget``'s each make
+    /// a ``PreviewSlot`` of, so one slot is never answered as two objects whose releases would each detach it.
+    @MainActor
+    package func slotHandle(of layer: CAMetalLayer, turn: PreviewTurn) async throws -> PreviewHandle {
+        try await withUnretainedAddress(of: layer) {
             try await CraftBridgeFFI.attachMetalLayerSlot(engine: self, layer: $0, turn: turn)
         }
-        return PreviewSlot(engine: self, handle: handle)
     }
 }

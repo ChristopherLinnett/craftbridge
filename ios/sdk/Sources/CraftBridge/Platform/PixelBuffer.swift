@@ -40,16 +40,25 @@ extension Engine {
     /// Previews into `buffer` in a ``PreviewSlot`` of its own beside the default slot, and answers the slot, which
     /// draws there until it lets the buffer go, as ``PreviewSlot`` says. The buffer is passed and held as
     /// ``attachPixelBuffer(_:turn:)`` passes and holds it, and refused as that call refuses it, the default slot's
-    /// own buffer included, and a refused attach makes no slot.
+    /// own buffer included, and a refused attach makes no slot. Like ``attachMetalLayerSlot(_:turn:)``'s, neither it
+    /// nor the slot's presents take a turn of a ``PreviewTarget``: where a ``BackgroundController`` hands the GPU
+    /// over, a buffer is attached through the target's ``PreviewTarget/attachSlot(_:turn:)-(CVPixelBuffer,_)``.
     ///
     /// - Throws: what ``attachPixelBuffer(_:turn:)`` throws.
     @MainActor
     public func attachPixelBufferSlot(
         _ buffer: CVPixelBuffer, turn: PreviewTurn = .inOrder
     ) async throws -> PreviewSlot {
-        let handle = try await withUnretainedAddress(of: buffer) {
+        let handle = try await slotHandle(of: buffer, turn: turn)
+        return PreviewSlot(engine: self, handle: handle)
+    }
+
+    /// Attaches `buffer` into a slot of its own and answers the slot's handle, as
+    /// ``slotHandle(of:turn:)-(CAMetalLayer,_)`` does for a layer.
+    @MainActor
+    package func slotHandle(of buffer: CVPixelBuffer, turn: PreviewTurn) async throws -> PreviewHandle {
+        try await withUnretainedAddress(of: buffer) {
             try await CraftBridgeFFI.attachPixelBufferSlot(engine: self, buffer: $0, turn: turn)
         }
-        return PreviewSlot(engine: self, handle: handle)
     }
 }

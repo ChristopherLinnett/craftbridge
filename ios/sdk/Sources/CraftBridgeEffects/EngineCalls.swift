@@ -233,32 +233,36 @@ extension EffectsEngine {
     }
 
     /// Attaches `layer` into a preview slot of its own beside the default slot, which the previews into a layer or
-    /// buffer take, and answers the slot, which ``preview(_:into:at:turn:)-(_,PreviewSlot,_,_)`` draws into: the
-    /// slot ``Engine/attachMetalLayerSlot(_:turn:)`` attaches, as ``PreviewSlot`` says.
+    /// buffer take, and answers the slot, which ``preview(_:into:at:turn:)-(_,PreviewSlot,_,_)`` draws into. It is
+    /// attached through the engine's preview target, ``PreviewTarget/attachSlot(_:turn:)-(CAMetalLayer,_)``, in the
+    /// turn the ``background`` controller's hand-overs of the GPU take, as ``PreviewSlot`` says.
     ///
     /// - Throws: what ``Engine/attachMetalLayerSlot(_:turn:)`` throws.
     @MainActor
     public func attachPreviewSlot(_ layer: CAMetalLayer, turn: PreviewTurn = .inOrder) async throws -> PreviewSlot {
-        try await handle.attachMetalLayerSlot(layer, turn: turn)
+        try await previewTarget.attachSlot(layer, turn: turn)
     }
 
     /// Attaches `buffer` into a preview slot of its own, as ``attachPreviewSlot(_:turn:)-(CAMetalLayer,_)``
-    /// attaches a layer: the slot ``Engine/attachPixelBufferSlot(_:turn:)`` attaches.
+    /// attaches a layer: through ``PreviewTarget/attachSlot(_:turn:)-(CVPixelBuffer,_)``.
     ///
     /// - Throws: what ``Engine/attachPixelBufferSlot(_:turn:)`` throws.
     @MainActor
     public func attachPreviewSlot(_ buffer: CVPixelBuffer, turn: PreviewTurn = .inOrder) async throws -> PreviewSlot {
-        try await handle.attachPixelBufferSlot(buffer, turn: turn)
+        try await previewTarget.attachSlot(buffer, turn: turn)
     }
 
     /// Draws the frame of `comp` — the active composition when left out — at `time` — the current time when left
     /// out — into `slot`'s layer or buffer alone, as ``PreviewSlot/present(params:turn:)`` draws, with no attach:
-    /// presents into two slots in turn need none between them, and wait for none of the previews into a layer or
-    /// buffer. The slot is drawn into through this engine, which refuses a slot another engine attached. Its call of
-    /// the engine takes `turn`, as ``PreviewTurn`` says.
+    /// presents into two slots in turn need none between them. The present is a step of the turn of the engine's
+    /// preview target, which the ``background`` controller's hand-overs of the GPU take, as ``PreviewSlot`` says,
+    /// and of none of the previews into a layer or buffer. The slot is drawn into through this engine, which refuses
+    /// a slot another engine attached. Its call of the engine takes `turn`, as ``PreviewTurn`` says, and so does its
+    /// wait for the target's turn.
     ///
     /// - Throws: what ``PreviewSlot/present(params:turn:)`` throws, the errors a `frame` of the same request throws,
     ///   and ``CraftError/InvalidParams(detail:)`` for a slot of another engine.
+    @MainActor
     public func preview(
         _ comp: ItemReference? = nil, into slot: PreviewSlot, at time: Duration? = nil, turn: PreviewTurn = .inOrder
     ) async throws {
@@ -269,10 +273,11 @@ extension EffectsEngine {
     /// buffer did with it, as ``PreviewSlot/presentShown(params:turn:)`` does.
     ///
     /// - Throws: what ``preview(_:into:at:turn:)-(_,PreviewSlot,_,_)`` throws.
+    @MainActor
     public func previewShown(
         _ comp: ItemReference? = nil, into slot: PreviewSlot, at time: Duration? = nil, turn: PreviewTurn = .inOrder
     ) async throws -> Presented {
-        try await handle.presentInto(handle: slot.handle, params: presentText(comp, at: time), turn: turn)
+        try await previewTarget.present(into: slot, params: presentText(comp, at: time), turn: turn)
     }
 
     /// Attaches a preview's layer or buffer to the engine's preview target through `attach`, and hands the engine

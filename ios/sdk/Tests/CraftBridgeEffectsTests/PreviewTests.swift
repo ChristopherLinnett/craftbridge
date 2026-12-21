@@ -206,6 +206,11 @@ private func drawingExport(
     return (job, ended)
 }
 
+/// What an attach of a layer or buffer `slot` holds is refused with: the core's words, naming the slot.
+private func heldIn(_ slot: PreviewSlot) -> CraftError {
+    CraftError.InvalidParams(detail: "the object is attached already, in handled slot \(slot.handle.slot)")
+}
+
 /// A layer 32 points wide and as high, at twice the scale, as an app's view makes one.
 @MainActor
 private func layer(side points: CGFloat = 32) -> CAMetalLayer {
@@ -1032,8 +1037,7 @@ enum SlotPreview: Sendable, CaseIterable {
         let engine = try await started()
         let (held, shown) = (layer(), layer())
         let slot = try await engine.attachMetalLayerSlot(held)
-        let inSlot = CraftError.InvalidParams(
-            detail: "the object is attached already, in handled slot \(slot.handle.slot)")
+        let inSlot = heldIn(slot)
         await #expect(throws: inSlot) { _ = try await engine.attachMetalLayerSlot(held) }
         await #expect(throws: inSlot) { try await engine.attachMetalLayer(held) }
         try await engine.attachMetalLayer(shown)
@@ -1044,8 +1048,27 @@ enum SlotPreview: Sendable, CaseIterable {
         try await engine.shutDown()
     }
 
+    /// A target's attach of a layer a slot holds is refused before the engine lets go of the target's own layer, so
+    /// the target still holds that layer, and knows it does: naming it again attaches nothing, which shows as the
+    /// present after a resize finding the surface the first attach configured outdated, and the next drawing.
+    @Test func aTargetRefusedALayerASlotHoldsKeepsItsOwnLayerAndKnowsIt() async throws {
+        let engine = try await started()
+        let target = PreviewTarget(engine: engine)
+        let (own, slotted) = (layer(), layer())
+        try await target.attach(own)
+        let slot = try await engine.attachMetalLayerSlot(slotted)
+        await #expect(throws: heldIn(slot)) { try await target.attach(slotted) }
+        try await drawsOn(own) {
+            try await target.attach(own)
+            try await engine.present(params: "{}")
+        }
+        try await engine.shutDown()
+    }
+
     /// The GPU given up and asked for again lets every slot go: a layer's slot and a buffer's both answer not held,
-    /// and their presents no surface, and the layer and the buffer attached again into new slots each draw.
+    /// and their presents no device while the GPU is away, the engine asking for a device before a surface, and no
+    /// surface once it is back; a slot attach while the GPU is away is refused for want of a device; and the layer
+    /// and the buffer attached again into new slots each draw.
     @Test func afterTheGpuIsGivenUpAndBackBothSlotsAnswerNotHeldAndANewAttachOfEachDraws() async throws {
         let engine = try await started()
         let (target, buffer) = (layer(), try pixelBuffer(width: 64, height: 36))
@@ -1053,10 +1076,14 @@ enum SlotPreview: Sendable, CaseIterable {
         let slots = [try await engine.attachMetalLayerSlot(target), try await engine.attachPixelBufferSlot(buffer)]
         for slot in slots { try await slot.present(params: "{}") }
         try await engine.suspendGpu()
-        #expect(try await engine.resumeGpu() == nil, "the simulator's device is back")
-        for slot in slots {
-            #expect(try await slot.holdsSurface() == false)
-            await #expect(throws: noSurface) { try await slot.present(params: "{}") }
+        let away = await #expect(throws: noDevice) { _ = try await engine.attachMetalLayerSlot(layer()) }
+        #expect(away?.gpuRefusal == .noDevice)
+        for (refusal, back) in [(noDevice, false), (noSurface, true)] {
+            if back { #expect(try await engine.resumeGpu() == nil, "the simulator's device is back") }
+            for slot in slots {
+                #expect(try await slot.holdsSurface() == false)
+                await #expect(throws: refusal) { try await slot.present(params: "{}") }
+            }
         }
         let again = (try await engine.attachMetalLayerSlot(target), try await engine.attachPixelBufferSlot(buffer))
         try await again.0.present(params: "{}")

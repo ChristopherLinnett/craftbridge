@@ -15,9 +15,22 @@ import CraftBridgeFFI
 ///
 /// A slot holds its surface until ``detach(turn:)``, or until the engine gives its GPU up
 /// (``Engine/suspendGpu()``), loses its device or is shut down, each of which lets every slot go. A slot let go is
-/// empty for good: ``holdsSurface(turn:)`` answers no, a present is refused as the empty default slot's is, with
-/// ``GpuRefusal/noSurface``, a second detach is no error, and no later attach fills it. To show its layer or buffer
+/// empty for good, and no later attach fills it: ``holdsSurface(turn:)`` answers no, a second detach is no error,
+/// and a present is refused as the empty default slot's is. The engine asks for a device before a surface (the
+/// core's `gpu_refusal::need_surface`), so that refusal's reason is ``GpuRefusal/noSurface`` on an engine with a
+/// device and ``GpuRefusal/noDevice`` on one with none: the GPU given up and not yet back, or the engine on the CPU.
+/// Once the engine has been shut down, every call of the slot throws ``CraftError/Internal(detail:)``, "engine is
+/// closed", as every call after the end does (the core's `Engine::send_slot_call`). To show its layer or buffer
 /// again, after ``Engine/resumeGpu()`` above all, which brings no slot back, the app attaches it into a new slot.
+///
+/// Where a ``BackgroundController`` hands the engine's GPU over, as it does for the effects engine, a slot is
+/// attached through the engine's ``PreviewTarget``, with ``PreviewTarget/attachSlot(_:turn:)-(CAMetalLayer,_)``: the
+/// attach, and every present of the slot it answers, then take the target's turn, in which the controller takes the
+/// place of its suspension or resume the moment it hears the app leave or return. So an attach or a present asked
+/// once the app is heard back waits for the GPU the controller asks back, and one asked as the app leaves waits for
+/// the suspension and is refused for want of a device, never drawn on the GPU about to go. A slot's detach and
+/// holding check send the GPU no work and take no turn. ``Engine/attachMetalLayerSlot(_:turn:)`` and
+/// ``Engine/attachPixelBufferSlot(_:turn:)`` take no such turn, nor do the presents of the slot either answers.
 ///
 /// The engine keeps a retain of its own on the layer or buffer while the slot holds it, so a layer the app lets go
 /// of is still held, and drawn on unseen, until its slot lets it go. A slot the app lets go of without a detach
@@ -34,19 +47,26 @@ public final class PreviewSlot: Sendable {
     /// The slot's handle as the engine answered it, which every call of the slot names.
     package let handle: PreviewHandle
     private let engine: Engine
+    /// The target whose turn the slot's presents take, the one that attached it, if one did.
+    private let target: PreviewTarget?
 
-    /// The slot `handle` names, of `engine`, which answered it: what an attach into a slot answers.
-    package init(engine: Engine, handle: PreviewHandle) {
+    /// The slot `handle` names, of `engine`, which answered it, attached through `target` when one attached it: what
+    /// an attach into a slot answers.
+    package init(engine: Engine, handle: PreviewHandle, target: PreviewTarget? = nil) {
         self.engine = engine
         self.handle = handle
+        self.target = target
     }
 
     /// Draws the frame of the engine's `present` request `params`, that request's own keys as JSON text, into this
-    /// slot's layer or buffer, as ``Engine/present(params:)`` draws into the default slot's. It takes `turn`, as
-    /// ``PreviewTurn`` says.
+    /// slot's layer or buffer, as ``Engine/present(params:)`` draws into the default slot's, in the turn of the target
+    /// that attached the slot, if one did, as ``PreviewSlot`` says. It takes `turn`, as ``PreviewTurn`` says, and so
+    /// does its wait for that turn.
     ///
-    /// - Throws: what ``Engine/present(params:)`` throws, a ``CraftError/Gpu(detail:)`` whose
-    ///   ``CraftError/gpuRefusal`` is ``GpuRefusal/noSurface`` meaning the slot was let go.
+    /// - Throws: what ``Engine/present(params:)`` throws, a ``CraftError/Gpu(detail:)`` for a slot let go among
+    ///   them, whose ``CraftError/gpuRefusal`` is ``GpuRefusal/noSurface`` on an engine with a device and
+    ///   ``GpuRefusal/noDevice`` on one with none, as ``PreviewSlot`` says.
+    @MainActor
     public func present(params: String, turn: PreviewTurn = .inOrder) async throws {
         _ = try await presentShown(params: params, turn: turn)
     }
@@ -55,12 +75,14 @@ public final class PreviewSlot: Sendable {
     /// ``Engine/presentShown(params:)`` answers for the default slot's.
     ///
     /// - Throws: what ``present(params:turn:)`` throws.
+    @MainActor
     public func presentShown(params: String, turn: PreviewTurn = .inOrder) async throws -> Presented {
-        try await engine.presentInto(handle: handle, params: params, turn: turn)
+        guard let target else { return try await engine.presentInto(handle: handle, params: params, turn: turn) }
+        return try await target.present(into: self, params: params, turn: turn)
     }
 
     /// Lets this slot's layer or buffer go, and leaves every other slot drawing. Detaching a slot already let go is
-    /// no error. It takes `turn`, as ``PreviewTurn`` says.
+    /// no error, on an engine that has not ended. It takes `turn`, as ``PreviewTurn`` says.
     ///
     /// - Throws: ``CraftError/Busy(detail:)`` on ``PreviewTurn/unlessBusy`` behind a long job, and
     ///   ``CraftError/Internal(detail:)`` once the engine has been shut down.
