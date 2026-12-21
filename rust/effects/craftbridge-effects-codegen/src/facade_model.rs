@@ -600,10 +600,11 @@ mod tests {
             forms[form]["writings"].as_array().unwrap().iter().map(|writing| (writing["shape"].as_str().unwrap(), writing["text"].as_str().unwrap())).collect()
         };
         assert_eq!(writings(0), [("number", "the id")]);
-        assert_eq!(writings(1).iter().map(|(shape, _)| *shape).collect::<Vec<_>>(), ["string", "number"]);
+        assert_eq!(writings(1).iter().map(|(shape, _)| *shape).collect::<Vec<_>>(), ["string", "number", "string"]);
         assert_eq!(writings(1).first().map(|(_, text)| *text), Some("\"#\" followed by the place"));
         assert_eq!(writings(2), [("string", "the name's text")]);
-        assert_eq!(writings(3), [("string", "\"@\" followed by the id")]);
+        assert_eq!(writings(3).iter().map(|(shape, _)| *shape).collect::<Vec<_>>(), ["string", "string"]);
+        assert_eq!(writings(3).first().map(|(_, text)| *text), Some("\"@\" followed by the id"));
         let read = |form: usize, item: &str| -> (Option<&str>, Option<&str>) {
             let reading = forms[form]["readings"].as_array().unwrap().iter().find(|reading| reading["item"] == item).expect("a reading for every kind");
             (reading["reads"].as_str(), reading["otherwise"].as_str())

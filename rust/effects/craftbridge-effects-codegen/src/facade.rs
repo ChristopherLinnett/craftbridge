@@ -531,8 +531,10 @@ pub(crate) const REFERENCE_FORMS_PIN: &str = "c466af1130f08336da8545949154e0c1af
 /// `current` (`cmd/track.rs`), an effect by `find_fx` (`cmd/effect.rs`) and a mask by `mask_index`
 /// (`cmd/mask.rs`), all in the `effectcraft-engine` crate. A number is an id first for every kind and
 /// falls to a place for all but a composition; a `#n` text is a place for a layer and a tracker only, and
-/// for the others is a name, which nothing answers to. A name falls to the number it spells, when all of
-/// its characters are digits, for a composition and a layer only. The id form, `@` and digits, is read by
+/// for the others is a name, which nothing answers to. What follows the `#` is parsed as an unsigned
+/// integer (`resolve_layer` in `cmd/params.rs`, `current` in `cmd/track.rs`), so an optional `+` and leading
+/// zeros are read as the place; what follows the `@` must be digits (`id_ref` in `cmd/params.rs`). A name
+/// falls to the number it spells, when all of its characters are digits, for a composition and a layer only. The id form, `@` and digits, is read by
 /// `id_ref` (`cmd/params.rs`) for a layer, an effect (`find_fx`) and a mask (`mask_index`) as that id and
 /// no other, never as a place or a name, so a stale id is refused; a composition (`comp_id`) and a tracker
 /// (`current`) have no such form, and read the text as a name, which nothing answers to.
@@ -558,6 +560,10 @@ pub(crate) const REFERENCE_FORMS: [ReferenceForm; 4] = [
                 shape: Shape::Number,
                 text: "the place alone, which the number form reads as an id first, so it is the place only where no item has that id",
             },
+            Writing {
+                shape: Shape::String,
+                text: "\"#\", an optional \"+\" and the place with leading zeros, which the engine reads as it reads \"#\" and the place (\"#+2\" and \"#02\" are place 2), for the kinds that read \"#\" and a place at all",
+            },
         ],
         readings: [
             reading(ItemKind::Composition, Reads::Name, None),
@@ -569,7 +575,7 @@ pub(crate) const REFERENCE_FORMS: [ReferenceForm; 4] = [
     },
     ReferenceForm {
         word: "name",
-        doc: "An item's name. A layer's or a tracker's name that is \"#\" and digits is read as a place, and a layer's, an effect's or a mask's that is \"@\" and digits as an id, so none of them names that item (the id form).",
+        doc: "An item's name. A name that is one of the ways to write the place form or the id form is read as that form first by the kinds whose reading lists it in `shadowedBy`, so it names nothing for them.",
         writings: &[Writing { shape: Shape::String, text: "the name's text" }],
         readings: [
             reading(ItemKind::Composition, Reads::Name, Some(Otherwise::Number)),
@@ -582,7 +588,10 @@ pub(crate) const REFERENCE_FORMS: [ReferenceForm; 4] = [
     ReferenceForm {
         word: "id",
         doc: "An item's id alone, never a place or a name: a stale id is refused instead of landing on the item now at its place. Only a layer, an effect and a mask read it; a composition and a tracker read the text as a name.",
-        writings: &[Writing { shape: Shape::String, text: "\"@\" followed by the id" }],
+        writings: &[
+            Writing { shape: Shape::String, text: "\"@\" followed by the id" },
+            Writing { shape: Shape::String, text: "\"@\" followed by the id with leading zeros (\"@02\" is id 2), digits only: the engine reads no sign" },
+        ],
         readings: [
             reading(ItemKind::Composition, Reads::Name, None),
             reading(ItemKind::Layer, Reads::Id, None),

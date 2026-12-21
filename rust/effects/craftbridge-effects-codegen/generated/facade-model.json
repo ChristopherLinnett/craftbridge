@@ -29596,11 +29596,15 @@
         {
           "shape": "number",
           "text": "the place alone, which the number form reads as an id first, so it is the place only where no item has that id"
+        },
+        {
+          "shape": "string",
+          "text": "\"#\", an optional \"+\" and the place with leading zeros, which the engine reads as it reads \"#\" and the place (\"#+2\" and \"#02\" are place 2), for the kinds that read \"#\" and a place at all"
         }
       ]
     },
     {
-      "doc": "An item's name. A layer's or a tracker's name that is \"#\" and digits is read as a place, and a layer's, an effect's or a mask's that is \"@\" and digits as an id, so none of them names that item (the id form).",
+      "doc": "An item's name. A name that is one of the ways to write the place form or the id form is read as that form first by the kinds whose reading lists it in `shadowedBy`, so it names nothing for them.",
       "form": "name",
       "readings": [
         {
@@ -29675,6 +29679,10 @@
         {
           "shape": "string",
           "text": "\"@\" followed by the id"
+        },
+        {
+          "shape": "string",
+          "text": "\"@\" followed by the id with leading zeros (\"@02\" is id 2), digits only: the engine reads no sign"
         }
       ]
     }
