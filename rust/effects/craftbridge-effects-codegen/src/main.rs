@@ -12,9 +12,12 @@
 //! craftbridge-effects-codegen diff <old> <new>
 //! ```
 //!
-//! `surface` writes `api-surface.json` into `<out-dir>`, `facade-model` the facade model — the surface as
-//! [`facade::plan`] decides its facades, for a generator in a language this crate holds no emitter of,
-//! from a surface file — `swift` one Swift file for each command namespace,
+//! `surface` writes `api-surface.json` into `<out-dir>` and reports, with what the file holds, what the
+//! probe read of the same registry ([`probe::Probe::report`]) in a child process of its own, the
+//! internal `probe-worker`, which is no command of this command line and runs only in a run folder its
+//! parent made ([`probe::contained`], [`probe::work`]); `facade-model` the facade model — the
+//! surface as [`facade::plan`] decides its facades, for a generator in a language this crate holds no
+//! emitter of, from a surface file — `swift` one Swift file for each command namespace,
 //! `kotlin` one Kotlin file for each, in the package the `:effects` module declares, `docs` the Markdown
 //! command reference from a surface file — the one reader the file has, so reference and facades cannot
 //! disagree — and `version` the plugin's Rust file of the engine's version and pin.
@@ -30,6 +33,7 @@ mod facade;
 mod facade_model;
 mod kotlin;
 mod model;
+mod probe;
 mod refused;
 mod surface;
 mod swift;
@@ -64,6 +68,7 @@ fn run(args: &[OsString]) -> ExitCode {
             report(pin_text(pin).and_then(|pin| write_version(pin, Path::new(out_dir))))
         }
         [command, old, new] if command == "diff" => diff_files(Path::new(old), Path::new(new)),
+        [command, given @ ..] if command == probe::WORKER => report(probe::work(given)),
         _ => {
             say(
                 std::io::stderr(),
@@ -140,12 +145,13 @@ fn write_into(out_dir: &Path, name: &str, text: &str) -> Result<PathBuf, String>
     Ok(file)
 }
 
-/// Build the surface at `pin` and write it into `out_dir`, saying what it holds.
+/// Build the surface at `pin` and write it into `out_dir`, saying what it holds and what the probe read
+/// of the same registry.
 fn write_surface(pin: &str, out_dir: &Path) -> Result<String, String> {
-    let surface = surface::build(pin)?;
+    let (surface, probe) = surface::build_and_probe(pin)?;
     let file = write_into(out_dir, surface::FILE, &surface.render()?)?;
     let counts = surface::type_counts(&surface).into_iter().map(|(name, count)| format!("{count} {name}")).collect::<Vec<_>>().join(", ");
-    Ok(format!("{} holds {} commands and {} tools; keys typed {counts}", file.display(), surface.commands.len(), surface.tools.len()))
+    Ok(format!("{} holds {} commands and {} tools; keys typed {counts}\n{}", file.display(), surface.commands.len(), surface.tools.len(), probe.report()))
 }
 
 /// One facade's emitter: the checks of the names it declares for itself, then its files, each a path
@@ -185,6 +191,7 @@ fn write_reference(surface: &Path, out_dir: &Path) -> ExitCode {
 /// with either.
 fn write_model(surface: &Path, out_dir: &Path) -> ExitCode {
     report(read_surface(surface).and_then(|surface| {
+        facade_model::check_pin(&surface)?;
         let namespaces = facade::plan(&surface.commands)?;
         let methods: usize = namespaces.iter().map(|namespace| namespace.methods.len()).sum();
         write_into(out_dir, facade_model::FILE, &facade_model::render(&surface, &namespaces)?)?;
@@ -214,7 +221,10 @@ mod tests {
         assert!(done.contains("commands") && done.contains("tools"), "{done}");
         let text = std::fs::read_to_string(out.join(surface::FILE)).unwrap();
         assert!(text.starts_with("{\n") && text.ends_with("}\n"));
-        assert_eq!(text, surface::build(surface::TEST_PIN).unwrap().render().unwrap());
+        let surface = surface::build(surface::TEST_PIN).unwrap();
+        assert_eq!(text, surface.render().unwrap());
+        let probed = format!("\nthe probe read {} commands: ", surface.commands.len());
+        assert!(done.contains(&probed), "the run says what the probe read: {done}");
         let _ = std::fs::remove_dir_all(&out);
     }
 
@@ -264,7 +274,7 @@ mod tests {
         assert!(text.contains("engine version `9.9.9`") && text.contains("### `text.fonts` — List fonts"), "{text}");
         assert_eq!(write_reference(&temp("no-surface-here"), &out), ExitCode::FAILURE);
         let _ = std::fs::remove_dir_all(&out);
-        let _ = std::fs::remove_dir_all(&from);
+        let _ = std::fs::remove_file(&from);
     }
 
     #[test]
@@ -272,13 +282,26 @@ mod tests {
         let from = temp("model-surface");
         let out = temp("model");
         let _ = std::fs::remove_dir_all(&out);
-        std::fs::write(&from, ONE_COMMAND_SURFACE).unwrap();
+        std::fs::write(&from, ONE_COMMAND_SURFACE.replace("0123456789abcdef0123456789abcdef01234567", facade::REFERENCE_FORMS_PIN)).unwrap();
         assert_eq!(write_model(&from, &out), ExitCode::SUCCESS);
         let text = std::fs::read_to_string(out.join(facade_model::FILE)).unwrap();
         assert!(text.starts_with("{\n  \"app\": \"effectcraft\"") && text.ends_with("}\n"), "{text}");
         assert!(text.contains("\"id\": \"text.fonts\"") && text.contains("\"journal\": false") && text.contains("List fonts"), "{text}");
         assert_eq!(write_model(&temp("no-model-surface"), &out), ExitCode::FAILURE);
         let _ = std::fs::remove_dir_all(&out);
+        let _ = std::fs::remove_file(&from);
+    }
+
+    /// The facade model describes how the engine at one pin reads a reference, so a surface of another pin is
+    /// refused, naming both pins, before anything is written.
+    #[test]
+    fn a_facade_model_of_a_surface_from_another_pin_is_refused_and_nothing_is_written() {
+        let from = temp("model-other-pin-surface");
+        let out = temp("model-other-pin");
+        let _ = std::fs::remove_dir_all(&out);
+        std::fs::write(&from, ONE_COMMAND_SURFACE).unwrap();
+        assert_eq!(write_model(&from, &out), ExitCode::FAILURE);
+        assert!(!out.exists(), "a refused surface leaves no folder and no file");
         let _ = std::fs::remove_dir_all(&from);
     }
 

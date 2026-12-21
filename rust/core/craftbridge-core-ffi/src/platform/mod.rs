@@ -13,8 +13,8 @@
 //! Every attach, into either, names its object to the engine, as the core's `Attaching` says: the layer by
 //! its address, the pixel buffer by its IOSurface's, since two buffers over one surface write one memory, and
 //! the window by its address, as [`window_address`] answers it. So an object one slot holds is refused
-//! another, and an Android window whose consumer is gone answers so through [`Held`], which a handle's
-//! holding check reads.
+//! another, and an Android window whose consumer is gone answers so through `surface::Held`, which a
+//! handle's holding check reads.
 //!
 //! The boundary's hand-written `unsafe` lives here and nowhere else in the crate: the layer and pixel
 //! buffer pointers the app hands over, the JNI call that takes Android's window in, and the wgpu surfaces
@@ -31,7 +31,6 @@
 
 use crate::engine::{AttachInto, DEFAULT_SLOT, Engine, NEW_SLOT, PreviewHandle, PreviewTurn};
 use crate::error::CraftError;
-use craftbridge_core::surface::Swapchain;
 use std::sync::Arc;
 
 /// How an attach asks the preview to write the composition's alpha. Exported as the core defines it,
@@ -51,6 +50,11 @@ mod ids;
 
 #[cfg(test)]
 mod foreign_futures;
+
+// What the platforms' attaches share is compiled where either platform's own module is, and nowhere else:
+// with neither, nothing reaches it.
+#[cfg(any(target_os = "ios", target_os = "macos", target_os = "android"))]
+mod surface;
 
 #[cfg(any(target_os = "ios", target_os = "macos"))]
 mod ios;
@@ -228,54 +232,6 @@ impl Engine {
 #[uniffi::export]
 pub fn window_address(id: i64) -> Result<i64, CraftError> {
     android::address(id)
-}
-
-/// The app's own object underneath a preview surface: what the wgpu surface was made from, and where its
-/// live pixel size is read from — the layer's or window's size now, which wgpu's surface cannot answer
-/// (§17).
-pub(crate) trait Held {
-    /// The object's size in pixels now; zero on an axis with no pixels yet, which previews nothing into.
-    fn pixel_size(&self) -> (u32, u32);
-
-    /// Whether the object is gone, as the core's `Swapchain::gone` asks. An object whose life the surface's
-    /// holder keeps is never gone, which this default answers.
-    fn gone(&self) -> bool {
-        false
-    }
-}
-
-/// One of the platform's preview surfaces: the wgpu surface made from the app's object, and the object
-/// itself — held so the pointer the surface was made from names the live object for as long as the
-/// surface lives, and so the object ends only when the engine's preview of it does (§20 L6). The
-/// surface's work is the same on every platform, so it is written once here; each platform says only
-/// what its object is and how it is sized.
-pub(crate) struct OnSurface<T: Held> {
-    /// Declared before `holder`, so it is dropped first: wgpu asks that what a surface was made from
-    /// stay valid until after the surface is dropped, and fields drop in the order they are declared.
-    pub(crate) surface: wgpu::Surface<'static>,
-    pub(crate) holder: T,
-}
-
-impl<T: Held> Swapchain for OnSurface<T> {
-    fn capabilities(&self, adapter: &wgpu::Adapter) -> wgpu::SurfaceCapabilities {
-        self.surface.get_capabilities(adapter)
-    }
-
-    fn configure(&self, device: &wgpu::Device, configuration: &wgpu::SurfaceConfiguration) {
-        self.surface.configure(device, configuration);
-    }
-
-    fn acquire(&self) -> wgpu::CurrentSurfaceTexture {
-        self.surface.get_current_texture()
-    }
-
-    fn current_size(&self) -> (u32, u32) {
-        self.holder.pixel_size()
-    }
-
-    fn gone(&self) -> bool {
-        self.holder.gone()
-    }
 }
 
 #[cfg(test)]

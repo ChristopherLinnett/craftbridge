@@ -24,8 +24,8 @@
 //! defaults of the keys a file lacks.
 
 use crate::facade::{
-    ENGINE, EXTRA, EXTRA_DOC, EnumCase, EnumType, FROM_WORD_DOC, Method, Namespace, Param, RETURNS_DOC, RUN_ONLY_STEP_RETURNS_DOC, STEP_DOC, STEP_RETURNS_DOC,
-    STEP_TYPE, THROWS_DOC, WORD_DOC, sdk_type,
+    ENGINE, EXTRA, EXTRA_DOC, EnumCase, EnumType, FROM_WORD_DOC, Method, Namespace, Param, REFERENCE_FORMS, REFERENCE_FORMS_PIN, RETURNS_DOC,
+    RUN_ONLY_STEP_RETURNS_DOC, Reading, ReferenceForm, STEP_DOC, STEP_RETURNS_DOC, STEP_TYPE, Shadow, Shape, THROWS_DOC, WORD_DOC, sdk_type, shadows_of_name,
 };
 use crate::model::Surface;
 use crate::types::KeyType;
@@ -42,7 +42,21 @@ pub(crate) const FILE: &str = "facade-model.json";
 /// The shape the file is written in, which the schema fixes. A change a reader of the file would read
 /// otherwise — a key added, renamed or dropped, or one coming to mean something else — raises it, here
 /// and in the schema, so a reader built for an earlier shape refuses the file by this number.
-pub(crate) const SCHEMA_VERSION: u32 = 2;
+pub(crate) const SCHEMA_VERSION: u32 = 3;
+
+/// Whether `surface` is of the pin the reference forms were read at ([`REFERENCE_FORMS_PIN`]), refused naming
+/// both when it is not: the model would otherwise say how an engine reads a reference that the engine it names
+/// does not. A pin spelt shorter, as the schema allows (8 to 40 hexadecimal characters), is the same commit when
+/// it starts the full one; a longer text is no commit and is refused.
+pub(crate) fn check_pin(surface: &Surface) -> Result<(), String> {
+    let (pin, read) = (surface.pin.as_str(), REFERENCE_FORMS_PIN);
+    if pin.len() >= 8 && read.starts_with(pin) {
+        return Ok(());
+    }
+    Err(format!(
+        "the surface is of EffectCraft `{pin}`, but the reference forms were read at `{read}`: read the engine's resolvers at the new pin and update them first"
+    ))
+}
 
 /// The model's text: `namespaces`, the plan of `surface`'s commands, in the shape the schema describes —
 /// pretty-printed, objects with their keys in sorted order, ending in one newline, exactly as
@@ -84,7 +98,38 @@ struct FacadeModel {
     /// for ([`sdk_type`]); a key of any other type is passed as the language's own boolean, number or
     /// string, or as its enum type.
     sdk_types: BTreeMap<String, String>,
+    /// The forms an `ItemReference` is written in and how the engine reads each for each kind of item
+    /// ([`REFERENCE_FORMS`]).
+    reference_forms: Vec<ModelReferenceForm>,
     namespaces: Vec<ModelNamespace>,
+}
+
+/// One form of an item reference, as [`ReferenceForm`] decides it: `readings` hold one entry for each kind
+/// of item.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct ModelReferenceForm {
+    form: String,
+    doc: String,
+    writings: Vec<ModelWriting>,
+    readings: Vec<ModelReading>,
+}
+
+/// One reading, as [`Reading`] decides it, with the forms the engine reads before a name when it is the name
+/// form's reading of a kind ([`shadows_of_name`]).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ModelReading {
+    #[serde(flatten)]
+    reading: Reading,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    shadowed_by: Vec<Shadow>,
+}
+
+/// One way to write a form of reference.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+struct ModelWriting {
+    shape: Shape,
+    text: String,
 }
 
 /// One command namespace, as [`Namespace`] decides it.
@@ -174,7 +219,23 @@ impl FacadeModel {
             step_returns_doc: STEP_RETURNS_DOC.to_string(),
             run_only_step_returns_doc: RUN_ONLY_STEP_RETURNS_DOC.to_string(),
             sdk_types: KeyType::EVERY.iter().filter_map(|key_type| sdk_type(key_type).map(|name| (key_type.name().to_string(), name.to_string()))).collect(),
+            reference_forms: REFERENCE_FORMS.iter().map(ModelReferenceForm::of).collect(),
             namespaces: namespaces.iter().map(ModelNamespace::of).collect(),
+        }
+    }
+}
+
+impl ModelReferenceForm {
+    fn of(form: &ReferenceForm) -> Self {
+        ModelReferenceForm {
+            form: form.word.to_string(),
+            doc: form.doc.to_string(),
+            writings: form.writings.iter().map(|writing| ModelWriting { shape: writing.shape, text: writing.text.to_string() }).collect(),
+            readings: form
+                .readings
+                .iter()
+                .map(|reading| ModelReading { reading: *reading, shadowed_by: if form.word == "name" { shadows_of_name(reading.item) } else { Vec::new() } })
+                .collect(),
         }
     }
 }
@@ -279,7 +340,7 @@ mod tests {
     /// where the first object of that level stands in a model's text, the keys the schema requires there and
     /// the ones it lets a file leave out. A change to any of these lists is a change of shape, which raises
     /// the version, in the schema as here.
-    const SHAPE: [(&[&str], &[&str], &[&str]); 6] = [
+    const SHAPE: [(&[&str], &[&str], &[&str]); 9] = [
         (
             &[],
             &[
@@ -299,10 +360,14 @@ mod tests {
                 "stepReturnsDoc",
                 "runOnlyStepReturnsDoc",
                 "sdkTypes",
+                "referenceForms",
                 "namespaces",
             ],
             &[],
         ),
+        (&["referenceForms", "0"], &["form", "doc", "writings", "readings"], &[]),
+        (&["referenceForms", "0", "writings", "0"], &["shape", "text"], &[]),
+        (&["referenceForms", "0", "readings", "0"], &["item", "reads"], &["otherwise", "shadowedBy"]),
         (&["namespaces", "0"], &["path", "typeName", "name", "doc", "methods", "enums"], &["parent"]),
         (&["namespaces", "0", "methods", "0"], &["id", "name", "step", "inBatch", "summary", "detail", "journal", "params"], &[]),
         (&["namespaces", "0", "methods", "0", "params", "0"], &["key", "name", "required", "type", "doc"], &["enumName"]),
@@ -329,7 +394,7 @@ mod tests {
     /// version such a change raises.
     #[test]
     fn the_file_holds_exactly_the_shape_its_schema_version_names() {
-        assert_eq!(SCHEMA_VERSION, 2, "SHAPE is the shape of version 2: a change of shape raises the version, here and in the schema");
+        assert_eq!(SCHEMA_VERSION, 3, "SHAPE is the shape of version 3: a change of shape raises the version, here and in the schema");
         let surface = fixture();
         let value: Value = serde_json::from_str(&render(&surface, &crate::facade::plan(&surface.commands).unwrap()).unwrap()).unwrap();
         for (path, required, optional) in SHAPE {
@@ -337,6 +402,41 @@ mod tests {
                 every(&value, path).into_iter().filter_map(Value::as_object).flat_map(|object| object.keys().map(String::as_str)).collect();
             let listed: BTreeSet<&str> = required.iter().chain(optional).copied().collect();
             assert_eq!(held, listed, "the keys written at {path:?} are not the ones the schema lists there");
+        }
+    }
+
+    /// [`SHAPE`] and [`SCHEMA_VERSION`] are the schema's own: at each level the schema requires the keys the
+    /// list says and describes no others, and its `schemaVersion` is the number the code writes, so the
+    /// list, the number and the file the plan holds cannot name different shapes.
+    #[test]
+    fn the_schema_the_plan_holds_lists_the_shape_and_the_version_the_code_writes() {
+        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plan/contracts/facade-model.schema.json");
+        let schema: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+        assert_eq!(schema["properties"]["schemaVersion"]["const"].as_u64(), Some(u64::from(SCHEMA_VERSION)));
+        for (path, required, optional) in SHAPE {
+            let level = path.iter().fold(&schema, |node, step| match step.parse::<usize>() {
+                Ok(_) => &node["items"],
+                Err(_) => &node["properties"][*step],
+            });
+            let keys = |names: &Value| -> BTreeSet<String> { names.as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_string).collect() };
+            let described: BTreeSet<String> = level["properties"].as_object().unwrap().keys().cloned().collect();
+            assert_eq!(keys(&level["required"]), required.iter().map(|key| key.to_string()).collect::<BTreeSet<_>>(), "required at {path:?}");
+            assert_eq!(described, required.iter().chain(optional).map(|key| key.to_string()).collect::<BTreeSet<_>>(), "described at {path:?}");
+        }
+    }
+
+    /// The reference forms are one pin's: that pin, in the full spelling or a prefix the schema allows, is
+    /// accepted, and any other, or one too short to name a commit, is refused with both pins in the words.
+    #[test]
+    fn a_surface_is_taken_only_at_the_pin_the_reference_forms_were_read_at() {
+        let at = |pin: &str| check_pin(&Surface { pin: pin.to_string(), ..fixture() });
+        assert_eq!(at(REFERENCE_FORMS_PIN), Ok(()));
+        let start = |letters: usize| REFERENCE_FORMS_PIN.chars().take(letters).collect::<String>();
+        assert_eq!(at(&start(12)), Ok(()));
+        let longer = format!("{REFERENCE_FORMS_PIN}0");
+        for other in ["665bfac0b339", "0123abcd", start(4).as_str(), longer.as_str()] {
+            let error = at(other).unwrap_err();
+            assert!(error.contains(&format!("`{other}`")) && error.contains(REFERENCE_FORMS_PIN), "{error}");
         }
     }
 
@@ -454,7 +554,8 @@ mod tests {
     /// without it.
     #[test]
     fn what_the_schema_requires_is_required_and_what_it_leaves_optional_defaults() {
-        let minimal = r#"{"schemaVersion":2,"app":"effectcraft","engineVersion":"1","pin":"0123abcd","engine":"engine","extra":"extra","extraDoc":"d","returnsDoc":"d","throwsDoc":"d","wordDoc":"d","fromWordDoc":"d","stepType":"S","stepDoc":"d","stepReturnsDoc":"d","runOnlyStepReturnsDoc":"d","sdkTypes":{},
+        let minimal = r#"{"schemaVersion":3,"app":"effectcraft","engineVersion":"1","pin":"0123abcd","engine":"engine","extra":"extra","extraDoc":"d","returnsDoc":"d","throwsDoc":"d","wordDoc":"d","fromWordDoc":"d","stepType":"S","stepDoc":"d","stepReturnsDoc":"d","runOnlyStepReturnsDoc":"d","sdkTypes":{},
+"referenceForms":[{"form":"number","doc":"d","writings":[{"shape":"number","text":"t"}],"readings":[{"item":"layer","reads":"id"}]}],
 "namespaces":[{"path":"layer","typeName":"LayerCommands","name":"layer","doc":"d","methods":[{"id":"l.n","name":"newText","step":"newTextStep","inBatch":true,"summary":"s","detail":"d","journal":true,
 "params":[{"key":"k","name":"k","required":false,"type":"bool","doc":""}]}],
 "enums":[{"name":"E","command":"l.n","key":"k","doc":"d","cases":[{"name":"on","value":"on","doc":""}]}]}]}"#;
@@ -482,6 +583,54 @@ mod tests {
                 let error = missing(minimal, path, key);
                 assert!(error.contains(key), "{path:?} with no {key}: {error}");
             }
+        }
+    }
+
+    /// How the pinned engine reads each form of reference for each kind of item, as the rendered file says
+    /// it: written out here by hand from the engine's resolvers (`comp_id` and `resolve_layer` in
+    /// `cmd/params.rs`, `current` in `cmd/track.rs`, `find_fx` in `cmd/effect.rs`, `mask_index` in
+    /// `cmd/mask.rs`), so a reading the table changes fails here by form and kind. The engine itself is
+    /// asked the same in `tests/reference_forms.rs`.
+    #[test]
+    fn the_file_says_how_each_kind_of_item_reads_each_form_of_reference() {
+        let value: Value = serde_json::from_str(&render(&fixture(), &crate::facade::plan(&fixture().commands).unwrap()).unwrap()).unwrap();
+        let forms = value["referenceForms"].as_array().unwrap();
+        assert_eq!(forms.iter().map(|form| form["form"].as_str().unwrap()).collect::<Vec<_>>(), ["number", "place", "name", "id"]);
+        let writings = |form: usize| -> Vec<(&str, &str)> {
+            forms[form]["writings"].as_array().unwrap().iter().map(|writing| (writing["shape"].as_str().unwrap(), writing["text"].as_str().unwrap())).collect()
+        };
+        assert_eq!(writings(0), [("number", "the id")]);
+        assert_eq!(writings(1).iter().map(|(shape, _)| *shape).collect::<Vec<_>>(), ["string", "number", "string"]);
+        assert_eq!(writings(1).first().map(|(_, text)| *text), Some("\"#\" followed by the place"));
+        assert_eq!(writings(2), [("string", "the name's text")]);
+        assert_eq!(writings(3).iter().map(|(shape, _)| *shape).collect::<Vec<_>>(), ["string", "string"]);
+        assert_eq!(writings(3).first().map(|(_, text)| *text), Some("\"@\" followed by the id"));
+        let read = |form: usize, item: &str| -> (Option<&str>, Option<&str>) {
+            let reading = forms[form]["readings"].as_array().unwrap().iter().find(|reading| reading["item"] == item).expect("a reading for every kind");
+            (reading["reads"].as_str(), reading["otherwise"].as_str())
+        };
+        let table = [
+            ("composition", [("id", None), ("name", None), ("name", Some("number")), ("name", None)]),
+            ("layer", [("id", Some("place")), ("place", None), ("name", Some("number")), ("id", None)]),
+            ("tracker", [("id", Some("place")), ("place", None), ("name", None), ("name", None)]),
+            ("effect", [("id", Some("place")), ("nameOrMatchName", None), ("nameOrMatchName", None), ("id", None)]),
+            ("mask", [("id", Some("place")), ("name", None), ("name", None), ("id", None)]),
+        ];
+        for (item, forms_read) in table {
+            for (form, (reads, otherwise)) in forms_read.into_iter().enumerate() {
+                assert_eq!(read(form, item), (Some(reads), otherwise), "form {form} of a {item}");
+            }
+        }
+        assert!(forms.iter().all(|form| form["readings"].as_array().unwrap().len() == table.len()), "one reading for each kind of item");
+        // What the engine reads before a name is recorded in the name form's readings and in no other form's.
+        let shadowed = |form: usize, item: &str| -> Vec<String> {
+            let reading = forms[form]["readings"].as_array().unwrap().iter().find(|reading| reading["item"] == item).unwrap();
+            reading["shadowedBy"].as_array().into_iter().flatten().map(|word| word.as_str().unwrap().to_string()).collect()
+        };
+        for (item, words) in [("composition", vec![]), ("layer", vec!["place", "id"]), ("tracker", vec!["place"]), ("effect", vec!["id"]), ("mask", vec!["id"])]
+        {
+            assert_eq!(shadowed(2, item), words, "the name form's reading of a {item}");
+            assert!([0, 1, 3].iter().all(|form| shadowed(*form, item).is_empty()), "only the name form records it, for a {item}");
         }
     }
 

@@ -61,14 +61,13 @@ mod tests {
     use crate::CraftError;
     use crate::Result;
     use crate::engine::{Engine, lock};
-    use crate::export::PROGRESS_INTERVAL;
     use crate::gpu::GpuChoice;
     use crate::testing::{DEADLINE, HANDED_IN_PANIC, PanicsAsItGoes, eventually};
     use serde_json::json;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex, mpsc};
     use std::thread;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     /// What a test and its app share: the tasks the app runs, each with whether the test has finished it, the
     /// ticks the app has made, and the ticks' starts and ends and the calls, in the order the engine ran them.
@@ -122,12 +121,17 @@ mod tests {
     }
 
     /// An engine over a [`Ticking`] app, and the channel its listener hands each event it hears to, with the
-    /// moment it heard it.
-    fn ticking() -> (Engine, Arc<Shared>, mpsc::Receiver<(Instant, TaskEvent)>) {
+    /// number of the app's tick begun by then and whether that tick was still running, its end not yet logged.
+    fn ticking() -> (Engine, Arc<Shared>, mpsc::Receiver<((usize, bool), TaskEvent)>) {
         let shared = Arc::new(Shared::default());
         let engine = Engine::start(Ticking(shared.clone()), GpuChoice::CpuOnly).unwrap();
         let (told, heard) = mpsc::channel();
-        engine.listen_for_tasks(Some(Box::new(move |event| drop(told.send((Instant::now(), event)))))).unwrap();
+        let state = shared.clone();
+        let listener = move |event| {
+            let running = lock(&state.log).last().is_some_and(|line| line == "tick");
+            drop(told.send(((state.ticks.load(Ordering::SeqCst), running), event)));
+        };
+        engine.listen_for_tasks(Some(Box::new(listener))).unwrap();
         (engine, shared, heard)
     }
 
@@ -140,17 +144,23 @@ mod tests {
     }
 
     /// A task that finishes while no call is made lands at the engine's next beat, and the listener hears it
-    /// once; a close while another runs ends the engine as ever, and the listener hears nothing more.
+    /// once; a close while another runs ends the engine as ever, and the listener hears nothing more. The beat
+    /// is read in the order of the app's ticks, never timed: each tick counts itself as it begins, before it
+    /// looks for finished work, so the tick that lands the task is the last counted when the test reads the
+    /// count after finishing it, or the next to begin, and the listener is told while that tick runs. A machine
+    /// that stretches every beat slows the test and cannot fail it; an engine that ticks at no beat never lands
+    /// the task, and one that tells a landing once its tick has ended is caught.
     #[test]
     fn a_task_lands_within_a_beat_of_finishing_with_no_call_and_is_told_once() {
         let (engine, shared, heard) = ticking();
         engine.request("start", json!("import")).unwrap();
         assert!(eventually(|| shared.ticks.load(Ordering::SeqCst) >= 3), "the engine never ticked on its own");
-        let finished = Instant::now();
         shared.finish(&["import"]);
-        let (when, event) = heard.recv_timeout(DEADLINE).expect("the task that finished was never told");
+        let finished = shared.ticks.load(Ordering::SeqCst);
+        let ((tick, while_it_ran), event) = heard.recv_timeout(DEADLINE).expect("the task that finished was never told");
         assert_eq!(event, TaskEvent::Landed(json!({ "id": "import" })));
-        assert!(when - finished <= 2 * PROGRESS_INTERVAL, "the task landed {:?} after it finished", when - finished);
+        assert!(tick <= finished + 1, "the task finished by tick {finished} and landed at tick {tick}, not the first to begin after");
+        assert!(while_it_ran, "the task was told once tick {tick}, which landed it, had ended");
         engine.request("start", json!("long")).unwrap();
         engine.close().unwrap();
         assert_eq!(heard.recv_timeout(DEADLINE), Err(mpsc::RecvTimeoutError::Disconnected), "a task was told twice, or after the close");

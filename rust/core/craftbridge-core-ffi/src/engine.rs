@@ -56,7 +56,9 @@ pub(crate) const NEW_SLOT: AttachInto<PreviewHandle> = craftbridge_core::Engine:
 /// a thread of its own makes.
 #[derive(uniffi::Object)]
 pub struct Engine {
-    core: Arc<craftbridge_core::Engine>,
+    /// The core engine every call is handed to. Open to the crate for the platforms' attach
+    /// (`platform/surface.rs`), which only the builds that have a preview object compile.
+    pub(crate) core: Arc<craftbridge_core::Engine>,
     /// The most bytes of each kind of value this engine hands over; a field so a test can lower them.
     limits: Limits,
 }
@@ -67,14 +69,6 @@ impl Engine {
     #[must_use]
     pub fn from_core(core: craftbridge_core::Engine) -> Arc<Self> {
         Arc::new(Self { core: Arc::new(core), limits: Limits::BOUNDARY })
-    }
-
-    /// Hand the attach the platform modules made to the engine thread (plan §20), into the slot `into`
-    /// names, to take its turn as `turn` says: the surface is the platform's own kind, made of the object
-    /// `attaching` names, but the call it crosses on is this one, and it is made there, where the engine's
-    /// device lives.
-    pub(crate) async fn attach_surface<T>(&self, attaching: Attaching, turn: PreviewTurn, into: AttachInto<T>) -> Result<T, CraftError> {
-        into(&self.core, attaching, turn)?.answered().await
     }
 
     /// A request's answer as the JSON text that crosses, refused when the boundary cannot carry it.
