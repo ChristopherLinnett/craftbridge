@@ -49,6 +49,36 @@ extension EffectsEngine.EditHistoryCommands {
         )
     }
 
+    /// Go to History State. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {index? (from edit.history.list) | id? | steps? (negative = back along the line), expect?: state id (refused when it is not the current state)}
+    ///
+    /// - Parameters:
+    ///   - index: The key `index`: index? (from edit.history.list) | id? | steps? (negative = back along the line)
+    ///   - id: The key `id`: index? (from edit.history.list) | id? | steps? (negative = back along the line)
+    ///   - steps: The key `steps`: index? (from edit.history.list) | id? | steps? (negative = back along the line)
+    ///   - expect: The key `expect`: expect?: state id (refused when it is not the current state)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func gotoStep(
+        index: JSONValue? = nil,
+        id: JSONValue? = nil,
+        steps: JSONValue? = nil,
+        expect: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "edit.history.goto",
+            [
+                "index": index?.jsonValue,
+                "id": id?.jsonValue,
+                "steps": steps?.jsonValue,
+                "expect": expect?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// History.
     ///
     /// The engine describes its parameters as: {} → {states: [{index, id, label, parent, depth, current, line, future}], current, branches}
@@ -60,6 +90,22 @@ extension EffectsEngine.EditHistoryCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "edit.history.list",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// History. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {} → {states: [{index, id, label, parent, depth, current, line, future}], current, branches}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func listStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "edit.history.list",
             [:],
             extra: extra

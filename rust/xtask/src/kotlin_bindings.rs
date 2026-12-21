@@ -94,12 +94,12 @@ fn generate(module: &str, out_dir: &Path) -> Result<(), String> {
 }
 
 /// The core's Kotlin bindings, for `:core`.
-pub(crate) fn generate_core(out_dir: &Path) -> Result<(), String> {
+pub(crate) fn generate_core(out_dir: &Path, _written: &crate::generate::Written) -> Result<(), String> {
     generate("core", out_dir)
 }
 
 /// The EffectCraft plugin's Kotlin bindings, for `:effects`.
-pub(crate) fn generate_effects(out_dir: &Path) -> Result<(), String> {
+pub(crate) fn generate_effects(out_dir: &Path, _written: &crate::generate::Written) -> Result<(), String> {
     generate("effects", out_dir)
 }
 
@@ -156,8 +156,9 @@ mod tests {
     fn the_generators_write_their_own_package_and_nothing_of_the_other() {
         let core = crate::scratch::Scratch::new("bindings-core");
         let effects = crate::scratch::Scratch::new("bindings-effects");
-        generate_core(&core.0).unwrap();
-        generate_effects(&effects.0).unwrap();
+        let written = crate::generate::Written::default();
+        generate_core(&core.0, &written).unwrap();
+        generate_effects(&effects.0, &written).unwrap();
         let core_files = crate::bindings::files_under(&core.0).unwrap();
         let effects_files = crate::bindings::files_under(&effects.0).unwrap();
         assert_eq!(core_files, [PathBuf::from("craftbridge_core_ffi.kt")]);

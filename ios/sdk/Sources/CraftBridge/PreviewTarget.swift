@@ -27,7 +27,9 @@ public typealias PreviewTurn = CraftBridgeFFI.PreviewTurn
 /// Whatever takes the engine's surface away or gives it back is a step of the target's turn: its attaches,
 /// ``reattach()``, its ending, and the ``BackgroundController``'s suspension and resume of the GPU, which it
 /// asks of the target rather than of the engine. So nothing lands between an attach and what the target
-/// remembers of it.
+/// remembers of it. The controller takes the place of its suspension or resume in that turn the moment the
+/// system tells it the app leaves or returns, so a preview made after that waits for the hand-over: it is never
+/// refused for a GPU about to come back, nor drawn on one about to go.
 ///
 /// A pixel buffer attached through ``attach(_:turn:)-(CVPixelBuffer,_)`` takes the slot from the layer, and the target
 /// forgets the layer, so its next layer attach attaches that layer again rather than draw into the buffer, and
@@ -138,21 +140,28 @@ public final class PreviewTarget {
         try await inTurn(.inOrder) { try await self.attachRemembered() }
     }
 
-    /// Gives the engine's GPU up for the background (``Engine/suspendGpu()``) as a step of the target's turn,
-    /// once the attaches asked for before it have ended. The engine drops its surface with its device.
+    /// Takes a place in the target's turn at once, from any thread, for a suspension or a resume of the GPU that
+    /// runs later in it.
+    package nonisolated func reservePlace() -> Ticket {
+        turns.reserve()
+    }
+
+    /// Gives the engine's GPU up for the background (``Engine/suspendGpu()``) as a step of the target's turn, in
+    /// `place`, or in one taken now. The engine drops its surface with its device.
     ///
     /// - Throws: what ``Engine/suspendGpu()`` throws.
-    package func suspendGpu() async throws {
-        try await inTurn(.inOrder) { try await self.engine.suspendGpu() }
+    package func suspendGpu(in place: Ticket? = nil) async throws {
+        try await (place ?? reservePlace()).run { try await self.engine.suspendGpu() }
     }
 
     /// Asks the engine for its GPU again (``Engine/resumeGpu()``) and, once it holds a device, attaches the layer
-    /// the target remembers, as ``reattach()`` does, in one step of the target's turn. Answers the engine's note
-    /// when it renders on the CPU, which is no failure and leaves nothing to attach a layer to.
+    /// the target remembers, as ``reattach()`` does, in one step of the target's turn, in `place`, or in one taken
+    /// now. Answers the engine's note when it renders on the CPU, which is no failure and leaves nothing to attach a
+    /// layer to.
     ///
     /// - Throws: what ``Engine/resumeGpu()`` throws, and what ``Engine/attachMetalLayer(_:turn:)`` throws.
-    package func resumeGpu() async throws -> String? {
-        try await inTurn(.inOrder) {
+    package func resumeGpu(in place: Ticket? = nil) async throws -> String? {
+        try await (place ?? reservePlace()).run {
             let note = try await self.engine.resumeGpu()
             if note == nil { try await self.attachRemembered() }
             return note

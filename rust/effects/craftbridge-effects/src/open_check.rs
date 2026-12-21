@@ -7,8 +7,9 @@
 //! every other medium it cannot find missing, with no undo step and a saved project kept clean
 //! (`crates/engine/src/footage/footage_check.rs`:30-151 at the pin). The engine starts it after an
 //! opening only when the session asks, and then in the background (`crates/engine/src/cmd/file.rs`:78-82),
-//! where its findings are written only when something polls the session's jobs. No event loop polls
-//! them on a phone, so the session leaves that switch off, and every door that can open a project runs
+//! where its findings are written only when something polls the session's jobs: on a phone the engine's
+//! tick, after the call has answered (AD27). A read after the call must see them, so the session leaves
+//! that switch off, and every door that can open a project runs
 //! [`after_call`] once its call has run: `open` and `new`, `exec`, `run`, `replay` and each tool call
 //! of `mcp`.
 //!

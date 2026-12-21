@@ -8,6 +8,7 @@ use crate::frames::{FrameBytes, PixelFormat};
 use crate::native_reply::NativeReply;
 use crate::progress::ProgressListener;
 use crate::recovery::Recovery;
+use crate::tasks::TaskListener;
 use craftbridge_core::{Answer, Attaching};
 use serde_json::Value;
 use std::sync::Arc;
@@ -55,7 +56,9 @@ pub(crate) const NEW_SLOT: AttachInto<PreviewHandle> = craftbridge_core::Engine:
 /// a thread of its own makes.
 #[derive(uniffi::Object)]
 pub struct Engine {
-    core: Arc<craftbridge_core::Engine>,
+    /// The core engine every call is handed to. Open to the crate for the platforms' attach
+    /// (`platform/surface.rs`), which only the builds that have a preview object compile.
+    pub(crate) core: Arc<craftbridge_core::Engine>,
     /// The most bytes of each kind of value this engine hands over; a field so a test can lower them.
     limits: Limits,
 }
@@ -66,14 +69,6 @@ impl Engine {
     #[must_use]
     pub fn from_core(core: craftbridge_core::Engine) -> Arc<Self> {
         Arc::new(Self { core: Arc::new(core), limits: Limits::BOUNDARY })
-    }
-
-    /// Hand the attach the platform modules made to the engine thread (plan §20), into the slot `into`
-    /// names, to take its turn as `turn` says: the surface is the platform's own kind, made of the object
-    /// `attaching` names, but the call it crosses on is this one, and it is made there, where the engine's
-    /// device lives.
-    pub(crate) async fn attach_surface<T>(&self, attaching: Attaching, turn: PreviewTurn, into: AttachInto<T>) -> Result<T, CraftError> {
-        into(&self.core, attaching, turn)?.answered().await
     }
 
     /// A request's answer as the JSON text that crosses, refused when the boundary cannot carry it.
@@ -211,6 +206,16 @@ impl Engine {
     /// [`Engine::has_preview_surface`], taking its turn behind a long job as `turn` says ([`PreviewTurn`]).
     pub async fn has_preview_surface_with_turn(&self, turn: PreviewTurn) -> Result<bool, CraftError> {
         self.core.send_has_preview_surface(turn)?.answered().await
+    }
+
+    /// Tell `listener` of each background task that lands from now on, in place of the listener told so far,
+    /// as the JSON text of the app's own record of it, and of tasks it may have missed
+    /// ([`crate::TaskEvent`]); `None` tells nobody. It waits its turn as every call does, so once it answers,
+    /// the listener it replaced hears nothing more.
+    pub async fn listen_for_tasks(&self, listener: Option<Arc<dyn TaskListener>>) -> Result<(), CraftError> {
+        let told =
+            listener.map(|listener| -> craftbridge_core::TaskListener { Box::new(move |event: craftbridge_core::TaskEvent| listener.told(event.into())) });
+        self.core.send_listen_for_tasks(told)?.answered().await
     }
 
     /// Draw one frame into the slot `handle` names, as [`Engine::present_shown_with_turn`] draws into the

@@ -140,4 +140,109 @@ public class RenderCommands internal constructor(
             "output" to output?.jsonValue,
             "format" to format?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Add Output Module. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {item?|index? (default: the last item), format?, output?, channels?, quality?,
+         *  bitrate?, proresProfile?, exrCompression?, exrBitDepth?, audio?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param item The key `item`: item?|index? (default: the last item)
+         * @param index The key `index`: item?|index? (default: the last item)
+         * @param format The key `format`: format?
+         * @param output The key `output`: output?
+         * @param channels The key `channels`: channels?
+         * @param quality The key `quality`: quality?
+         * @param bitrate The key `bitrate`: bitrate?
+         * @param proresProfile The key `proresProfile`: proresProfile?
+         * @param exrCompression The key `exrCompression`: exrCompression?
+         * @param exrBitDepth The key `exrBitDepth`: exrBitDepth?
+         * @param audio The key `audio`: audio?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun addOutputModuleStep(
+            vararg namedOnly: NamedArguments,
+            item: JSONValue? = null,
+            index: JSONValue? = null,
+            format: JSONValue? = null,
+            output: JSONValue? = null,
+            channels: JSONValue? = null,
+            quality: JSONValue? = null,
+            bitrate: JSONValue? = null,
+            proresProfile: JSONValue? = null,
+            exrCompression: JSONValue? = null,
+            exrBitDepth: JSONValue? = null,
+            audio: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "render.addOutputModule",
+                extra,
+                "item" to item?.jsonValue,
+                "index" to index?.jsonValue,
+                "format" to format?.jsonValue,
+                "output" to output?.jsonValue,
+                "channels" to channels?.jsonValue,
+                "quality" to quality?.jsonValue,
+                "bitrate" to bitrate?.jsonValue,
+                "proresProfile" to proresProfile?.jsonValue,
+                "exrCompression" to exrCompression?.jsonValue,
+                "exrBitDepth" to exrBitDepth?.jsonValue,
+                "audio" to audio?.jsonValue,
+            )
+
+        /**
+         * Video Rendering and Effects. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
+         *
+         * The engine describes its parameters as: {backend?: gpu|cpu}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param backend The key `backend`: backend?: gpu|cpu
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun backendStep(
+            vararg namedOnly: NamedArguments,
+            backend: BackendBackend? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "render.backend",
+                extra,
+                "backend" to backend?.jsonValue,
+            )
+
+        /**
+         * Pre-render. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {comp?, output?: path|template, format?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp?
+         * @param output The key `output`: output?: path|template
+         * @param format The key `format`: format?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun preRenderStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue? = null,
+            output: JSONValue? = null,
+            format: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "render.preRender",
+                extra,
+                "comp" to comp?.jsonValue,
+                "output" to output?.jsonValue,
+                "format" to format?.jsonValue,
+            )
+    }
 }

@@ -78,6 +78,30 @@ extension EffectsEngine.LiquifyCommands {
         )
     }
 
+    /// Clear Liquify Mesh. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect?: uid|@uid}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect?: uid|@uid
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func clearStep(
+        layer: JSONValue? = nil,
+        effect: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "liquify.clear",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Liquify Stroke.
     ///
     /// The engine describes its parameters as: {layer?, effect?: uid|@uid, tool?: warp|turbulence|twirlClockwise|twirlCounterclockwise|pucker|bloat|shiftPixels|reflection|clone|reconstruction|freeze|thaw, points: [[x,y],…] (effect space), size?, pressure? (1-100), jitter? (1-100), cloneOffset?: [dx,dy], time? (s) | frame?}
@@ -110,6 +134,54 @@ extension EffectsEngine.LiquifyCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "liquify.stroke",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect?.jsonValue,
+                "tool": tool?.jsonValue,
+                "points": points.jsonValue,
+                "size": size?.jsonValue,
+                "pressure": pressure?.jsonValue,
+                "jitter": jitter?.jsonValue,
+                "cloneOffset": cloneOffset?.jsonValue,
+                "time": time?.jsonValue,
+                "frame": frame?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Liquify Stroke. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect?: uid|@uid, tool?: warp|turbulence|twirlClockwise|twirlCounterclockwise|pucker|bloat|shiftPixels|reflection|clone|reconstruction|freeze|thaw, points: [[x,y],…] (effect space), size?, pressure? (1-100), jitter? (1-100), cloneOffset?: [dx,dy], time? (s) | frame?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect?: uid|@uid
+    ///   - tool: The key `tool`: tool?: warp|turbulence|twirlClockwise|twirlCounterclockwise|pucker|bloat|shiftPixels|reflection|clone|reconstruction|freeze|thaw
+    ///   - points: The key `points`: points: [[x,y],…] (effect space)
+    ///   - size: The key `size`: size?
+    ///   - pressure: The key `pressure`: pressure? (1-100)
+    ///   - jitter: The key `jitter`: jitter? (1-100)
+    ///   - cloneOffset: The key `cloneOffset`: cloneOffset?: [dx,dy]
+    ///   - time: The key `time`: time? (s) | frame?
+    ///   - frame: The key `frame`: time? (s) | frame?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func strokeStep(
+        layer: JSONValue? = nil,
+        effect: JSONValue? = nil,
+        tool: StrokeTool? = nil,
+        points: JSONValue,
+        size: JSONValue? = nil,
+        pressure: Double? = nil,
+        jitter: Double? = nil,
+        cloneOffset: JSONValue? = nil,
+        time: JSONValue? = nil,
+        frame: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "liquify.stroke",
             [
                 "layer": layer?.jsonValue,

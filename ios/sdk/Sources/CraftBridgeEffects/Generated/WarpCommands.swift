@@ -46,6 +46,33 @@ extension EffectsEngine.WarpCommands {
         )
     }
 
+    /// Analyze. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect?: uid|name|index, wait?: block until done}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect?: uid|name|index
+    ///   - wait: The key `wait`: wait?: block until done
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func analyzeStep(
+        layer: JSONValue? = nil,
+        effect: ItemReference? = nil,
+        wait: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "warp.analyze",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect?.jsonValue,
+                "wait": wait?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Cancel.
     ///
     /// The engine describes its parameters as: {}
@@ -57,6 +84,22 @@ extension EffectsEngine.WarpCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "warp.cancel",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Cancel. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {}
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func cancelStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "warp.cancel",
             [:],
             extra: extra
@@ -79,6 +122,30 @@ extension EffectsEngine.WarpCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "warp.status",
+            [
+                "layer": layer?.jsonValue,
+                "effect": effect?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Warp Stabilizer Status. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, effect?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - effect: The key `effect`: effect?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func statusStep(
+        layer: JSONValue? = nil,
+        effect: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "warp.status",
             [
                 "layer": layer?.jsonValue,

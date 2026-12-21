@@ -6,6 +6,7 @@ import CraftBridgeFFI
 import Foundation
 import Testing
 import UIKit
+import os
 
 private let entering = UIApplication.didEnterBackgroundNotification
 private let returning = UIApplication.willEnterForegroundNotification
@@ -18,6 +19,41 @@ private func controlled(
 ) -> (engine: EffectsEngine, host: FakeHost, fake: FakeEngine) {
     let host = FakeHost()
     return (EffectsEngine(engine: fake, background: policy, host: host), host, fake)
+}
+
+/// An engine over a fake whose preview target attaches as the engine would, refused for want of a device once the
+/// GPU is given up, listening to `host`'s notifications under the default policy, and the host.
+@MainActor
+private func previewing(on host: FakeHost = FakeHost()) -> (engine: EffectsEngine, host: FakeHost, fake: FakeEngine) {
+    let fake = FakeEngine()
+    let target = PreviewTarget(engine: fake) { _, _ in
+        try fake.previewsOnADevice()
+        fake.holdsPreview = true
+    }
+    return (EffectsEngine(engine: fake, host: host, previewTarget: target), host, fake)
+}
+
+/// A flag set once, from any thread: whether it was taken already.
+private final class Once: Sendable {
+    private let state = OSAllocatedUnfairLock(initialState: false)
+
+    var taken: Bool { state.withLock { $0 } }
+
+    /// Takes the flag, answering whether this call was the first.
+    func take() -> Bool {
+        state.withLock { taken in
+            let first = !taken
+            taken = true
+            return first
+        }
+    }
+}
+
+/// What the app's own observer of the return starts, and the engine it starts it on.
+@MainActor
+private final class Redraw {
+    var engine: EffectsEngine?
+    var shown: Task<Presented, any Error>?
 }
 
 @Suite @MainActor struct BackgroundPolicyTests {
@@ -52,6 +88,134 @@ private func controlled(
         host.post(entering)
         #expect(await eventually { engine.background.lastFailure != nil })
         #expect(engine.background.lastFailure as? CraftError == CraftError.Internal(detail: "the engine is closed"))
+    }
+
+    /// A preview the app starts the moment it hears it is back in the foreground — from its own observer of the
+    /// return, heard before the controller's, in a task that runs at once up to its first wait — waits for the GPU
+    /// the controller asks back, and is shown: the controller's resume took its place in the preview target's turn
+    /// in the notification's own callback, before the preview reached that turn. The engine is asked once. The
+    /// stand-in's resume gives way before it answers, so a preview not held behind it would find no device.
+    @available(iOS 26.0, *)
+    @Test func aPreviewStartedAsTheAppHearsItsReturnWaitsForTheGpuAndIsShown() async throws {
+        let (host, redraw) = (FakeHost(), Redraw())
+        let token = host.notifications.addObserver(forName: returning, object: nil, queue: nil) { _ in
+            MainActor.assumeIsolated {
+                guard let engine = redraw.engine else { return }
+                redraw.shown = Task.immediate { try await engine.previewShown(into: CAMetalLayer()) }
+            }
+        }
+        defer { host.notifications.removeObserver(token) }
+        let (engine, _, fake) = previewing(on: host)
+        redraw.engine = engine
+        host.post(entering)
+        #expect(await eventually { await fake.asked.all.map(\.method) == ["suspendGpu"] })
+        await engine.background.settled()
+        fake.resuming = { for _ in 0..<200 { await Task.yield() } }
+        host.post(returning)
+        let shown = try await redraw.shown?.value
+        await engine.background.settled()
+        #expect(shown == .shown)
+        #expect(engine.background.lastFailure == nil)
+        #expect(await fake.asked.all.map(\.method) == ["suspendGpu", "resumeGpu", "present_shown"])
+    }
+
+    /// A preview made the moment the app is heard to leave waits for the GPU's suspension, which took its place in
+    /// the notification's own callback, and is refused for want of a device, never drawn on the GPU about to go;
+    /// nothing asks for the GPU back while the app is away.
+    @Test func aPreviewMadeAsTheAppLeavesWaitsForTheSuspensionAndIsRefused() async throws {
+        let (engine, host, fake) = previewing()
+        host.post(entering)
+        let refused = await #expect(throws: CraftError.self) { try await engine.previewShown(into: CAMetalLayer()) }
+        await engine.background.settled()
+        #expect(refused?.gpuRefusal == .noDevice)
+        #expect(await fake.asked.all.map(\.method) == ["suspendGpu"])
+    }
+
+    /// A preview that does not wait, made as the app returns while a long job holds up the resume, is answered busy
+    /// at the job's beat, the resume still held, rather than held behind it. Only the test lets the stand-in's resume
+    /// go, once the preview has answered, so the device is still away when the answer is read however slowly the
+    /// machine runs. A preview held behind the resume holds the test to its time limit instead, whose cancellation
+    /// lets the resume go so that the test ends, failing by name.
+    @Test(.timeLimit(.minutes(5))) func aPreviewThatDoesNotWaitIsAnsweredBusyBehindAResumeAJobHoldsUp() async throws {
+        let (engine, host, fake) = previewing()
+        host.post(entering)
+        #expect(await eventually { await fake.asked.all.map(\.method) == ["suspendGpu"] })
+        await engine.background.settled()
+        let (held, release) = AsyncStream<Void>.makeStream()
+        fake.resuming = { for await _ in held {} }
+        let busyNow = CraftError.Busy(detail: "an export is running")
+        fake.busy = busyNow
+        host.post(returning)
+        await withTaskCancellationHandler {
+            await #expect(throws: busyNow) { try await engine.preview(into: CAMetalLayer(), turn: .unlessBusy) }
+        } onCancel: {
+            release.finish()
+        }
+        #expect(!fake.hasDevice, "the preview was held until the resume ended")
+        release.finish()
+        await engine.background.settled()
+    }
+
+    /// A place taken in line and never used holds no step behind it: the step behind it runs, where a place held
+    /// for ever would leave a step that does not wait refused as busy.
+    @Test func aPlaceTakenAndNeverUsedHoldsNoStepBehindIt() async throws {
+        let (turns, fake) = (Turns(), FakeEngine())
+        fake.busy = CraftError.Busy(detail: "held")
+        _ = turns.reserve()
+        #expect(try await turns.attempt(on: .unlessBusy, of: fake) { true })
+    }
+
+    /// Two notifications whose callbacks run at once on two threads take a hand-over's two places as one step, so
+    /// both lines are taken in one order and neither hand-over waits on the other. The first callback is held
+    /// between its two reservations, and the second is let in. A second that got in there would take both its
+    /// places inside the first's pair, the two lines in the other order, and the hand-overs would wait on each
+    /// other for ever; the first is let go only once the second has taken both, so that order is the one taken.
+    /// With the pair taken as one step the second cannot get in, and the first is let go at the end of a
+    /// two-second hold instead. The verdict is the order the checkpoint heard the stages in: the second's either
+    /// come between the first's two or after both. No delay can make a pair taken as one step fail, and a second
+    /// that can get in is caught whenever it takes its two places within the first's hold. After the two
+    /// hand-overs a preview is shown.
+    @Test func twoCallbacksAtOnceTakeBothLinesInOneOrder() async throws {
+        let (engine, host, fake) = previewing()
+        let (firstHeld, secondTookBoth) = (DispatchSemaphore(value: 0), DispatchSemaphore(value: 0))
+        let heard = OSAllocatedUnfairLock<[BackgroundController.ReservationStage]>(initialState: [])
+        engine.background.reservationCheckpoint.withLock {
+            $0 = { stage in
+                let first = heard.withLock { stages in
+                    stages.append(stage)
+                    return stages == [.betweenLines]
+                }
+                if first {
+                    firstHeld.signal()
+                    _ = secondTookBoth.wait(timeout: .now() + .seconds(2))
+                } else if stage == .afterBoth {
+                    secondTookBoth.signal()
+                }
+            }
+        }
+        // Sendable, so that the main actor these tests run on is not assumed where the posting threads run them.
+        await withCheckedContinuation { posted in
+            let both = DispatchGroup()
+            DispatchQueue.global().async(group: both) { @Sendable in host.post(entering) }
+            DispatchQueue.global().async(group: both) { @Sendable in
+                // Bounded, so that a first callback that never reaches its checkpoint fails the test below by name
+                // rather than holding it: the return is posted either way.
+                _ = firstHeld.wait(timeout: .now() + .seconds(5))
+                host.post(returning)
+            }
+            both.notify(queue: .global()) { @Sendable in posted.resume() }
+        }
+        #expect(
+            heard.withLock { $0 } == [.betweenLines, .afterBoth, .betweenLines, .afterBoth],
+            "the two callbacks did not each take both places in turn")
+        let ended = Once()
+        Task { @MainActor in
+            await engine.background.settled()
+            _ = ended.take()
+        }
+        try #require(await eventually { ended.taken }, "the two hand-overs wait on each other")
+        #expect(try await engine.previewShown(into: CAMetalLayer()) == .shown)
+        #expect(await fake.asked.all.map(\.method) == ["suspendGpu", "resumeGpu", "present_shown"])
     }
 
     @Test func aCpuNoteAfterTheResumeIsNoFailureAndAttachesNothing() async throws {

@@ -8,7 +8,8 @@
 
 use crate::engine::{AttachInto, Engine, PreviewTurn};
 use crate::error::CraftError;
-use crate::platform::{Held, OnSurface, ids::IdTable};
+use crate::platform::ids::IdTable;
+use crate::platform::surface::{Held, OnSurface};
 use craftbridge_core::engine::guarded;
 use craftbridge_core::gpu_refusal::{WINDOW_UNMADE, need_device};
 use craftbridge_core::{Attaching, CraftError as CoreError, GpuDevice, PreviewAlpha, Surface, SurfaceMaker};

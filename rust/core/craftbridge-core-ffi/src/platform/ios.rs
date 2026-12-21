@@ -13,7 +13,7 @@
 
 use crate::engine::{AttachInto, Engine, PreviewTurn};
 use crate::error::CraftError;
-use crate::platform::{Held, OnSurface};
+use crate::platform::surface::{Held, OnSurface};
 use craftbridge_core::gpu::validated;
 use craftbridge_core::gpu_refusal::{BUFFER_UNMADE, LAYER_UNMADE, need_device};
 use craftbridge_core::{Attaching, CraftError as CoreError, GpuDevice, PreviewTexture, Surface, SurfaceMaker};

@@ -236,7 +236,7 @@ fn render(entries: &[Entry]) -> Result<String, String> {
 }
 
 /// Write the manifest beside its sibling fixtures, from the library the SDK ships, built for the host.
-pub(crate) fn generate(out_dir: &Path) -> Result<(), String> {
+pub(crate) fn generate(out_dir: &Path, _written: &crate::generate::Written) -> Result<(), String> {
     let library = crate::bindings::distribution_library()?;
     let text = render(&surface_items(&library)?)?;
     let file = out_dir.join(FILE_NAME);

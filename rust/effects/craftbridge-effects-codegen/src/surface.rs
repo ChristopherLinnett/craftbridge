@@ -1,19 +1,28 @@
 //! The API surface: every command and tool of the pinned engine, with each command's keys typed by
 //! [`crate::types`], each entry marked refused if the confined engine refuses it ([`crate::refused`]),
-//! and each command marked withheld if the plugin's own door refuses it whatever it is given, as the
-//! JSON `generated/api-surface.json` holds.
+//! each command marked withheld if the plugin's own door refuses it whatever it is given, and each
+//! command marked if the engine's batch refuses a step of it, as the JSON `generated/api-surface.json`
+//! holds.
 //!
 //! Everything is read from EffectCraft's own registry through its public functions, never from its
 //! sources: `command_specs` for the commands, `params_schema` for the keys a command takes and which of
 //! them are required, and the automation crate's tool catalogue. The refusal marks are read the same
 //! way — through the refusal itself, which EffectCraft answers publicly for a command or a tool it
-//! withholds while confined — never from a list of refused names, which EffectCraft keeps private; and
+//! withholds while confined, or for a step its batch refuses — never from a list of refused names, which
+//! EffectCraft keeps private; and
 //! the plugin's mark is its door's own answer (`craftbridge_effects::withheld_outright`), never a list
 //! kept here. The door withholds no tool by name: it reads the commands a tool call runs. The output is
 //! a pure function of the pinned engine, the plugin and the pin, so a regeneration is byte for byte the
 //! file that was committed.
+//!
+//! The same registry is probed as the surface is built ([`build_and_probe`], [`crate::probe`]): in a
+//! child process of the codegen's own, each command is run on a confined headless session of two
+//! compositions to read whether it acts in the composition `comp` names, in the active one or in
+//! neither, and whether its steps fold under one `merge` key. The codegen reports the probe's verdicts
+//! with the surface, which lists none of them.
 
 use crate::model::{Command, Key, Surface, Tool};
+use crate::probe::Probe;
 use crate::types::type_key;
 use effectcraft_automation::confine::Confinement;
 use effectcraft_automation::tools;
@@ -41,6 +50,14 @@ pub(crate) fn build(pin: &str) -> Result<Surface, String> {
     surface_of(pin, ENGINE_VERSION, command_specs(), tools::catalogue())
 }
 
+/// [`build`], and what the probe read of the same registry ([`crate::probe`]), in a child process of its
+/// own, as the surface was built.
+/// The verdicts are kept beside the surface, which lists none of them, so the surface is byte for byte
+/// what [`build`] makes.
+pub(crate) fn build_and_probe(pin: &str) -> Result<(Surface, Probe), String> {
+    Ok((build(pin)?, crate::probe::contained(&mut crate::probe::child()?, &std::env::temp_dir())?))
+}
+
 /// Every command of the pinned engine, by id: the one reading of the registry that the surface file and
 /// every facade built on it share, so none of them reads the registry a second way. A registry that
 /// named one command twice is refused where each path takes its reading: [`Surface::ensure_unique`]
@@ -54,7 +71,8 @@ pub(crate) fn commands() -> Result<Vec<Command>, String> {
 /// answer it.
 fn commands_of(specs: &[CommandSpec]) -> Result<Vec<Command>, String> {
     let confinement = crate::refused::confinement()?;
-    let mut commands = specs.iter().map(|spec| command_of(spec, &confinement)).collect::<Vec<_>>();
+    let mut batch = crate::refused::Batch::open();
+    let mut commands = specs.iter().map(|spec| command_of(spec, &confinement, &mut batch)).collect::<Result<Vec<_>, _>>()?;
     commands.sort_by(|left, right| left.id.cmp(&right.id));
     Ok(commands)
 }
@@ -79,22 +97,23 @@ pub(crate) fn check_pin(pin: &str) -> Result<(), String> {
     }
 }
 
-fn command_of(spec: &CommandSpec, confinement: &Confinement) -> Command {
-    Command {
+fn command_of(spec: &CommandSpec, confinement: &Confinement, batch: &mut crate::refused::Batch) -> Result<Command, String> {
+    Ok(Command {
         id: spec.id.to_string(),
         label: spec.label.to_string(),
         params: spec.params.to_string(),
         journal: spec.journal,
         refused_under_confinement: crate::refused::command_refused(confinement, spec.id),
         withheld_by_plugin: craftbridge_effects::withheld_outright(spec.id),
+        refused_in_batch: batch.refuses(spec.id)?,
         keys: keys_of(spec),
-    }
+    })
 }
 
 /// A command's keys in the order its `params` text lists them, which a typed method keeps for its
 /// parameters. A key is required when the registry's schema says so. Every key of one piece carries the
 /// piece as its description, which is all the rules read.
-fn keys_of(spec: &CommandSpec) -> Vec<Key> {
+pub(crate) fn keys_of(spec: &CommandSpec) -> Vec<Key> {
     let schema = params_schema(spec);
     let required: Vec<&str> = schema.get("required").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
     let properties = schema.get("properties").and_then(Value::as_object);
@@ -131,10 +150,17 @@ pub(crate) fn type_counts(surface: &Surface) -> BTreeMap<String, usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::probe::{Fold, Verdict};
     use serde_json::json;
 
     fn surface() -> Surface {
         build(TEST_PIN).unwrap()
+    }
+
+    /// What the probe read of the pinned registry, read once for every test that reads it.
+    fn probe() -> &'static Probe {
+        static PROBE: std::sync::OnceLock<Probe> = std::sync::OnceLock::new();
+        PROBE.get_or_init(|| build_and_probe(TEST_PIN).unwrap().1)
     }
 
     fn command<'a>(surface: &'a Surface, id: &str) -> &'a Command {
@@ -166,8 +192,9 @@ mod tests {
     /// Every mark on the surface is the pinned engine's own answer to the same question, asked afresh
     /// here: a mark written from any list of names held here instead of read from the refusals would
     /// part from the engine's answers the moment EffectCraft moved one of its lists. A command is asked
-    /// of the confinement's own check, not through the function the surface asks it with, which a list
-    /// could stand in for; a tool's mark is shown to be the backend's answer in [`crate::refused`].
+    /// of the confinement's own check, and its step of the batch itself, not through the functions the
+    /// surface asks them with, which a list could stand in for; a tool's mark is shown to be the backend's
+    /// answer in [`crate::refused`].
     #[test]
     fn every_mark_is_the_engines_own_answer() {
         let surface = surface();
@@ -176,6 +203,14 @@ mod tests {
             let answer = confinement.check_command(&command.id, &json!({})).err().map(|error| error.to_string());
             assert_eq!(command.refused_under_confinement, answer == Some(crate::refused::refusal(&command.id)), "`{}`", command.id);
         }
+        let mut session = effectcraft_engine::Session::default();
+        for command in &surface.commands {
+            let answer =
+                session.execute_checked("engine.batch", json!({"steps": [{"command": command.id, "params": "$1"}]})).err().map(|error| error.to_string());
+            assert_eq!(command.refused_in_batch, answer == Some(crate::refused::batch_refusal(&command.id)), "`{}`", command.id);
+        }
+        assert!(command(&surface, "engine.batch").refused_in_batch, "the batch's refusal of a batch as its step is unmarked");
+        assert!(!command(&surface, "layer.newText").refused_in_batch, "a step the batch takes is marked refused");
         let mut prober = crate::refused::Tools::open().unwrap();
         for tool in &surface.tools {
             let asked = tools::find(&tool.name).is_some_and(|def| prober.refused(def).unwrap());
@@ -219,6 +254,49 @@ mod tests {
         }
     }
 
+    /// Every command of the pinned registry gets exactly one verdict, in the registry's order by id, and
+    /// the probe reads some command of the pin each way, so a probe that read nothing fails here.
+    #[test]
+    fn the_probe_gives_every_command_of_the_registry_one_verdict() {
+        let ids: Vec<&str> = probe().findings.iter().map(|finding| finding.id.as_str()).collect();
+        let surface = surface();
+        assert_eq!(ids, surface.commands.iter().map(|command| command.id.as_str()).collect::<Vec<_>>());
+        let read = |verdict: &dyn Fn(&Verdict) -> bool| probe().findings.iter().filter(|finding| verdict(&finding.verdict)).count();
+        assert!(read(&|verdict| *verdict == Verdict::Named) > 0, "no command reads as acting in the named composition");
+        assert!(read(&|verdict| *verdict == Verdict::Active) > 0, "no command reads as acting in the active composition");
+        assert!(read(&|verdict| *verdict == Verdict::Neither) > 0, "no command reads as acting in neither");
+        assert!(probe().findings.iter().any(|finding| finding.fold == Fold::Folds), "no command reads as folding under `merge`");
+        for finding in &probe().findings {
+            if let Verdict::Undecided(why) = &finding.verdict {
+                assert!(!why.is_empty(), "`{}` is undecided with no reason", finding.id);
+            }
+        }
+    }
+
+    /// A command the confined engine refuses outright is never sent, and is undecided for that reason.
+    #[test]
+    fn every_command_refused_under_confinement_is_undecided_and_unsent() {
+        let surface = surface();
+        for (command, finding) in surface.commands.iter().zip(&probe().findings) {
+            let refused = matches!(&finding.verdict, Verdict::Undecided(why) if why == crate::probe::REFUSED);
+            assert_eq!(command.refused_under_confinement, refused, "`{}`", command.id);
+        }
+    }
+
+    /// Each command whose params text names `merge` is in the report's list of what folds under one
+    /// `merge` key or among its undecided commands: the probe never reports that one does not fold.
+    #[test]
+    fn every_command_that_names_merge_folds_or_is_undecided_in_the_report() {
+        let report = probe().report();
+        let folds = report.lines().find_map(|line| line.strip_prefix("folds its steps under one `merge` key: ")).unwrap();
+        let undecided: Vec<&str> = report.lines().filter_map(|line| line.strip_prefix("  ")?.split(':').next()).collect();
+        let named = surface().commands.into_iter().filter(|command| command.keys.iter().any(|key| key.name == "merge")).collect::<Vec<_>>();
+        assert!(!named.is_empty(), "no command of the pin names `merge`");
+        for command in named {
+            assert!(folds.split(", ").any(|id| id == command.id) || undecided.contains(&command.id.as_str()), "`{}`", command.id);
+        }
+    }
+
     #[test]
     fn the_header_names_the_app_the_engine_and_the_pin() {
         let surface = surface();
@@ -235,7 +313,7 @@ mod tests {
             .and_then(Value::as_array)
             .and_then(|commands| commands.iter().find(|c| c.get("id") == Some(&json!("layer.newText"))))
             .unwrap();
-        for field in ["id", "label", "params", "keys", "journal", "refusedUnderConfinement", "withheldByPlugin"] {
+        for field in ["id", "label", "params", "keys", "journal", "refusedUnderConfinement", "withheldByPlugin", "refusedInBatch"] {
             assert!(command.get(field).is_some(), "layer.newText lacks {field}");
         }
         for key in command.get("keys").and_then(Value::as_array).unwrap() {

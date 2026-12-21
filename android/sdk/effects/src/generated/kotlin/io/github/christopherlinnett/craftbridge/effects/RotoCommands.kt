@@ -415,4 +415,322 @@ public class RotoCommands internal constructor(
             "layer" to layer?.jsonValue,
             "effect" to effect?.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Stop Roto Brush. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun cancelStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "roto.cancel",
+                extra,
+            )
+
+        /**
+         * Remove Roto Brush Strokes. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
+         *
+         * The engine describes its parameters as: {layer?, effect?, frame? (only this layer frame), kind?, object? (only this object's
+         *  strokes)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param effect The key `effect`: effect?
+         * @param frame The key `frame`: frame? (only this layer frame)
+         * @param kind The key `kind`: kind?
+         * @param object The key `object`: object? (only this object's strokes)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun clearStrokesStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            effect: JSONValue? = null,
+            frame: JSONValue? = null,
+            kind: JSONValue? = null,
+            `object`: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "roto.clearStrokes",
+                extra,
+                "layer" to layer?.jsonValue,
+                "effect" to effect?.jsonValue,
+                "frame" to frame?.jsonValue,
+                "kind" to kind?.jsonValue,
+                "object" to `object`?.jsonValue,
+            )
+
+        /**
+         * Freeze. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, effect?, wait?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param effect The key `effect`: effect?
+         * @param wait The key `wait`: wait?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun freezeStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            effect: JSONValue? = null,
+            wait: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "roto.freeze",
+                extra,
+                "layer" to layer?.jsonValue,
+                "effect" to effect?.jsonValue,
+                "wait" to wait?.jsonValue,
+            )
+
+        /**
+         * Roto Brush Models. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun modelsStep(
+            vararg namedOnly: NamedArguments,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "roto.models",
+                extra,
+            )
+
+        /**
+         * Roto Brush Options. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {diameter?, refineDiameter?, view?: alphaBoundary|alpha|alphaOverlay|none,
+         *  overlayColor?: [r,g,b], overlayOpacity?, boundaryColor?: [r,g,b], autoPropagate?, object? (the object new strokes belong to,
+         *  0–31)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param diameter The key `diameter`: diameter?
+         * @param refineDiameter The key `refineDiameter`: refineDiameter?
+         * @param view The key `view`: view?: alphaBoundary|alpha|alphaOverlay|none
+         * @param overlayColor The key `overlayColor`: overlayColor?: [r,g,b]
+         * @param overlayOpacity The key `overlayOpacity`: overlayOpacity?
+         * @param boundaryColor The key `boundaryColor`: boundaryColor?: [r,g,b]
+         * @param autoPropagate The key `autoPropagate`: autoPropagate?
+         * @param object The key `object`: object? (the object new strokes belong to, 0–31)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun optionsStep(
+            vararg namedOnly: NamedArguments,
+            diameter: JSONValue? = null,
+            refineDiameter: JSONValue? = null,
+            view: OptionsView? = null,
+            overlayColor: JSONValue? = null,
+            overlayOpacity: JSONValue? = null,
+            boundaryColor: JSONValue? = null,
+            autoPropagate: JSONValue? = null,
+            `object`: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "roto.options",
+                extra,
+                "diameter" to diameter?.jsonValue,
+                "refineDiameter" to refineDiameter?.jsonValue,
+                "view" to view?.jsonValue,
+                "overlayColor" to overlayColor?.jsonValue,
+                "overlayOpacity" to overlayOpacity?.jsonValue,
+                "boundaryColor" to boundaryColor?.jsonValue,
+                "autoPropagate" to autoPropagate?.jsonValue,
+                "object" to `object`?.jsonValue,
+            )
+
+        /**
+         * Propagate Roto Brush. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {layer?, effect?, direction?: forward|backward|both, to? (layer frame: extend the
+         *  span), wait?: block until done}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param effect The key `effect`: effect?
+         * @param direction The key `direction`: direction?: forward|backward|both
+         * @param to The key `to`: to? (layer frame: extend the span)
+         * @param wait The key `wait`: wait?: block until done
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun propagateStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            effect: JSONValue? = null,
+            direction: PropagateDirection? = null,
+            to: JSONValue? = null,
+            wait: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "roto.propagate",
+                extra,
+                "layer" to layer?.jsonValue,
+                "effect" to effect?.jsonValue,
+                "direction" to direction?.jsonValue,
+                "to" to to?.jsonValue,
+                "wait" to wait?.jsonValue,
+            )
+
+        /**
+         * Set Segmentation Span. The same step as a call of this command makes: the same keys as the call, written the same way, with
+         *  no call made.
+         *
+         * The engine describes its parameters as: {layer?, effect?, start?, end? (layer frames)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param effect The key `effect`: effect?
+         * @param start The key `start`: start?
+         * @param end The key `end`: end? (layer frames)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun spanStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            effect: JSONValue? = null,
+            start: JSONValue? = null,
+            end: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "roto.span",
+                extra,
+                "layer" to layer?.jsonValue,
+                "effect" to effect?.jsonValue,
+                "start" to start?.jsonValue,
+                "end" to end?.jsonValue,
+            )
+
+        /**
+         * Roto Brush Status. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {layer?, effect?, frame? (layer frame: also report its matte), matte?: include the
+         *  matte (RLE, base64), compute?: compute the frame if needed, compareTo?: RLE matte to report the IoU against}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param effect The key `effect`: effect?
+         * @param frame The key `frame`: frame? (layer frame: also report its matte)
+         * @param matte The key `matte`: matte?: include the matte (RLE, base64)
+         * @param compute The key `compute`: compute?: compute the frame if needed
+         * @param compareTo The key `compareTo`: compareTo?: RLE matte to report the IoU against
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun statusStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            effect: JSONValue? = null,
+            frame: JSONValue? = null,
+            matte: JSONValue? = null,
+            compute: JSONValue? = null,
+            compareTo: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "roto.status",
+                extra,
+                "layer" to layer?.jsonValue,
+                "effect" to effect?.jsonValue,
+                "frame" to frame?.jsonValue,
+                "matte" to matte?.jsonValue,
+                "compute" to compute?.jsonValue,
+                "compareTo" to compareTo?.jsonValue,
+            )
+
+        /**
+         * Roto Brush Stroke. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {layer?, kind?: fg|bg|refine|refineErase, points: [[x, y], …] (layer pixels), frame?
+         *  (layer frame; default current), radius? (layer px; default the tool's diameter / 2), effect?, object? (0–31; default the
+         *  current object: with a tracker each object is followed on its own and the mattes are united)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param kind The key `kind`: kind?: fg|bg|refine|refineErase
+         * @param points The key `points`: points: [[x, y], …] (layer pixels)
+         * @param frame The key `frame`: frame? (layer frame; default current)
+         * @param radius The key `radius`: radius? (layer px; default the tool's diameter / 2)
+         * @param effect The key `effect`: effect?
+         * @param object The key `object`: object? (0–31; default the current object: with a tracker each object is followed on its own and
+         *  the mattes are united)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun strokeStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            kind: StrokeKind? = null,
+            points: JSONValue,
+            frame: JSONValue? = null,
+            radius: JSONValue? = null,
+            effect: JSONValue? = null,
+            `object`: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "roto.stroke",
+                extra,
+                "layer" to layer?.jsonValue,
+                "kind" to kind?.jsonValue,
+                "points" to points.jsonValue,
+                "frame" to frame?.jsonValue,
+                "radius" to radius?.jsonValue,
+                "effect" to effect?.jsonValue,
+                "object" to `object`?.jsonValue,
+            )
+
+        /**
+         * Unfreeze. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+         *
+         * The engine describes its parameters as: {layer?, effect?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param layer The key `layer`: layer?
+         * @param effect The key `effect`: effect?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun unfreezeStep(
+            vararg namedOnly: NamedArguments,
+            layer: JSONValue? = null,
+            effect: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "roto.unfreeze",
+                extra,
+                "layer" to layer?.jsonValue,
+                "effect" to effect?.jsonValue,
+            )
+    }
 }

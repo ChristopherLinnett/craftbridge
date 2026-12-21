@@ -40,6 +40,27 @@ extension EffectsEngine.MediaBrowserCommands {
         )
     }
 
+    /// Media Browser Action. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {action}: an action from mediaBrowser.list's `actions` (web: openFolder, addFiles, uploadFolder)
+    ///
+    /// - Parameters:
+    ///   - action: The key `action`: action
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func actionStep(
+        action: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "mediaBrowser.action",
+            [
+                "action": action.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Add to Favorites.
     ///
     /// The engine describes its parameters as: {path?}
@@ -54,6 +75,27 @@ extension EffectsEngine.MediaBrowserCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "mediaBrowser.addFavorite",
+            [
+                "path": path?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Add to Favorites. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path?}
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func addFavoriteStep(
+        path: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "mediaBrowser.addFavorite",
             [
                 "path": path?.jsonValue
@@ -84,6 +126,27 @@ extension EffectsEngine.MediaBrowserCommands {
         )
     }
 
+    /// File Info. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path}
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func fileInfoStep(
+        path: JSONValue,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "mediaBrowser.fileInfo",
+            [
+                "path": path.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Go to Folder.
     ///
     /// The engine describes its parameters as: {path?: folder | "..", importableOnly?}
@@ -100,6 +163,30 @@ extension EffectsEngine.MediaBrowserCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "mediaBrowser.go",
+            [
+                "path": path?.jsonValue,
+                "importableOnly": importableOnly?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Go to Folder. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path?: folder | "..", importableOnly?}
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path?: folder | ".."
+    ///   - importableOnly: The key `importableOnly`: importableOnly?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func goStep(
+        path: JSONValue? = nil,
+        importableOnly: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "mediaBrowser.go",
             [
                 "path": path?.jsonValue,
@@ -146,6 +233,42 @@ extension EffectsEngine.MediaBrowserCommands {
         )
     }
 
+    /// Import. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {paths, sequence? (default true: a numbered still brings its image sequence), addToComp?, time?, index?, position? (where the layers go, as in layer.addItem)}
+    ///
+    /// - Parameters:
+    ///   - paths: The key `paths`: paths
+    ///   - sequence: The key `sequence`: sequence? (default true: a numbered still brings its image sequence)
+    ///   - addToComp: The key `addToComp`: addToComp?
+    ///   - time: The key `time`: time?
+    ///   - index: The key `index`: index?
+    ///   - position: The key `position`: position? (where the layers go, as in layer.addItem)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func importStep(
+        paths: JSONValue,
+        sequence: JSONValue? = nil,
+        addToComp: JSONValue? = nil,
+        time: JSONValue? = nil,
+        index: JSONValue? = nil,
+        position: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "mediaBrowser.import",
+            [
+                "paths": paths.jsonValue,
+                "sequence": sequence?.jsonValue,
+                "addToComp": addToComp?.jsonValue,
+                "time": time?.jsonValue,
+                "index": index?.jsonValue,
+                "position": position?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// List Folder.
     ///
     /// The engine describes its parameters as: {path?, importableOnly?, collapseSequences?: each image sequence as one entry}
@@ -174,6 +297,33 @@ extension EffectsEngine.MediaBrowserCommands {
         )
     }
 
+    /// List Folder. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path?, importableOnly?, collapseSequences?: each image sequence as one entry}
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path?
+    ///   - importableOnly: The key `importableOnly`: importableOnly?
+    ///   - collapseSequences: The key `collapseSequences`: collapseSequences?: each image sequence as one entry
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func listStep(
+        path: JSONValue? = nil,
+        importableOnly: JSONValue? = nil,
+        collapseSequences: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "mediaBrowser.list",
+            [
+                "path": path?.jsonValue,
+                "importableOnly": importableOnly?.jsonValue,
+                "collapseSequences": collapseSequences?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Remove from Favorites.
     ///
     /// The engine describes its parameters as: {path?}
@@ -188,6 +338,27 @@ extension EffectsEngine.MediaBrowserCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "mediaBrowser.removeFavorite",
+            [
+                "path": path?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Remove from Favorites. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {path?}
+    ///
+    /// - Parameters:
+    ///   - path: The key `path`: path?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func removeFavoriteStep(
+        path: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "mediaBrowser.removeFavorite",
             [
                 "path": path?.jsonValue

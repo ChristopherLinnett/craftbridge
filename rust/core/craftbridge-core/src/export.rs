@@ -48,7 +48,8 @@ use std::time::Duration;
 /// line waits between progress polls (`apps/effectcraft-cli/src/main.rs:983-1013`), so an export
 /// made through CraftBridge reports progress and takes a cancel on the beat the desktop one does
 /// (plan §16, §19). An implementation of [`CraftApp::request_with_progress`] reports on this beat
-/// for as long as work remains; that is what bounds a cancel to one interval.
+/// for as long as work remains; that is what bounds a cancel to one interval. It is also the beat the
+/// engine ticks an app's background work on between calls ([`CraftApp::tick`]).
 pub const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 
 /// The one call `request_with_progress` does not make the caller wait for, named by plan §13's L3.

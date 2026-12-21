@@ -46,6 +46,33 @@ extension EffectsEngine.LibraryCommands {
         )
     }
 
+    /// Plug-in Library. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {query?, tag?, installed?: bool} → {catalog, fetched, packages: [{id, name, author, description, license, repo, tags, latest, effects, installed, updateAvailable, needsNewerApp, loaded, restartNeeded, video, previewed, unlisted?}], tags, busy, error, folder, available}
+    ///
+    /// - Parameters:
+    ///   - query: The key `query`: query?
+    ///   - tag: The key `tag`: tag?
+    ///   - installed: The key `installed`: installed?: bool
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func listStep(
+        query: JSONValue? = nil,
+        tag: JSONValue? = nil,
+        installed: Bool? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "library.list",
+            [
+                "query": query?.jsonValue,
+                "tag": tag?.jsonValue,
+                "installed": installed?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Missing Effects in the Plug-in Library.
     ///
     /// The engine describes its parameters as: {} → {effects: [{effect, packages: [package id]}]} — effects the project uses that aren't installed, and the catalog packages that provide them
@@ -57,6 +84,22 @@ extension EffectsEngine.LibraryCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "library.missing",
+            [:],
+            extra: extra
+        )
+    }
+
+    /// Missing Effects in the Plug-in Library. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {} → {effects: [{effect, packages: [package id]}]} — effects the project uses that aren't installed, and the catalog packages that provide them
+    ///
+    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func missingStep(
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "library.missing",
             [:],
             extra: extra

@@ -51,4 +51,37 @@ extension EffectsEngine.MotionCommands {
             extra: extra
         )
     }
+
+    /// Motion Sketch. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, points: [[t, x, y]…] (t = capture seconds) | [[x, y]…] (one per frame), start? (s, default current time), captureSpeed? (%, 100), smoothing? (px, 1)}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - points: The key `points`: points: [[t, x, y]…] (t = capture seconds) | [[x, y]…] (one per frame)
+    ///   - start: The key `start`: start? (s, default current time)
+    ///   - captureSpeed: The key `captureSpeed`: captureSpeed? (%, 100)
+    ///   - smoothing: The key `smoothing`: smoothing? (px, 1)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func sketchStep(
+        layer: JSONValue? = nil,
+        points: JSONValue,
+        start: JSONValue? = nil,
+        captureSpeed: JSONValue? = nil,
+        smoothing: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "motion.sketch",
+            [
+                "layer": layer?.jsonValue,
+                "points": points.jsonValue,
+                "start": start?.jsonValue,
+                "captureSpeed": captureSpeed?.jsonValue,
+                "smoothing": smoothing?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
 }
