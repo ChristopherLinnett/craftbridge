@@ -42,7 +42,8 @@
 //!   call as a plain one, is wrong. A method's keys are judged as a command's are.
 //!
 //! - An alias the engine's text stated beside an enum word that it stops stating: an app may pass it as
-//!   written. One it comes to state is compatible.
+//!   written. One that keeps its spelling and selects another word makes the same request do something
+//!   else. One it comes to state is compatible.
 //!
 //! Everything else is compatible and still listed: a new command, a new optional key wherever it stands, a
 //! new enum word, a key that became optional, a new tool, a changed label, `journal` flag, `params` text or
@@ -52,7 +53,7 @@
 //! compatible only while the facades give an enum key a type no Swift `switch` or Kotlin `when` covers
 //! exhaustively, and a new optional key before another only while every Kotlin call names its arguments.
 
-use crate::model::{Command, Key, Method, Surface, Tool};
+use crate::model::{Alias, Command, Key, Method, Surface, Tool};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -219,6 +220,11 @@ fn compare_method(old: &Method, new: &Method) -> Vec<Change> {
     changes
 }
 
+/// The word each alias of a key selects, by its spelling.
+fn target(aliases: &[Alias]) -> BTreeMap<&str, &str> {
+    aliases.iter().map(|alias| (alias.name.as_str(), alias.of.as_str())).collect()
+}
+
 fn compare_key(subject: &str, old: &Key, new: &Key, changes: &mut Vec<Change>) {
     // The name is the key's identity, and `doc` is its piece of the `params` text, judged with the command.
     let Key { name: _, required: _, key_type: _, values: _, doc: _, aliases: _ } = old;
@@ -253,15 +259,28 @@ fn compare_key(subject: &str, old: &Key, new: &Key, changes: &mut Vec<Change>) {
             }
         }
     }
-    // A spelling the engine's text stops stating is one an app may pass as written, and the engine may no
-    // longer take it; one it comes to state is compatible.
-    let (was, is): (BTreeSet<&str>, BTreeSet<&str>) =
-        (old.aliases.iter().map(|alias| alias.name.as_str()).collect(), new.aliases.iter().map(|alias| alias.name.as_str()).collect());
-    let spelt = |sign: char, list: Vec<&&str>| list.iter().map(|alias| format!(" {sign}{}", escaped(alias))).collect::<String>();
-    let (lost, gained) = (was.difference(&is).collect::<Vec<_>>(), is.difference(&was).collect::<Vec<_>>());
-    if !lost.is_empty() || !gained.is_empty() {
-        let breaks = !lost.is_empty();
-        changes.push(Change::changed(Kind::Key, subject, format!("aliases{}{}", spelt('-', lost), spelt('+', gained)), breaks));
+    // An alias is a spelling and the word it selects. One the engine's text stops stating is one an app may
+    // pass as written and the engine may no longer take; one that keeps its spelling and selects another
+    // word makes the same request do something else; one it comes to state is compatible.
+    let (was, is) = (target(&old.aliases), target(&new.aliases));
+    let mut parts = Vec::new();
+    let mut breaks = false;
+    for (name, of) in &was {
+        match is.get(name) {
+            None => {
+                parts.push(format!(" -{}", escaped(name)));
+                breaks = true;
+            }
+            Some(now) if now != of => {
+                parts.push(format!(" ~{} {} -> {}", escaped(name), escaped(of), escaped(now)));
+                breaks = true;
+            }
+            Some(_) => {}
+        }
+    }
+    parts.extend(is.keys().filter(|name| !was.contains_key(*name)).map(|name| format!(" +{}", escaped(name))));
+    if !parts.is_empty() {
+        changes.push(Change::changed(Kind::Key, subject, format!("aliases{}", parts.concat()), breaks));
     }
 }
 
@@ -577,15 +596,48 @@ mod tests {
         assert!(one_command(|c| *key_at(c, 2) = Key::raw("mode", false, "enum", Some(&["off", "on"]))).is_empty(), "the order of the words is no change");
     }
 
+    /// The changes of the one key `mode` of a command whose aliases were `old` and are `new`, through the
+    /// comparison a command's keys and a method's keys share.
+    fn alias_changes(old: &[(&str, &str)], new: &[(&str, &str)]) -> Vec<Change> {
+        let command = |aliases: &[(&str, &str)]| {
+            let aliases = aliases.iter().map(|(name, of)| Alias { name: (*name).to_string(), of: (*of).to_string() }).collect();
+            vec![Key { aliases, ..Key::raw("mode", false, "enum", Some(&["on", "off"])) }]
+        };
+        compare_keys(Kind::Command, "a.b", &command(old), &command(new))
+    }
+
     #[test]
     fn an_alias_that_is_no_longer_stated_breaks_and_one_that_is_new_does_not() {
-        use crate::model::Alias;
-        let alias = || Alias { name: "disable".to_string(), of: "off".to_string() };
-        let with_alias = || Command::of("a.b", "A label", vec![Key { aliases: vec![alias()], ..Key::raw("mode", false, "enum", Some(&["on", "off"])) }]);
-        let without = || Command::of("a.b", "A label", vec![Key::raw("mode", false, "enum", Some(&["on", "off"]))]);
-        let changes = |old: Command, new: Command| compare(&Surface::of(vec![old], vec![]), &Surface::of(vec![new], vec![]));
-        assert_eq!(only(&changes(with_alias(), without())), ("a.b:mode", Verb::Changed, "aliases -disable", true));
-        assert_eq!(only(&changes(without(), with_alias())), ("a.b:mode", Verb::Changed, "aliases +disable", false));
+        assert_eq!(only(&alias_changes(&[("disable", "off")], &[])), ("a.b:mode", Verb::Changed, "aliases -disable", true));
+        assert_eq!(only(&alias_changes(&[], &[("disable", "off")])), ("a.b:mode", Verb::Changed, "aliases +disable", false));
+        assert!(alias_changes(&[("disable", "off")], &[("disable", "off")]).is_empty());
+    }
+
+    #[test]
+    fn an_alias_that_selects_another_word_breaks() {
+        assert_eq!(only(&alias_changes(&[("disable", "off")], &[("disable", "on")])), ("a.b:mode", Verb::Changed, "aliases ~disable off -> on", true));
+        // A retarget beside a new alias is one change, and breaks because of the retarget.
+        assert_eq!(
+            only(&alias_changes(&[("disable", "off")], &[("disable", "on"), ("stop", "off")])),
+            ("a.b:mode", Verb::Changed, "aliases ~disable off -> on +stop", true)
+        );
+    }
+
+    /// The module docs are where the diff states what breaks an app, so they state the alias rule whole
+    /// and inside that list: a stated alias the engine stops stating breaks, one that keeps its spelling
+    /// and selects another word makes the same request do something else, and one the text comes to
+    /// state is compatible. A judgement dropped from the docs, reworded, or moved out of the list fails here.
+    #[test]
+    fn the_module_docs_state_the_alias_rule() {
+        let doc = include_str!("diff.rs").split("#[cfg(test)]").next().unwrap();
+        let breaks = doc.split("Everything else is compatible").next().unwrap();
+        for words in [
+            "An alias the engine's text stated beside an enum word that it stops stating",
+            "keeps its spelling and selects another word makes the same request do something",
+            "One it comes to state is compatible.",
+        ] {
+            assert!(breaks.contains(words), "the module docs' list of what breaks says: {words}");
+        }
     }
 
     #[test]
