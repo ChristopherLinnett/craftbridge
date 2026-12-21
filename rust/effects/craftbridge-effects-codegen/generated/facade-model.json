@@ -30184,9 +30184,170 @@
     }
   ],
   "pin": "c466af1130f08336da8545949154e0c1af0bbfb6",
+  "referenceForms": [
+    {
+      "doc": "An item's id as a JSON number: a composition's or a layer's id, or the uid of a tracker, an effect or a mask.",
+      "form": "number",
+      "readings": [
+        {
+          "item": "composition",
+          "reads": "id"
+        },
+        {
+          "item": "layer",
+          "otherwise": "place",
+          "reads": "id"
+        },
+        {
+          "item": "tracker",
+          "otherwise": "place",
+          "reads": "id"
+        },
+        {
+          "item": "effect",
+          "otherwise": "place",
+          "reads": "id"
+        },
+        {
+          "item": "mask",
+          "otherwise": "place",
+          "reads": "id"
+        }
+      ],
+      "writings": [
+        {
+          "shape": "number",
+          "text": "the id"
+        }
+      ]
+    },
+    {
+      "doc": "An item's place, counted from 1: a layer's from the top of its composition, a tracker's, an effect's or a mask's in the order its layer holds them.",
+      "form": "place",
+      "readings": [
+        {
+          "item": "composition",
+          "reads": "name"
+        },
+        {
+          "item": "layer",
+          "reads": "place"
+        },
+        {
+          "item": "tracker",
+          "reads": "place"
+        },
+        {
+          "item": "effect",
+          "reads": "nameOrMatchName"
+        },
+        {
+          "item": "mask",
+          "reads": "name"
+        }
+      ],
+      "writings": [
+        {
+          "shape": "string",
+          "text": "\"#\" followed by the place"
+        },
+        {
+          "shape": "number",
+          "text": "the place alone, which the number form reads as an id first, so it is the place only where no item has that id"
+        },
+        {
+          "shape": "string",
+          "text": "\"#\", an optional \"+\" and the place with leading zeros, which the engine reads as it reads \"#\" and the place (\"#+2\" and \"#02\" are place 2), for the kinds that read \"#\" and a place at all"
+        }
+      ]
+    },
+    {
+      "doc": "An item's name. A name that is one of the ways to write the place form or the id form is read as that form first by the kinds whose reading lists it in `shadowedBy`, so it names nothing for them.",
+      "form": "name",
+      "readings": [
+        {
+          "item": "composition",
+          "otherwise": "number",
+          "reads": "name"
+        },
+        {
+          "item": "layer",
+          "otherwise": "number",
+          "reads": "name",
+          "shadowedBy": [
+            "place",
+            "id"
+          ]
+        },
+        {
+          "item": "tracker",
+          "reads": "name",
+          "shadowedBy": [
+            "place"
+          ]
+        },
+        {
+          "item": "effect",
+          "reads": "nameOrMatchName",
+          "shadowedBy": [
+            "id"
+          ]
+        },
+        {
+          "item": "mask",
+          "reads": "name",
+          "shadowedBy": [
+            "id"
+          ]
+        }
+      ],
+      "writings": [
+        {
+          "shape": "string",
+          "text": "the name's text"
+        }
+      ]
+    },
+    {
+      "doc": "An item's id alone, never a place or a name: a stale id is refused instead of landing on the item now at its place. Only a layer, an effect and a mask read it; a composition and a tracker read the text as a name.",
+      "form": "id",
+      "readings": [
+        {
+          "item": "composition",
+          "reads": "name"
+        },
+        {
+          "item": "layer",
+          "reads": "id"
+        },
+        {
+          "item": "tracker",
+          "reads": "name"
+        },
+        {
+          "item": "effect",
+          "reads": "id"
+        },
+        {
+          "item": "mask",
+          "reads": "id"
+        }
+      ],
+      "writings": [
+        {
+          "shape": "string",
+          "text": "\"@\" followed by the id"
+        },
+        {
+          "shape": "string",
+          "text": "\"@\" followed by the id with leading zeros (\"@02\" is id 2), digits only: the engine reads no sign"
+        }
+      ]
+    }
+  ],
   "returnsDoc": "The engine's reply.",
   "runOnlyStepReturnsDoc": "The step, to put in the list `run` takes: `engine.batch` refuses this command as a step when it reaches it.",
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "sdkTypes": {
     "color": "CraftColor",
     "json": "JSONValue",

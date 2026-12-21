@@ -2,9 +2,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "CraftBridge facade model",
   "type": "object",
-  "required": ["schemaVersion", "app", "engineVersion", "pin", "engine", "extra", "extraDoc", "returnsDoc", "throwsDoc", "wordDoc", "fromWordDoc", "stepType", "stepDoc", "stepReturnsDoc", "runOnlyStepReturnsDoc", "sdkTypes", "namespaces", "methods", "tools"],
+  "required": ["schemaVersion", "app", "engineVersion", "pin", "engine", "extra", "extraDoc", "returnsDoc", "throwsDoc", "wordDoc", "fromWordDoc", "stepType", "stepDoc", "stepReturnsDoc", "runOnlyStepReturnsDoc", "sdkTypes", "referenceForms", "namespaces", "methods", "tools"],
   "properties": {
-    "schemaVersion": { "const": 3 },
+    "schemaVersion": { "const": 4 },
     "app": { "const": "effectcraft" },
     "engineVersion": { "type": "string" },
     "pin": { "type": "string", "pattern": "^[0-9a-f]{8,40}$" },
@@ -41,6 +41,41 @@
                 "values": { "type": "array", "items": { "type": "string" } },
                 "doc": { "type": "string" },
                 "aliases": { "type": "array", "items": { "type": "object", "required": ["name", "of"], "properties": { "name": { "type": "string" }, "of": { "type": "string" } } } }
+              }
+            }
+          }
+        }
+      }
+    },
+    "referenceForms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["form", "doc", "writings", "readings"],
+        "properties": {
+          "form": { "enum": ["number", "place", "name", "id"] },
+          "doc": { "type": "string" },
+          "writings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["shape", "text"],
+              "properties": {
+                "shape": { "enum": ["number", "string"] },
+                "text": { "type": "string" }
+              }
+            }
+          },
+          "readings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["item", "reads"],
+              "properties": {
+                "item": { "enum": ["composition", "layer", "tracker", "effect", "mask"] },
+                "reads": { "enum": ["id", "place", "name", "nameOrMatchName"] },
+                "otherwise": { "enum": ["place", "number"] },
+                "shadowedBy": { "type": "array", "items": { "enum": ["place", "id"] } }
               }
             }
           }

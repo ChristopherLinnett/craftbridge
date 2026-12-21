@@ -523,13 +523,16 @@ mod tests {
     /// the guard's shell takes to start: here one that waits a second before it runs the guard's script, as a
     /// loaded machine may hold a shell. The softer stop ends the process alone, and the guard ends by the
     /// stop's kill after it, never by the softer stop. The shell, a script written here, first runs once to
-    /// its end, so the system's first look at a new program is over before the guard's start is timed.
+    /// its end, so the system's first look at a new program is over before the guard's start is timed. A
+    /// shell of its own writes the script, never this test binary: a file the binary held open to write would
+    /// be held too by any child another test's thread was starting at that moment, until that child ran its
+    /// own program, and Linux refuses to run a file anything holds open to write ("Text file busy").
     #[test]
     fn a_softer_stop_sent_as_its_group_starts_meets_a_guard_that_ignores_it() {
-        use std::os::unix::fs::PermissionsExt;
         let slow = std::env::temp_dir().join(format!("craftbridge-process-slow-shell-{}", std::process::id()));
-        std::fs::write(&slow, "#!/bin/sh\nsleep 1\neval \"$2\"\n").unwrap();
-        std::fs::set_permissions(&slow, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let write = "printf %s \"$2\" >\"$1\" && chmod 755 \"$1\"";
+        let written = Command::new(SCRIPT_SHELL).args(["-c", write, SCRIPT_SHELL]).arg(&slow).arg("#!/bin/sh\nsleep 1\neval \"$2\"\n").status().unwrap();
+        assert!(written.success(), "the slow shell was never written");
         assert!(Command::new(&slow).args(["-c", ":"]).status().unwrap().success(), "the slow shell never ran to its end");
         let (held, reads) = UnixStream::pair().unwrap();
         let (process, guard) = guarded(&slow.to_string_lossy(), &held, reads, Command::new("/bin/sleep").arg(OUTLASTING)).unwrap();

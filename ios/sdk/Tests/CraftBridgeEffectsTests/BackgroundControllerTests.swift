@@ -132,9 +132,11 @@ private final class Redraw {
     }
 
     /// A preview that does not wait, made as the app returns while a long job holds up the resume, is answered busy
-    /// at the job's beat, the resume still held, rather than held behind it. The stand-in's resume is let go after a
-    /// bound only so that a preview held behind it ends the test.
-    @Test func aPreviewThatDoesNotWaitIsAnsweredBusyBehindAResumeAJobHoldsUp() async throws {
+    /// at the job's beat, the resume still held, rather than held behind it. Only the test lets the stand-in's resume
+    /// go, once the preview has answered, so the device is still away when the answer is read however slowly the
+    /// machine runs. A preview held behind the resume holds the test to its time limit instead, whose cancellation
+    /// lets the resume go so that the test ends, failing by name.
+    @Test(.timeLimit(.minutes(5))) func aPreviewThatDoesNotWaitIsAnsweredBusyBehindAResumeAJobHoldsUp() async throws {
         let (engine, host, fake) = previewing()
         host.post(entering)
         #expect(await eventually { await fake.asked.all.map(\.method) == ["suspendGpu"] })
@@ -144,11 +146,11 @@ private final class Redraw {
         let busyNow = CraftError.Busy(detail: "an export is running")
         fake.busy = busyNow
         host.post(returning)
-        Task {
-            try? await Task.sleep(for: .seconds(2))
+        await withTaskCancellationHandler {
+            await #expect(throws: busyNow) { try await engine.preview(into: CAMetalLayer(), turn: .unlessBusy) }
+        } onCancel: {
             release.finish()
         }
-        await #expect(throws: busyNow) { try await engine.preview(into: CAMetalLayer(), turn: .unlessBusy) }
         #expect(!fake.hasDevice, "the preview was held until the resume ended")
         release.finish()
         await engine.background.settled()
