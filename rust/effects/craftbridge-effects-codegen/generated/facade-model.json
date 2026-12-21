@@ -29611,19 +29611,32 @@
         {
           "item": "layer",
           "otherwise": "number",
-          "reads": "name"
+          "reads": "name",
+          "shadowedBy": [
+            "place",
+            "id"
+          ]
         },
         {
           "item": "tracker",
-          "reads": "name"
+          "reads": "name",
+          "shadowedBy": [
+            "place"
+          ]
         },
         {
           "item": "effect",
-          "reads": "nameOrMatchName"
+          "reads": "nameOrMatchName",
+          "shadowedBy": [
+            "id"
+          ]
         },
         {
           "item": "mask",
-          "reads": "name"
+          "reads": "name",
+          "shadowedBy": [
+            "id"
+          ]
         }
       ],
       "writings": [

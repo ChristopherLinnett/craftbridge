@@ -439,7 +439,7 @@ pub(crate) enum Reads {
     Id,
     /// The item's place, counted from 1.
     Place,
-    /// The item's name.
+    /// The item's name, when the text is none of the forms in [`shadows_of_name`] for the kind.
     Name,
     /// An effect's name, or the match name of the effect it is an instance of.
     NameOrMatchName,
@@ -463,6 +463,32 @@ pub(crate) struct Reading {
     pub reads: Reads,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub otherwise: Option<Otherwise>,
+}
+
+/// A form whose text the engine reads before it looks for a name, so a name that has that spelling names
+/// nothing: a `#` and digits is a place, an `@` and digits is an id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Shadow {
+    Place,
+    Id,
+}
+
+/// The forms the engine reads before a name for `item`, which the name form's reading records: those of
+/// the place and the id forms that read that kind as a place or as an id. Taken from the table's own
+/// readings of those forms, so what a kind reads first is written once.
+pub(crate) fn shadows_of_name(item: ItemKind) -> Vec<Shadow> {
+    [("place", Reads::Place, Shadow::Place), ("id", Reads::Id, Shadow::Id)]
+        .into_iter()
+        .filter(|(word, reads, _)| {
+            REFERENCE_FORMS
+                .iter()
+                .filter(|form| form.word == *word)
+                .flat_map(|form| form.readings.iter())
+                .any(|reading| reading.item == item && reading.reads == *reads)
+        })
+        .map(|(_, _, shadow)| shadow)
+        .collect()
 }
 
 /// The JSON type a reference is written in.

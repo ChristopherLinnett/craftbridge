@@ -25,7 +25,7 @@
 
 use crate::facade::{
     ENGINE, EXTRA, EXTRA_DOC, EnumCase, EnumType, FROM_WORD_DOC, Method, Namespace, Param, REFERENCE_FORMS, REFERENCE_FORMS_PIN, RETURNS_DOC,
-    RUN_ONLY_STEP_RETURNS_DOC, Reading, ReferenceForm, STEP_DOC, STEP_RETURNS_DOC, STEP_TYPE, Shape, THROWS_DOC, WORD_DOC, sdk_type,
+    RUN_ONLY_STEP_RETURNS_DOC, Reading, ReferenceForm, STEP_DOC, STEP_RETURNS_DOC, STEP_TYPE, Shadow, Shape, THROWS_DOC, WORD_DOC, sdk_type, shadows_of_name,
 };
 use crate::model::Surface;
 use crate::types::KeyType;
@@ -46,10 +46,11 @@ pub(crate) const SCHEMA_VERSION: u32 = 3;
 
 /// Whether `surface` is of the pin the reference forms were read at ([`REFERENCE_FORMS_PIN`]), refused naming
 /// both when it is not: the model would otherwise say how an engine reads a reference that the engine it names
-/// does not. A pin spelt shorter, as the schema allows, is the same commit when it starts the other.
+/// does not. A pin spelt shorter, as the schema allows (8 to 40 hexadecimal characters), is the same commit when
+/// it starts the full one; a longer text is no commit and is refused.
 pub(crate) fn check_pin(surface: &Surface) -> Result<(), String> {
     let (pin, read) = (surface.pin.as_str(), REFERENCE_FORMS_PIN);
-    if pin.len() >= 8 && (read.starts_with(pin) || pin.starts_with(read)) {
+    if pin.len() >= 8 && read.starts_with(pin) {
         return Ok(());
     }
     Err(format!(
@@ -110,7 +111,18 @@ struct ModelReferenceForm {
     form: String,
     doc: String,
     writings: Vec<ModelWriting>,
-    readings: Vec<Reading>,
+    readings: Vec<ModelReading>,
+}
+
+/// One reading, as [`Reading`] decides it, with the forms the engine reads before a name when it is the name
+/// form's reading of a kind ([`shadows_of_name`]).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ModelReading {
+    #[serde(flatten)]
+    reading: Reading,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    shadowed_by: Vec<Shadow>,
 }
 
 /// One way to write a form of reference.
@@ -219,7 +231,11 @@ impl ModelReferenceForm {
             form: form.word.to_string(),
             doc: form.doc.to_string(),
             writings: form.writings.iter().map(|writing| ModelWriting { shape: writing.shape, text: writing.text.to_string() }).collect(),
-            readings: form.readings.to_vec(),
+            readings: form
+                .readings
+                .iter()
+                .map(|reading| ModelReading { reading: *reading, shadowed_by: if form.word == "name" { shadows_of_name(reading.item) } else { Vec::new() } })
+                .collect(),
         }
     }
 }
@@ -351,7 +367,7 @@ mod tests {
         ),
         (&["referenceForms", "0"], &["form", "doc", "writings", "readings"], &[]),
         (&["referenceForms", "0", "writings", "0"], &["shape", "text"], &[]),
-        (&["referenceForms", "0", "readings", "0"], &["item", "reads"], &["otherwise"]),
+        (&["referenceForms", "0", "readings", "0"], &["item", "reads"], &["otherwise", "shadowedBy"]),
         (&["namespaces", "0"], &["path", "typeName", "name", "doc", "methods", "enums"], &["parent"]),
         (&["namespaces", "0", "methods", "0"], &["id", "name", "step", "inBatch", "summary", "detail", "journal", "params"], &[]),
         (&["namespaces", "0", "methods", "0", "params", "0"], &["key", "name", "required", "type", "doc"], &["enumName"]),
@@ -417,7 +433,8 @@ mod tests {
         assert_eq!(at(REFERENCE_FORMS_PIN), Ok(()));
         let start = |letters: usize| REFERENCE_FORMS_PIN.chars().take(letters).collect::<String>();
         assert_eq!(at(&start(12)), Ok(()));
-        for other in ["665bfac0b339", "0123abcd", start(4).as_str()] {
+        let longer = format!("{REFERENCE_FORMS_PIN}0");
+        for other in ["665bfac0b339", "0123abcd", start(4).as_str(), longer.as_str()] {
             let error = at(other).unwrap_err();
             assert!(error.contains(&format!("`{other}`")) && error.contains(REFERENCE_FORMS_PIN), "{error}");
         }
@@ -604,6 +621,16 @@ mod tests {
             }
         }
         assert!(forms.iter().all(|form| form["readings"].as_array().unwrap().len() == table.len()), "one reading for each kind of item");
+        // What the engine reads before a name is recorded in the name form's readings and in no other form's.
+        let shadowed = |form: usize, item: &str| -> Vec<String> {
+            let reading = forms[form]["readings"].as_array().unwrap().iter().find(|reading| reading["item"] == item).unwrap();
+            reading["shadowedBy"].as_array().into_iter().flatten().map(|word| word.as_str().unwrap().to_string()).collect()
+        };
+        for (item, words) in [("composition", vec![]), ("layer", vec!["place", "id"]), ("tracker", vec!["place"]), ("effect", vec!["id"]), ("mask", vec!["id"])]
+        {
+            assert_eq!(shadowed(2, item), words, "the name form's reading of a {item}");
+            assert!([0, 1, 3].iter().all(|form| shadowed(*form, item).is_empty()), "only the name form records it, for a {item}");
+        }
     }
 
     /// The acceptance that the model, the Swift facade and the Kotlin facade are one decision: the model is

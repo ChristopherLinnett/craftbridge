@@ -11,7 +11,7 @@
 // tests may use, which it reads as production code in a file of `tests/` that is not marked.
 #[cfg(test)]
 mod checks {
-    use effectcraft_engine::Session;
+    use effectcraft_engine::{EngineError, Session};
     use serde_json::{Value, json};
 
     /// The most items a scene adds while it looks for a place that is also an id.
@@ -46,7 +46,8 @@ mod checks {
     const EFFECTS: [(&str, &str); 3] = [("Gaussian Blur", "ec.blur.gaussian"), ("Tint", "ec.color.tint"), ("Invert", "ec.channel.invert")];
 
     /// Make the item number `k` of `kind` (counted from 0) and say what it is: its id, name and match name.
-    /// A composition and a tracker are also named `@1`, which no other form of reference writes as a name.
+    /// A composition and a tracker are also named `@1`, a layer and a tracker `#2`: spellings of the id and
+    /// place forms, which the name form's reading says the engine reads as those forms first.
     fn make(session: &mut Session, kind: &str, host: u64, k: usize) -> (u64, String, Option<&'static str>) {
         match kind {
             "composition" => {
@@ -54,14 +55,14 @@ mod checks {
                 (id_of(&run(session, "comp.new", json!({"name": name, "width": 64, "height": 64, "duration": 4})), "comp"), name.to_string(), None)
             }
             "layer" => {
-                let name = ["Alpha", "Beta", "Gamma"].get(k).map_or_else(|| format!("Filler {k}"), |name| name.to_string());
+                let name = ["Alpha", "Beta", "Gamma", "#2"].get(k).map_or_else(|| format!("Filler {k}"), |name| name.to_string());
                 (id_of(&run(session, "layer.newSolid", json!({"name": name})), "layer"), name, None)
             }
             "tracker" => {
                 let id = id_of(&run(session, "track.new", json!({"layer": host})), "tracker");
-                if k == 3 {
-                    run(session, "track.options", json!({"layer": host, "tracker": id, "name": "@1"}));
-                    return (id, "@1".to_string(), None);
+                if let Some(name) = ["@1", "#2"].get(k.wrapping_sub(3)) {
+                    run(session, "track.options", json!({"layer": host, "tracker": id, "name": name}));
+                    return (id, name.to_string(), None);
                 }
                 (id, format!("Tracker {}", k + 1), None)
             }
@@ -92,7 +93,11 @@ mod checks {
         };
         // The host is the first layer of the layer scene, the lowest, so it is an item there too.
         let mut made: Vec<(u64, String, Option<&'static str>)> = if kind == "layer" { vec![(host, "Host".to_string(), None)] } else { vec![] };
-        let fixed = if kind == "composition" { 4 } else { 3 + usize::from(kind == "tracker") };
+        let fixed = match kind {
+            "composition" | "layer" => 4,
+            "tracker" => 5,
+            _ => 3,
+        };
         let mut k = 0;
         loop {
             made.push(make(&mut session, kind, host, k));
@@ -144,7 +149,24 @@ mod checks {
                 "mask" => ("mask.featherPoint.add", json!({"layer": host, "mask": reference, "segment": 0}), "mask"),
                 other => panic!("no command resolves a {other}"),
             };
-            self.session.execute(command, params).ok().and_then(|answer| answer[key].as_u64())
+            match self.session.execute(command, params) {
+                Ok(answer) => answer[key].as_u64(),
+                Err(error) if is_a_miss(&error) => None,
+                Err(error) => panic!("a {} reference {reference} was refused for another reason than that nothing answers to it: {error:?}", self.kind),
+            }
+        }
+    }
+
+    /// Whether `error` is the engine saying that nothing answers to a reference: a composition that is
+    /// none (`NoSuchComp`), or a refusal of the command that words it as the engine's resolvers do. Any other
+    /// refusal is no answer about the reference.
+    fn is_a_miss(error: &EngineError) -> bool {
+        match error {
+            EngineError::NoSuchComp(_) => true,
+            EngineError::BadParams { msg, .. } => {
+                ["no layer ", "no such effect ", "no such mask or shape path ", "has no such tracker"].iter().any(|words| msg.contains(words))
+            }
+            _ => false,
         }
     }
 
@@ -153,18 +175,30 @@ mod checks {
         serde_json::from_str(&std::fs::read_to_string(file).expect("the facade model is committed")).expect("the facade model is JSON")
     }
 
-    /// What the model's reading of `item` says in `form`, as the pair (`reads`, `otherwise`).
-    fn reading(model: &Value, form: &str, item: &str) -> (String, Option<String>) {
+    /// What the model's reading of one kind of item says in one form: `reads` and `otherwise`, and for the
+    /// name form the forms the engine reads before a name.
+    #[derive(Clone)]
+    struct Read {
+        reads: String,
+        otherwise: Option<String>,
+        shadowed_by: Vec<String>,
+    }
+
+    fn reading(model: &Value, form: &str, item: &str) -> Read {
         let form = model["referenceForms"].as_array().unwrap().iter().find(|each| each["form"] == form).unwrap();
         let reading = form["readings"].as_array().unwrap().iter().find(|each| each["item"] == item).unwrap_or_else(|| panic!("no reading of a {item}"));
-        (reading["reads"].as_str().unwrap().to_string(), reading["otherwise"].as_str().map(str::to_string))
+        Read {
+            reads: reading["reads"].as_str().unwrap().to_string(),
+            otherwise: reading["otherwise"].as_str().map(str::to_string),
+            shadowed_by: reading["shadowedBy"].as_array().into_iter().flatten().map(|word| word.as_str().unwrap().to_string()).collect(),
+        }
     }
 
     /// The readings of one kind: the form being tried, and the number form's, which a number, and a name of
     /// digits, falls to.
     struct Readings {
-        form: (String, Option<String>),
-        number: (String, Option<String>),
+        form: Read,
+        number: Read,
     }
 
     impl Readings {
@@ -172,13 +206,23 @@ mod checks {
         fn number(&self, items: &[Item], number: u64) -> Option<u64> {
             let by_id = items.iter().find(|item| item.id == number).map(|item| item.id);
             let by_place = || usize::try_from(number).ok().and_then(|place| place.checked_sub(1)).and_then(|at| items.get(at)).map(|item| item.id);
-            by_id.or_else(|| if self.number.1.as_deref() == Some("place") { by_place() } else { None })
+            by_id.or_else(|| if self.number.otherwise.as_deref() == Some("place") { by_place() } else { None })
         }
 
         /// The first item, in the order of the places, that a text names by name, or by match name where the
         /// form reads that too.
         fn named(&self, items: &[Item], text: &str) -> Option<u64> {
-            let match_too = self.form.0 == "nameOrMatchName";
+            let match_too = self.form.reads == "nameOrMatchName";
+            let digits = |lead: char| {
+                text.strip_prefix(lead).and_then(|rest| if rest.chars().all(|each| each.is_ascii_digit()) { rest.parse::<u64>().ok() } else { None })
+            };
+            // The engine reads the forms the model lists before it looks for a name.
+            if let Some(place) = digits('#').filter(|_| self.form.shadowed_by.iter().any(|word| word == "place")) {
+                return usize::try_from(place).ok().and_then(|place| place.checked_sub(1)).and_then(|at| items.get(at)).map(|item| item.id);
+            }
+            if let Some(id) = digits('@').filter(|_| self.form.shadowed_by.iter().any(|word| word == "id")) {
+                return items.iter().find(|item| item.id == id).map(|item| item.id);
+            }
             items.iter().find(|item| item.name == text || (match_too && item.match_name == Some(text))).map(|item| item.id)
         }
     }
@@ -186,23 +230,27 @@ mod checks {
     /// The references one writing of one form gives for `item`, each with the id the model's readings say the
     /// engine takes it to name.
     fn written(form: &str, writing: usize, item: &Item, items: &[Item], reads: &Readings) -> Vec<(Value, Option<u64>)> {
-        let digits = reads.form.1.as_deref() == Some("number");
+        let digits = reads.form.otherwise.as_deref() == Some("number");
         match (form, writing) {
             ("number", 0) => {
-                assert_eq!(reads.form.0, "id");
+                assert_eq!(reads.form.reads, "id");
                 vec![(json!(item.id), reads.number(items, item.id)), (json!(item.place), reads.number(items, item.place))]
             }
             ("place", 0) => {
                 let text = format!("#{}", item.place);
-                let place = (reads.form.0 == "place").then(|| items.get(item.place as usize - 1).map(|item| item.id)).flatten();
-                let named = if reads.form.0 == "place" { place } else { reads.named(items, &text) };
+                let place = (reads.form.reads == "place").then(|| items.get(item.place as usize - 1).map(|item| item.id)).flatten();
+                let named = if reads.form.reads == "place" { place } else { reads.named(items, &text) };
                 vec![(json!(text), named)]
             }
             ("place", 1) => vec![(json!(item.place), reads.number(items, item.place))],
             ("name", 0) => {
                 let digit_text = |number: u64| reads.named(items, &number.to_string()).or_else(|| if digits { reads.number(items, number) } else { None });
-                let mut cases = vec![(json!(item.name), reads.named(items, &item.name))];
-                cases.extend(item.match_name.map(|match_name| (json!(match_name), reads.named(items, match_name))));
+                // Only a reading as a name names the item by its name: a model that reads this form otherwise
+                // says the text names nothing, and the engine must agree.
+                let names = matches!(reads.form.reads.as_str(), "name" | "nameOrMatchName");
+                let by_name = |text: &str| if names { reads.named(items, text) } else { None };
+                let mut cases = vec![(json!(item.name), by_name(&item.name))];
+                cases.extend(item.match_name.map(|match_name| (json!(match_name), by_name(match_name))));
                 cases.push((json!(item.id.to_string()), digit_text(item.id)));
                 cases.push((json!(item.place.to_string()), digit_text(item.place)));
                 cases
@@ -213,7 +261,7 @@ mod checks {
                 let id_form = |number: u64| {
                     let text = format!("@{number}");
                     let by_id = items.iter().find(|item| item.id == number).map(|item| item.id);
-                    (json!(text.clone()), if reads.form.0 == "id" { by_id } else { reads.named(items, &text) })
+                    (json!(text.clone()), if reads.form.reads == "id" { by_id } else { reads.named(items, &text) })
                 };
                 vec![id_form(item.id), id_form(item.place), id_form(1)]
             }
@@ -259,7 +307,7 @@ mod checks {
         for kind in ["composition", "tracker"] {
             let mut scene = scene(kind);
             let named = scene.items.iter().find(|item| item.name == "@1").map(|item| item.id).expect("an item named @1");
-            assert_eq!(reading(&model, "id", kind).0, "name", "{kind} has no id form");
+            assert_eq!(reading(&model, "id", kind).reads, "name", "{kind} has no id form");
             assert_eq!(scene.resolve(&json!("@1")), Some(named), "{kind}: `@1` names the item of that name");
         }
     }

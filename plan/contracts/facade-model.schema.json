@@ -47,7 +47,8 @@
               "properties": {
                 "item": { "enum": ["composition", "layer", "tracker", "effect", "mask"] },
                 "reads": { "enum": ["id", "place", "name", "nameOrMatchName"] },
-                "otherwise": { "enum": ["place", "number"] }
+                "otherwise": { "enum": ["place", "number"] },
+                "shadowedBy": { "type": "array", "items": { "enum": ["place", "id"] } }
               }
             }
           }
