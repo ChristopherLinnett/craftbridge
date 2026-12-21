@@ -55,7 +55,7 @@ pub(crate) fn build(pin: &str) -> Result<Surface, String> {
 /// The verdicts are kept beside the surface, which lists none of them, so the surface is byte for byte
 /// what [`build`] makes.
 pub(crate) fn build_and_probe(pin: &str) -> Result<(Surface, Probe), String> {
-    Ok((build(pin)?, crate::probe::contained(&mut crate::probe::child()?, &crate::probe::scratch_parent()?)?))
+    Ok((build(pin)?, crate::probe::contained(&mut crate::probe::child()?, &std::env::temp_dir())?))
 }
 
 /// Every command of the pinned engine, by id: the one reading of the registry that the surface file and
