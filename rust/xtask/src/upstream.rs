@@ -1156,12 +1156,12 @@ fn rev_text(ours: &str, full: &str, requested: &str, cache: &Cache) -> String {
 /// the revision and its `[patch]` tables but not yet the profiles the script writes gets them, and keeps
 /// its lock for the same reason ([`keeps_lock`]). The run's line comes back with the record of what it
 /// wrote, which every later message about the run reads.
-pub(crate) fn pin(root: &Path, rev: &str) -> Result<(String, Written), String> {
+pub(crate) fn pin(turn: &crate::swap::Turn, rev: &str) -> Result<(String, Written), String> {
     // Before the cache is touched: a name that is no commit id neither makes a cache nor fetches.
     commit_id(rev)?;
     let cache = Cache::create()?;
     let full = cache.official_commit_fetching(rev)?;
-    pin_from(root, &cache, rev, &full)
+    pin_from(turn, &cache, rev, &full)
 }
 
 /// The manifest steps 1 and 2 write their tables into, as a path from the root.
@@ -1211,8 +1211,12 @@ fn pinned_line(spelling: &str, full: &str, filmcraft_rev: &str, written: &Writte
 }
 
 /// What [`pin`] writes for the official commit `full`, which `rev` names, read from `cache`: apart from the
-/// making and fetching of the machine's cache, so a test gives it a scratch one and reaches no network.
-fn pin_from(root: &Path, cache: &Cache, rev: &str, full: &str) -> Result<(String, Written), String> {
+/// making and fetching of the machine's cache, so a test gives it a scratch one and reaches no network. Each of
+/// the two files is replaced whole under `turn`, the update's (`crate::swap::Turn::write`), so a run stopped
+/// while it writes leaves the file as it stood or as written, never cut short; Cargo's resolve then rewrites
+/// the lock as Cargo writes it, and the update's put-back covers a run stopped there.
+fn pin_from(turn: &crate::swap::Turn, cache: &Cache, rev: &str, full: &str) -> Result<(String, Written), String> {
+    let root = turn.root();
     let upstream_manifest = cache.file(full, "Cargo.toml")?;
     let upstream_lock = cache.file(full, "Cargo.lock")?;
     let filmcraft_rev = upstream_filmcraft_rev(&upstream_manifest)?;
@@ -1226,13 +1230,13 @@ fn pin_from(root: &Path, cache: &Cache, rev: &str, full: &str) -> Result<(String
     if regenerated.text == ours {
         return Ok(done(Written::default()));
     }
-    std::fs::write(&manifest_path, &regenerated.text).map_err(|error| format!("cannot write {MANIFEST}: {error}"))?;
+    turn.write(Path::new(MANIFEST), regenerated.text.as_bytes())?;
     let seeded = !keeps_lock(&ours, &regenerated.text, &spelling, &filmcraft_rev);
     let written = Written { parts: regenerated.parts, seeded };
     if !seeded {
         return Ok(done(written));
     }
-    std::fs::write(root.join(LOCK), &upstream_lock).map_err(|error| format!("cannot write {LOCK}: {error}"))?;
+    turn.write(Path::new(LOCK), upstream_lock.as_bytes())?;
     // Resolve CraftBridge's own crates on top of the copied lock (D-21): versions upstream locked
     // stay locked; only what CraftBridge adds beyond them resolves fresh.
     let output = crate::pin::cargo_in(&root.join("rust"))?
@@ -1597,7 +1601,7 @@ mod tests {
         let printed = pin_line(&tree.0).unwrap();
         assert_eq!(printed, abbreviated, "`upstream pin` prints the EffectCraft pin as the manifest spells it");
         for rev in [printed.as_str(), full.as_str()] {
-            let (said, written) = pin_from(&tree.0, &cache, rev, &full).unwrap();
+            let (said, written) = pinned_in(&tree.0, &cache, rev, &full).unwrap();
             assert_eq!(said, format!("rust/Cargo.toml already holds effectcraft {abbreviated} ({full}), filmcraft d5ead4ba and their tables: nothing written"));
             assert_eq!(written, Written::default(), "{rev}: the record of a run that wrote nothing holds nothing");
             assert_eq!(std::fs::read_to_string(tree.0.join("rust/Cargo.toml")).unwrap(), manifest, "{rev}");
@@ -1606,7 +1610,7 @@ mod tests {
         // A byte no table holds, and that the TOML writer prints back, is still a byte written: the run
         // names it and never says it wrote nothing.
         tree.write("rust/Cargo.toml", manifest.strip_suffix('\n').unwrap());
-        let (said, written) = pin_from(&tree.0, &cache, abbreviated, &full).unwrap();
+        let (said, written) = pinned_in(&tree.0, &cache, abbreviated, &full).unwrap();
         assert_eq!(
             said,
             format!(
@@ -1636,7 +1640,7 @@ mod tests {
         let tree = Scratch::new("upstream-new-table-tree");
         tree.write("rust/Cargo.toml", &without_the_profile);
         tree.write("rust/Cargo.lock", lock);
-        let (said, written) = pin_from(&tree.0, &cache, abbreviated, &full).unwrap();
+        let (said, written) = pinned_in(&tree.0, &cache, abbreviated, &full).unwrap();
         assert_eq!(
             said,
             format!(
@@ -1702,6 +1706,37 @@ mod tests {
         );
     }
 
+    /// [`pin_from`] in `tree` under a turn of its own, as the update holds one.
+    fn pinned_in(tree: &Path, cache: &Cache, rev: &str, full: &str) -> Result<(String, Written), String> {
+        pin_from(&crate::swap::Turn::take(tree, &|_| Ok(())).unwrap(), cache, rev, full)
+    }
+
+    /// The pin run on `fixture` for its own revision, abbreviated: it writes the `[patch]` table back and starts
+    /// the lock again from upstream's, so it writes both files.
+    fn pinned_fixture(fixture: &HandEditedPatch) {
+        let cache = Cache::at(fixture.cache.0.clone()).unwrap();
+        let (_, written) = pinned_in(&fixture.tree.0, &cache, fixture.full.get(..8).unwrap(), &fixture.full).unwrap();
+        assert_eq!(written, Written { parts: vec![Part::Patch], seeded: true }, "the run wrote the manifest and resolved a new lock");
+    }
+
+    /// Each file the pin writes is replaced whole, written beside it and renamed over it: a reader that opened
+    /// the manifest or the lock before the pin still reads each old file whole, while each path holds what the
+    /// run wrote, so a run stopped at any moment leaves either file as it stood or as written, never cut short.
+    #[test]
+    fn the_pin_replaces_each_file_it_writes_whole() {
+        use std::io::Read;
+        let fixture = hand_edited_patch("upstream-whole");
+        let opened =
+            PIN_FILES.map(|file| (file, std::fs::read_to_string(fixture.tree.0.join(file)).unwrap(), std::fs::File::open(fixture.tree.0.join(file)).unwrap()));
+        pinned_fixture(&fixture);
+        for (file, before, mut reader) in opened {
+            let mut read = String::new();
+            reader.read_to_string(&mut read).unwrap();
+            assert_eq!(read, before, "{file}: a reader that opened it before the pin reads the old file whole");
+            assert_ne!(std::fs::read_to_string(fixture.tree.0.join(file)).unwrap(), before, "{file}: the path holds what the run wrote");
+        }
+    }
+
     /// The acceptance's own case, run whole: on the revision the tree already holds, a `[patch]` table
     /// edited by hand, with a lock standing for the one Cargo resolved on the edit, is written back, the lock
     /// is started again from upstream's and resolved, and the run's line names both, from the record the
@@ -1711,7 +1746,7 @@ mod tests {
         let fixture = hand_edited_patch("upstream-hand-edited-patch");
         let (full, abbreviated) = (fixture.full.as_str(), fixture.full.get(..8).unwrap());
         let cache = Cache::at(fixture.cache.0.clone()).unwrap();
-        let (said, written) = pin_from(&fixture.tree.0, &cache, abbreviated, full).unwrap();
+        let (said, written) = pinned_in(&fixture.tree.0, &cache, abbreviated, full).unwrap();
         assert_eq!(written, Written { parts: vec![Part::Patch], seeded: true });
         assert_eq!(
             said,
@@ -1730,9 +1765,7 @@ mod tests {
     fn every_file_the_pin_writes_is_one_of_the_pin_files() {
         let fixture = hand_edited_patch("upstream-written");
         crate::git::committed(&fixture.tree.0);
-        let cache = Cache::at(fixture.cache.0.clone()).unwrap();
-        let (_, written) = pin_from(&fixture.tree.0, &cache, fixture.full.get(..8).unwrap(), &fixture.full).unwrap();
-        assert_eq!(written, Written { parts: vec![Part::Patch], seeded: true }, "the run wrote the manifest and resolved a new lock");
+        pinned_fixture(&fixture);
         let changed = crate::git::listed(&fixture.tree.0, &["status", "--porcelain", "-z", "--untracked-files=all", "--ignored"]).unwrap();
         assert_eq!(changed, [format!(" M {LOCK}"), format!(" M {MANIFEST}")]);
     }

@@ -587,22 +587,25 @@ craftbridge_regenerates_bindings() {
 export CRAFTBRIDGE_UPSTREAM_CACHE="${CRAFTBRIDGE_UPSTREAM_CACHE:-$HOME/.cache/craftbridge/upstream/effectcraft}"
 
 # The update's one lock (rust/xtask/src/update.rs), which tools/update-upstream.sh takes before anything else
-# and tools/update-put-back.sh takes when it runs alone: an exclusive flock(2) lock on the file
-# `craftbridge-update-lock` in the checkout's git folder, taken through descriptor 9 of the shell that calls
-# this, which then names the file in CRAFTBRIDGE_UPDATE_LOCK. Every process the update starts after that, the
-# put-back, the build of xtask, xtask, the Cargo and the gate xtask runs and whatever those start, inherits
-# both. flock(2) holds a lock for the open file, which the descriptor and every copy fork(2) and dup(2) make
-# of it share across execve(2), and lets it go only once the last of them is closed, however its holder ends:
-# so the lock stands until the update's last process has ended, and a second update, or a put-back run alone,
-# waits here, saying so, until no process a stopped update started is left to write, with none of them listed
-# or signalled. A process that never ends, a daemon one of those tools leaves, keeps them waiting as long, so
-# no git the update runs may start one (craftbridge_git below): every git inherits the lock like the rest, and
-# a git writer of a stopped put-back holds it until it has ended, so a retry waits for it. A process that finds
-# the variable naming this checkout's lock runs inside the update that holds it, and goes on: a second open of
-# the file would wait for its own update. util-linux's flock(1) takes the lock on a descriptor where there is
-# one, as on Linux, and BSD's lockf(1) on macOS, which ships none. Nothing that runs an update ever removes the
-# lock file — its flock(2) lock sits on the file, not its name, so a removal would let a fresh file under the
-# name be locked beside a running update, which no later holder can see: docs/updating.md states the rule.
+# and tools/update-put-back.sh takes when it runs alone, and the checkout's one lock: every other run that
+# writes the checkout, `cargo xtask generate` or the XCFramework's build run alone, takes it with its turn to
+# publish (rust/xtask/src/swap.rs), so it waits for an update to end, and an update for it. It is an exclusive
+# flock(2) lock on the file `craftbridge-update-lock` in the checkout's git folder, taken through descriptor 9
+# of the shell that calls this, which then names the file in CRAFTBRIDGE_UPDATE_LOCK. Every process the update
+# starts after that, the put-back, the build of xtask, xtask, the Cargo and the gate xtask runs and whatever
+# those start, inherits both. flock(2) holds a lock for the open file, which the descriptor and every copy
+# fork(2) and dup(2) make of it share across execve(2), and lets it go only once the last of them is closed,
+# however its holder ends: so the lock stands until the update's last process has ended, and a second update,
+# or a put-back run alone, waits here, saying so, until no process a stopped update started is left to write,
+# with none of them listed or signalled. A process that never ends, a daemon one of those tools leaves, keeps
+# them waiting as long, so no git the update runs may start one (craftbridge_git below): every git inherits
+# the lock like the rest, and a git writer of a stopped put-back holds it until it has ended, so a retry waits
+# for it. A process that finds the variable naming this checkout's lock runs inside the update that holds it,
+# and goes on: a second open of the file would wait for its own update. util-linux's flock(1) takes the lock
+# on a descriptor where there is one, as on Linux, and BSD's lockf(1) on macOS, which ships none. Nothing that
+# runs an update ever removes the lock file — its flock(2) lock sits on the file, not its name, so a removal
+# would let a fresh file under the name be locked beside a running update, which no later holder can see:
+# docs/updating.md states the rule.
 
 # git as this repository's scripts run it: told on its own command line, which overrides every configuration
 # file (git(1), `-c`), to start nothing of its own that outlives it. Of what git-config(1) documents, these
@@ -639,7 +642,7 @@ craftbridge_hold_update_lock() {
     now=(lockf -s -t 0 9) wait=(lockf -s 9)
   fi
   "${now[@]}" && return 0
-  echo "upstream: an update in this checkout, or a process it started, is still running: waiting for it to end"
+  echo "upstream: another run that writes this checkout, an update or a process it started among them, is still running: waiting for it to end"
   "${wait[@]}"
 }
 

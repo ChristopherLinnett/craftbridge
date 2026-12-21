@@ -38,10 +38,13 @@
 # where rust/Cargo.toml, rust/Cargo.lock and every generator's folder stand byte for byte as a checkout of
 # HEAD writes them, and refuses, naming each that does not. A step from 1 to 4 that cannot finish puts them back as that commit holds them
 # and names what it put back, so the tree holds the old pin again and a run on the same revision takes the
-# revision afresh; from the gate on, the tree keeps the new pin. One update runs at a time in a checkout:
-# the script takes the update's lock before anything else, and every process it starts holds it with it
-# until the last of them has ended, the gate's included, so a second update, or a put-back run alone, waits
-# for all of them, saying so (tools/env.sh). A run stopped in steps 1 to 4, by a signal or a crash, is put
+# revision afresh; from the gate on, the tree keeps the new pin. The update owns the checkout until it ends:
+# the script takes the checkout's one lock before anything else, and every process it starts, the gate's
+# included, inherits it and never takes it again, holding it with it until the last of them has ended; every
+# other run that writes the checkout, a second update, a put-back run alone, and `cargo xtask generate` or
+# the XCFramework's build run alone, waits for all of them, saying so (tools/env.sh, rust/xtask/src/swap.rs).
+# Every file the update writes is replaced whole, written beside it and renamed over it, so a stop leaves
+# the file as it stood or as written, never cut short. A run stopped in steps 1 to 4, by a signal or a crash, is put
 # back before this script builds anything (tools/update-put-back.sh), since it may have left a manifest
 # Cargo cannot read.
 #
@@ -76,7 +79,8 @@ if [ "$#" -ne 1 ]; then
   exit 64
 fi
 
-# The update's one lock, before anything reads the tree: held by this script and everything it starts.
+# The checkout's one lock, before anything reads the tree: held by this script and everything it starts, so
+# every other writer of the checkout waits until the update has ended.
 craftbridge_hold_update_lock
 # What a run stopped in steps 1 to 4 wrote goes back first, with git alone, under that lock.
 tools/update-put-back.sh

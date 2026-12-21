@@ -88,8 +88,8 @@ pub(crate) fn run(root: &Path, check: bool) -> ExitCode {
 }
 
 /// Write every generator's folder under `turn`, the checkout's turn its caller holds: an update holds its
-/// own from before it reads the tree until its regeneration has ended or all is put back, and a second take
-/// of the turn in one process would wait on itself.
+/// own from before it reads the tree until its last stage has answered, and a second take of the turn in one
+/// process would only add a second turn to the one it holds.
 pub(crate) fn write_under(turn: &crate::swap::Turn) -> ExitCode {
     registered().map_or(ExitCode::from(1), |registry| write_registry(turn, &registry, &say))
 }
