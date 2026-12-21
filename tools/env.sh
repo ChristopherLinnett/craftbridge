@@ -595,28 +595,33 @@ export CRAFTBRIDGE_UPSTREAM_CACHE="${CRAFTBRIDGE_UPSTREAM_CACHE:-$HOME/.cache/cr
 # of it share across execve(2), and lets it go only once the last of them is closed, however its holder ends:
 # so the lock stands until the update's last process has ended, and a second update, or a put-back run alone,
 # waits here, saying so, until no process a stopped update started is left to write, with none of them listed
-# or signalled. A process that never ends, a daemon one of those tools leaves, keeps them waiting as long. A
-# process that finds the variable naming this checkout's lock runs inside the update that holds it, and goes
-# on: a second open of the file would wait for its own update. util-linux's flock(1) takes the lock on a
-# descriptor where there is one, as on Linux, and BSD's lockf(1) on macOS, which ships none. Git is the one
-# exception to the inheritance: every git this repository's own scripts and xtask run that reads a checkout,
-# where git may start a daemon of its own, closes the descriptor (craftbridge_git here, and
-# rust/xtask/src/git.rs for every git of xtask's), since what git may leave running on purpose must never
-# hold the lock; the `git rev-parse --local-env-vars` at the head of each script reads no checkout and starts
-# nothing. A git that a tool the gate starts runs for itself keeps the descriptor: this rule reaches what this
-# repository runs, no further. Nothing that runs an update ever removes the lock file — its flock(2) lock
-# sits on the file, not its name, so a removal would let a fresh file under the name be locked beside a
-# running update, which no later holder can see: docs/updating.md states the rule.
+# or signalled. A process that never ends, a daemon one of those tools leaves, keeps them waiting as long, so
+# no git the update runs may start one (craftbridge_git below): every git inherits the lock like the rest, and
+# a git writer of a stopped put-back holds it until it has ended, so a retry waits for it. A process that finds
+# the variable naming this checkout's lock runs inside the update that holds it, and goes on: a second open of
+# the file would wait for its own update. util-linux's flock(1) takes the lock on a descriptor where there is
+# one, as on Linux, and BSD's lockf(1) on macOS, which ships none. Nothing that runs an update ever removes the
+# lock file — its flock(2) lock sits on the file, not its name, so a removal would let a fresh file under the
+# name be locked beside a running update, which no later holder can see: docs/updating.md states the rule.
 
-# git, run with the update lock's descriptor closed: craftbridge_hold_update_lock holds the lock on
-# descriptor 9, and every process the update starts inherits it — right for what the update itself starts,
-# which is what keeps the lock held until the last of them has ended, and wrong for git. Git may start a
-# daemon of its own, its fsmonitor among them, and leave it running past git's own end; such a daemon that
-# inherited the descriptor would hold the lock for its whole life, and every later update and every put-back
-# would wait for a daemon that never ends. Git never needs the lock, so git never gets it. bash answers no
-# error for closing a descriptor that is not open, so this needs no check.
+# git as this repository's scripts run it: told on its own command line, which overrides every configuration
+# file (git(1), `-c`), to start nothing of its own that outlives it. Of what git-config(1) documents, these
+# leave a process running once a git command has ended: the file system monitor's daemon, which
+# core.fsmonitor starts when true (git-fsmonitor--daemon(1), and the "fsmonitor" hook command when it names a
+# program), and the automatic gc and maintenance some commands run after their work, which detach into the
+# background by default (gc.auto, maintenance.auto; gc.autoDetach, maintenance.autoDetach). A caching
+# credential helper (credential.helper, git-credential-cache(1)) is the only other process git's own
+# documentation leaves behind, and no git of the update's is ever asked for a credential: the scripts' gits
+# read a checkout, and the one fetch is the upstream cache's of the public official repository, with the
+# cache's own configuration the only one that git reads (rust/xtask/src/upstream.rs). A hook, which git waits
+# for, holds the lock only while the git that ran it runs; one that leaves a process of its own holds it for
+# that process's life, as any other process the update left does. Nothing else is touched: what a repository
+# keeps for its own working tree, its untracked cache among them, is the maintainer's to decide, and no switch
+# here takes it away. Each process the update starts inherits its lock, so a git that left such a process
+# would leave the lock held for that process's life. xtask's git carries the same switches
+# (rust/xtask/src/git.rs).
 craftbridge_git() {
-  git "$@" 9>&-
+  git -c core.fsmonitor=false -c gc.auto=0 -c maintenance.auto=false "$@"
 }
 
 craftbridge_hold_update_lock() {

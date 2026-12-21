@@ -47,8 +47,8 @@ const MARKER: &str = "craftbridge-update-window";
 const UPDATE_LOCK: &str = "craftbridge-update-lock";
 
 /// Where that lock's file is named to every process the update starts, each of which inherits the descriptor
-/// that holds the lock with it — git excepted, which runs with the descriptor closed (`rust/xtask/src/git.rs`).
-pub(crate) const HELD: &str = "CRAFTBRIDGE_UPDATE_LOCK";
+/// that holds the lock with it.
+const HELD: &str = "CRAFTBRIDGE_UPDATE_LOCK";
 
 /// The one put-back of what steps 1 to 4 wrote, from [`MARKER`]: for a step that fails, and, run by
 /// `tools/update-upstream.sh` before it builds anything, for a run stopped on the way.
@@ -1414,42 +1414,6 @@ mod tests {
         assert_eq!(std::fs::read_to_string(fixture.tree.0.join("rust/Cargo.toml")).unwrap(), fixture.script, "the table is back as the script writes it");
     }
 
-    /// The git of a run under the lock closes the lock's descriptor before becoming git (rust/xtask/src/git.rs),
-    /// so nothing git may leave running holds a lock the run only borrowed. The shape and the run belong to a
-    /// process whose variable names the lock, which a test cannot be while other tests run beside it, so the
-    /// child half runs again with it set.
-    #[test]
-    fn the_git_an_update_starts_closes_the_descriptor_it_inherits() {
-        let tree = crate::scratch::Scratch::new("update-git-launcher");
-        crate::git::output(&tree.0, &["init", "-q"]).unwrap();
-        let lock = git_dir(&tree.0).unwrap().join(UPDATE_LOCK);
-        std::fs::write(&lock, "").unwrap();
-        craftbridge_process::rerun(
-            "update::tests::child_starts_git_without_the_lock_descriptor",
-            &[(HELD, lock.as_os_str()), ("XTASK_UPDATE_TREE", tree.0.as_os_str())],
-            "the git of a run under the lock does not start as a shell closing the lock's descriptor, or that git does not run",
-        )
-        .unwrap();
-    }
-
-    /// The child half of the test above: run only under a variable naming the lock, as the script names it.
-    #[test]
-    #[ignore = "run by the_git_an_update_starts_closes_the_descriptor_it_inherits, with CRAFTBRIDGE_UPDATE_LOCK naming a lock"]
-    fn child_starts_git_without_the_lock_descriptor() {
-        let (Some(named), Some(tree)) = (std::env::var_os(HELD), std::env::var_os("XTASK_UPDATE_TREE")) else { return };
-        assert_eq!(Path::new(&named).file_name().unwrap(), "craftbridge-update-lock", "the variable names an update lock");
-        let command = crate::git::command(Path::new(&tree));
-        assert_eq!(command.get_program(), "/bin/sh", "under the lock, git starts as a shell closing the lock's descriptor first");
-        let args: Vec<&std::ffi::OsStr> = command.get_args().collect();
-        assert_eq!(
-            &args[..4],
-            ["-c", "[ -e /dev/fd/9 ] && exec 9>&-; exec \"$0\" \"$@\"", "git", "-c"],
-            "the shell closes the descriptor before becoming git: {args:?}"
-        );
-        let said = crate::git::output(Path::new(&tree), &["rev-parse", "--is-inside-work-tree"]).unwrap();
-        assert_eq!(String::from_utf8(said).unwrap().trim(), "true", "the git behind that shell still runs, in the folder it was given");
-    }
-
     #[test]
     fn a_pin_that_moved_only_filmcraft_is_still_an_update() {
         let mut fake = Fake::new();
@@ -2602,52 +2566,145 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
         assert!(!fake.marked());
     }
 
-    /// Git may start a daemon that outlives it — its fsmonitor is the usual one — and that daemon inherits
-    /// every descriptor git itself was handed, so no git command the update runs may carry the descriptor its
-    /// lock is held on: the daemon would hold the lock for its whole life, and every later update would wait
-    /// for a daemon that never ends. Here the git on PATH leaves a child holding everything it inherited on
-    /// every call, until the test lets it go, and records whether it saw the lock's descriptor. Under the
-    /// lock run the put-back's gits, one of the build step's, and those of the gate's own check of what Xcode
-    /// left (`craftbridge_refuse_leftover_xcode_and_swiftpm_settings`), whose `git ls-files` reads the
-    /// checkout as git's daemon would: when the update ends the lock stands free while all those children
-    /// still wait, and no git saw the descriptor at all.
-    #[test]
-    fn what_a_git_leaves_behind_holds_nothing_of_the_lock() {
+    /// A stand-in for git, first on the `PATH` this returns: it runs `before`, shell that may read its
+    /// arguments, then the real git with every background switch set ([`crate::git::NO_BACKGROUND`]), so that
+    /// whatever a test plants, no real git it starts runs a daemon or maintenance of its own. Its folder, for
+    /// the test's files, and that `PATH`.
+    fn git_stand_in(before: &str) -> (crate::scratch::Scratch, String) {
         use std::os::unix::fs::PermissionsExt;
-        let fake = Fake::new();
-        let lock = git_dir(&fake.tree.0).unwrap().join(UPDATE_LOCK);
-        let shims = crate::scratch::Scratch::new("update-git-descriptors");
-        let seen = shims.0.join("seen");
-        let left = shims.0.join("left");
-        let real = std::env::split_paths(std::env::var_os("PATH").as_ref().unwrap())
+        let shims = crate::scratch::Scratch::new("update-git-stand-in");
+        let path = std::env::var("PATH").unwrap();
+        let real = std::env::split_paths(&path)
             .map(|folder| folder.join("git"))
             .find(|git| git.metadata().is_ok_and(|found| found.permissions().mode() & 0o111 != 0))
             .expect("a real git to stand behind the stand-in");
-        shims.write(
-            "git",
-            format!(
-                "#!/bin/sh\nprintf 'fd9=%s\\n' \"$([ -e /dev/fd/9 ] && echo yes || echo no)\" >>'{seen}'\n( cd '{tree}' || exit\n{UNTIL_LET_GO}echo >>'{left}' ) </dev/null >/dev/null 2>&1 &\nexec '{real}' \"$@\"\n",
-                seen = seen.display(),
-                tree = fake.tree.0.display(),
-                left = left.display(),
-                real = real.display()
-            ),
-        );
+        shims.write("git", format!("#!/bin/sh\n{before}exec '{}' {} \"$@\"\n", real.display(), crate::git::NO_BACKGROUND.join(" ")));
         std::fs::set_permissions(shims.0.join("git"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        let path = format!("{}:{path}", shims.0.display());
+        (shims, path)
+    }
+
+    /// No git the update runs starts anything of its own that would outlive it, whatever the repository's
+    /// configuration says: each carries, on its own command line, every switch that keeps git's daemon and its
+    /// background maintenance from starting, so the update's lock, which every git inherits, goes when the
+    /// update's last process ends. Here the repository turns each of them on, and the git on `PATH` stands in
+    /// for one that would act on it: a call that lacks a switch leaves a child holding everything it inherited
+    /// until the test lets it go, as the daemon would. Under the lock run the put-back's gits, putting back a
+    /// stopped run, one of the build step's, and those of the gate's own check of what Xcode left
+    /// (`craftbridge_refuse_leftover_xcode_and_swiftpm_settings`). `git rev-parse --local-env-vars`, which
+    /// each script asks before it has sourced `tools/env.sh`, reads no repository, so it is noted apart.
+    #[test]
+    fn a_git_the_update_runs_starts_nothing_whatever_the_repository_sets() {
+        let mut fake = Fake::new();
+        fake.pin_writes = |tree| {
+            new_pin(tree, MANIFEST);
+            panic!("the run stops in step 1")
+        };
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| update(&fake, "2"))).is_err());
+        for (key, on) in [("core.fsmonitor", "true"), ("gc.auto", "1"), ("maintenance.auto", "true")] {
+            crate::git::output(&fake.tree.0, &["config", key, on]).unwrap();
+        }
+        let lock = git_dir(&fake.tree.0).unwrap().join(UPDATE_LOCK);
+        let checks: String = crate::git::NO_BACKGROUND
+            .chunks(2)
+            .map(|pair| format!("case \" $* \" in *\" {} {} \"*) ;; *) missing=\"$missing {}\" ;; esac\n", pair[0], pair[1], pair[1]))
+            .collect();
+        let (_shims, path) = git_stand_in(&format!(
+            "missing=\n{checks}case \" $* \" in\n  *\" rev-parse --local-env-vars \"*) echo 'reads no repository' >>'{tree}/seen' ;;\n  *)\n    echo \"${{missing:-none}}\" >>'{tree}/seen'\n    if [ -n \"$missing\" ]; then\n      ( cd '{tree}' || exit\n{UNTIL_LET_GO}echo >>left ) </dev/null >/dev/null 2>&1 &\n    fi\n    ;;\nesac\n",
+            tree = fake.tree.0.display()
+        ));
         let gate = "SWIFTPM_MIRROR_CONFIG= CFFIXED_USER_HOME=\"$PWD/machine\" craftbridge_refuse_leftover_xcode_and_swiftpm_settings\n";
         let mut update = update_script(&fake, &[(BUILDS_XTASK, &format!("craftbridge_git rev-parse --git-dir >/dev/null\n{gate}")), (RUNS_XTASK, "")]);
-        let run = Said::start(update.env("PATH", format!("{}:{}", shims.0.display(), std::env::var("PATH").unwrap())), &lock);
-        assert_eq!(run.ended(), (Some(0), String::new()));
+        let run = Said::start(update.env("PATH", &path), &lock);
+        let (code, said) = run.ended();
+        assert_eq!(code, Some(0), "{said}");
+        assert!(!fake.marked(), "the put-back ran, under the lock");
         let free = craftbridge_process::poll_until(Duration::from_secs(3), || crate::filelock::try_hold(&lock).unwrap().is_some());
-        assert!(free, "the lock still had a holder three seconds after the update ended: a git it started holds it");
-        assert!(!left.exists(), "the stand-in's children are already gone; the free lock above proved nothing about them");
-        let seen = std::fs::read_to_string(&seen).unwrap();
-        assert!(seen.contains("fd9=no"), "the stand-in git never ran: {seen}");
-        assert!(!seen.contains("fd9=yes"), "a git ran with the lock's descriptor open: {seen}");
-        // Each child says it was let go, so the tree it waits in is removed only once all have read `let-go`.
+        let seen = std::fs::read_to_string(fake.tree.0.join("seen")).unwrap();
+        assert!(seen.lines().any(|line| line != "reads no repository"), "no git that reads a repository reached the stand-in: {seen}");
+        assert!(free, "the lock still had a holder three seconds after the update ended: a git it ran left one, lacking {seen}");
+        assert!(seen.lines().all(|line| line == "none" || line == "reads no repository"), "a git the update ran lacked switches: {seen}");
+        // A child that would have been left says when it is let go, so its tree is removed only once all have.
         std::fs::write(fake.tree.0.join("let-go"), "").unwrap();
-        let all = || std::fs::read_to_string(&left).is_ok_and(|said| said.lines().count() == seen.lines().count());
+        let would = seen.lines().filter(|line| *line != "none" && *line != "reads no repository").count();
+        let all = || std::fs::read_to_string(fake.tree.0.join("left")).map_or(0, |said| said.lines().count()) == would;
         assert!(craftbridge_process::poll_until(Duration::from_secs(60), all), "the stand-in's children were not all let go");
+    }
+
+    /// A git of the update's reads each of those switches as off in a repository that turns every one of them
+    /// on, as git resolves its configuration, the command line over every file: xtask's git, and the scripts'
+    /// (`craftbridge_git` in `tools/env.sh`), held to xtask's list. What the repository keeps for its own
+    /// working tree it reads back as the repository set it: an update carries nothing of its own into a
+    /// maintainer's checkout, and `core.untrackedCache=false` would drop its untracked cache from the index on
+    /// the next write (git-config(1)). Only configuration is read, so nothing starts.
+    #[test]
+    fn every_git_the_update_runs_reads_each_background_switch_off() {
+        let repo = crate::scratch::Scratch::new("update-git-switches");
+        crate::git::output(&repo.0, &["init", "-q"]).unwrap();
+        // Each switch that keeps a process of git's outliving the command, turned on by the repository so the
+        // command line has to beat it, and the setting the repository keeps for itself.
+        let turned_on = [("core.fsmonitor", "true"), ("gc.auto", "1"), ("maintenance.auto", "true")];
+        let left_alone = [("core.untrackedCache", "true")];
+        for (key, value) in turned_on.into_iter().chain(left_alone) {
+            crate::git::output(&repo.0, &["config", key, value]).unwrap();
+        }
+        let scripts = |key: &str| {
+            let said = Command::new("bash")
+                .arg("-c")
+                .arg("source \"$1/tools/env.sh\" && craftbridge_git -C \"$2\" config --get \"$3\"")
+                .arg("bash")
+                .arg(crate::repo_root())
+                .arg(&repo.0)
+                .arg(key)
+                .output()
+                .unwrap();
+            String::from_utf8(said.stdout).unwrap().trim().to_string()
+        };
+        let told: Vec<(&str, &str)> = crate::git::NO_BACKGROUND.chunks(2).map(|pair| pair[1].split_once('=').unwrap()).collect();
+        assert_eq!(told.iter().map(|(key, _)| *key).collect::<Vec<_>>(), turned_on.map(|(key, _)| key), "the repository turns on each switch");
+        for (key, value) in turned_on.into_iter().chain(left_alone) {
+            let file = crate::git::output(&repo.0, &["config", "--file", ".git/config", "--get", key]).unwrap();
+            assert_eq!(String::from_utf8(file).unwrap().trim(), value, "the repository's own file turns {key} on");
+            let reads = told.iter().find(|(told_key, _)| *told_key == key).map_or(value, |&(_, off)| off);
+            let xtask = String::from_utf8(crate::git::output(&repo.0, &["config", "--get", key]).unwrap()).unwrap();
+            assert_eq!((xtask.trim(), scripts(key).as_str()), (reads, reads), "{key}: xtask's git, then the scripts'");
+        }
+    }
+
+    /// A put-back stopped while its own git writer still changes the checkout leaves that git holding the
+    /// update's lock, which it inherited as every git the update runs does: the next update says it waits, and
+    /// reads the tree only once that git has ended. Here the git on `PATH` holds the put-back's first
+    /// `git restore` until the test lets it go, the test ends the put-back's shell under it, and starts the next
+    /// update; the stopped put-back's temporary folder is the test's, since its own exit trap never runs.
+    #[test]
+    fn a_retry_waits_for_a_put_back_s_git_writer_that_outlives_it() {
+        let mut stopped = Fake::new();
+        stopped.pin_writes = |tree| {
+            new_pin(tree, MANIFEST);
+            panic!("the run stops in step 1")
+        };
+        assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| update(&stopped, "2"))).is_err());
+        assert!(stopped.marked());
+        let lock = git_dir(&stopped.tree.0).unwrap().join(UPDATE_LOCK);
+        let (shims, path) = git_stand_in(&format!(
+            "case \" $* \" in\n  *\" restore \"*)\n    if [ ! -e '{held}' ]; then\n      : >'{held}'\n      cd '{tree}' || exit\n{UNTIL_LET_GO}    fi\n    ;;\nesac\n",
+            held = stopped.tree.0.join("restoring").display(),
+            tree = stopped.tree.0.display()
+        ));
+        let restoring = stopped.tree.0.join("restoring");
+        let first = Said::start(Command::new(stopped.tree.0.join(PUT_BACK)).env("PATH", &path).env("TMPDIR", &shims.0), &lock);
+        assert!(craftbridge_process::poll_until(Duration::from_secs(60), || restoring.exists()), "the put-back never reached its git restore");
+        drop(first);
+        let mut retry = update_script(&stopped, &[(BUILDS_XTASK, "echo built\n"), (RUNS_XTASK, "")]);
+        let mut retry = Said::start(retry.env("PATH", &path), &lock);
+        assert_eq!(retry.line(), WAITS, "the retry waits for the stopped put-back's git writer");
+        std::fs::write(stopped.tree.0.join("let-go"), "").unwrap();
+        let nothing = format!("upstream: nothing to put back: what steps 1 to 4 of an update write stands as commit {} holds it\n", short(&stopped.head()));
+        assert_eq!(retry.ended(), (Some(0), format!("{nothing}built\n")), "the retry reads the tree its writer had put back");
+        assert!(!stopped.marked());
+        assert_eq!(stopped.holds(MANIFEST), old_pin_text(MANIFEST));
+        let own = ["?? let-go", "?? restoring", "?? tools/update-upstream.sh"];
+        assert_eq!(stopped.changed(), own, "the tree stands as HEAD holds it, but for the test's own files");
     }
 
     /// The put-back an update starts for a step that fails runs inside the update that holds the lock, and goes

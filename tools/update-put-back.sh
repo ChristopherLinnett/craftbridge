@@ -18,11 +18,9 @@
 #                                                         the tree as the start read it
 set -euo pipefail
 # Git exports its repository variables to a hook and to what `git rebase --exec` starts; the commands here
-# must act on the checkout this script stands in. Git runs with the update lock's descriptor closed even
-# before the lock is taken below: run by an update, this script already holds it, and no git command may hand
-# it to a daemon of its own (tools/env.sh).
+# must act on the checkout this script stands in.
 # shellcheck disable=SC2046 # one variable name per word, split on purpose
-unset $(git rev-parse --local-env-vars 2>/dev/null 9>&-)
+unset $(git rev-parse --local-env-vars 2>/dev/null)
 # shellcheck source=tools/env.sh
 source "$(dirname "$0")/env.sh"
 cd "$CRAFTBRIDGE_ROOT"
@@ -31,7 +29,7 @@ scratch="$(mktemp -d "${TMPDIR:-/tmp}/craftbridge-put-back.XXXXXX")"
 craftbridge_remove_on_exit "$scratch"
 
 # Git as xtask runs it (rust/xtask/src/git.rs): each path a name, never a pattern, each listed as stored,
-# and no hold on the update's lock left behind by anything git starts.
+# and nothing of git's own left running after it (tools/env.sh), so the lock it inherits goes with it.
 named_git() {
   craftbridge_git -c core.precomposeunicode=false --literal-pathspecs "$@"
 }

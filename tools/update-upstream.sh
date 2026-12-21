@@ -64,10 +64,9 @@
 # may aim CRAFTBRIDGE_UPSTREAM_CACHE elsewhere, at a bare clone of the official repository.
 set -euo pipefail
 # Git exports its repository variables to a hook and to what `git rebase --exec` starts; git commands
-# here must act on the cache they are given, wherever the script was started from. The lock's descriptor
-# is closed even here, before the lock is taken below: no git command of the update may hand it on (tools/env.sh).
+# here must act on the cache they are given, wherever the script was started from.
 # shellcheck disable=SC2046 # one variable name per word, split on purpose
-unset $(git rev-parse --local-env-vars 2>/dev/null 9>&-)
+unset $(git rev-parse --local-env-vars 2>/dev/null)
 # shellcheck source=tools/env.sh
 source "$(dirname "$0")/env.sh"
 cd "$CRAFTBRIDGE_ROOT"

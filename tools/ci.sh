@@ -21,10 +21,8 @@ set -euo pipefail
 # Git exports its repository variables (GIT_DIR and the rest) to a hook and to whatever `git rebase --exec`
 # or `git bisect run` starts. Every git command the gate runs, the rules' and their tests', would then act
 # on the repository they name instead of the folder it is given. The gate runs the same whoever starts it.
-# The gate of an upstream update runs with that update's lock on descriptor 9 (tools/env.sh); git commands
-# here close it, so nothing git starts can hold a lock the gate must not keep.
 # shellcheck disable=SC2046 # one variable name per word, split on purpose
-unset $(git rev-parse --local-env-vars 2>/dev/null 9>&-)
+unset $(git rev-parse --local-env-vars 2>/dev/null)
 # shellcheck source=tools/env.sh
 source "$(dirname "$0")/env.sh"
 cd "$CRAFTBRIDGE_ROOT"

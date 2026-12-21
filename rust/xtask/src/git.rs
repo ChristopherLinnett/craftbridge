@@ -26,31 +26,18 @@ use std::path::Path;
 use std::process::{Command, Output, Stdio};
 use std::sync::OnceLock;
 
-/// How `git` starts: plain `git`, or, when this process runs under an update's lock, `/bin/sh` closing the
-/// lock's descriptor before becoming `git`. The update holds its lock on descriptor 9
-/// (`craftbridge_hold_update_lock` in `tools/env.sh`), which every process it starts inherits: right for
-/// what the update starts, wrong for git, which may leave a daemon of its own, its fsmonitor among them,
-/// running past its own end — one that inherited the descriptor would hold the lock for its whole life, and
-/// every later update and put-back would wait for a daemon that never ends. Git never needs the lock, so no
-/// git this program starts holds it. The shell closes the descriptor only where one is open, so it answers
-/// for a plain `git` wherever none is; `tools/env.sh` closes it the same way for the scripts' git commands.
-fn launcher() -> Command {
-    static UNDER_LOCK: OnceLock<bool> = OnceLock::new();
-    if *UNDER_LOCK.get_or_init(|| std::env::var_os(crate::update::HELD).is_some()) {
-        let mut sh = Command::new("/bin/sh");
-        sh.arg("-c").arg("[ -e /dev/fd/9 ] && exec 9>&-; exec \"$0\" \"$@\"").arg("git");
-        sh
-    } else {
-        Command::new("git")
-    }
-}
+/// What every git this program starts is told on its own command line, which overrides every configuration
+/// file (git(1), `-c`), so it starts nothing of its own that outlives it, and holds an upstream update's lock,
+/// which every process of the update inherits, no longer than it runs. The switches are the scripts' git's
+/// too, and `craftbridge_git` in `tools/env.sh` gives the reason for each.
+pub(crate) const NO_BACKGROUND: [&str; 6] = ["-c", "core.fsmonitor=false", "-c", "gc.auto=0", "-c", "maintenance.auto=false"];
 
 /// The repository variables git itself lists, asked once. Git answers from its own build, whatever the
 /// environment holds, so the answer is right for whichever git the gate runs.
 pub(crate) fn local_env_vars() -> &'static [String] {
     static VARIABLES: OnceLock<Vec<String>> = OnceLock::new();
     VARIABLES.get_or_init(|| {
-        launcher()
+        Command::new("git")
             .args(["rev-parse", "--local-env-vars"])
             .stderr(Stdio::null())
             .output()
@@ -62,14 +49,14 @@ pub(crate) fn local_env_vars() -> &'static [String] {
 }
 
 /// `git -C <dir>`, with git's repository variables removed, paths reported as stored, every path the
-/// gate passes taken literally — a file name holding `*` or `[` names that file, not a pattern — and, under
-/// an update's lock, [`launcher`]'s close of the lock's descriptor.
+/// gate passes taken literally — a file name holding `*` or `[` names that file, not a pattern — and nothing
+/// of git's own left running after it ([`NO_BACKGROUND`]).
 pub(crate) fn command(dir: &Path) -> Command {
-    let mut git = launcher();
+    let mut git = Command::new("git");
     for variable in local_env_vars() {
         git.env_remove(variable);
     }
-    git.arg("-c").arg("core.precomposeunicode=false").arg("--literal-pathspecs").arg("-C").arg(dir);
+    git.arg("-c").arg("core.precomposeunicode=false").arg("--literal-pathspecs").args(NO_BACKGROUND).arg("-C").arg(dir);
     git
 }
 
