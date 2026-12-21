@@ -10,6 +10,7 @@
 mod common;
 mod export;
 mod imports;
+mod media_template;
 mod scratch;
 mod template;
 

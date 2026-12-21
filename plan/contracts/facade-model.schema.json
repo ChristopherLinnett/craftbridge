@@ -2,9 +2,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "CraftBridge facade model",
   "type": "object",
-  "required": ["schemaVersion", "app", "engineVersion", "pin", "engine", "extra", "extraDoc", "returnsDoc", "throwsDoc", "wordDoc", "fromWordDoc", "stepType", "stepDoc", "stepReturnsDoc", "runOnlyStepReturnsDoc", "sdkTypes", "referenceForms", "namespaces"],
+  "required": ["schemaVersion", "app", "engineVersion", "pin", "engine", "extra", "extraDoc", "returnsDoc", "throwsDoc", "wordDoc", "fromWordDoc", "stepType", "stepDoc", "stepReturnsDoc", "runOnlyStepReturnsDoc", "sdkTypes", "referenceForms", "namespaces", "methods", "tools"],
   "properties": {
-    "schemaVersion": { "const": 4 },
+    "schemaVersion": { "const": 5 },
     "app": { "const": "effectcraft" },
     "engineVersion": { "type": "string" },
     "pin": { "type": "string", "pattern": "^[0-9a-f]{8,40}$" },
@@ -20,6 +20,33 @@
     "stepReturnsDoc": { "type": "string" },
     "runOnlyStepReturnsDoc": { "type": "string" },
     "sdkTypes": { "type": "object", "additionalProperties": { "type": "string" } },
+    "methods": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "progress", "changesDocument", "keys"],
+        "properties": {
+          "name": { "type": "string" },
+          "progress": { "type": "boolean" },
+          "changesDocument": { "type": "boolean" },
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name", "required", "type"],
+              "properties": {
+                "name": { "type": "string" },
+                "required": { "type": "boolean" },
+                "type": { "enum": ["bool", "number", "string", "enum", "vec2", "vec3", "color", "ref", "json"] },
+                "values": { "type": "array", "items": { "type": "string" } },
+                "doc": { "type": "string" },
+                "aliases": { "type": "array", "items": { "type": "object", "required": ["name", "of"], "properties": { "name": { "type": "string" }, "of": { "type": "string" } } } }
+              }
+            }
+          }
+        }
+      }
+    },
     "referenceForms": {
       "type": "array",
       "items": {
@@ -52,6 +79,17 @@
               }
             }
           }
+        }
+      }
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "changesDocument"],
+        "properties": {
+          "name": { "type": "string" },
+          "changesDocument": { "type": "boolean" }
         }
       }
     },
@@ -108,6 +146,7 @@
                 "command": { "type": "string" },
                 "key": { "type": "string" },
                 "doc": { "type": "string" },
+                "aliases": { "type": "array", "items": { "type": "object", "required": ["name", "of"], "properties": { "name": { "type": "string" }, "of": { "type": "string" } } } },
                 "cases": {
                   "type": "array",
                   "items": {

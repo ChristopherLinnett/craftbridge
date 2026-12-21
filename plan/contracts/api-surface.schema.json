@@ -31,7 +31,8 @@
                 "required": { "type": "boolean" },
                 "type": { "enum": ["bool", "number", "string", "enum", "vec2", "vec3", "color", "ref", "json"] },
                 "values": { "type": "array", "items": { "type": "string" } },
-                "doc": { "type": "string" }
+                "doc": { "type": "string" },
+                "aliases": { "type": "array", "items": { "type": "object", "required": ["name", "of"], "properties": { "name": { "type": "string" }, "of": { "type": "string" } } } }
               }
             }
           }
@@ -47,7 +48,35 @@
           "name": { "type": "string" },
           "description": { "type": "string" },
           "bridgeOnly": { "type": "boolean" },
-          "refusedUnderConfinement": { "type": "boolean" }
+          "refusedUnderConfinement": { "type": "boolean" },
+          "changesDocument": { "type": "boolean" }
+        }
+      }
+    },
+    "methods": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "progress", "changesDocument", "keys"],
+        "properties": {
+          "name": { "type": "string" },
+          "progress": { "type": "boolean" },
+          "changesDocument": { "type": "boolean" },
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name", "required", "type"],
+              "properties": {
+                "name": { "type": "string" },
+                "required": { "type": "boolean" },
+                "type": { "enum": ["bool", "number", "string", "enum", "vec2", "vec3", "color", "ref", "json"] },
+                "values": { "type": "array", "items": { "type": "string" } },
+                "doc": { "type": "string" },
+                "aliases": { "type": "array", "items": { "type": "object", "required": ["name", "of"], "properties": { "name": { "type": "string" }, "of": { "type": "string" } } } }
+              }
+            }
+          }
         }
       }
     }

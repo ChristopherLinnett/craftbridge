@@ -13,11 +13,6 @@ import CraftBridgeEffectsConformance
 import CraftBridgeFFI
 import Foundation
 
-/// A failure of the runner, not of the plug-in: the scenario cannot be judged.
-struct RunnerFailure: Error, Equatable, CustomStringConvertible {
-    let description: String
-}
-
 /// What one scenario came to: the failures it found, every one, and how much it ran and checked.
 struct Outcome: Sendable {
     var failures: [String] = []
@@ -55,24 +50,6 @@ private func document(of error: CraftError) -> JSONValue {
 }
 
 extension JSONValue {
-    /// The value at `pointer` (RFC 6901), if the document holds one.
-    func value(at pointer: String) -> JSONValue? {
-        guard let keys = Self.pointerTokens(pointer) else { return nil }
-        var found = self
-        for key in keys {
-            switch found {
-            case .object(let fields):
-                guard let next = fields[key] else { return nil }
-                found = next
-            case .array(let items):
-                guard let at = Int(key), items.indices.contains(at) else { return nil }
-                found = items[at]
-            default: return nil
-            }
-        }
-        return found
-    }
-
     /// The value as JSON text, which is how a failure names it.
     var shown: String { (try? jsonText()) ?? "a value JSON cannot hold" }
 
@@ -186,7 +163,7 @@ struct ScenarioRunner: Sendable {
         var printed: [JSONValue] = []
         for call in step.calls {
             do {
-                printed = try await make(call, on: engine, in: folder, input: step.stdin)
+                printed = try await make(call, on: engine, in: folder, input: step.stdin, after: printed.first)
             } catch let error as CraftError {
                 return ([document(of: error)], error, rendersOn)
             }
@@ -213,14 +190,15 @@ struct ScenarioRunner: Sendable {
         }
     }
 
-    /// One call's answer as the documents its step prints.
-    private func make(_ call: Call, on engine: EffectsEngine, in folder: URL, input: [String]) async throws
-        -> [JSONValue]
-    {
+    /// One call's answer as the documents its step prints, made after the call that answered `before`.
+    private func make(
+        _ call: Call, on engine: EffectsEngine, in folder: URL, input: [String], after before: JSONValue?
+    ) async throws -> [JSONValue] {
         let at = folder.path(percentEncoded: false)
         switch call {
-        case .request(let method, let params, let files, let stop):
-            let sent = try Call.parameters(of: method, params, files: files, in: folder)
+        case .request(let method, let params, let files, let stop, let fromAnswer):
+            let sent = try Call.parameters(
+                of: method, params, files: files, in: folder, taking: fromAnswer, from: before)
             guard let stop else { return [try await engine.request(method, sent)] }
             return [try await Listening(stop: stop).run(method, sent, on: engine)]
         case .frame(let params, let format, let out):
@@ -240,7 +218,7 @@ struct ScenarioRunner: Sendable {
         case .mcp:
             var replies: [JSONValue] = []
             for line in input {
-                if let reply = try await engine.mcp(line.replacingOccurrences(of: containerMarker, with: at)) {
+                if let reply = try await engine.mcp(line.replacingScalars(of: containerMarker, with: at)) {
                     replies.append(try JSONValue(jsonText: reply))
                 }
             }

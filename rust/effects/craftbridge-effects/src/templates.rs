@@ -50,8 +50,10 @@ use serde_json::map::Map;
 
 use crate::imports;
 use crate::methods::{empty_params, execute, failure, object, object_params, reject_unknown, string_param};
+use crate::reference::given;
 use crate::requests::{self, FrameRequest, RenderRequest};
 use crate::runner::{self, ListOutputs, Progress, session};
+use crate::shape::{Kind, Param, names};
 use crate::staging;
 
 /// The method that sets an instance up and answers it.
@@ -73,6 +75,28 @@ pub(crate) const IMPORT_PATH: &str = "path";
 /// The names the call's own parameters go under.
 const TEMPLATE: &str = "template";
 const VALUES: &str = "values";
+
+/// The template a call names, which `template.open` and `template.render` cannot do without, and the
+/// values it sets its controls to.
+const TEMPLATE_PARAM: Param = Param::new(TEMPLATE, Kind::Str).required();
+const VALUES_PARAM: Param = Param::new(VALUES, Kind::Json);
+
+/// What `template.open` takes.
+pub(crate) const OPEN_PARAMS: [Param; 2] = [TEMPLATE_PARAM, VALUES_PARAM];
+
+/// What `template.render` takes: the instance's own parameters and the export request under `output`.
+pub(crate) const RENDER_PARAMS: [Param; 3] = [TEMPLATE_PARAM, VALUES_PARAM, Param::new(OUTPUT, Kind::Json).required()];
+
+/// What a template's frame call takes: the instance's own parameters and the frame request under `frame`.
+const FRAME_PARAMS: [Param; 3] = [TEMPLATE_PARAM, VALUES_PARAM, Param::new(FRAME, Kind::Json)];
+
+/// What `template.setMedia` takes: the instance as `template.open` answered it, the control and the file.
+pub(crate) const SET_MEDIA_PARAMS: [Param; 4] = [
+    Param::new(COMP, Kind::Ref).required(),
+    Param::new(LAYER, Kind::Ref).required(),
+    Param::new(CONTROL, Kind::Str).required(),
+    Param::new(MEDIA_FILE, Kind::Str).required(),
+];
 
 /// The key a render call's request sits under.
 const OUTPUT: &str = "output";
@@ -128,11 +152,11 @@ impl Call {
     /// its values file (its parser's refusal of an option it does not know, then `template.rs`'s
     /// `validate`), made on the template and the request as the call names them; the values are read
     /// after it, as the command line reads them after `validate`.
-    fn parse(params: &Value, method: &str, request_key: Option<&str>, before_values: impl FnOnce(&str, Option<&Value>) -> Result<()>) -> Result<Self> {
+    fn parse(params: &Value, method: &str, takes: &[Param], before_values: impl FnOnce(&str, Option<&Value>) -> Result<()>) -> Result<Self> {
         let obj = object_params(params, method)?;
-        let known: Vec<&str> = [TEMPLATE, VALUES].into_iter().chain(request_key).collect();
-        reject_unknown(&obj, method, &known)?;
+        reject_unknown(&obj, method, &names(takes))?;
         let template = string_param(&obj, TEMPLATE, method)?.map(str::to_string).ok_or_else(|| needs(method, TEMPLATE))?;
+        let request_key = takes.iter().map(|param| param.name).find(|name| ![TEMPLATE, VALUES].contains(name));
         let request = request_key.and_then(|key| obj.get(key)).cloned();
         before_values(&template, request.as_ref())?;
         let values = match obj.get(VALUES) {
@@ -164,7 +188,13 @@ pub(crate) fn open(backend: &mut Backend, params: &Value) -> Result<Value> {
 /// reach the engine as they are given, so the engine refuses one that names nothing in its own words.
 pub(crate) fn set_media(backend: &mut Backend, params: &Value) -> Result<Value> {
     let obj = object_params(params, SET_MEDIA)?;
-    reject_unknown(&obj, SET_MEDIA, &[COMP, LAYER, CONTROL, MEDIA_FILE])?;
+    reject_unknown(&obj, SET_MEDIA, &names(&SET_MEDIA_PARAMS))?;
+    // The engine reads a composition or a layer that is neither an id nor text as none, which would set
+    // the control of the active instance for a caller that named another by mistake: the shape is
+    // checked here, and the engine resolves what it names as it was given.
+    for key in [COMP, LAYER] {
+        given(&obj, key, SET_MEDIA)?;
+    }
     let named = |key: &str| obj.get(key).filter(|given| !given.is_null()).ok_or_else(|| needs(SET_MEDIA, key));
     let text = |key: &str| string_param(&obj, key, SET_MEDIA)?.ok_or_else(|| needs(SET_MEDIA, key));
     let (comp, layer, control, path) = (named(COMP)?, named(LAYER)?, text(CONTROL)?, text(MEDIA_FILE)?);
@@ -174,7 +204,7 @@ pub(crate) fn set_media(backend: &mut Backend, params: &Value) -> Result<Value> 
 /// A `template.open` call read whole: nothing but its parameters, which the command line has no
 /// refusal of its own for.
 fn read_open(params: &Value) -> Result<Call> {
-    Call::parse(params, OPEN, None, |_, _| Ok(()))
+    Call::parse(params, OPEN, &OPEN_PARAMS, |_, _| Ok(()))
 }
 
 /// Where a `template.render` call's render request sits: under `output`.
@@ -205,7 +235,7 @@ pub(crate) fn render(backend: &mut Backend, params: &Value, on_progress: Progres
 /// container) is refused once the instance is set up, when the render's own commands first see it, as
 /// the command line refuses a format it does not know after its import.
 fn read_render(params: &Value) -> Result<(Call, Value)> {
-    let mut call = Call::parse(params, RENDER, Some(OUTPUT), |template, request| {
+    let mut call = Call::parse(params, RENDER, &RENDER_PARAMS, |template, request| {
         let request = request.ok_or_else(|| CraftError::invalid_params(format!("`{RENDER}`: needs an `{OUTPUT}` request")))?;
         RenderRequest::fields(request)?;
         refuse_instance_choice(request, OUTPUT)?;
@@ -240,7 +270,7 @@ pub(crate) fn frame(backend: &mut Backend, params: &Value, format: PixelFormat) 
 /// `queue` is no field of a frame's, but the command line knows the flag and refuses it beside
 /// `--template`, so it is refused here in those words, not as a field the frame does not take.
 fn read_frame(params: &Value) -> Result<(Call, FrameRequest)> {
-    let mut call = Call::parse(params, RENDER, Some(FRAME), |_, request| match request {
+    let mut call = Call::parse(params, RENDER, &FRAME_PARAMS, |_, request| match request {
         None => Ok(()),
         Some(request) => {
             FrameRequest::fields(request, &[QUEUE])?;

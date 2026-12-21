@@ -122,6 +122,11 @@ pub(crate) struct Probe {
 }
 
 impl Probe {
+    /// What the probe read of the command `id`, if it read that command.
+    pub(crate) fn finding(&self, id: &str) -> Option<&Finding> {
+        self.findings.iter().find(|finding| finding.id == id)
+    }
+
     /// What the probe read, as the codegen reports it with the surface's own line: the counts, the
     /// commands read as acting in the named composition and in the active one, every undecided command
     /// with its reason, and the commands whose steps one `merge` key folds, then every command whose

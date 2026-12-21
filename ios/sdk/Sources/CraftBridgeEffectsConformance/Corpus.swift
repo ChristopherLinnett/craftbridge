@@ -8,6 +8,24 @@ import CraftBridge
 import Foundation
 import TOMLDecoder
 
+/// A failure of the runner, not of the plug-in: the scenario cannot be judged.
+public struct RunnerFailure: Error, Equatable, CustomStringConvertible {
+    /// Why the scenario cannot be judged.
+    public let description: String
+
+    /// The failure `description` says.
+    public init(description: String) {
+        self.description = description
+    }
+
+    /// Whether the two failures say the same words scalar for scalar, as every runner's are held to: `String`'s
+    /// own equality takes a composed and a decomposed accent as one, so it would pass a failure that wrote a
+    /// pointer in another spelling than the corpus's.
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.description.unicodeScalars.elementsEqual(rhs.description.unicodeScalars)
+    }
+}
+
 /// A key of any table, so the table's own keys can be listed.
 private struct AnyKey: CodingKey {
     let stringValue: String
@@ -82,16 +100,185 @@ public struct Corpus: Decodable, Sendable {
         scenarios = try table.decode([Scenario].self, forKey: .scenario)
     }
 
-    /// The corpus `text` holds, parsed as TOML.
+    /// The corpus `text` holds, parsed as TOML, refused for its first call that the reader refuses (see
+    /// `refusal(ofCall:afterRequest:)`), and for the first pointer an expectation reads or a comparison sets aside
+    /// that RFC 6901 does not allow (``JSONValue/pointerTokens(_:)``), each refusal naming its scenario and where in
+    /// it the refused text stands. So no scenario meets a malformed pointer when it runs.
     public init(toml text: String) throws {
-        let json = try JSONValue(toml: text).jsonText()
-        self = try JSONDecoder().decode(Corpus.self, from: Data(json.utf8))
+        for scenario in (try? TOMLTable(source: text).array(forKey: "scenario"))?.tables ?? [] {
+            let id = (try? scenario.string(forKey: "id")) ?? ""
+            for (index, step) in ((try? scenario.array(forKey: "step"))?.tables ?? []).enumerated() {
+                let calls = (try? step.array(forKey: "call"))?.tables ?? []
+                for (place, call) in calls.enumerated() {
+                    let afterRequest = place > 0 && (try? calls[place - 1].string(forKey: "kind")) == "request"
+                    if let line = try refusal(ofCall: call, afterRequest: afterRequest) {
+                        throw RunnerFailure(description: "\(id): step \(index), call \(place): \(line)")
+                    }
+                }
+            }
+        }
+        self = try decoded(Corpus.self, toml: text, of: "the corpus")
+        for scenario in scenarios {
+            let read = scenario.expects.map { ("the expectation of step \($0.step)", $0.pointer) }
+            let setAside = scenario.sames.flatMap { same in
+                same.omit.map { ("the comparison of step \(same.step)", $0) }
+            }
+            for (place, pointer) in read + setAside {
+                if let why = try refusal(ofPointer: pointer) {
+                    throw RunnerFailure(description: "\(scenario.id): \(place): \(why)")
+                }
+            }
+        }
     }
 
     /// The corpus in `file`.
     public init(file: URL) throws {
         try self.init(toml: try String(contentsOf: file, encoding: .utf8))
     }
+}
+
+/// The cases of what a request takes from the answer of the request before it (`from_answer`), the file
+/// `from-answer.toml` beside the corpus: every runner's tests make each case through their runner's own carry and
+/// must give its outcome word for word, so the runners read a pointer and word a failure alike.
+public struct AnswerCases: Decodable, Sendable {
+    /// The cases, in the order the file has them.
+    public let cases: [AnswerCase]
+
+    private enum CodingKeys: String, CodingKey, CaseIterable { case cases = "case" }
+
+    /// The file the cases are in.
+    public static let file = conformanceFile("from-answer.toml")
+
+    /// Reads the file's one table, refusing a key the runner does not read.
+    public init(from decoder: any Decoder) throws {
+        let table = try decoder.table(CodingKeys.self, allowing: names(CodingKeys.self))
+        cases = try table.decode([AnswerCase].self, forKey: .cases)
+    }
+
+    /// The cases in `file`, each call refused as the corpus's reader refuses one: straight after a request when the
+    /// case gives an answer and no `before`.
+    public init(file: URL) throws {
+        let text = try String(contentsOf: file, encoding: .utf8)
+        let read = try decoded(AnswerCases.self, toml: text, of: "the cases")
+        let calls = ((try? TOMLTable(source: text).array(forKey: "case"))?.tables ?? []).map {
+            try? $0.table(forKey: "call")
+        }
+        cases = try zip(read.cases, calls).map { one, call in
+            let afterRequest = one.answer != nil && one.before == nil
+            guard let call, let line = try refusal(ofCall: call, afterRequest: afterRequest) else { return one }
+            return one.refused(RunnerFailure(description: line))
+        }
+    }
+}
+
+/// One case: a request, the answer of the request before it, and what the request comes to.
+public struct AnswerCase: Decodable, Sendable {
+    /// What the case shows, which a failure names.
+    public let name: String
+    /// The request, as the corpus writes one, or the runner's refusal of it as it reads the corpus.
+    public private(set) var call: Result<Call, RunnerFailure>
+    /// What the request before the call answered, or nil when no request came before it: the case's `answer`, or
+    /// its `printed` text read as the SDK reads an answer, for an answer TOML cannot write.
+    public let answer: JSONValue?
+    /// The parameters the request is then sent with, or the runner's failure, word for word.
+    public let outcome: Result<JSONValue, RunnerFailure>
+
+    /// The kind of the call just before it when that is no request, `frame` or `mcp`, or nil.
+    public let before: String?
+
+    private enum CodingKeys: String, CodingKey, CaseIterable { case name, call, answer, printed, before, sent, fails }
+
+    /// Reads one case's table, refusing a key the runner does not read, a case that names both `answer` and
+    /// `printed`, and one that names neither or both of `sent` and `fails`.
+    public init(from decoder: any Decoder) throws {
+        let table = try decoder.table(CodingKeys.self, allowing: names(CodingKeys.self))
+        name = try table.decode(String.self, forKey: .name)
+        call = .success(try table.decode(Call.self, forKey: .call))
+        let written = try table.decodeIfPresent(JSONValue.self, forKey: .answer)
+        let printed = try table.decodeIfPresent(String.self, forKey: .printed)
+        if written != nil, printed != nil {
+            let why = "the case `\(name)` names both `answer` and `printed`"
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: why))
+        }
+        answer = try printed.map { try JSONValue(jsonText: $0) } ?? written
+        before = try table.decodeIfPresent(String.self, forKey: .before)
+        if let before, before != "frame", before != "mcp" {
+            let why = "the case `\(name)` says the call before it is \(before), where a frame or an mcp line is meant"
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: why))
+        }
+        let sent = try table.decodeIfPresent(JSONValue.self, forKey: .sent)
+        let fails = try table.decodeIfPresent(String.self, forKey: .fails)
+        switch (sent, fails) {
+        case (let sent?, nil): outcome = .success(sent)
+        case (nil, let fails?): outcome = .failure(RunnerFailure(description: fails))
+        default:
+            let why = "the case `\(name)` names neither or both of `sent` and `fails`"
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: why))
+        }
+    }
+
+    /// The case with its call refused, as the corpus's reader refuses it.
+    fileprivate func refused(_ refusal: RunnerFailure) -> AnswerCase {
+        var refused = self
+        refused.call = .failure(refusal)
+        return refused
+    }
+}
+
+/// Why every runner refuses the call `table` holds when it reads the corpus, if it does, where `afterRequest` says
+/// whether the call just before it in its step, as the corpus writes the step, is a request.
+/// - A call takes from an answer only there. So no runner tells at run time which call answered last, and one
+///   that leaves a frame or a line of MCP out of a step cannot reach back past it.
+/// - An argument's name is ASCII: a top key of its `params`, of its `from_answer` and of its `files`, whose keys
+///   name the parameters the files' texts are given as. The first outside ASCII in the order of its Unicode
+///   scalars is named. The names are read as the file writes them, before anything compares them: TOMLDecoder
+///   keeps two keys apart by their bytes, where a `String`-keyed dictionary takes two canonically equal names for
+///   one, the Kelvin sign and `K` among them. A key inside an argument's value is data, and is read as written.
+/// - A pointer it takes from an answer by is one RFC 6901 allows (``JSONValue/pointerTokens(_:)``): the first that
+///   is not, in the order of the names, which are ASCII by then, so TOMLDecoder looks each up by its own bytes.
+///   So no runner meets a malformed pointer when it runs a step, and none reads one as a key that holds its text.
+///
+/// `from-answer.toml` beside the corpus holds the three refusals word for word, the first first.
+private func refusal(ofCall table: TOMLTable, afterRequest: Bool) throws -> String? {
+    let said = (try? table.string(forKey: "kind")) == "frame" ? "frame" : (try? table.string(forKey: "method")) ?? ""
+    let taking = try? table.table(forKey: "from_answer")
+    if !afterRequest, let taking, !taking.keys.isEmpty {
+        return "`\(said)`: a call takes from an answer only straight after a request"
+    }
+    let names = ["params", "from_answer", "files"].flatMap { (try? table.table(forKey: $0))?.keys ?? [] }
+    if let name = names.filter({ !$0.unicodeScalars.allSatisfy(\.isASCII) }).min(by: inScalarOrder) {
+        return "`\(said)`: the parameter name \(try literal(name)) is not ASCII"
+    }
+    for name in (taking?.keys ?? []).sorted(by: inScalarOrder) {
+        // A value that is no text is refused, by name, when the corpus is decoded.
+        guard let pointer = try? taking?.string(forKey: name), let why = try refusal(ofPointer: pointer) else {
+            continue
+        }
+        return "`\(said)`: the parameter \(try literal(name)): \(why)"
+    }
+    return nil
+}
+
+/// Why RFC 6901 refuses `pointer`, in ``JSONValue/pointerTokens(_:)``'s words, or nil when it allows it.
+private func refusal(ofPointer pointer: String) throws -> String? {
+    do {
+        _ = try JSONValue.pointerTokens(pointer)
+        return nil
+    } catch let refused as RunnerFailure {
+        return refused.description
+    }
+}
+
+extension TOMLArray {
+    /// The tables the array holds, in order.
+    fileprivate var tables: [TOMLTable] { (0..<count).compactMap { try? table(atIndex: $0) } }
+}
+
+/// The model `text` holds, a TOML document read through the JSON it holds, as every file of the corpus's folder
+/// is read, its refusals naming it as `file`.
+private func decoded<Model: Decodable>(_ model: Model.Type, toml text: String, of file: String) throws -> Model {
+    let json = try JSONValue(toml: text, of: file).jsonText()
+    return try JSONDecoder().decode(model, from: Data(json.utf8))
 }
 
 extension JSONValue {
@@ -251,9 +438,11 @@ public enum FrameFormat: String, Decodable, Sendable {
 
 /// One call on the plug-in's app.
 public enum Call: Decodable, Sendable {
-    /// A request of the engine's method table, with the files whose text it takes as parameters, and the
-    /// way its progress is heard when it reports any.
-    case request(method: String, params: JSONValue, files: [String: String], progress: Stop?)
+    /// A request of the engine's method table, with the files whose text it takes as parameters, the way
+    /// its progress is heard when it reports any, and the parameters it takes from the answer of the request
+    /// just before it in its step, each a reference by its pointer (RFC 6901) in that answer.
+    case request(
+        method: String, params: JSONValue, files: [String: String], progress: Stop?, fromAnswer: [String: String])
     /// A frame, written to `out`.
     case frame(params: JSONValue, format: FrameFormat, out: String)
     /// Every line of the step's input, each reply a document of the output.
@@ -261,6 +450,7 @@ public enum Call: Decodable, Sendable {
 
     private enum CodingKeys: String, CodingKey, CaseIterable {
         case kind, method, params, files, progress, format, out
+        case fromAnswer = "from_answer"
     }
 
     private enum Kind: String, Decodable { case request, frame, mcp }
@@ -270,7 +460,7 @@ public enum Call: Decodable, Sendable {
         let kind = try decoder.table(CodingKeys.self, allowing: names(CodingKeys.self)).decode(Kind.self, forKey: .kind)
         let known: Set<String>
         switch kind {
-        case .request: known = ["kind", "method", "params", "files", "progress"]
+        case .request: known = ["kind", "method", "params", "files", "progress", "from_answer"]
         case .frame: known = ["kind", "params", "format", "out"]
         case .mcp: known = ["kind"]
         }
@@ -282,7 +472,8 @@ public enum Call: Decodable, Sendable {
                 method: try table.decode(String.self, forKey: .method),
                 params: params,
                 files: try table.decodeIfPresent([String: String].self, forKey: .files) ?? [:],
-                progress: try table.decodeIfPresent(Stop.self, forKey: .progress)
+                progress: try table.decodeIfPresent(Stop.self, forKey: .progress),
+                fromAnswer: try table.decodeIfPresent([String: String].self, forKey: .fromAnswer) ?? [:]
             )
         case .frame:
             self = .frame(

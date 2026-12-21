@@ -462,7 +462,7 @@ fn a_template_render_reads_its_hardware_choice_from_output_alone() {
     let params =
         json!({"template": template.display().to_string(), "hardware": true, "output": {"output": scratch.path().join("x.mp4").display().to_string()}});
     let refused = app.request_with_progress("template.render", params, &mut |_, _, _| true, &mut |_| Ok(())).unwrap_err();
-    assert_eq!(refused.to_string(), "`template.render`: unknown parameter(s) `hardware`");
+    assert!(refused.to_string().starts_with("`template.render`: unknown parameter(s) `hardware`; it takes "), "{refused}");
 }
 
 #[test]

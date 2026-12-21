@@ -19,6 +19,24 @@ pub(crate) struct Surface {
     pub(crate) pin: String,
     pub(crate) commands: Vec<Command>,
     pub(crate) tools: Vec<Tool>,
+    /// The methods the plugin's `request` and `request_with_progress` answer, which a file written before
+    /// the section existed lacks.
+    #[serde(default)]
+    pub(crate) methods: Vec<Method>,
+}
+
+/// One method of the plugin's table: what a caller of the generic doors sends, as the table itself says.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Method {
+    pub(crate) name: String,
+    /// Whether it is answered by `request_with_progress`, so it reports progress and can be stopped.
+    pub(crate) progress: bool,
+    /// Whether a call can change the history or the state of the document ([`Tool::changes_document`]).
+    pub(crate) changes_document: bool,
+    /// The keys the method takes, as its parser refuses every other key by; for a method that hands its
+    /// call to an engine command, that command's own keys.
+    pub(crate) keys: Vec<Key>,
 }
 
 /// One command of the registry.
@@ -76,6 +94,20 @@ pub(crate) struct Key {
     pub(crate) values: Option<Vec<String>>,
     #[serde(default)]
     pub(crate) doc: String,
+    /// The spellings the engine's own text states beside an `enum`'s words, each with the word it stands
+    /// for: the words are the canonical spellings, and an alias is passed on as written. A key whose text
+    /// states none has none, which says nothing of what the engine takes beyond its text.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) aliases: Vec<Alias>,
+}
+
+/// A spelling of an enum word that the engine's text gives beside it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Alias {
+    /// The alias as the engine takes it.
+    pub(crate) name: String,
+    /// The canonical word it stands for.
+    pub(crate) of: String,
 }
 
 impl Key {
@@ -87,7 +119,11 @@ impl Key {
             KeyType::Enum(words) => Some(words.clone()),
             _ => None,
         };
-        Key { name: name.to_string(), required, key_type: key_type.name().to_string(), values, doc: doc.to_string() }
+        let aliases = match key_type {
+            KeyType::Enum(words) => crate::types::enum_aliases(doc, words).into_iter().map(|(name, of)| Alias { name, of }).collect(),
+            _ => Vec::new(),
+        };
+        Key { name: name.to_string(), required, key_type: key_type.name().to_string(), values, doc: doc.to_string(), aliases }
     }
 }
 
@@ -106,7 +142,18 @@ pub(crate) struct Tool {
     /// confinement may refuse it too: the headless engine refuses it as bridge-only first.
     #[serde(default)]
     pub(crate) refused_under_confinement: bool,
+    /// Whether a call of the tool can change the history or the state of the document. `false` is
+    /// given only where the engine says the tool only reads, and a test runs every such tool over a
+    /// document and compares both before and after; a file written before the mark existed says `true`,
+    /// which asks a caller for a re-read and nothing worse.
+    #[serde(default = "can_change")]
+    pub(crate) changes_document: bool,
     pub(crate) input_schema: Value,
+}
+
+/// The mark of a tool no file says anything of: it can change the document.
+fn can_change() -> bool {
+    true
 }
 
 impl Tool {
@@ -144,6 +191,13 @@ impl Surface {
             .map_or(Ok(()), |id| Err(format!("two commands are named `{id}`: the surface needs every id once")))?;
         first_repeat(self.tools.iter().map(|tool| tool.name.as_str()))
             .map_or(Ok(()), |name| Err(format!("two tools are named `{name}`: the surface needs every name once")))?;
+        first_repeat(self.methods.iter().map(|method| method.name.as_str()))
+            .map_or(Ok(()), |name| Err(format!("two methods are named `{name}`: the surface needs every name once")))?;
+        for method in &self.methods {
+            if let Some(name) = first_repeat(method.keys.iter().map(|key| key.name.as_str())) {
+                return Err(format!("method `{}` has two keys named `{name}`: a method needs every key name once", method.name));
+            }
+        }
         for command in &self.commands {
             if let Some(name) = first_repeat(command.keys.iter().map(|key| key.name.as_str())) {
                 return Err(format!("`{}` has two keys named `{name}`: a command needs every key name once", command.id));
@@ -193,7 +247,7 @@ impl Key {
     /// value once here, as [`Command::of`] does for commands.
     pub(crate) fn raw(name: &str, required: bool, key_type: &str, values: Option<&[&str]>) -> Self {
         let words = values.map(|list| list.iter().map(|word| (*word).to_string()).collect());
-        Key { name: name.to_string(), required, key_type: key_type.to_string(), values: words, doc: String::new() }
+        Key { name: name.to_string(), required, key_type: key_type.to_string(), values: words, doc: String::new(), aliases: Vec::new() }
     }
 }
 
@@ -203,7 +257,12 @@ impl Surface {
     /// here, and the test writes only the commands and tools. Every test module builds its surfaces here,
     /// so a field the surface gains is given its test value once, as [`Command::of`] does for commands.
     pub(crate) fn of(commands: Vec<Command>, tools: Vec<Tool>) -> Self {
-        Surface { app: "effectcraft".to_string(), engine_version: "1.2.3".to_string(), pin: "0123abcd".to_string(), commands, tools }
+        Surface { app: "effectcraft".to_string(), engine_version: "1.2.3".to_string(), pin: "0123abcd".to_string(), commands, tools, methods: Vec::new() }
+    }
+
+    /// The same surface with `methods` in it.
+    pub(crate) fn with_methods(self, methods: Vec<Method>) -> Self {
+        Surface { methods, ..self }
     }
 }
 
@@ -214,7 +273,7 @@ impl Tool {
     /// confinement refuses says so on the tool it built. Every test module builds its tools here, so a
     /// field the surface gains is given its test value once, as [`Command::of`] does for commands.
     pub(crate) fn of(name: &str, input_schema: Value) -> Self {
-        Tool { name: name.to_string(), description: String::new(), bridge_only: false, refused_under_confinement: false, input_schema }
+        Tool { name: name.to_string(), description: String::new(), bridge_only: false, refused_under_confinement: false, changes_document: true, input_schema }
     }
 }
 
@@ -254,6 +313,11 @@ mod tests {
             "a file written before the marks still reads"
         );
         assert_eq!(read.tools.first().map(|tool| (tool.description.as_str(), tool.bridge_only, tool.refused_under_confinement)), Some(("", false, false)));
+        assert_eq!(
+            (read.tools.first().map(|tool| tool.changes_document), read.methods.len()),
+            (Some(true), 0),
+            "a file written before the marks and the methods reads a tool that can change the document and no methods"
+        );
         for missing in ["engineVersion", "pin", "commands", "tools", "app"] {
             let mut value: Value = serde_json::from_str(text).unwrap();
             value.as_object_mut().unwrap().remove(missing);

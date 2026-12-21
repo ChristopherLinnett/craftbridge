@@ -34,6 +34,7 @@ impl Scratch {
         Ok(Self { dir, folders })
     }
 
+    #[allow(dead_code)] // read by the binaries that name a file in the container; dead code sees one binary, this module serves all
     pub fn path(&self) -> &Path {
         &self.folders.container
     }

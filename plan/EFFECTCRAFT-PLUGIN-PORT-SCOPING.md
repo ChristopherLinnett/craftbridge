@@ -457,7 +457,8 @@ A failed step of `run` names its step whichever row it maps onto: `CommandFailed
                 "required": { "type": "boolean" },
                 "type": { "enum": ["bool", "number", "string", "enum", "vec2", "vec3", "color", "ref", "json"] },
                 "values": { "type": "array", "items": { "type": "string" } },
-                "doc": { "type": "string" }
+                "doc": { "type": "string" },
+                "aliases": { "type": "array", "items": { "type": "object", "required": ["name", "of"], "properties": { "name": { "type": "string" }, "of": { "type": "string" } } } }
               }
             }
           }
@@ -473,7 +474,35 @@ A failed step of `run` names its step whichever row it maps onto: `CommandFailed
           "name": { "type": "string" },
           "description": { "type": "string" },
           "bridgeOnly": { "type": "boolean" },
-          "refusedUnderConfinement": { "type": "boolean" }
+          "refusedUnderConfinement": { "type": "boolean" },
+          "changesDocument": { "type": "boolean" }
+        }
+      }
+    },
+    "methods": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "progress", "changesDocument", "keys"],
+        "properties": {
+          "name": { "type": "string" },
+          "progress": { "type": "boolean" },
+          "changesDocument": { "type": "boolean" },
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name", "required", "type"],
+              "properties": {
+                "name": { "type": "string" },
+                "required": { "type": "boolean" },
+                "type": { "enum": ["bool", "number", "string", "enum", "vec2", "vec3", "color", "ref", "json"] },
+                "values": { "type": "array", "items": { "type": "string" } },
+                "doc": { "type": "string" },
+                "aliases": { "type": "array", "items": { "type": "object", "required": ["name", "of"], "properties": { "name": { "type": "string" }, "of": { "type": "string" } } } }
+              }
+            }
+          }
         }
       }
     }
@@ -489,9 +518,9 @@ A failed step of `run` names its step whichever row it maps onto: `CommandFailed
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "CraftBridge facade model",
   "type": "object",
-  "required": ["schemaVersion", "app", "engineVersion", "pin", "engine", "extra", "extraDoc", "returnsDoc", "throwsDoc", "wordDoc", "fromWordDoc", "stepType", "stepDoc", "stepReturnsDoc", "runOnlyStepReturnsDoc", "sdkTypes", "referenceForms", "namespaces"],
+  "required": ["schemaVersion", "app", "engineVersion", "pin", "engine", "extra", "extraDoc", "returnsDoc", "throwsDoc", "wordDoc", "fromWordDoc", "stepType", "stepDoc", "stepReturnsDoc", "runOnlyStepReturnsDoc", "sdkTypes", "referenceForms", "namespaces", "methods", "tools"],
   "properties": {
-    "schemaVersion": { "const": 4 },
+    "schemaVersion": { "const": 5 },
     "app": { "const": "effectcraft" },
     "engineVersion": { "type": "string" },
     "pin": { "type": "string", "pattern": "^[0-9a-f]{8,40}$" },
@@ -507,6 +536,33 @@ A failed step of `run` names its step whichever row it maps onto: `CommandFailed
     "stepReturnsDoc": { "type": "string" },
     "runOnlyStepReturnsDoc": { "type": "string" },
     "sdkTypes": { "type": "object", "additionalProperties": { "type": "string" } },
+    "methods": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "progress", "changesDocument", "keys"],
+        "properties": {
+          "name": { "type": "string" },
+          "progress": { "type": "boolean" },
+          "changesDocument": { "type": "boolean" },
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name", "required", "type"],
+              "properties": {
+                "name": { "type": "string" },
+                "required": { "type": "boolean" },
+                "type": { "enum": ["bool", "number", "string", "enum", "vec2", "vec3", "color", "ref", "json"] },
+                "values": { "type": "array", "items": { "type": "string" } },
+                "doc": { "type": "string" },
+                "aliases": { "type": "array", "items": { "type": "object", "required": ["name", "of"], "properties": { "name": { "type": "string" }, "of": { "type": "string" } } } }
+              }
+            }
+          }
+        }
+      }
+    },
     "referenceForms": {
       "type": "array",
       "items": {
@@ -539,6 +595,17 @@ A failed step of `run` names its step whichever row it maps onto: `CommandFailed
               }
             }
           }
+        }
+      }
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "changesDocument"],
+        "properties": {
+          "name": { "type": "string" },
+          "changesDocument": { "type": "boolean" }
         }
       }
     },
@@ -595,6 +662,7 @@ A failed step of `run` names its step whichever row it maps onto: `CommandFailed
                 "command": { "type": "string" },
                 "key": { "type": "string" },
                 "doc": { "type": "string" },
+                "aliases": { "type": "array", "items": { "type": "object", "required": ["name", "of"], "properties": { "name": { "type": "string" }, "of": { "type": "string" } } } },
                 "cases": {
                   "type": "array",
                   "items": {
@@ -988,6 +1056,8 @@ UniFFI 0.32 in proc-macro mode generates the Swift and Kotlin bindings (D-3). It
 | `rust/effects/craftbridge-effects/src/generated/version.rs` | NEW, generated | `ENGINE_VERSION` (the surface's `engineVersion`) and `ENGINE_PIN` (the surface's `pin`), the constants `info` reports |
 
 **Reading the registry.** `effectcraft_engine::command_specs()` gives every command's id, label, menu, shortcuts, `params` text and `journal` flag (`crates/engine/src/cmd.rs:106-121`, `:175-181`). `params_schema(spec)` gives the accepted keys and which are required (`crates/engine/src/cmd/schema.rs:77-101`). The tool catalogue comes from `effectcraft_automation::tools::catalogue()` (`crates/automation/src/tools.rs:93-95`). The surface's `pin`, and `info`'s through `ENGINE_PIN`, is the commit Cargo builds for the pin, in full as `rust/Cargo.lock` records it, whatever spelling `rust/Cargo.toml` gives the pin, so a pin respelt in full or abbreviated leaves both as they were; the CLI's `info` reports no pin that could spell it otherwise. The version both carry is the one the linked engine was built with (`effectcraft_engine::project::APP_VERSION`), the version the CLI's `info` reports. The surface also marks what the confined engine refuses: `refusedUnderConfinement` is true of each command and tool the confinement refuses while CraftBridge runs it confined (AD9), and the mark is read at generation through the refusal itself — `Confinement::check_command` answers a refused command in one sentence built from its id before any parameter is looked at (`crates/automation/src/confine.rs:322-324`), and `tools::run` answers a refused tool in the same sentence before the tool runs (`crates/automation/src/tools.rs:116-118`) — never from a list of the refused names, which EffectCraft keeps private (GEN-1e). A tool that is not refused runs, so each is asked on a session confined over no folder with every argument its input schema names set to `/`, a path that confinement refuses: a tool stops at its first command, at an argument it cannot read or on the empty session, before it reads, writes or starts anything (asked with no arguments, `list_fonts` would read every font folder of the machine). A tool that takes no argument leaves the confinement nothing to stop, so it runs only when EffectCraft's own descriptor of it says it only reads (`readOnlyHint`, `crates/automation/src/tools.rs:34-52`), or when it is `bridgeOnly`, which the headless engine refuses before it runs; any other stops the generation, naming it, before it runs. That word promises only that a tool changes nothing, not that it reads nothing beyond the session: `list_fonts` carries it and reads every font folder of the machine. So a tool a later pin adds with no argument and the word runs in that pin's regeneration, and a person reads it when the update loop names the surface's reading of the tools, whose adaptation lists every tool's code (§24). At the pin the tools that take no argument only query the empty session. The surface marks as well what the plugin's own door refuses on every path: `withheldByPlugin` is true of each command the door answers `Unsupported` whatever it is given, before the engine sees the call, on every path an app's call takes — the two model downloads (AD11), the renders nothing has listed but Export Timeline, which a call saying it renders nothing passes (AD19), and the two fills (AD20) — and the mark is the door's own answer, `craftbridge_effects::withheld_outright`, read through the one reader those adaptations share, never a list the generator keeps. The door withholds no tool by name, since it reads the commands a tool call runs. The surface marks too what the engine's batch refuses as a step: `refusedInBatch` is true of each command whose step `engine.batch` refuses whatever the step holds (a batch inside a batch, and the commands that run a script), read through the batch's own refusal, never from its list, which EffectCraft keeps private (`crates/engine/src/cmd/batch.rs:12-14`). The batch reads a step's command before its parameters (`:84-93`), so each command is asked as the batch's one step, on a throwaway session, with parameters that refer to a step that never ran: the batch refuses a command it cannot run by its id, and stops at that reference for every other, before any runs. A tool is marked refused only by the refusal of its own name, never because the commands it runs are refused, as `run_script`'s one command `script.run` is: which commands a tool runs is written only in the tool's own code, which EffectCraft keeps private, and the answer to one call names only the command that call reached (`open_project` runs `file.open` when it is given a path and `file.newProject` when it is told to start a new one), so such a tool is judged as one an app can call. The surface lists too the keys a command reads beyond its `params` text: EffectCraft accepts `comp` and `merge` on every command and leaves it to each command's own code to read them (`crates/engine/src/cmd/schema.rs:101-119`), so the codegen's probe runs every command on a confined headless session of two compositions and reads whether it acts in the composition `comp` names, in the active one or in neither, and whether its steps fold under one `merge` key. `comp` joins the keys of each command that acts in the composition it names, typed `ref`, since the engine's composition resolver reads an id or a name (`crates/engine/src/cmd/params.rs:89-106`), and `merge` the keys of each whose steps fold, typed `string`, all the engine reads it as (`:85-87`), each where the text does not name it already, optional and after the keys the text names; `ignoresComp` marks each command that acts in the active composition whatever `comp` names. A command the probe cannot decide keeps the keys its text names. Both facades and the command reference are made from the surface file, as the facade model is, so each holds the keys the probe found.
+
+**The method table and the document marks.** The surface's `methods` section lists every method the plugin's two tables answer, `request`'s then `request_with_progress`'s, each with its `name`, whether it reports `progress`, whether it `changesDocument`, and its `keys` (name, type, `required`). A row of a table carries its keys beside its function, and the parser of that method refuses every other key by that same list and recites it in the refusal (``unknown parameter(s) `x`; it takes `a`, `b` ``), so the description and the refusal cannot differ; a method that hands its call to an engine command (`contentFill.generate`) takes that command's keys from the registry. The generator reads the rows through `craftbridge_effects::methods` and lists none itself. `changesDocument` is `false` only where running the method, or the tool, on any session leaves `edit.history.list` and `get_state` as they were: a tool's mark is EffectCraft's own `readOnlyHint` through `craftbridge_effects::tool_changes_document`, a method's is its row's, and a test of the plugin runs every method and every tool over a document with a composition and two layers and compares both before and after, so a `false` that changes either fails it. Any doubt is `true`, which costs a caller a re-read and nothing worse. A file written before the section reads as no methods and every tool as able to change the document.
 
 **Type rules.** The registry gives types only as prose in each key's piece of the `params` text (`evidence/01-system-inventory.md` Finding 11). The generator maps a piece conservatively, and anything else stays a `JSONValue`, so a wrong guess can only be wider, never narrower:
 
