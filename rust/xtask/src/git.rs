@@ -26,12 +26,31 @@ use std::path::Path;
 use std::process::{Command, Output, Stdio};
 use std::sync::OnceLock;
 
+/// How `git` starts: plain `git`, or, when this process runs under an update's lock, `/bin/sh` closing the
+/// lock's descriptor before becoming `git`. The update holds its lock on descriptor 9
+/// (`craftbridge_hold_update_lock` in `tools/env.sh`), which every process it starts inherits: right for
+/// what the update starts, wrong for git, which may leave a daemon of its own, its fsmonitor among them,
+/// running past its own end — one that inherited the descriptor would hold the lock for its whole life, and
+/// every later update and put-back would wait for a daemon that never ends. Git never needs the lock, so no
+/// git this program starts holds it. The shell closes the descriptor only where one is open, so it answers
+/// for a plain `git` wherever none is; `tools/env.sh` closes it the same way for the scripts' git commands.
+fn launcher() -> Command {
+    static UNDER_LOCK: OnceLock<bool> = OnceLock::new();
+    if *UNDER_LOCK.get_or_init(|| std::env::var_os(crate::update::HELD).is_some()) {
+        let mut sh = Command::new("/bin/sh");
+        sh.arg("-c").arg("[ -e /dev/fd/9 ] && exec 9>&-; exec \"$0\" \"$@\"").arg("git");
+        sh
+    } else {
+        Command::new("git")
+    }
+}
+
 /// The repository variables git itself lists, asked once. Git answers from its own build, whatever the
 /// environment holds, so the answer is right for whichever git the gate runs.
 pub(crate) fn local_env_vars() -> &'static [String] {
     static VARIABLES: OnceLock<Vec<String>> = OnceLock::new();
     VARIABLES.get_or_init(|| {
-        Command::new("git")
+        launcher()
             .args(["rev-parse", "--local-env-vars"])
             .stderr(Stdio::null())
             .output()
@@ -42,10 +61,11 @@ pub(crate) fn local_env_vars() -> &'static [String] {
     })
 }
 
-/// `git -C <dir>`, with git's repository variables removed, paths reported as stored, and every path the
-/// gate passes taken literally: a file name holding `*` or `[` names that file, not a pattern.
+/// `git -C <dir>`, with git's repository variables removed, paths reported as stored, every path the
+/// gate passes taken literally — a file name holding `*` or `[` names that file, not a pattern — and, under
+/// an update's lock, [`launcher`]'s close of the lock's descriptor.
 pub(crate) fn command(dir: &Path) -> Command {
-    let mut git = Command::new("git");
+    let mut git = launcher();
     for variable in local_env_vars() {
         git.env_remove(variable);
     }
@@ -102,7 +122,12 @@ pub(crate) fn committed(dir: &Path) {
 /// The paths a `-z` listing printed, one per entry. The NUL separator leaves every name as stored, with no
 /// quoting of the bytes git would otherwise escape.
 pub(crate) fn listed(dir: &Path, args: &[&str]) -> Result<Vec<String>, String> {
-    Ok(String::from_utf8_lossy(&output(dir, args)?).split('\0').filter(|path| !path.is_empty()).map(str::to_string).collect())
+    Ok(names(&output(dir, args)?))
+}
+
+/// The paths a listing with a NUL after each holds, as git's `-z` prints them.
+pub(crate) fn names(listing: &[u8]) -> Vec<String> {
+    String::from_utf8_lossy(listing).split('\0').filter(|path| !path.is_empty()).map(str::to_string).collect()
 }
 
 /// The path git lists `path` by inside `dir`: its components below `dir` joined by `/`, each exactly as

@@ -341,8 +341,8 @@ craftbridge_refuse_leftover_xcode_and_swiftpm_settings() {
   # git that cannot answer would otherwise read as a tree with nothing left in it.
   listing="$(mktemp)" || return 2
   if ! {
-    git -C "$CRAFTBRIDGE_ROOT" --literal-pathspecs ls-files -z --others -- "$package/.swiftpm" "$@" &&
-      git -C "$CRAFTBRIDGE_ROOT" --literal-pathspecs ls-files -z --others --directory -- "$package"
+    craftbridge_git -C "$CRAFTBRIDGE_ROOT" --literal-pathspecs ls-files -z --others -- "$package/.swiftpm" "$@" &&
+      craftbridge_git -C "$CRAFTBRIDGE_ROOT" --literal-pathspecs ls-files -z --others --directory -- "$package"
   } >"$listing"; then
     rm -f "$listing"
     echo "$(basename "$0" .sh): craftbridge_refuse_leftover_xcode_and_swiftpm_settings cannot ask git which files the tree tracks, so it cannot tell a scheme Xcode left from one the tree commits" >&2
@@ -585,6 +585,58 @@ craftbridge_regenerates_bindings() {
 # official main into it, and the upstream rule only reads it. Outside the repository on purpose — a
 # fetch cache is not a source, and no build reads it.
 export CRAFTBRIDGE_UPSTREAM_CACHE="${CRAFTBRIDGE_UPSTREAM_CACHE:-$HOME/.cache/craftbridge/upstream/effectcraft}"
+
+# The update's one lock (rust/xtask/src/update.rs), which tools/update-upstream.sh takes before anything else
+# and tools/update-put-back.sh takes when it runs alone: an exclusive flock(2) lock on the file
+# `craftbridge-update-lock` in the checkout's git folder, taken through descriptor 9 of the shell that calls
+# this, which then names the file in CRAFTBRIDGE_UPDATE_LOCK. Every process the update starts after that, the
+# put-back, the build of xtask, xtask, the Cargo and the gate xtask runs and whatever those start, inherits
+# both. flock(2) holds a lock for the open file, which the descriptor and every copy fork(2) and dup(2) make
+# of it share across execve(2), and lets it go only once the last of them is closed, however its holder ends:
+# so the lock stands until the update's last process has ended, and a second update, or a put-back run alone,
+# waits here, saying so, until no process a stopped update started is left to write, with none of them listed
+# or signalled. A process that never ends, a daemon one of those tools leaves, keeps them waiting as long. A
+# process that finds the variable naming this checkout's lock runs inside the update that holds it, and goes
+# on: a second open of the file would wait for its own update. util-linux's flock(1) takes the lock on a
+# descriptor where there is one, as on Linux, and BSD's lockf(1) on macOS, which ships none. Git is the one
+# exception to the inheritance: every git this repository's own scripts and xtask run that reads a checkout,
+# where git may start a daemon of its own, closes the descriptor (craftbridge_git here, and
+# rust/xtask/src/git.rs for every git of xtask's), since what git may leave running on purpose must never
+# hold the lock; the `git rev-parse --local-env-vars` at the head of each script reads no checkout and starts
+# nothing. A git that a tool the gate starts runs for itself keeps the descriptor: this rule reaches what this
+# repository runs, no further. Nothing that runs an update ever removes the lock file — its flock(2) lock
+# sits on the file, not its name, so a removal would let a fresh file under the name be locked beside a
+# running update, which no later holder can see: docs/updating.md states the rule.
+
+# git, run with the update lock's descriptor closed: craftbridge_hold_update_lock holds the lock on
+# descriptor 9, and every process the update starts inherits it — right for what the update itself starts,
+# which is what keeps the lock held until the last of them has ended, and wrong for git. Git may start a
+# daemon of its own, its fsmonitor among them, and leave it running past git's own end; such a daemon that
+# inherited the descriptor would hold the lock for its whole life, and every later update and every put-back
+# would wait for a daemon that never ends. Git never needs the lock, so git never gets it. bash answers no
+# error for closing a descriptor that is not open, so this needs no check.
+craftbridge_git() {
+  git "$@" 9>&-
+}
+
+craftbridge_hold_update_lock() {
+  local lock
+  local -a now wait
+  lock="$(craftbridge_git rev-parse --absolute-git-dir)/craftbridge-update-lock" || return 1
+  if [ -n "${CRAFTBRIDGE_UPDATE_LOCK:-}" ] && [ "$CRAFTBRIDGE_UPDATE_LOCK" -ef "$lock" ]; then
+    return 0
+  fi
+  exec 9>>"$lock"
+  export CRAFTBRIDGE_UPDATE_LOCK="$lock"
+  if command -v flock >/dev/null; then
+    now=(flock -n 9) wait=(flock 9)
+  else
+    now=(lockf -s -t 0 9) wait=(lockf -s 9)
+  fi
+  "${now[@]}" && return 0
+  echo "upstream: an update in this checkout, or a process it started, is still running: waiting for it to end"
+  "${wait[@]}"
+}
 
 # Where the runs that share this machine take turns: the iPhones — simulators (`cargo xtask simulator`,
 # rust/xtask/src/simulator.rs) and the physical acceptance device (`cargo xtask device-lock`, held by

@@ -38,8 +38,10 @@
 # where rust/Cargo.toml, rust/Cargo.lock and every generator's folder stand byte for byte as a checkout of
 # HEAD writes them, and refuses, naming each that does not. A step from 1 to 4 that cannot finish puts them back as that commit holds them
 # and names what it put back, so the tree holds the old pin again and a run on the same revision takes the
-# revision afresh; from the gate on, the tree keeps the new pin. One update runs at a time in a checkout,
-# gate included: a second waits, saying so. A run stopped in steps 1 to 4, by a signal or a crash, is put
+# revision afresh; from the gate on, the tree keeps the new pin. One update runs at a time in a checkout:
+# the script takes the update's lock before anything else, and every process it starts holds it with it
+# until the last of them has ended, the gate's included, so a second update, or a put-back run alone, waits
+# for all of them, saying so (tools/env.sh). A run stopped in steps 1 to 4, by a signal or a crash, is put
 # back before this script builds anything (tools/update-put-back.sh), since it may have left a manifest
 # Cargo cannot read.
 #
@@ -62,9 +64,10 @@
 # may aim CRAFTBRIDGE_UPSTREAM_CACHE elsewhere, at a bare clone of the official repository.
 set -euo pipefail
 # Git exports its repository variables to a hook and to what `git rebase --exec` starts; git commands
-# here must act on the cache they are given, wherever the script was started from.
+# here must act on the cache they are given, wherever the script was started from. The lock's descriptor
+# is closed even here, before the lock is taken below: no git command of the update may hand it on (tools/env.sh).
 # shellcheck disable=SC2046 # one variable name per word, split on purpose
-unset $(git rev-parse --local-env-vars 2>/dev/null)
+unset $(git rev-parse --local-env-vars 2>/dev/null 9>&-)
 # shellcheck source=tools/env.sh
 source "$(dirname "$0")/env.sh"
 cd "$CRAFTBRIDGE_ROOT"
@@ -74,7 +77,9 @@ if [ "$#" -ne 1 ]; then
   exit 64
 fi
 
-# What a run stopped in steps 1 to 4 wrote goes back first, with git alone, and only once no update runs.
+# The update's one lock, before anything reads the tree: held by this script and everything it starts.
+craftbridge_hold_update_lock
+# What a run stopped in steps 1 to 4 wrote goes back first, with git alone, under that lock.
 tools/update-put-back.sh
 
 # The writer of the tables builds from the workspace's own lock, `--locked`, so the build itself never
