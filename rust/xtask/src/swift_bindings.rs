@@ -82,7 +82,7 @@ fn without_swiftlint_commands(text: &str) -> String {
 /// Write the Swift of both crates into `out_dir`, without SwiftLint's commands and formatted as the gate reads
 /// it. The bindgen writes each crate's headers and module map beside its Swift; no target compiles those, so
 /// they are left to [`write_headers`].
-pub(crate) fn generate(out_dir: &Path) -> Result<(), String> {
+pub(crate) fn generate(out_dir: &Path, _written: &crate::generate::Written) -> Result<(), String> {
     crate::bindings::with_run(LANGUAGE, |written| {
         let swift = files_with_extension(written, "swift")?;
         for file in &swift {
@@ -163,7 +163,7 @@ mod tests {
     #[cfg_attr(not(target_os = "macos"), ignore = "runs swift-format through xcrun, which only macOS has")]
     fn the_swift_of_both_crates_is_written_and_nothing_a_target_does_not_compile() {
         let scratch = crate::scratch::Scratch::new("swift-generate");
-        generate(&scratch.0).unwrap();
+        generate(&scratch.0, &crate::generate::Written::default()).unwrap();
         let names: Vec<String> = fs::read_dir(&scratch.0).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).collect::<Vec<_>>();
         let mut sorted = names.clone();
         sorted.sort();

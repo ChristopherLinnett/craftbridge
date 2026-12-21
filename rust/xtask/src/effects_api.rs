@@ -36,13 +36,13 @@ const CODEGEN: &str = "craftbridge-effects-codegen";
 /// Write the surface into `out_dir`, and then the facade model planned from it. Both files are this one
 /// step's, written into this one folder: the model is rendered from the surface file the step has just
 /// written, so the pair cannot come apart — a pin move rewrites the surface and the model with it.
-pub(crate) fn generate(out_dir: &Path) -> Result<(), String> {
+pub(crate) fn generate(out_dir: &Path, _written: &crate::generate::Written) -> Result<(), String> {
     run_codegen(&["surface", "--pin", &pinned_commit(&crate::repository_root()?)?], out_dir)?;
     run_codegen(&["facade-model", &out_dir.join(SURFACE_FILE_NAME).to_string_lossy()], out_dir)
 }
 
 /// Write the version constants into `out_dir`.
-pub(crate) fn generate_version(out_dir: &Path) -> Result<(), String> {
+pub(crate) fn generate_version(out_dir: &Path, _written: &crate::generate::Written) -> Result<(), String> {
     run_codegen(&["version", "--pin", &pinned_commit(&crate::repository_root()?)?], out_dir)
 }
 
@@ -53,21 +53,20 @@ fn pinned_commit(root: &Path) -> Result<String, String> {
 }
 
 /// Write the Swift facade into `out_dir`.
-pub(crate) fn generate_swift(out_dir: &Path) -> Result<(), String> {
+pub(crate) fn generate_swift(out_dir: &Path, _written: &crate::generate::Written) -> Result<(), String> {
     run_codegen(&["swift"], out_dir)
 }
 
-/// Write the command reference into `out_dir`, from the surface file in this tree. The registry runs
-/// this generator after the one that writes that file, so a generate that pulls a new surface renders
-/// the reference from what it just wrote; a `--check` compares the reference against the surface the
-/// tree holds, and a surface that is itself stale fails the surface generator's own check.
-pub(crate) fn generate_docs(out_dir: &Path) -> Result<(), String> {
-    let surface = crate::repository_root()?.join(SURFACE_FILE);
+/// Write the command reference into `out_dir`, from the surface file this run wrote. The registry runs
+/// this generator after the one that writes that file, so the reference is rendered from the surface the
+/// same run puts in place, or compares under `--check`, never from the copy the tree held before.
+pub(crate) fn generate_docs(out_dir: &Path, written: &crate::generate::Written) -> Result<(), String> {
+    let surface = written.output(OUTPUT_DIR)?.join(SURFACE_FILE_NAME);
     run_codegen(&["docs", &surface.to_string_lossy()], out_dir)
 }
 
 /// Write the Kotlin facade into `out_dir`.
-pub(crate) fn generate_kotlin(out_dir: &Path) -> Result<(), String> {
+pub(crate) fn generate_kotlin(out_dir: &Path, _written: &crate::generate::Written) -> Result<(), String> {
     run_codegen(&["kotlin"], out_dir)
 }
 
