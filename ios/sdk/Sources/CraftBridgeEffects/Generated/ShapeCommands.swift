@@ -147,6 +147,45 @@ extension EffectsEngine.ShapeCommands {
         )
     }
 
+    /// Fill and Stroke. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layers?, fillType?: none|solid|linear|radial, strokeType?, fill?: color, stroke?: color, strokeWidth?, merge?} → {fill, stroke, strokeWidth, fillType, strokeType} (first layer)
+    ///
+    /// - Parameters:
+    ///   - layers: The key `layers`: layers?
+    ///   - fillType: The key `fillType`: fillType?: none|solid|linear|radial
+    ///   - strokeType: The key `strokeType`: strokeType?
+    ///   - fill: The key `fill`: fill?: color
+    ///   - stroke: The key `stroke`: stroke?: color
+    ///   - strokeWidth: The key `strokeWidth`: strokeWidth?
+    ///   - merge: The key `merge`: merge?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func fillStrokeStep(
+        layers: JSONValue? = nil,
+        fillType: FillStrokeFillType? = nil,
+        strokeType: JSONValue? = nil,
+        fill: JSONValue? = nil,
+        stroke: JSONValue? = nil,
+        strokeWidth: JSONValue? = nil,
+        merge: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "shape.fillStroke",
+            [
+                "layers": layers?.jsonValue,
+                "fillType": fillType?.jsonValue,
+                "strokeType": strokeType?.jsonValue,
+                "fill": fill?.jsonValue,
+                "stroke": stroke?.jsonValue,
+                "strokeWidth": strokeWidth?.jsonValue,
+                "merge": merge?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Pen Tool (Shape Path).
     ///
     /// The engine describes its parameters as: {layer?, vertices: [[x,y]…], inTangents?, outTangents?, closed?, space?: comp|layer, fill?: [r,g,b]|#hex|false, fillType?, fillBlend?, fillOpacity?, stroke?, strokeType?, strokeBlend?, strokeOpacity?, strokeWidth? (default the Tools bar's, shape.toolOptions), name?}
@@ -191,6 +230,72 @@ extension EffectsEngine.ShapeCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "shape.newPath",
+            [
+                "layer": layer?.jsonValue,
+                "vertices": vertices.jsonValue,
+                "inTangents": inTangents?.jsonValue,
+                "outTangents": outTangents?.jsonValue,
+                "closed": closed?.jsonValue,
+                "space": space?.jsonValue,
+                "fill": fill?.jsonValue,
+                "fillType": fillType?.jsonValue,
+                "fillBlend": fillBlend?.jsonValue,
+                "fillOpacity": fillOpacity?.jsonValue,
+                "stroke": stroke?.jsonValue,
+                "strokeType": strokeType?.jsonValue,
+                "strokeBlend": strokeBlend?.jsonValue,
+                "strokeOpacity": strokeOpacity?.jsonValue,
+                "strokeWidth": strokeWidth?.jsonValue,
+                "name": name?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Pen Tool (Shape Path). The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, vertices: [[x,y]…], inTangents?, outTangents?, closed?, space?: comp|layer, fill?: [r,g,b]|#hex|false, fillType?, fillBlend?, fillOpacity?, stroke?, strokeType?, strokeBlend?, strokeOpacity?, strokeWidth? (default the Tools bar's, shape.toolOptions), name?}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - vertices: The key `vertices`: vertices: [[x,y]…]
+    ///   - inTangents: The key `inTangents`: inTangents?
+    ///   - outTangents: The key `outTangents`: outTangents?
+    ///   - closed: The key `closed`: closed?
+    ///   - space: The key `space`: space?: comp|layer
+    ///   - fill: The key `fill`: fill?: [r,g,b]|#hex|false
+    ///   - fillType: The key `fillType`: fillType?
+    ///   - fillBlend: The key `fillBlend`: fillBlend?
+    ///   - fillOpacity: The key `fillOpacity`: fillOpacity?
+    ///   - stroke: The key `stroke`: stroke?
+    ///   - strokeType: The key `strokeType`: strokeType?
+    ///   - strokeBlend: The key `strokeBlend`: strokeBlend?
+    ///   - strokeOpacity: The key `strokeOpacity`: strokeOpacity?
+    ///   - strokeWidth: The key `strokeWidth`: strokeWidth? (default the Tools bar's, shape.toolOptions)
+    ///   - name: The key `name`: name?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func newPathStep(
+        layer: JSONValue? = nil,
+        vertices: JSONValue,
+        inTangents: JSONValue? = nil,
+        outTangents: JSONValue? = nil,
+        closed: JSONValue? = nil,
+        space: NewPathSpace? = nil,
+        fill: JSONValue? = nil,
+        fillType: JSONValue? = nil,
+        fillBlend: JSONValue? = nil,
+        fillOpacity: JSONValue? = nil,
+        stroke: JSONValue? = nil,
+        strokeType: JSONValue? = nil,
+        strokeBlend: JSONValue? = nil,
+        strokeOpacity: JSONValue? = nil,
+        strokeWidth: JSONValue? = nil,
+        name: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "shape.newPath",
             [
                 "layer": layer?.jsonValue,
@@ -278,6 +383,69 @@ extension EffectsEngine.ShapeCommands {
         )
     }
 
+    /// Shape Tool. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {layer?, kind?: rect|rounded|ellipse|polygon|star, size? [w,h], position? [x,y] (the centre), space?: comp|layer, name? (a new layer's), fill?, fillType?, fillBlend?, fillOpacity?, stroke?, strokeType?, strokeBlend?, strokeOpacity?, strokeWidth? (default the Tools bar's, shape.toolOptions)} → {layer, group}
+    ///
+    /// - Parameters:
+    ///   - layer: The key `layer`: layer?
+    ///   - kind: The key `kind`: kind?: rect|rounded|ellipse|polygon|star
+    ///   - size: The key `size`: size? [w,h]
+    ///   - position: The key `position`: position? [x,y] (the centre)
+    ///   - space: The key `space`: space?: comp|layer
+    ///   - name: The key `name`: name? (a new layer's)
+    ///   - fill: The key `fill`: fill?
+    ///   - fillType: The key `fillType`: fillType?
+    ///   - fillBlend: The key `fillBlend`: fillBlend?
+    ///   - fillOpacity: The key `fillOpacity`: fillOpacity?
+    ///   - stroke: The key `stroke`: stroke?
+    ///   - strokeType: The key `strokeType`: strokeType?
+    ///   - strokeBlend: The key `strokeBlend`: strokeBlend?
+    ///   - strokeOpacity: The key `strokeOpacity`: strokeOpacity?
+    ///   - strokeWidth: The key `strokeWidth`: strokeWidth? (default the Tools bar's, shape.toolOptions)
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func newShapeStep(
+        layer: JSONValue? = nil,
+        kind: NewShapeKind? = nil,
+        size: JSONValue? = nil,
+        position: Vec2? = nil,
+        space: NewShapeSpace? = nil,
+        name: JSONValue? = nil,
+        fill: JSONValue? = nil,
+        fillType: JSONValue? = nil,
+        fillBlend: JSONValue? = nil,
+        fillOpacity: JSONValue? = nil,
+        stroke: JSONValue? = nil,
+        strokeType: JSONValue? = nil,
+        strokeBlend: JSONValue? = nil,
+        strokeOpacity: JSONValue? = nil,
+        strokeWidth: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "shape.newShape",
+            [
+                "layer": layer?.jsonValue,
+                "kind": kind?.jsonValue,
+                "size": size?.jsonValue,
+                "position": position?.jsonValue,
+                "space": space?.jsonValue,
+                "name": name?.jsonValue,
+                "fill": fill?.jsonValue,
+                "fillType": fillType?.jsonValue,
+                "fillBlend": fillBlend?.jsonValue,
+                "fillOpacity": fillOpacity?.jsonValue,
+                "stroke": stroke?.jsonValue,
+                "strokeType": strokeType?.jsonValue,
+                "strokeBlend": strokeBlend?.jsonValue,
+                "strokeOpacity": strokeOpacity?.jsonValue,
+                "strokeWidth": strokeWidth?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
     /// Shape Tool Options.
     ///
     /// The engine describes its parameters as: {createsMask?: bool (Tool Creates Mask with a shape layer selected), fill?: [r,g,b]|#hex|false, fillType?: none|solid|linear|radial, fillBlend?: blend mode, fillOpacity? %, stroke?, strokeType?, strokeBlend?, strokeOpacity?, strokeWidth? px, reset?} → the options
@@ -312,6 +480,57 @@ extension EffectsEngine.ShapeCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "shape.toolOptions",
+            [
+                "createsMask": createsMask?.jsonValue,
+                "fill": fill?.jsonValue,
+                "fillType": fillType?.jsonValue,
+                "fillBlend": fillBlend?.jsonValue,
+                "fillOpacity": fillOpacity?.jsonValue,
+                "stroke": stroke?.jsonValue,
+                "strokeType": strokeType?.jsonValue,
+                "strokeBlend": strokeBlend?.jsonValue,
+                "strokeOpacity": strokeOpacity?.jsonValue,
+                "strokeWidth": strokeWidth?.jsonValue,
+                "reset": reset?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Shape Tool Options. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {createsMask?: bool (Tool Creates Mask with a shape layer selected), fill?: [r,g,b]|#hex|false, fillType?: none|solid|linear|radial, fillBlend?: blend mode, fillOpacity? %, stroke?, strokeType?, strokeBlend?, strokeOpacity?, strokeWidth? px, reset?} → the options
+    ///
+    /// - Parameters:
+    ///   - createsMask: The key `createsMask`: createsMask?: bool (Tool Creates Mask with a shape layer selected)
+    ///   - fill: The key `fill`: fill?: [r,g,b]|#hex|false
+    ///   - fillType: The key `fillType`: fillType?: none|solid|linear|radial
+    ///   - fillBlend: The key `fillBlend`: fillBlend?: blend mode
+    ///   - fillOpacity: The key `fillOpacity`: fillOpacity? %
+    ///   - stroke: The key `stroke`: stroke?
+    ///   - strokeType: The key `strokeType`: strokeType?
+    ///   - strokeBlend: The key `strokeBlend`: strokeBlend?
+    ///   - strokeOpacity: The key `strokeOpacity`: strokeOpacity?
+    ///   - strokeWidth: The key `strokeWidth`: strokeWidth? px
+    ///   - reset: The key `reset`: reset?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func toolOptionsStep(
+        createsMask: Bool? = nil,
+        fill: JSONValue? = nil,
+        fillType: ToolOptionsFillType? = nil,
+        fillBlend: JSONValue? = nil,
+        fillOpacity: JSONValue? = nil,
+        stroke: JSONValue? = nil,
+        strokeType: JSONValue? = nil,
+        strokeBlend: JSONValue? = nil,
+        strokeOpacity: JSONValue? = nil,
+        strokeWidth: Double? = nil,
+        reset: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "shape.toolOptions",
             [
                 "createsMask": createsMask?.jsonValue,

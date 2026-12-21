@@ -2217,9 +2217,9 @@ mod tests {
     use super::*;
     use crate::app::CraftApp;
     use crate::cancel::CancelToken;
-    use crate::engine::Engine;
+    use crate::engine::{Engine, Message, PreviewTurn};
     use crate::gpu::{GpuChoice, Platform};
-    use crate::testing::Gate;
+    use crate::testing::{Arrives, DEADLINE, Gate, Scripted as ScriptedSurface, eventually};
     use serde_json::json;
     use std::sync::Arc;
     use std::sync::mpsc;
@@ -2236,11 +2236,6 @@ mod tests {
         gathered.holds(other)
     }
 
-    // The journal's lock is one for the whole process, and these listings are measured by the
-    // clock: one export's listing of thousands of files must not lengthen another timed test's
-    // every look, so the timed listings take their turns, never side by side.
-    static TIMED_LISTING: std::sync::Mutex<()> = std::sync::Mutex::new(());
-
     /// What a listing costs the folders, not the files: the same count of files, once gathered in one
     /// folder and once spread over as many folders, tells them apart by itself, on any machine, because
     /// each side pays for what the disk is asked of and the counts of files are equal. A sequence of
@@ -2252,7 +2247,6 @@ mod tests {
     /// start, and be cancelled, in the time its files take.
     #[test]
     fn the_listing_of_a_sequence_asks_its_folder_once_not_of_every_file() -> Test {
-        let _turn = TIMED_LISTING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         /// The files of the phone's measured start: enough that a cost for each file outweighs a cost
         /// for each folder many times over.
         const FILES: usize = 6_000;
@@ -2395,79 +2389,74 @@ mod tests {
         Ok(())
     }
 
-    /// The listing of one export holds the journal for one chunk of its files at a time, so the
-    /// rest of the app is answered while it lists: another export's own listing is answered within
-    /// the bound a start is given, its progress reports are answered while the first export is
-    /// still listing, its cancel is answered, and its ending takes back what it listed, all while
-    /// the first export lists eighteen thousand files.
+    /// One export's listing holds the journal only while it lists, so the rest of the app is answered
+    /// between two of its listings: while the first export is held by the test, part of its sequence
+    /// listed and the rest still to come, another export's own listing is answered, its progress reports
+    /// are answered, its cancel is answered, and its end takes back what it listed; the first then lists
+    /// the rest and ends as it would have. Each is proven by arriving while the first export is held,
+    /// never by how long it took, so a slow machine slows the test without failing it, while a listing
+    /// that waits for the other export's run never arrives while it is held.
     #[test]
     fn another_export_while_another_lists_its_files() -> Test {
-        const FILES: usize = 18_000;
-        const CHUNK: usize = 8_192;
-        let _turn = TIMED_LISTING.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         let sand = Sandbox::new()?;
-        let paths: Vec<PathBuf> = (0..FILES).map(|file| sand.folders.container.join(format!("seq/frame_{file:05}.png"))).collect();
-        for path in &paths {
-            fs::create_dir_all(path.parent().unwrap())?;
-            fs::write(path, b"an earlier frame")?;
-        }
+        let sequence: Vec<PathBuf> = (0..4).map(|frame| sand.folders.container.join(format!("seq/frame_{frame:05}.png"))).collect();
+        let (first, rest) = sequence.split_at(2);
+        let (first, rest) = (first.to_vec(), rest.to_vec());
+        let held = Arc::new(Gate::default());
+        let holding = held.clone();
+        let (let_go, released) = mpsc::channel::<()>();
         // Both engines start before either export runs: a start, and a start while another export
         // holds the journal's file lock, are questions of their own.
-        let long_paths = paths.clone();
-        let chunks = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-        let chunked = chunks.clone();
-        let long_engine = sand.start_running(Box::new(move |on_progress, list_outputs| {
-            for chunk in long_paths.chunks(CHUNK) {
-                if !on_progress(0, 0, None) {
-                    return Err(CraftError::Cancelled);
-                }
-                list_outputs(chunk)?;
-                chunked.fetch_add(1, Ordering::SeqCst);
-            }
+        let long_engine = sand.start_running(Box::new(move |_, list_outputs| {
+            list_outputs(&first)?;
+            holding.open();
+            // Held until the test lets it go on, with no timer of its own: the test lets it go before it
+            // judges anything, and a test that ended first has dropped the sender, which lets it go too.
+            assert!(released.recv().is_ok(), "the test ended without letting the first export list the rest of its sequence");
+            list_outputs(&rest)?;
             Ok(Value::Null)
         }))?;
         let mine = sand.folders.container.join("other/frame.png");
-        let listed_for = Arc::new(std::sync::atomic::AtomicU64::new(0));
-        let cost = listed_for.clone();
+        let own_listing = Arc::new(Gate::default());
+        let listed_mine = own_listing.clone();
         let reports = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let told = reports.clone();
         let short_engine = sand.start_running(Box::new(move |on_progress, list_outputs| {
-            let then = std::time::Instant::now();
             list_outputs(std::slice::from_ref(&mine))?;
-            cost.store(then.elapsed().as_micros() as u64, Ordering::SeqCst);
+            listed_mine.open();
             while on_progress(1, 10, None) {
                 told.fetch_add(1, Ordering::SeqCst);
-                std::thread::sleep(std::time::Duration::from_millis(20));
+                thread::sleep(std::time::Duration::from_millis(20));
             }
             Err(CraftError::Cancelled)
         }))?;
         let long_thread = thread::spawn(move || long_engine.request_with_progress("export", Value::Null, |_, _, _| {}, &CancelToken::new()));
+        assert!(held.wait(), "the first export never listed the first part of its sequence");
         let short_cancel = CancelToken::new();
         let ask_short = short_cancel.clone();
-        let worker = thread::spawn(move || {
-            let began = std::time::Instant::now();
-            let answer = short_engine.request_with_progress("export", Value::Null, |_, _, _| {}, &short_cancel);
-            (answer, began.elapsed())
+        let (answered, answer) = mpsc::channel();
+        let short_thread = thread::spawn(move || {
+            let _ = answered.send(short_engine.request_with_progress("export", Value::Null, |_, _, _| {}, &short_cancel));
         });
-        // The cancel is asked once the other export has a report of its own and the listing still
-        // has a chunk to hand over, so it lands while the journal is held between looks at files.
-        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
-        while (reports.load(Ordering::SeqCst) == 0 || chunks.load(Ordering::SeqCst) < FILES / CHUNK) && std::time::Instant::now() < deadline {
-            thread::sleep(std::time::Duration::from_millis(1));
-        }
-        let asked = std::time::Instant::now();
+        // While the first export is held, each of these is awaited once the one before it has arrived;
+        // the first is let go before anything is judged, so every thread ends whatever came.
+        let own_listed = own_listing.wait();
+        let reported = own_listed && eventually(|| reports.load(Ordering::SeqCst) >= 1);
         ask_short.cancel();
-        let (answer, _) = worker.join().map_err(|_| "the other export panicked")?;
-        let long_answer = long_thread.join().unwrap();
-        assert_eq!(answer, Err(CraftError::Cancelled), "the cancel of an export running beside another's listing of {FILES} files was not answered");
-        assert!(asked.elapsed() <= std::time::Duration::from_secs(3), "the other export's cancel took {:?} to be answered", asked.elapsed());
-        assert!(reports.load(Ordering::SeqCst) >= 1, "the other export heard no progress report of its own while the first export was still listing");
+        let ended = if reported { answer.within(DEADLINE) } else { None };
+        let listed_while_held = fs::read_to_string(sand.file()).unwrap_or_default();
+        // An export that has ended already has nothing left to let go of.
+        let _ = let_go.send(());
+        let long_answer = long_thread.join().map_err(|_| "the first export panicked")?;
+        assert!(own_listed, "the other export's own listing was not answered while the first export was held between two listings of its sequence");
+        assert!(reported, "the other export heard no progress report of its own while the first export was held");
+        assert_eq!(ended, Some(Err(CraftError::Cancelled)), "the other export's cancel was not answered while the first export was held");
         assert!(
-            listed_for.load(Ordering::SeqCst) <= 3_000_000,
-            "the other export's own listing waited {:?} us, over the bound a start gives any export",
-            listed_for.load(Ordering::SeqCst)
+            !listed_while_held.contains("other/frame.png") && listed_while_held.contains("seq/frame_00001.png"),
+            "the other export's end did not take back what it listed, or took the first export's entries with it, while the first was held: {listed_while_held}"
         );
         assert!(long_answer.is_ok(), "the listing export failed: {long_answer:?}");
+        short_thread.join().map_err(|_| "the other export panicked")?;
         assert!(!sand.file().exists(), "an export that ended while another listed left its entries in the journal");
         Ok(())
     }
@@ -3255,6 +3244,43 @@ mod tests {
         let answered = engine.request_with_progress("export", Value::Null, |_, _, _| {}, &CancelToken::new());
         assert!(matches!(answered, Err(CraftError::Internal { .. })), "{answered:?}");
         assert!(!done.exists(), "a panic left a file it listed as finished");
+        engine.close()?;
+        Ok(())
+    }
+
+    /// A preview attach that asked not to wait, refused as busy at an export's beat, lets go of its maker
+    /// behind its own guard: a maker that panics as it is dropped is the attach's own answer, and the
+    /// export the beat ran inside ends with its own answer and keeps the file it finished.
+    #[test]
+    fn a_refused_attach_whose_maker_panics_as_it_goes_leaves_the_export_and_its_file_alone() -> Test {
+        let sand = Sandbox::new()?;
+        let done = sand.folders.container.join("done.mp4");
+        let written = done.clone();
+        let (finished, reported) = (Arc::new(Gate::default()), Arc::new(Gate::default()));
+        let (at_end, go_on) = (finished.clone(), reported.clone());
+        let script: Script = Box::new(move |on_progress, list_outputs| {
+            list_outputs(std::slice::from_ref(&written))?;
+            fs::write(&written, b"the whole movie").unwrap();
+            at_end.open();
+            // The test hands the engine its attach before this report, whose beat takes it out of the inbox.
+            if !go_on.wait() {
+                return Err(CraftError::internal("the test never let the export report"));
+            }
+            on_progress(1, 1, Some(0.0));
+            Ok(json!({ "done": 1 }))
+        });
+        let engine = Arc::new(sand.start_running(script)?);
+        let exporting = engine.clone();
+        let export = thread::spawn(move || exporting.request_with_progress("export", Value::Null, |_, _, _| {}, &CancelToken::new()));
+        assert!(finished.wait(), "the export never wrote its file");
+        let surface = ScriptedSurface::new((8, 8), []);
+        surface.panic_when_dropped();
+        let attach = engine.submit(Message::preview_attach(surface.maker(), PreviewTurn::UnlessBusy))?;
+        reported.open();
+        let panicked = CraftError::internal("the scripted surface panicked as it was dropped");
+        assert_eq!(attach.within(DEADLINE), Some(Err(panicked)), "the refused attach was not answered with its own maker's panic");
+        assert_eq!(export.join().map_err(|_| "the export's caller panicked")?, Ok(json!({ "done": 1 })), "the export lost its own answer");
+        assert_eq!(fs::read(&done)?, b"the whole movie", "the export's finished file went");
         engine.close()?;
         Ok(())
     }

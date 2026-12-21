@@ -40,6 +40,27 @@ extension EffectsEngine.ViewResCommands {
         )
     }
 
+    /// Resolution: Auto. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func autoStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.res.auto",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Custom.
     ///
     /// The engine describes its parameters as: {factor?: 1..40 (render every n-th pixel), comp?}
@@ -56,6 +77,30 @@ extension EffectsEngine.ViewResCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.res.custom",
+            [
+                "factor": factor?.jsonValue,
+                "comp": comp?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Custom. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {factor?: 1..40 (render every n-th pixel), comp?}
+    ///
+    /// - Parameters:
+    ///   - factor: The key `factor`: factor?: 1..40 (render every n-th pixel)
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func customStep(
+        factor: JSONValue? = nil,
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.res.custom",
             [
                 "factor": factor?.jsonValue,
@@ -87,6 +132,27 @@ extension EffectsEngine.ViewResCommands {
         )
     }
 
+    /// Full. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func fullStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.res.full",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Half.
     ///
     /// The engine describes its parameters as: {comp?}
@@ -101,6 +167,27 @@ extension EffectsEngine.ViewResCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.res.half",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Half. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func halfStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.res.half",
             [
                 "comp": comp?.jsonValue
@@ -131,6 +218,27 @@ extension EffectsEngine.ViewResCommands {
         )
     }
 
+    /// Quarter. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func quarterStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "view.res.quarter",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
     /// Third.
     ///
     /// The engine describes its parameters as: {comp?}
@@ -145,6 +253,27 @@ extension EffectsEngine.ViewResCommands {
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
+            "view.res.third",
+            [
+                "comp": comp?.jsonValue
+            ],
+            extra: extra
+        )
+    }
+
+    /// Third. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?}
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func thirdStep(
+        comp: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
             "view.res.third",
             [
                 "comp": comp?.jsonValue

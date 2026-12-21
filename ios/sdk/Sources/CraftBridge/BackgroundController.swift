@@ -8,9 +8,13 @@ import os
 /// Applies a ``BackgroundPolicy`` to one engine for the life of the app, and sees to every export that is
 /// running when the app leaves the foreground.
 ///
-/// **The GPU.** Under ``BackgroundPolicy/cpuWhenBackgrounded`` the controller calls ``Engine/suspendGpu()``
-/// once the app has entered the background and ``Engine/resumeGpu()`` when it returns, and then attaches
-/// the layer of a ``PreviewTarget`` again, since the engine's surface went with its device. Under
+/// **The GPU.** Under ``BackgroundPolicy/cpuWhenBackgrounded`` the controller has the engine's
+/// ``PreviewTarget``, the owner of its one preview slot, give the GPU up (``Engine/suspendGpu()``) once the app
+/// has entered the background, and ask for it again (``Engine/resumeGpu()``) when it returns and attach the
+/// layer it remembers, since the engine's surface went with its device: each a step of the target's turn, so
+/// neither lands between an attach of the target and what the target remembers of it. Each takes its place, in
+/// the controller's own order and in the target's turn, as one step, in the notification's own callback, before
+/// any task of the controller's starts, so a preview made once the notification is out waits for it. Under
 /// ``BackgroundPolicy/keepGpu`` it does neither.
 ///
 /// **A running export**, whichever policy, whatever folders the engine was started in. An export holds the
@@ -59,8 +63,22 @@ public final class BackgroundController {
     /// one went through.
     public private(set) var lastFailure: (any Error)?
 
-    private let engine: Engine
     private let preview: PreviewTarget
+    /// Held while a hand-over takes its two places, so every hand-over takes them in one order, whatever threads
+    /// their callbacks run on: two hand-overs that took them in opposite orders would each wait for the other.
+    private nonisolated let reserving = OSAllocatedUnfairLock()
+    /// What runs at each stage of a hand-over taking its two places, under ``reserving``: nothing, unless a test
+    /// places two callbacks there to see whether one can take its places inside the other's pair.
+    package nonisolated let reservationCheckpoint = OSAllocatedUnfairLock<@Sendable (ReservationStage) -> Void>(
+        initialState: { _ in })
+
+    /// How far a hand-over has gone in taking its two places, as ``reservationCheckpoint`` hears it.
+    package enum ReservationStage: Sendable {
+        /// Its place in the controller's own line is taken, and its place in the preview target's turn not yet.
+        case betweenLines
+        /// Both its places are taken.
+        case afterBoth
+    }
     private let host: any BackgroundHost
     private let lifecycle: Lifecycle
     private var running: [ObjectIdentifier: Running] = [:]
@@ -74,16 +92,14 @@ public final class BackgroundController {
         var systemHeld = false
     }
 
-    /// Applies `policy` to `engine` from now on: it listens for the app entering the background and
-    /// returning to the foreground. `preview` is the target whose layer is attached again after the GPU
-    /// came back.
+    /// Applies `policy` from now on to the engine `preview` previews: it listens for the app entering the
+    /// background and returning to the foreground. `preview`, the owner of the engine's preview slot, is what
+    /// gives the GPU up and asks for it again, and attaches its layer again after the GPU came back.
     package nonisolated init(
-        engine: Engine,
         policy: BackgroundPolicy = .default,
         preview: PreviewTarget,
         host: any BackgroundHost = UIKitHost()
     ) {
-        self.engine = engine
         self.policy = policy
         self.preview = preview
         self.host = host
@@ -156,22 +172,40 @@ public final class BackgroundController {
     /// What the app entering the background asks of the controller: first the exports, at once, then the
     /// GPU, in turn after the hand-over before it.
     package func enteredBackground() async {
-        holdExports()
-        guard policy == .cpuWhenBackgrounded else { return }
-        await next { try await $0.engine.suspendGpu() }
+        await enteredBackground(in: handOverPlace())
     }
 
     /// What the app returning to the foreground asks of the controller: a device again, and the layer
     /// back on it.
     package func returnedToForeground() async {
-        guard policy == .cpuWhenBackgrounded else { return }
-        await next {
-            // Nil says the engine holds a device; the note says why it renders on the CPU, which is no
-            // failure and leaves nothing to attach a layer to.
-            if try await $0.engine.resumeGpu() == nil {
-                try await $0.preview.reattach()
-            }
+        await returnedToForeground(in: handOverPlace())
+    }
+
+    /// The places of a GPU hand-over, taken at once, from any thread: in the controller's own line of hand-overs
+    /// and in the preview target's turn, as one step under ``reserving``. None where the policy hands nothing over.
+    fileprivate nonisolated func handOverPlace() -> HandOverPlace? {
+        guard policy == .cpuWhenBackgrounded else { return nil }
+        return reserving.withLock {
+            let checkpoint = reservationCheckpoint.withLock { $0 }
+            let controller = transitions.reserve()
+            checkpoint(.betweenLines)
+            let target = preview.reservePlace()
+            checkpoint(.afterBoth)
+            return HandOverPlace(controller: controller, target: target)
         }
+    }
+
+    /// ``enteredBackground()`` in the places `place` holds, taken when the app was heard to leave.
+    fileprivate func enteredBackground(in place: HandOverPlace?) async {
+        holdExports()
+        guard let place else { return }
+        await next(in: place.controller) { try await $0.preview.suspendGpu(in: place.target) }
+    }
+
+    /// ``returnedToForeground()`` in the places `place` holds, taken when the app was heard to return.
+    fileprivate func returnedToForeground(in place: HandOverPlace?) async {
+        guard let place else { return }
+        await next(in: place.controller) { _ = try await $0.preview.resumeGpu(in: place.target) }
     }
 
     private func begin(for key: ObjectIdentifier) -> Int? {
@@ -219,11 +253,10 @@ public final class BackgroundController {
         }
     }
 
-    /// Runs `step` once the hand-overs before it have answered, so a suspend and a resume reach the
+    /// Runs `step` in `place`, once the hand-overs before it have answered, so a suspend and a resume reach the
     /// engine in the order the app made them, and keeps its failure.
-    private func next(_ step: @escaping @MainActor (BackgroundController) async throws -> Void) async {
-        await transitions.run { [weak self] in
-            guard let self else { return }
+    private func next(in place: Ticket, _ step: @MainActor (BackgroundController) async throws -> Void) async {
+        await place.run {
             do {
                 try await step(self)
                 lastFailure = nil
@@ -232,6 +265,12 @@ public final class BackgroundController {
             }
         }
     }
+}
+
+/// Where a GPU hand-over runs: its place in the controller's line of hand-overs, and in the preview target's turn.
+private struct HandOverPlace: Sendable {
+    let controller: Ticket
+    let target: Ticket
 }
 
 /// The app's lifecycle notifications, handed to a controller that is set once it exists, since a
@@ -249,8 +288,8 @@ private final class Lifecycle: @unchecked Sendable {
     init(center: NotificationCenter) {
         self.center = center
         tokens = [
-            observe(UIApplication.didEnterBackgroundNotification) { await $0.enteredBackground() },
-            observe(UIApplication.willEnterForegroundNotification) { await $0.returnedToForeground() },
+            observe(UIApplication.didEnterBackgroundNotification) { await $0.enteredBackground(in: $1) },
+            observe(UIApplication.willEnterForegroundNotification) { await $0.returnedToForeground(in: $1) },
         ]
     }
 
@@ -265,13 +304,17 @@ private final class Lifecycle: @unchecked Sendable {
         target.withLock { $0.controller = controller }
     }
 
+    /// Hands the notification `name` to the controller: the places of its hand-over taken at once, in the callback,
+    /// since a preview the app makes as it hears the same notification takes its place before a task started here
+    /// runs; then `event`, from a task on the main actor, in those places.
     private func observe(
         _ name: Notification.Name,
-        _ event: @escaping @MainActor (BackgroundController) async -> Void
+        _ event: @escaping @MainActor (BackgroundController, HandOverPlace?) async -> Void
     ) -> any NSObjectProtocol {
         center.addObserver(forName: name, object: nil, queue: nil) { [weak self] _ in
             guard let controller = self?.target.withLock({ $0.controller }) else { return }
-            Task { @MainActor in await event(controller) }
+            let place = controller.handOverPlace()
+            Task { @MainActor in await event(controller, place) }
         }
     }
 }

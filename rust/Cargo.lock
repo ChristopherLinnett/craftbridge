@@ -1510,6 +1510,9 @@ dependencies = [
  "ndk",
  "objc2",
  "objc2-core-foundation",
+ "objc2-core-video",
+ "objc2-io-surface",
+ "objc2-metal",
  "objc2-quartz-core",
  "oneshot",
  "pollster",
@@ -1533,6 +1536,7 @@ dependencies = [
  "effectcraft-gpu",
  "effectcraft-host",
  "effectcraft-media",
+ "effectcraft-model",
  "effectcraft-plugin",
  "effectcraft-raster",
  "effectcraft-render",
@@ -1543,6 +1547,7 @@ dependencies = [
  "rayon",
  "rustix",
  "serde_json",
+ "sha2",
  "siphasher",
  "symphonia 0.5.5",
  "tempfile",
@@ -1555,6 +1560,7 @@ name = "craftbridge-effects-codegen"
 version = "0.1.0"
 dependencies = [
  "craftbridge-effects",
+ "craftbridge-process",
  "effectcraft-automation",
  "effectcraft-engine",
  "serde",
@@ -1566,12 +1572,15 @@ name = "craftbridge-effects-conformance"
 version = "0.1.0"
 dependencies = [
  "craftbridge-core",
+ "craftbridge-core-ffi",
  "craftbridge-effects",
+ "craftbridge-effects-ffi",
  "craftbridge-process",
  "effectcraft-engine",
  "effectcraft-media",
  "effectcraft-time",
  "image",
+ "pollster",
  "serde",
  "serde_json",
  "tempfile",
@@ -4354,6 +4363,7 @@ checksum = "d425caf1df73233f29fd8a5c3e5edbc30d2d4307870f802d18f00d83dc5141a6"
 dependencies = [
  "bitflags 2.13.2",
  "objc2-core-foundation",
+ "objc2-io-surface",
 ]
 
 [[package]]
@@ -4394,6 +4404,7 @@ dependencies = [
  "block2",
  "objc2",
  "objc2-foundation",
+ "objc2-io-surface",
 ]
 
 [[package]]

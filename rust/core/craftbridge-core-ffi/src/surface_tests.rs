@@ -2,31 +2,46 @@
 //! engine and a caught panic, and never answers with either as a reply.
 
 use crate::crossing::Limits;
-use crate::{CancelToken, CraftError, Engine, Folders, FrameBytes, GpuChoice, PixelFormat, ProgressListener, Recovery, RecoveryNote};
+use crate::{
+    CancelToken, CraftError, Engine, Folders, FrameBytes, GpuChoice, GpuRefusal, PixelFormat, PreviewHandle, PreviewTurn, ProgressListener, Recovery,
+    RecoveryNote, TaskEvent, TaskListener, craft_error_gpu_refusal,
+};
 use craftbridge_core::{CraftApp, Presented, Surface};
 use serde_json::{Value, json};
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
+use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Waker};
+use std::time::Duration;
 
 /// The session behind the engine: it answers what a call names, and blows up when told to. Told to
 /// with `drop_panicking`, it panics as the engine ends it; `count` answers, from every kind of call,
-/// how many `count` calls it ran before this one, which is the order the engine ran them in.
+/// how many `count` calls it ran before this one, which is the order the engine ran them in; `land`
+/// lands its parameters as a task's record at the tick after it, and `miss` tells at that tick that tasks
+/// may have been missed.
 struct Probe {
     panics_on_drop: bool,
+    landing: Option<craftbridge_core::TaskEvent>,
     counted: u64,
     /// Whether the probe takes the device it is offered, as an app that previews does; otherwise it
     /// renders on no GPU and refuses one.
     takes_gpu: bool,
+    /// Where an export says it has started, and hears when it may make its first report: what a test
+    /// holds an export by, so that a call it makes meanwhile is in the engine's inbox at the first beat.
+    held: Option<(Sender<()>, Receiver<()>)>,
 }
 
 impl Probe {
     fn new(takes_gpu: bool) -> Self {
-        Self { panics_on_drop: false, counted: 0, takes_gpu }
+        Self { panics_on_drop: false, landing: None, counted: 0, takes_gpu, held: None }
     }
 }
+
+/// How long a held export waits for the test's word before it reports anyway, so that a test that never
+/// sends it fails on its own assertions rather than hanging the run.
+const HELD_BOUND: Duration = Duration::from_secs(10);
 
 impl Drop for Probe {
     fn drop(&mut self) {
@@ -49,6 +64,14 @@ impl CraftApp for Probe {
                 Ok(Value::Null)
             }
             "panic" => panic!("request blew up"),
+            "land" => {
+                self.landing = Some(craftbridge_core::TaskEvent::Landed(params.clone()));
+                Ok(params)
+            }
+            "miss" => {
+                self.landing = Some(craftbridge_core::TaskEvent::Missed);
+                Ok(Value::Null)
+            }
             _ => Err(CraftError::not_found(format!("no method {method}"))),
         }
     }
@@ -65,6 +88,10 @@ impl CraftApp for Probe {
         }
         if method == "count" {
             return self.request("count", Value::Null);
+        }
+        if let Some((started, go)) = &self.held {
+            let _ = started.send(());
+            let _ = go.recv_timeout(HELD_BOUND);
         }
         for done in 1..=3_u32 {
             if !on_progress(u64::from(done), 3, Some(f64::from(3 - done))) {
@@ -89,6 +116,10 @@ impl CraftApp for Probe {
         match params.as_str() {
             // Straight red at half alpha: what reaches the surface shows whether it was premultiplied.
             Some("translucent") => shown(surface.present_frame(&FrameBytes::new(1, 1, PixelFormat::Rgba8Straight, vec![255, 0, 0, 128])?)?),
+            Some("soft") => {
+                let (width, height) = SOFT_FRAME_SIZE;
+                shown(surface.present_frame(&FrameBytes::new(width, height, PixelFormat::Rgba8Straight, SOFT_FRAME.concat())?)?)
+            }
             _ => shown(surface.present_frame(&FrameBytes::new(1, 1, PixelFormat::Rgba8Straight, vec![255, 0, 0, 255])?)?),
         }
     }
@@ -102,6 +133,11 @@ impl CraftApp for Probe {
         }
     }
 
+    fn tick(&mut self, told: &mut dyn FnMut(craftbridge_core::TaskEvent)) -> bool {
+        self.landing.take().into_iter().for_each(told);
+        false
+    }
+
     /// The probe takes the CPU note, and a device only when it is told to.
     fn attach_gpu(&mut self, gpu: &craftbridge_core::GpuDevice) -> craftbridge_core::Result<()> {
         match gpu.parts() {
@@ -110,6 +146,16 @@ impl CraftApp for Probe {
         }
     }
 }
+
+/// The size of the probe's frame for a present of `"soft"`: wider than it is tall, so a target of another
+/// aspect shows where `fit` placed it.
+pub(crate) const SOFT_FRAME_SIZE: (u32, u32) = (4, 2);
+
+/// The straight RGBA pixels of that frame, row by row: clear ones, soft ones and opaque ones, each its own,
+/// so a pixel moved shows. One clear pixel carries colour, which premultiplying clears, so a frame drawn
+/// straight shows too.
+pub(crate) const SOFT_FRAME: [[u8; 4]; 8] =
+    [[200, 100, 50, 0], [90, 60, 30, 102], [12, 34, 56, 255], [255, 255, 255, 51], [0, 200, 100, 153], [0, 0, 0, 0], [250, 5, 5, 255], [40, 80, 160, 204]];
 
 /// The probe's answer for a frame it presented: a skipped frame — a surface that timed out, was
 /// covered or has no size — is an error here, so a platform test's `Ok` means a real texture was
@@ -133,7 +179,24 @@ pub(crate) fn engine_on_a_device() -> Arc<Engine> {
 
 /// An engine on the probe, started with the GPU `gpu` asks for, which the probe takes when `takes_gpu`.
 fn started(gpu: GpuChoice, takes_gpu: bool) -> Arc<Engine> {
-    Engine::from_core(craftbridge_core::Engine::start(Probe::new(takes_gpu), gpu).expect("the engine starts"))
+    started_on(Probe::new(takes_gpu), gpu)
+}
+
+/// An engine on `probe`, started with the GPU `gpu` asks for.
+fn started_on(probe: Probe, gpu: GpuChoice) -> Arc<Engine> {
+    Engine::from_core(craftbridge_core::Engine::start(probe, gpu).expect("the engine starts"))
+}
+
+/// An engine on the host's device, as [`engine_on_a_device`], whose every export is held at its start:
+/// it says so on the first channel answered, and makes its first report only once the test sends on the
+/// second, or [`HELD_BOUND`] has passed. Only the pixel buffer's test holds an export, and it runs where
+/// there are pixel buffers.
+#[cfg(any(target_os = "ios", target_os = "macos"))]
+pub(crate) fn engine_on_a_device_exporting_held() -> (Arc<Engine>, Receiver<()>, Sender<()>) {
+    let ((started, has_started), (let_go, go)) = (std::sync::mpsc::channel(), std::sync::mpsc::channel());
+    let mut probe = Probe::new(true);
+    probe.held = Some((started, go));
+    (started_on(probe, GpuChoice::Preferred), has_started, let_go)
 }
 
 fn closed_engine() -> Arc<Engine> {
@@ -144,7 +207,7 @@ fn closed_engine() -> Arc<Engine> {
 
 /// A listener that keeps what it hears, and one that panics on the first report it hears.
 #[derive(Default)]
-struct Heard(Mutex<Vec<(u64, u64, Option<f64>)>>);
+pub(crate) struct Heard(Mutex<Vec<(u64, u64, Option<f64>)>>);
 
 impl ProgressListener for Heard {
     fn progress(&self, done: u64, total: u64, seconds_left: Option<f64>) {
@@ -164,7 +227,7 @@ const CLOSED: &str = "engine is closed";
 
 /// Poll `call` once, as a foreign caller does when it makes the call: its answer if the engine was
 /// already done, or the call, still waiting.
-fn first_poll<F: Future + Unpin>(mut call: F) -> Result<F::Output, F> {
+pub(crate) fn first_poll<F: Future + Unpin>(mut call: F) -> Result<F::Output, F> {
     match Pin::new(&mut call).poll(&mut Context::from_waker(Waker::noop())) {
         Poll::Ready(answer) => Ok(answer),
         Poll::Pending => Err(call),
@@ -228,12 +291,13 @@ fn a_call_made_after_shut_down_is_refused_however_late_the_engine_thread_stops()
     }
 }
 
-/// §17's empty answer through the boundary: a present with nothing attached throws `Gpu` with `no
-/// surface`, detaching nothing is `Ok`, and the engine answers on after both. The same engine, never
-/// having attached one, answers its report no — and after the close it is refused as every call is.
+/// §17's empty answer through the boundary: a present with nothing attached on the engine's device
+/// throws `Gpu` with `no surface`, detaching nothing is `Ok`, and the engine answers on after both. The
+/// same engine, never having attached one, answers its report no — and after the close it is refused as
+/// every call is.
 #[test]
 fn a_present_without_a_surface_throws_the_empty_answer() {
-    let engine = engine();
+    let engine = engine_on_a_device();
     assert_eq!(pollster::block_on(engine.has_preview_surface()), Ok(false), "an engine that never attached holds nothing");
     empty_preview_keeps_the_session(&engine);
     assert_eq!(pollster::block_on(engine.detach_preview()), Ok(()));
@@ -243,18 +307,20 @@ fn a_present_without_a_surface_throws_the_empty_answer() {
 /// The boundary's answer with the preview empty: a present says `no surface` and the engine answers
 /// every other call the same — however the surface ended (§17). Every platform test ends this way.
 pub(crate) fn empty_preview_keeps_the_session(engine: &Engine) {
-    assert_eq!(pollster::block_on(engine.present("null".into())), Err(CraftError::gpu("no surface")));
+    let refused = pollster::block_on(engine.present("null".into()));
+    assert_eq!(refused, Err(CraftError::gpu("no surface")));
+    assert_eq!(refused.err().and_then(craft_error_gpu_refusal), Some(GpuRefusal::NoSurface), "the boundary answers the refusal's reason");
     assert_eq!(pollster::block_on(engine.request("echo".into(), "1".into())), Ok("1".to_string()), "the session kept answering after the surface ended");
 }
 
 /// A preview through the GPU's life, on a real surface (§14, §16): `attach` attaches the platform's
 /// surface and a present draws and shows on it; the GPU given up for the background drops the surface,
-/// so the present is the empty answer, and no resume brings it back, since only the app's own attach
-/// does once it holds the device again; then the present draws again. Every platform test of it passes
+/// so the present is refused for the device it lacks first, and a resume brings back the device and no
+/// surface, the empty answer, since only the app's own attach brings one back; then the present draws
+/// again. Every platform test of it passes
 /// the call that attaches its own surface, and `drew`, which it runs after each present that answered
 /// `Ok` to show on the platform's own terms that the frame reached the surface.
 pub(crate) fn a_preview_follows_the_gpu(engine: &Engine, mut attach: impl FnMut() -> Result<(), CraftError>, drew: impl Fn()) {
-    let no_surface = Err(CraftError::gpu("no surface"));
     assert_eq!(pollster::block_on(engine.has_preview_surface()), Ok(false), "nothing is attached before the app attaches");
     assert_eq!(attach(), Ok(()), "the surface attaches on the engine's device");
     assert_eq!(pollster::block_on(engine.has_preview_surface()), Ok(true), "the engine holds the surface it just attached");
@@ -262,10 +328,11 @@ pub(crate) fn a_preview_follows_the_gpu(engine: &Engine, mut attach: impl FnMut(
     drew();
     assert_eq!(pollster::block_on(engine.suspend_gpu()), Ok(()));
     assert_eq!(pollster::block_on(engine.has_preview_surface()), Ok(false), "the surface went with the GPU");
-    assert_eq!(pollster::block_on(engine.present("null".into())), no_surface, "the surface went with the GPU");
+    let no_device = Err(CraftError::gpu("there is no device to preview on"));
+    assert_eq!(pollster::block_on(engine.present("null".into())), no_device, "the surface went with the GPU, and the GPU first");
     assert_eq!(pollster::block_on(engine.resume_gpu()), Ok(None), "the device is back");
     assert_eq!(pollster::block_on(engine.has_preview_surface()), Ok(false), "a resume alone brings no surface back");
-    assert_eq!(pollster::block_on(engine.present("null".into())), no_surface, "a resume alone brings no surface back");
+    assert_eq!(pollster::block_on(engine.present("null".into())), Err(CraftError::gpu("no surface")), "a resume alone brings no surface back");
     assert_eq!(attach(), Ok(()), "the app attaches its surface again");
     assert_eq!(pollster::block_on(engine.has_preview_surface()), Ok(true), "the second attach is held as the first was");
     assert_eq!(pollster::block_on(engine.present("null".into())), Ok(()), "and a real texture is drawn and shown again");
@@ -273,6 +340,35 @@ pub(crate) fn a_preview_follows_the_gpu(engine: &Engine, mut attach: impl FnMut(
     assert_eq!(pollster::block_on(engine.detach_preview()), Ok(()));
     assert_eq!(pollster::block_on(engine.has_preview_surface()), Ok(false), "the detach gave the surface up");
     empty_preview_keeps_the_session(engine);
+}
+
+/// Draw `params`'s frame into the slot `handle` names, through the export, in its turn.
+pub(crate) fn present_into(engine: &Engine, handle: PreviewHandle, params: &str) -> Result<Presented, CraftError> {
+    pollster::block_on(engine.present_into(handle, params.into(), PreviewTurn::InOrder))
+}
+
+/// Whether the slot `handle` names holds its surface, through the export, in its turn.
+pub(crate) fn holds(engine: &Engine, handle: PreviewHandle) -> Result<bool, CraftError> {
+    pollster::block_on(engine.holds_preview_slot(handle, PreviewTurn::InOrder))
+}
+
+/// The core's refusal of an attach of an object the slot `handle` names holds already.
+pub(crate) fn held_in(handle: PreviewHandle) -> CraftError {
+    CraftError::invalid_params(format!("the object is attached already, in handled slot {}", handle.slot))
+}
+
+/// The calls that name a handle reach the slot it names, or are refused as calls are: a handle no engine of
+/// this process gave out is refused by each, in the core's words, as another engine's, and after a shut
+/// down each is refused closed first.
+#[test]
+fn a_handled_call_naming_another_engine_or_made_after_shut_down_is_refused() {
+    let foreign = PreviewHandle { engine: u64::MAX, slot: 0 };
+    let another = CraftError::invalid_params("the preview handle names a slot of another engine");
+    for (engine, refused) in [(engine(), another), (closed_engine(), CraftError::internal(CLOSED))] {
+        assert_eq!(present_into(&engine, foreign, "null"), Err(refused.clone()));
+        assert_eq!(pollster::block_on(engine.detach_preview_slot(foreign, PreviewTurn::InOrder)), Err(refused.clone()));
+        assert_eq!(holds(&engine, foreign), Err(refused));
+    }
 }
 
 /// A present's bad JSON is refused as every call's is, before it reaches the engine.
@@ -492,8 +588,39 @@ fn every_call_on_a_closed_engine_throws_internal_and_none_answers_a_reply() {
     assert_eq!(pollster::block_on(engine.frame("{}".into(), PixelFormat::Png)), Err(closed.clone()));
     assert_eq!(pollster::block_on(engine.mcp("ping".into())), Err(closed.clone()));
     assert_eq!(pollster::block_on(engine.suspend_gpu()), Err(closed.clone()));
-    assert_eq!(pollster::block_on(engine.resume_gpu()), Err(closed));
+    assert_eq!(pollster::block_on(engine.resume_gpu()), Err(closed.clone()));
+    assert_eq!(pollster::block_on(engine.listen_for_tasks(None)), Err(closed));
     assert_eq!(pollster::block_on(engine.shut_down()), Ok(()), "shutting down twice is no error");
+}
+
+/// A listener that keeps the events it is told.
+#[derive(Default)]
+struct Told(Mutex<Vec<TaskEvent>>);
+
+impl TaskListener for Told {
+    fn told(&self, event: TaskEvent) {
+        self.0.lock().expect("the list is not poisoned").push(event);
+    }
+}
+
+/// A task that lands reaches the foreign listener as the JSON text of its record, and tasks the app may have
+/// missed as `Missed`, and once the call that sets the listener aside has answered, it hears nothing more.
+#[test]
+fn a_task_that_lands_reaches_the_listener_as_json_text_until_it_is_set_aside() {
+    let engine = engine();
+    let told = Arc::new(Told::default());
+    assert_eq!(pollster::block_on(engine.listen_for_tasks(Some(told.clone()))), Ok(()));
+    let tell = |method: &str, record: &str| {
+        pollster::block_on(engine.request(method.into(), record.into())).expect("the probe takes it");
+        // Answered after the tick that followed the call, so the listener has heard what it will.
+        pollster::block_on(engine.request("echo".into(), "1".into())).expect("the engine answers on");
+    };
+    tell("miss", "{}");
+    tell("land", r#"{"id":"task:1","status":"done"}"#);
+    assert_eq!(pollster::block_on(engine.listen_for_tasks(None)), Ok(()));
+    tell("land", r#"{"id":"task:2","status":"done"}"#);
+    let landed = TaskEvent::Landed { record: r#"{"id":"task:1","status":"done"}"#.to_string() };
+    assert_eq!(*told.0.lock().expect("the list is not poisoned"), [TaskEvent::Missed, landed]);
 }
 
 #[test]

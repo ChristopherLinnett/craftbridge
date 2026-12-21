@@ -333,8 +333,9 @@ fn report(old: &Revs, new: &Revs, comparison: &Comparison, surface: &SurfaceDiff
 const UNFINISHED: &str = "the tree holds the new pin and the surface regenerated for it, and a run on the revision the tree holds stops as up to date: put back what this run changed (git status names it) before running it again";
 
 /// Everything steps 1 to 4 may write, as paths from the root: the files steps 1 and 2 write, and the folder of
-/// every generator step 4 runs, each of which `generate` publishes as that generator succeeds, so a step 4
-/// that fails can leave some of them written for the new pin.
+/// every generator step 4 runs, which `generate` puts in place one after another once every generator has
+/// succeeded, so a step 4 whose publishing stops midway, at a swap or a line it cannot say, can leave some of
+/// them written for the new pin.
 fn written_before_the_gate() -> Vec<&'static str> {
     let registry = crate::generate::generators();
     crate::upstream::PIN_FILES.into_iter().chain(registry.iter().map(|generator| generator.output_dir)).collect()
@@ -1096,8 +1097,9 @@ mod tests {
         format!("the old pin's {folder}\n")
     }
 
-    /// A fake regeneration that writes the folders of the first two generators, as `generate` publishes each
-    /// generator as it succeeds: each folder's files replaced by a new one in a new folder.
+    /// A fake regeneration that writes the folders of the first two generators, as a `generate` whose
+    /// publishing stops after its second output does: each folder's files replaced by a new one in a new
+    /// folder.
     fn writes_two_folders(tree: &Path, _: &Turn) {
         for generator in crate::generate::generators().iter().take(2) {
             let folder = tree.join(generator.output_dir);

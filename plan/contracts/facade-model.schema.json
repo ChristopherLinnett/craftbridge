@@ -2,9 +2,9 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "CraftBridge facade model",
   "type": "object",
-  "required": ["schemaVersion", "app", "engineVersion", "pin", "engine", "extra", "extraDoc", "returnsDoc", "throwsDoc", "wordDoc", "fromWordDoc", "sdkTypes", "namespaces"],
+  "required": ["schemaVersion", "app", "engineVersion", "pin", "engine", "extra", "extraDoc", "returnsDoc", "throwsDoc", "wordDoc", "fromWordDoc", "stepType", "stepDoc", "stepReturnsDoc", "runOnlyStepReturnsDoc", "sdkTypes", "referenceForms", "namespaces"],
   "properties": {
-    "schemaVersion": { "const": 1 },
+    "schemaVersion": { "const": 3 },
     "app": { "const": "effectcraft" },
     "engineVersion": { "type": "string" },
     "pin": { "type": "string", "pattern": "^[0-9a-f]{8,40}$" },
@@ -15,7 +15,46 @@
     "throwsDoc": { "type": "string" },
     "wordDoc": { "type": "string" },
     "fromWordDoc": { "type": "string" },
+    "stepType": { "type": "string" },
+    "stepDoc": { "type": "string" },
+    "stepReturnsDoc": { "type": "string" },
+    "runOnlyStepReturnsDoc": { "type": "string" },
     "sdkTypes": { "type": "object", "additionalProperties": { "type": "string" } },
+    "referenceForms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["form", "doc", "writings", "readings"],
+        "properties": {
+          "form": { "enum": ["number", "place", "name", "id"] },
+          "doc": { "type": "string" },
+          "writings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["shape", "text"],
+              "properties": {
+                "shape": { "enum": ["number", "string"] },
+                "text": { "type": "string" }
+              }
+            }
+          },
+          "readings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["item", "reads"],
+              "properties": {
+                "item": { "enum": ["composition", "layer", "tracker", "effect", "mask"] },
+                "reads": { "enum": ["id", "place", "name", "nameOrMatchName"] },
+                "otherwise": { "enum": ["place", "number"] },
+                "shadowedBy": { "type": "array", "items": { "enum": ["place", "id"] } }
+              }
+            }
+          }
+        }
+      }
+    },
     "namespaces": {
       "type": "array",
       "items": {
@@ -31,10 +70,12 @@
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["id", "name", "summary", "detail", "journal", "params"],
+              "required": ["id", "name", "step", "inBatch", "summary", "detail", "journal", "params"],
               "properties": {
                 "id": { "type": "string" },
                 "name": { "type": "string" },
+                "step": { "type": "string" },
+                "inBatch": { "type": "boolean" },
                 "summary": { "type": "string" },
                 "detail": { "type": "string" },
                 "journal": { "type": "boolean" },

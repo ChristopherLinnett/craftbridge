@@ -1,6 +1,6 @@
 //! Export waiting (plan §13, L3; plan §16's `export.rs`): while `request_with_progress` runs, the
-//! engine answers progress, cancel and `info` only, and every other call waits in order until the
-//! export ends.
+//! engine answers progress, cancel, `info` and, as busy, a preview call that asked not to wait, and
+//! every other call waits in order until the export ends.
 //!
 //! The shape of this is set by what the engine can do while it is inside the app's export call.
 //! The session is reached only on the engine thread (L1), and while `CraftApp::request_with_progress`
@@ -23,14 +23,20 @@
 //!   asked during the export: the newest state the engine can know. Every call that could change
 //!   that state waits behind the export; what the export itself changes, such as the render item it
 //!   queues, shows in the first `info` after it ends. `info` takes no parameters (plan §14), so each
-//!   call is answered with that one answer whatever parameters it carries.
+//!   call is answered with that one answer whatever parameters it carries;
+//! * **a preview call that asked not to wait** ([`PreviewTurn::UnlessBusy`]): answered
+//!   [`CraftError::Busy`] at the beat that drains it, naming the export's method, and dropped unrun,
+//!   so nothing of it waits for the export and nothing it would have changed changes. What it brought,
+//!   an attach's maker, is let go of behind the call's own guard, as its answer is made: a panic there
+//!   is the call's answer, never the export's.
 
 use crate::Result;
 use crate::app::CraftApp;
 use crate::cancel::CancelToken;
-use crate::engine::{Answering, Message, guarded};
+use crate::engine::{Answering, Message, PreviewTurn, answer_call, dispose, guarded};
 use crate::error::CraftError;
 use crate::journal::{Claim, Journal, Pending};
+use crate::preview::Attaching;
 use serde_json::Value;
 use std::cell::Cell;
 use std::collections::VecDeque;
@@ -42,7 +48,8 @@ use std::time::Duration;
 /// line waits between progress polls (`apps/effectcraft-cli/src/main.rs:983-1013`), so an export
 /// made through CraftBridge reports progress and takes a cancel on the beat the desktop one does
 /// (plan §16, §19). An implementation of [`CraftApp::request_with_progress`] reports on this beat
-/// for as long as work remains; that is what bounds a cancel to one interval.
+/// for as long as work remains; that is what bounds a cancel to one interval. It is also the beat the
+/// engine ticks an app's background work on between calls ([`CraftApp::tick`]).
 pub const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 
 /// The one call `request_with_progress` does not make the caller wait for, named by plan §13's L3.
@@ -142,6 +149,7 @@ pub(crate) fn run_export(app: &mut dyn CraftApp, call: ExportCall, side: EngineS
     // An export asked to stop before its turn came is answered without running anything.
     if stop_asked() {
         let _ = answer.send(Err(CraftError::Cancelled));
+        let_go_of_the_listener(progress);
         return;
     }
     let info = guarded(|| app.request(INFO_METHOD, Value::Null)).flatten();
@@ -157,7 +165,7 @@ pub(crate) fn run_export(app: &mut dyn CraftApp, call: ExportCall, side: EngineS
             &method,
             params,
             &mut |done, total, seconds_left| {
-                answer_queued(side.inbox, side.pending, &info);
+                answer_queued(side.inbox, side.pending, &info, &method);
                 // The caller's listener is app-side code too: it is run behind the same guard as a
                 // call, and its failure is dropped, so the export continues (plan §16's edge case).
                 let _ = guarded(|| progress(done, total, seconds_left));
@@ -197,6 +205,14 @@ pub(crate) fn run_export(app: &mut dyn CraftApp, call: ExportCall, side: EngineS
         Some(listed) => cleared(outcome, listed, outlived),
         None => outcome,
     });
+    let_go_of_the_listener(progress);
+}
+
+/// Let go of an export's listener once its answer is sent. The listener is the caller's code, its drop
+/// too, so it goes through the disposer, and a panic there changes no answer, as a panic in a call of it
+/// does not.
+fn let_go_of_the_listener(progress: impl Send) {
+    let _ = dispose(Ok(()), move || drop(progress));
 }
 
 /// Settle the export's entries now it has ended, whatever its outcome. A success keeps its files and
@@ -223,28 +239,49 @@ fn cleared(outcome: Result<Value>, listed: Pending, outlived: Option<Arc<Claim>>
     }
 }
 
-/// The engine's beat during an export: every call that arrived while the app was running it comes
-/// out of the inbox here. `info` is answered at once from the export's own answer; everything
-/// else goes to `pending`, in order, to run right after the export, ahead of anything sent after
-/// this beat, because the inbox only ever holds calls made later than what an earlier beat drained.
-fn answer_queued(inbox: &Receiver<Message>, pending: &mut VecDeque<Message>, info: &Result<Value>) {
+/// The engine's beat during an export of `method`: every call that arrived while the app was running
+/// it comes out of the inbox here. `info` is answered at once from the export's own answer, and a
+/// preview call that asked not to wait is answered busy; everything else goes to `pending`, in order,
+/// to run right after the export, ahead of anything sent after this beat, because the inbox only ever
+/// holds calls made later than what an earlier beat drained.
+fn answer_queued(inbox: &Receiver<Message>, pending: &mut VecDeque<Message>, info: &Result<Value>, method: &str) {
     while let Ok(message) = inbox.try_recv() {
         match message {
             Message::Request { method: ref name, answer, .. } if name.as_str() == INFO_METHOD => {
                 let _ = answer.send(info.clone());
             }
+            Message::PreviewAttach { make, turn: PreviewTurn::UnlessBusy, answer } => busy_attach(answer, make, method),
+            Message::PreviewAttachSlot { make, turn: PreviewTurn::UnlessBusy, answer } => busy_attach(answer, make, method),
+            Message::PreviewPresent { turn: PreviewTurn::UnlessBusy, answer, .. } | Message::PreviewDetach { turn: PreviewTurn::UnlessBusy, answer, .. } => {
+                answer_call(answer, || busy(method));
+            }
+            Message::PreviewPresentShown { turn: PreviewTurn::UnlessBusy, answer, .. } => answer_call(answer, || busy(method)),
+            Message::PreviewHolds { turn: PreviewTurn::UnlessBusy, answer, .. } => answer_call(answer, || busy(method)),
             other => pending.push_back(other),
         }
     }
 }
 
+/// Answer an attach that asked not to wait busy, into whichever slot it was for. The maker is the
+/// caller's code: let go through the disposer inside its call's guard, a panic as it goes is the
+/// attach's answer, where dropped here it would unwind the export this beat runs inside.
+fn busy_attach<T>(answer: Answering<T>, make: Attaching, method: &str) {
+    answer_call(answer, move || dispose(Ok(()), move || drop(make)).and_then(|()| busy(method)));
+}
+
+/// The answer of a preview call that asked not to wait, made while the engine runs the job `method`.
+fn busy<T>(method: &str) -> Result<T> {
+    Err(CraftError::busy(format!("the engine is running `{method}`, and this call asked not to wait behind it")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::{Engine, Message, THREAD_NAME, lock};
+    use crate::engine::{Answer, Engine, Message, THREAD_NAME, lock};
     use crate::frames::{FrameBytes, PixelFormat};
     use crate::gpu::GpuChoice;
-    use crate::testing::{DEADLINE, Gate, close_begun, eventually, queue_call, recv};
+    use crate::gpu_lifecycle::Slot;
+    use crate::testing::{DEADLINE, Gate, HANDED_IN_PANIC, PanicsAsItGoes, Scripted, close_begun, eventually, maker_that_panics_as_it_goes, queue_call, recv};
     use serde_json::json;
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicBool, AtomicI64, AtomicUsize, Ordering};
@@ -431,6 +468,16 @@ mod tests {
             self.shared.log(&format!("mcp {line}"));
             Some(format!("mcp {line}"))
         }
+
+        /// Takes the device it is handed without using it, as a preview needs the engine to hold one.
+        fn attach_gpu(&mut self, _gpu: &crate::gpu::GpuDevice) -> Result<()> {
+            Ok(())
+        }
+
+        fn present(&mut self, params: Value, _surface: &mut crate::preview::Surface) -> Result<()> {
+            self.shared.log(&format!("present {params}"));
+            Ok(())
+        }
     }
 
     impl Drop for ExportApp {
@@ -477,8 +524,18 @@ mod tests {
     /// answered the export's first beat, so every test starts at one proven point inside a running
     /// export, between two beats.
     fn start_export(listen: impl FnMut(u64, u64, Option<f64>) + Send + 'static) -> (Arc<Engine>, Arc<Shared>, CancelToken, mpsc::Receiver<Result<Value>>) {
+        start_export_on(GpuChoice::CpuOnly, |_| {}, listen)
+    }
+
+    /// [`start_export`] on an engine started on `gpu` and handed to `ready` before the export is made.
+    fn start_export_on(
+        gpu: GpuChoice,
+        ready: impl FnOnce(&Engine),
+        listen: impl FnMut(u64, u64, Option<f64>) + Send + 'static,
+    ) -> (Arc<Engine>, Arc<Shared>, CancelToken, mpsc::Receiver<Result<Value>>) {
         let (app, shared) = export_app();
-        let engine = Arc::new(Engine::start(app, GpuChoice::CpuOnly).unwrap());
+        let engine = Arc::new(Engine::start(app, gpu).unwrap());
+        ready(&engine);
         let cancel = CancelToken::new();
         let (answer, answers) = mpsc::channel();
         let (exporting, token) = (engine.clone(), cancel.clone());
@@ -489,8 +546,13 @@ mod tests {
 
     /// [`start_export`] with a listener the test reads, which has heard the export's first report.
     fn started_export() -> (Arc<Engine>, Arc<Shared>, CancelToken, ProgressRx, mpsc::Receiver<Result<Value>>) {
+        started_export_on(GpuChoice::CpuOnly, |_| {})
+    }
+
+    /// [`started_export`] on an engine started on `gpu` and handed to `ready` before the export is made.
+    fn started_export_on(gpu: GpuChoice, ready: impl FnOnce(&Engine)) -> (Arc<Engine>, Arc<Shared>, CancelToken, ProgressRx, mpsc::Receiver<Result<Value>>) {
         let (listen, progress) = listener();
-        let (engine, shared, cancel, answers) = start_export(listen);
+        let (engine, shared, cancel, answers) = start_export_on(gpu, ready, listen);
         assert_eq!(progress.next(), Some((0, POLLS, Some(0.0))), "the export never started");
         (engine, shared, cancel, progress, answers)
     }
@@ -583,11 +645,12 @@ mod tests {
 
     /// A present made during an export waits like every call but `info`: it is not answered while the
     /// export runs, and once the export ends it runs ahead of a call made after it (plan §17's "a
-    /// preview during an export waits"). This engine has no surface, so its answer is the empty one.
+    /// preview during an export waits"). This engine renders on the CPU, so its answer is the refusal of
+    /// a preview with no device.
     #[test]
     fn a_present_during_an_export_waits_until_it_ends_then_runs_in_order() {
         let (engine, shared, _cancel, progress, answers) = started_export();
-        let present = engine.submit(Message::preview_present(json!({ "n": 1 }))).unwrap();
+        let present = engine.submit(Message::preview_present(json!({ "n": 1 }), PreviewTurn::default())).unwrap();
         let echo = queue_call(&engine, "echo", json!({ "n": 2 }));
         shared.open(1);
         assert_eq!(progress.next(), Some((1, POLLS, Some(1.0))), "the export never polled again");
@@ -595,7 +658,114 @@ mod tests {
         shared.open(POLLS - 1);
         assert_eq!(recv(&answers), Ok(json!({ "done": POLLS })));
         assert_eq!(recv(&echo), Ok(json!({ "n": 2 })));
-        assert_eq!(present.try_recv(), Ok(Err(CraftError::gpu("no surface"))), "the present was answered before the call made after it");
+        let no_device = Err(CraftError::gpu("there is no device to preview on"));
+        assert_eq!(present.try_recv(), Ok(no_device), "the present was answered before the call made after it");
+        engine.close().unwrap();
+    }
+
+    /// [`started_export`] on the host's device, previewing into `held`, which was attached before the
+    /// export began.
+    fn previewing_export(held: &Scripted) -> (Arc<Engine>, Arc<Shared>, ProgressRx, mpsc::Receiver<Result<Value>>) {
+        let (engine, shared, _cancel, progress, answers) = started_export_on(GpuChoice::Preferred, |engine| {
+            engine.attach_preview(held.clone().maker()).expect("a scripted surface attaches to the host's device")
+        });
+        (engine, shared, progress, answers)
+    }
+
+    /// The engine's words for a preview call that asked not to wait, made while this test's export runs.
+    fn busy_in_export<T>() -> Result<T> {
+        Err(CraftError::busy("the engine is running `export`, and this call asked not to wait behind it"))
+    }
+
+    /// A present that asks not to wait, made during an export, is answered busy at the export's next
+    /// beat, while the export still runs, and runs nothing then or after; today's present, made before
+    /// it, is answered only once the export has ended, and runs in its turn (plan §13, L3).
+    #[test]
+    fn a_present_that_does_not_wait_is_answered_busy_at_the_next_beat_and_one_that_waits_after_the_export() {
+        let held = Scripted::new((8, 8), []);
+        let (engine, shared, progress, answers) = previewing_export(&held);
+        let waits = engine.submit(Message::preview_present(json!({ "n": 1 }), PreviewTurn::InOrder)).unwrap();
+        let busy = engine.submit(Message::preview_present(json!({ "n": 2 }), PreviewTurn::UnlessBusy)).unwrap();
+        // Between beats the engine is inside the app: only a beat answers the call.
+        assert!(busy.try_recv().is_err(), "the present was answered between the export's beats");
+        shared.open(1);
+        assert_eq!(progress.next(), Some((1, POLLS, Some(1.0))), "the export never polled again");
+        // A beat answers what it takes out of the inbox before it relays its report.
+        assert_eq!(busy.try_recv(), Ok(busy_in_export()), "the present that does not wait was not answered busy at the next beat");
+        assert!(answers.try_recv().is_err(), "the export ended before the busy answer");
+        assert!(waits.try_recv().is_err(), "the present that waits was answered during the export");
+        shared.open(POLLS - 1);
+        assert_eq!(recv(&answers), Ok(json!({ "done": POLLS })));
+        assert_eq!(recv(&waits), Ok(()), "the present that waits was not answered once the export ended");
+        // A call made after both runs after whatever was queued behind the export: the busy present is not.
+        assert_eq!(engine.request("echo", json!({ "n": 3 })), Ok(json!({ "n": 3 })));
+        assert_eq!(ran(&shared.log), ["export export null", "present {\"n\":1}", "echo {\"n\":3}"], "the busy present ran after all");
+        engine.close().unwrap();
+    }
+
+    /// An attach, a detach, a query and a present answered with its fate that ask not to wait are each
+    /// answered busy at the export's next beat, and change nothing: the surface the engine held before
+    /// the export is the one it holds after it, and the attach's surface was never made.
+    #[test]
+    fn preview_calls_that_do_not_wait_are_answered_busy_and_the_held_surface_stays() {
+        let held = Scripted::new((8, 8), []);
+        let (engine, shared, progress, answers) = previewing_export(&held);
+        let other = Scripted::new((4, 4), []);
+        let attach = engine.submit(Message::preview_attach(other.clone().maker(), PreviewTurn::UnlessBusy)).unwrap();
+        let detach = engine.submit(Message::preview_detach(PreviewTurn::UnlessBusy)).unwrap();
+        let holds = engine.submit(Message::preview_holds(PreviewTurn::UnlessBusy)).unwrap();
+        let shown = engine.submit(Message::preview_present_shown(Value::Null, PreviewTurn::UnlessBusy)).unwrap();
+        shared.open(1);
+        assert_eq!(progress.next(), Some((1, POLLS, Some(1.0))), "the export never polled again");
+        assert_eq!((attach.try_recv(), detach.try_recv()), (Ok(busy_in_export()), Ok(busy_in_export())), "the attach and the detach");
+        assert_eq!((holds.try_recv(), shown.try_recv()), (Ok(busy_in_export()), Ok(busy_in_export())), "the query and the present");
+        assert!(answers.try_recv().is_err(), "the export ended before the busy answers");
+        assert_eq!(other.holders(), 1, "the busy attach's surface was made, or is kept to be made");
+        shared.open(POLLS - 1);
+        assert_eq!(recv(&answers), Ok(json!({ "done": POLLS })));
+        assert_eq!(engine.has_preview_surface(), Ok(true), "a busy detach gave the surface up");
+        assert_eq!((held.holders(), other.holders()), (2, 1), "the engine holds another surface than the one it held");
+        engine.close().unwrap();
+    }
+
+    /// The error `answer` holds by now: none while its call is unanswered, or was answered with no error.
+    fn refused_by_now<T>(answer: &oneshot::Receiver<Result<T>>) -> Option<CraftError> {
+        answer.try_recv().ok().and_then(Result::err)
+    }
+
+    /// A handled attach, present, present answered with its fate, detach and holding check that ask not
+    /// to wait are each answered busy at the export's next beat, and change nothing: the surface held by
+    /// handle before the export is held after it, no present ran, and the busy attach's surface was never
+    /// made.
+    #[test]
+    fn handled_preview_calls_that_do_not_wait_are_answered_busy_and_change_nothing() {
+        let held = Scripted::new((8, 8), []);
+        let mut attached = None;
+        let (engine, shared, _cancel, progress, answers) = started_export_on(GpuChoice::Preferred, |engine| {
+            attached = engine.send_attach_preview_slot(held.clone().maker(), PreviewTurn::InOrder).and_then(Answer::wait).ok();
+        });
+        let handle = attached.expect("a scripted surface attaches by handle to the host's device");
+        let (slot, turn) = (Slot::Handled(handle.slot), PreviewTurn::UnlessBusy);
+        let other = Scripted::new((4, 4), []);
+        let attach = engine.submit(Message::preview_attach_slot(other.clone().maker(), turn)).unwrap();
+        let present = engine.submit(Message::preview_present_in(slot, Value::Null, turn)).unwrap();
+        let shown = engine.submit(Message::preview_present_shown_in(slot, Value::Null, turn)).unwrap();
+        let detach = engine.submit(Message::preview_detach_in(slot, turn)).unwrap();
+        let holds = engine.submit(Message::preview_holds_in(slot, turn)).unwrap();
+        shared.open(1);
+        assert_eq!(progress.next(), Some((1, POLLS, Some(1.0))), "the export never polled again");
+        // A beat answers what it takes out of the inbox before it relays its report, so each is answered by now.
+        let refused = [refused_by_now(&attach), refused_by_now(&present), refused_by_now(&shown), refused_by_now(&detach), refused_by_now(&holds)];
+        let busy = busy_in_export::<()>().err();
+        assert_eq!(refused, [(); 5].map(|()| busy.clone()), "the attach, the present, the present with its fate, the detach and the holding check");
+        assert!(answers.try_recv().is_err(), "the export ended before the busy answers");
+        assert_eq!(other.holders(), 1, "the busy attach made its surface, or keeps its maker to make it");
+        shared.open(POLLS - 1);
+        assert_eq!(recv(&answers), Ok(json!({ "done": POLLS })));
+        let still = engine.send_has_preview_surface_slot(handle, PreviewTurn::InOrder).and_then(Answer::wait);
+        assert_eq!((still, held.holders()), (Ok(true), 2), "a busy detach let the handled surface go");
+        assert_eq!(other.holders(), 1, "the busy attach ran after the export");
+        assert_eq!(ran(&shared.log), ["export export null"], "a busy present ran after all");
         engine.close().unwrap();
     }
 
@@ -849,6 +1019,23 @@ mod tests {
         assert!(shared.logged("echo").is_empty(), "a call behind the close ran");
     }
 
+    /// Attaches an export's beat took out of the inbox behind a close, whose makers panic as they are let
+    /// go, each go through the disposer as the engine ends: the close answers the first such panic, and the
+    /// end goes on to the session's drop. Both attaches, the default and a handled one.
+    #[test]
+    fn attaches_a_beat_took_behind_a_close_go_through_the_disposer_and_the_end_goes_on() {
+        let (engine, shared, _cancel, _progress, answers) = started_export();
+        let racer = engine.racer().unwrap();
+        let closer = close_begun(&engine);
+        let turn = PreviewTurn::InOrder;
+        racer.send(Message::preview_attach(maker_that_panics_as_it_goes(), turn)(oneshot::channel().0)).unwrap();
+        racer.send(Message::preview_attach_slot(maker_that_panics_as_it_goes(), turn)(oneshot::channel().0)).unwrap();
+        shared.open(1);
+        assert_eq!(recv(&answers), Err(CraftError::Cancelled));
+        assert_eq!(closer.join().unwrap(), Err(CraftError::internal(HANDED_IN_PANIC)), "the close's answer");
+        assert!(shared.dropped.load(Ordering::SeqCst), "the end stopped before the session's drop");
+    }
+
     /// A progress listener that fails is dropped and the export runs on: a panic out of the
     /// caller's callback is not allowed to stop the export or the engine (plan §16's edge case).
     #[test]
@@ -858,6 +1045,33 @@ mod tests {
         assert_eq!(recv(&answers), Ok(json!({ "done": POLLS })), "a failing listener stopped the export");
         assert_eq!(shared.polls.load(Ordering::SeqCst), usize::try_from(POLLS + 1).unwrap());
         assert_eq!(engine.request("echo", json!({ "n": 1 })), Ok(json!({ "n": 1 })), "the engine died with the listener");
+        engine.close().unwrap();
+    }
+
+    /// A listener that panics as it is let go, as the caller's code may, goes through the disposer once its
+    /// export is answered, whether the export ran or was cancelled before its turn: each keeps its answer,
+    /// and the engine answers on.
+    #[test]
+    fn a_listener_that_panics_as_it_is_let_go_leaves_its_export_its_answer() {
+        let (ran, waited) = (PanicsAsItGoes, PanicsAsItGoes);
+        let (engine, shared, _cancel, answers) = start_export(move |_, _, _| {
+            let _held = &ran;
+        });
+        let cancelled = CancelToken::new();
+        cancelled.cancel();
+        let call = ExportCall::message(
+            "export",
+            Value::Null,
+            move |_, _, _| {
+                let _held = &waited;
+            },
+            &cancelled,
+        );
+        let behind = engine.submit(call).unwrap();
+        shared.open(POLLS);
+        assert_eq!(recv(&answers), Ok(json!({ "done": POLLS })));
+        assert_eq!(recv(&behind), Err(CraftError::Cancelled));
+        assert_eq!(engine.request("echo", json!({ "n": 1 })), Ok(json!({ "n": 1 })), "the engine died with a listener");
         engine.close().unwrap();
     }
 

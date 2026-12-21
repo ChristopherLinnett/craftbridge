@@ -154,4 +154,146 @@ public class TemplatesCommands internal constructor(
             extra,
             "id" to id.jsonValue,
         )
+
+    public companion object {
+        /**
+         * New Project from Template. The same step as a call of this command makes: the same keys as the call, written the same way,
+         *  with no call made.
+         *
+         * The engine describes its parameters as: {id (templates.list) | path (.ectemplate), projectPath? (save the new project there;
+         *  embedded footage goes to `<stem> Footage/` next to it), footageDir?} → an untitled copy (embedded footage extracted:
+         *  `footage` lists the files)
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param id The key `id`: id (templates.list) | path (.ectemplate)
+         * @param path The key `path`: id (templates.list) | path (.ectemplate)
+         * @param projectPath The key `projectPath`: projectPath? (save the new project there; embedded footage goes to `<stem> Footage/`
+         *  next to it)
+         * @param footageDir The key `footageDir`: footageDir?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun createStep(
+            vararg namedOnly: NamedArguments,
+            id: JSONValue? = null,
+            path: JSONValue? = null,
+            projectPath: JSONValue? = null,
+            footageDir: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "templates.create",
+                extra,
+                "id" to id?.jsonValue,
+                "path" to path?.jsonValue,
+                "projectPath" to projectPath?.jsonValue,
+                "footageDir" to footageDir?.jsonValue,
+            )
+
+        /**
+         * Delete Template. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
+         *  made.
+         *
+         * The engine describes its parameters as: {id: user/<file>}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param id The key `id`: id: user/<file>
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun deleteStep(
+            vararg namedOnly: NamedArguments,
+            id: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "templates.delete",
+                extra,
+                "id" to id.jsonValue,
+            )
+
+        /**
+         * Project Templates. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {thumbnails?: bool} → [{id, name, description, category, builtin, width, height,
+         *  frameRate, duration, controls, thumbnail? (hex RGB 256×144)}]
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param thumbnails The key `thumbnails`: thumbnails?: bool
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun listStep(
+            vararg namedOnly: NamedArguments,
+            thumbnails: Boolean? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "templates.list",
+                extra,
+                "thumbnails" to thumbnails?.jsonValue,
+            )
+
+        /**
+         * Save as Template. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {name, description?, category?, overwrite?: bool (default true), embedFootage?: bool
+         *  (default true: the footage files go into the template), embedLimitMB? (default 256: footage beyond it stays linked, with a
+         *  warning)} → {id, path, embedded, embeddedBytes, linked: [{item, name, reason}], warning?}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param name The key `name`: name
+         * @param description The key `description`: description?
+         * @param category The key `category`: category?
+         * @param overwrite The key `overwrite`: overwrite?: bool (default true)
+         * @param embedFootage The key `embedFootage`: embedFootage?: bool (default true: the footage files go into the template)
+         * @param embedLimitMB The key `embedLimitMB`: embedLimitMB? (default 256: footage beyond it stays linked, with a warning)
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun saveAsStep(
+            vararg namedOnly: NamedArguments,
+            name: JSONValue,
+            description: JSONValue? = null,
+            category: JSONValue? = null,
+            overwrite: Boolean? = null,
+            embedFootage: Boolean? = null,
+            embedLimitMB: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "templates.saveAs",
+                extra,
+                "name" to name.jsonValue,
+                "description" to description?.jsonValue,
+                "category" to category?.jsonValue,
+                "overwrite" to overwrite?.jsonValue,
+                "embedFootage" to embedFootage?.jsonValue,
+                "embedLimitMB" to embedLimitMB?.jsonValue,
+            )
+
+        /**
+         * Template Thumbnail. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {id} → {id, width, height, rgb (hex)}
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param id The key `id`: id
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun thumbnailStep(
+            vararg namedOnly: NamedArguments,
+            id: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "templates.thumbnail",
+                extra,
+                "id" to id.jsonValue,
+            )
+    }
 }

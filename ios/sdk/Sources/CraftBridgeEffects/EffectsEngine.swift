@@ -7,13 +7,16 @@ import CraftBridgeFFI
 public final class EffectsEngine: Sendable {
     /// The engine as the UniFFI bindings hand it. Every call of this API is one call on it: the requests
     /// below go through ``requestJSON(_:params:)`` (``request(_:_:)`` is built on it), an export through
-    /// ``ExportJob``, a frame and an MCP line through the bindings' own calls. Named `handle` because the
-    /// generated namespaces take `engine`.
+    /// ``ExportJob``, a frame, an MCP line and a task listener through the bindings' own calls. Named `handle`
+    /// because the generated namespaces take `engine`.
     let handle: Engine
 
-    /// The layer the engine previews into, attached only when the engine does not hold it already:
-    /// ``preview(_:into:at:)`` goes through it.
+    /// The owner of the engine's one preview slot, which every preview attaches its layer or buffer through.
     let previewTarget: PreviewTarget
+
+    /// The previews of this engine, each attaching its layer or buffer and presenting its frame as one step, and the
+    /// ending of the preview, which gives the surface up between two previews and never inside one.
+    let previewTurns = Turns()
 
     /// What the engine does with the GPU and with a running export when the app leaves the foreground:
     /// the policy ``start(folders:gpu:background:)`` was given, applied for as long as the engine lives.
@@ -31,7 +34,7 @@ public final class EffectsEngine: Sendable {
         handle = engine
         let target = previewTarget ?? PreviewTarget(engine: engine)
         self.previewTarget = target
-        background = BackgroundController(engine: engine, policy: policy, preview: target, host: host)
+        background = BackgroundController(policy: policy, preview: target, host: host)
     }
 
     /// Sends one request of the engine's method table, such as `"exec"`, and returns its reply: the generic
@@ -99,6 +102,15 @@ public final class EffectsEngine: Sendable {
     ///   down.
     public func frameJSON(params: String, format: PixelFormat) async throws -> FrameBytes {
         try await handle.frame(params: params, format: format)
+    }
+
+    /// Hands `handler` each event of the app's background work from now on, each task that lands and tasks it may
+    /// have missed, in place of the handler handed so far; `nil` hands them to nobody. What lands, and when and
+    /// how the handler hears it, is the iOS guide's "Background tasks".
+    ///
+    /// - Throws: ``CraftError/Internal(detail:)`` once the engine has been shut down.
+    public func listenForTasks(_ handler: TaskHandler?) async throws {
+        try await handle.listenForTasks(listener: handler.map(ClosureTaskListener.init))
     }
 
     /// Runs the command `id` with the keys the caller typed in `params` over the untyped ones in `extra`,

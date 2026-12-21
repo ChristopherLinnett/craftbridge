@@ -44,4 +44,37 @@ public class TimelineCommands internal constructor(
             "mask" to mask.jsonValue,
             "projectEpoch" to projectEpoch.jsonValue,
         )
+
+    public companion object {
+        /**
+         * Reveal Created Mask. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {comp, layer, mask, projectEpoch} — engine-supplied creation identity
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: comp
+         * @param layer The key `layer`: layer
+         * @param mask The key `mask`: mask
+         * @param projectEpoch The key `projectEpoch`: projectEpoch
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun revealMaskStep(
+            vararg namedOnly: NamedArguments,
+            comp: JSONValue,
+            layer: JSONValue,
+            mask: JSONValue,
+            projectEpoch: JSONValue,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "timeline.revealMask",
+                extra,
+                "comp" to comp.jsonValue,
+                "layer" to layer.jsonValue,
+                "mask" to mask.jsonValue,
+                "projectEpoch" to projectEpoch.jsonValue,
+            )
+    }
 }

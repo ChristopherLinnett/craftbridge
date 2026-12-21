@@ -43,7 +43,8 @@ internal class Case(
 private fun cases(context: Context): List<Case> {
     val checks =
         folderChecks + engineChecks + wordsChecks + hardwareDecodingChecks + fp16FloorChecks + exportPoolChecks + frameChecks +
-            previewChecks + apiChecks + typedCallChecks + boundarySmokeChecks + cancelRaceChecks + selectionChecks + corpusModelChecks +
+            previewChecks + previewTurnChecks + apiChecks + typedCallChecks + boundarySmokeChecks + cancelRaceChecks + selectionChecks +
+            corpusModelChecks +
             scenarioRunnerChecks + conformanceChecks(context) + plugInPolicyChecks + memoryGuardChecks +
             nativeReplyChecks + failedExportChecks + baselineChecks
     return checks + scenarioCountCheck(checks)

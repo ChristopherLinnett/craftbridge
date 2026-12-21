@@ -17,6 +17,7 @@
 
 use crate::model::Command;
 use crate::types::KeyType;
+use serde::{Deserialize, Serialize};
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -32,6 +33,22 @@ pub(crate) const THROWS_DOC: &str = "Whatever the engine refuses the call with."
 /// same for every enum key: a value is its word, so a word the engine adds later is a value all the same.
 pub(crate) const WORD_DOC: &str = "The word the engine takes for this value.";
 pub(crate) const FROM_WORD_DOC: &str = "The value of a word, one listed here or one the engine added since; the engine checks it.";
+
+/// What names a command's step: its method's name and this, `newTextStep`.
+pub(crate) const STEP_SUFFIX: &str = "Step";
+
+/// The type the SDKs define for a step of `run` or `engine.batch`, under one name in both languages.
+pub(crate) const STEP_TYPE: &str = "RunStep";
+
+/// What documents a step, the same for every command: its keys are its call's, and it makes no call.
+pub(crate) const STEP_DOC: &str = "The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.";
+
+/// What documents the step a method returns: where it goes, which is the list `run` takes, and the batch
+/// command's as well unless the batch refuses a step of the command ([`Method::in_batch`]), as it refuses a
+/// batch inside it when it reaches that step.
+pub(crate) const STEP_RETURNS_DOC: &str = "The step, to put in the list `run` or `engine.batch` takes.";
+pub(crate) const RUN_ONLY_STEP_RETURNS_DOC: &str =
+    "The step, to put in the list `run` takes: `engine.batch` refuses this command as a step when it reaches it.";
 
 /// What a namespace's type is named: its path in upper camel case and this, `LayerMaskCommands`.
 const TYPE_SUFFIX: &str = "Commands";
@@ -94,6 +111,11 @@ pub(crate) struct Method {
     pub(crate) id: String,
     /// The method's name, in lower camel case: `motionBlur`.
     pub(crate) name: String,
+    /// The name of its step constructor, in lower camel case: `motionBlurStep`.
+    pub(crate) step: String,
+    /// Whether the engine's batch takes the step, as the surface's `refusedInBatch` words it: a step it
+    /// refuses goes in `run` alone, which its documentation says.
+    pub(crate) in_batch: bool,
     /// The first sentence of its documentation: the registry's label.
     pub(crate) summary: String,
     /// The rest of its documentation: the registry's `params` text, on one line.
@@ -104,6 +126,18 @@ pub(crate) struct Method {
     /// in another language can say which commands the engine journals without reading the registry.
     pub(crate) journal: bool,
     pub(crate) params: Vec<Param>,
+}
+
+impl Method {
+    /// The first sentence of the step's documentation: the method's, and what a step is.
+    pub(crate) fn step_summary(&self) -> String {
+        format!("{} {STEP_DOC}", self.summary)
+    }
+
+    /// What the step's documentation says it returns, and so where it goes.
+    pub(crate) fn step_returns_doc(&self) -> &'static str {
+        if self.in_batch { STEP_RETURNS_DOC } else { RUN_ONLY_STEP_RETURNS_DOC }
+    }
 }
 
 /// One key of a command.
@@ -196,9 +230,10 @@ fn namespace_of(path: &[&str]) -> Result<Namespace, String> {
 fn method_of(command: &Command, last: &str, namespace: &str) -> Result<Method, String> {
     // Read whole, so a field the surface gains stops this build until the facade says what it does with
     // it, as the diff must; `journal` changes nothing a call is typed by — the emitters write nothing of
-    // it, and only the facade model repeats it as the surface words it — and the refusal marks were read
-    // by `plan`, which makes no method of a command they keep from apps.
-    let Command { id, label, params, journal, refused_under_confinement: _, withheld_by_plugin: _, keys } = command;
+    // it, and only the facade model repeats it as the surface words it — the refusal marks were read by
+    // `plan`, which makes no method of a command they keep from apps, and the batch's refusal of a step
+    // says where the step goes.
+    let Command { id, label, params, journal, refused_under_confinement: _, withheld_by_plugin: _, refused_in_batch, keys } = command;
     let name = member_name(last, namespace).map_err(|error| format!("command `{id}`: {error}"))?;
     let typed = keys.iter().map(|key| param_of(id, &name, key)).collect::<Result<Vec<_>, _>>()?;
     let mut seen = BTreeSet::new();
@@ -209,6 +244,8 @@ fn method_of(command: &Command, last: &str, namespace: &str) -> Result<Method, S
     }
     Ok(Method {
         id: id.clone(),
+        step: format!("{name}{STEP_SUFFIX}"),
+        in_batch: !refused_in_batch,
         name,
         summary: format!("{}.", one_line(label).trim_end_matches('.')),
         detail: format!("The engine describes its parameters as: {}", one_line(params)),
@@ -269,7 +306,13 @@ fn check_names(namespaces: &[Namespace]) -> Result<(), String> {
         }
     }
     for namespace in namespaces {
-        let methods: Vec<(&str, String)> = namespace.methods.iter().map(|method| (method.name.as_str(), format!("command `{}`", method.id))).collect();
+        let methods: Vec<(&str, String)> = namespace
+            .methods
+            .iter()
+            .flat_map(|method| {
+                [(method.name.as_str(), format!("command `{}`", method.id)), (method.step.as_str(), format!("the step of command `{}`", method.id))]
+            })
+            .collect();
         let enums = namespace.enums.iter().map(|each| (each.name.as_str(), format!("the enum of `{}` key `{}`", each.id, each.key))).collect();
         for members in [methods, enums] {
             first_clash(members).map_or(Ok(()), |(name, one, other)| Err(format!("{one} and {other} take the same name `{name}` in `{}`", namespace.path)))?;
@@ -371,6 +414,194 @@ pub(crate) fn sdk_type(key_type: &KeyType) -> Option<&'static str> {
     }
 }
 
+/// A kind of item a command's reference key can name, the words the facade model writes it with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum ItemKind {
+    Composition,
+    Layer,
+    Tracker,
+    Effect,
+    Mask,
+}
+
+impl ItemKind {
+    /// Every kind, in the order each form's readings stand in; only the tests weigh that order.
+    #[cfg(test)]
+    pub(crate) const EVERY: [ItemKind; 5] = [ItemKind::Composition, ItemKind::Layer, ItemKind::Tracker, ItemKind::Effect, ItemKind::Mask];
+}
+
+/// What the engine first takes a reference of one form to be, for one kind of item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Reads {
+    /// The item's id; a tracker's, effect's or mask's is its uid.
+    Id,
+    /// The item's place, counted from 1.
+    Place,
+    /// The item's name, when the text is none of the forms in [`shadows_of_name`] for the kind.
+    Name,
+    /// An effect's name, or the match name of the effect it is an instance of.
+    NameOrMatchName,
+}
+
+/// What the engine takes a reference to be when no item answers to its first reading.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Otherwise {
+    /// A number is the place it spells.
+    Place,
+    /// A name of all digits, and only that, is the number it spells, read by the number form's reading.
+    Number,
+}
+
+/// How the engine reads one form of reference for one kind of item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct Reading {
+    pub item: ItemKind,
+    pub reads: Reads,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub otherwise: Option<Otherwise>,
+}
+
+/// A form whose text the engine reads before it looks for a name, so a name that has that spelling names
+/// nothing: a `#` and digits is a place, an `@` and digits is an id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Shadow {
+    Place,
+    Id,
+}
+
+/// The forms the engine reads before a name for `item`, which the name form's reading records: those of
+/// the place and the id forms that read that kind as a place or as an id. Taken from the table's own
+/// readings of those forms, so what a kind reads first is written once.
+pub(crate) fn shadows_of_name(item: ItemKind) -> Vec<Shadow> {
+    [("place", Reads::Place, Shadow::Place), ("id", Reads::Id, Shadow::Id)]
+        .into_iter()
+        .filter(|(word, reads, _)| {
+            REFERENCE_FORMS
+                .iter()
+                .filter(|form| form.word == *word)
+                .flat_map(|form| form.readings.iter())
+                .any(|reading| reading.item == item && reading.reads == *reads)
+        })
+        .map(|(_, _, shadow)| shadow)
+        .collect()
+}
+
+/// The JSON type a reference is written in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) enum Shape {
+    Number,
+    String,
+}
+
+/// One way to write a form: the JSON type it takes and how its text or number is made.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+pub(crate) struct Writing {
+    pub shape: Shape,
+    pub text: &'static str,
+}
+
+/// One form of an item reference (the type [`sdk_type`] names `ItemReference`), as the engine reads it:
+/// how it is written, and its reading for each kind of item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct ReferenceForm {
+    pub word: &'static str,
+    pub doc: &'static str,
+    pub writings: &'static [Writing],
+    pub readings: [Reading; 5],
+}
+
+const fn reading(item: ItemKind, reads: Reads, otherwise: Option<Otherwise>) -> Reading {
+    Reading { item, reads, otherwise }
+}
+
+/// The EffectCraft commit [`REFERENCE_FORMS`] were read at. The table describes this engine and no other, since
+/// a resolver changes between revisions (one earlier revision reads `@` and digits as a layer's name): the
+/// facade model refuses a surface of another pin, and a pin that moves is a reason to read the resolvers
+/// again and write the new commit here.
+pub(crate) const REFERENCE_FORMS_PIN: &str = "c466af1130f08336da8545949154e0c1af0bbfb6";
+
+/// The forms of an item reference and what the pinned engine reads each as, from its resolvers: a
+/// composition by `comp_id` (`cmd/params.rs`), a layer by `resolve_layer` (the same file), a tracker by
+/// `current` (`cmd/track.rs`), an effect by `find_fx` (`cmd/effect.rs`) and a mask by `mask_index`
+/// (`cmd/mask.rs`), all in the `effectcraft-engine` crate. A number is an id first for every kind and
+/// falls to a place for all but a composition; a `#n` text is a place for a layer and a tracker only, and
+/// for the others is a name, which nothing answers to. What follows the `#` is parsed as an unsigned
+/// integer (`resolve_layer` in `cmd/params.rs`, `current` in `cmd/track.rs`), so an optional `+` and leading
+/// zeros are read as the place; what follows the `@` must be digits (`id_ref` in `cmd/params.rs`). A name
+/// falls to the number it spells, when all of its characters are digits, for a composition and a layer only. The id form, `@` and digits, is read by
+/// `id_ref` (`cmd/params.rs`) for a layer, an effect (`find_fx`) and a mask (`mask_index`) as that id and
+/// no other, never as a place or a name, so a stale id is refused; a composition (`comp_id`) and a tracker
+/// (`current`) have no such form, and read the text as a name, which nothing answers to.
+pub(crate) const REFERENCE_FORMS: [ReferenceForm; 4] = [
+    ReferenceForm {
+        word: "number",
+        doc: "An item's id as a JSON number: a composition's or a layer's id, or the uid of a tracker, an effect or a mask.",
+        writings: &[Writing { shape: Shape::Number, text: "the id" }],
+        readings: [
+            reading(ItemKind::Composition, Reads::Id, None),
+            reading(ItemKind::Layer, Reads::Id, Some(Otherwise::Place)),
+            reading(ItemKind::Tracker, Reads::Id, Some(Otherwise::Place)),
+            reading(ItemKind::Effect, Reads::Id, Some(Otherwise::Place)),
+            reading(ItemKind::Mask, Reads::Id, Some(Otherwise::Place)),
+        ],
+    },
+    ReferenceForm {
+        word: "place",
+        doc: "An item's place, counted from 1: a layer's from the top of its composition, a tracker's, an effect's or a mask's in the order its layer holds them.",
+        writings: &[
+            Writing { shape: Shape::String, text: "\"#\" followed by the place" },
+            Writing {
+                shape: Shape::Number,
+                text: "the place alone, which the number form reads as an id first, so it is the place only where no item has that id",
+            },
+            Writing {
+                shape: Shape::String,
+                text: "\"#\", an optional \"+\" and the place with leading zeros, which the engine reads as it reads \"#\" and the place (\"#+2\" and \"#02\" are place 2), for the kinds that read \"#\" and a place at all",
+            },
+        ],
+        readings: [
+            reading(ItemKind::Composition, Reads::Name, None),
+            reading(ItemKind::Layer, Reads::Place, None),
+            reading(ItemKind::Tracker, Reads::Place, None),
+            reading(ItemKind::Effect, Reads::NameOrMatchName, None),
+            reading(ItemKind::Mask, Reads::Name, None),
+        ],
+    },
+    ReferenceForm {
+        word: "name",
+        doc: "An item's name. A name that is one of the ways to write the place form or the id form is read as that form first by the kinds whose reading lists it in `shadowedBy`, so it names nothing for them.",
+        writings: &[Writing { shape: Shape::String, text: "the name's text" }],
+        readings: [
+            reading(ItemKind::Composition, Reads::Name, Some(Otherwise::Number)),
+            reading(ItemKind::Layer, Reads::Name, Some(Otherwise::Number)),
+            reading(ItemKind::Tracker, Reads::Name, None),
+            reading(ItemKind::Effect, Reads::NameOrMatchName, None),
+            reading(ItemKind::Mask, Reads::Name, None),
+        ],
+    },
+    ReferenceForm {
+        word: "id",
+        doc: "An item's id alone, never a place or a name: a stale id is refused instead of landing on the item now at its place. Only a layer, an effect and a mask read it; a composition and a tracker read the text as a name.",
+        writings: &[
+            Writing { shape: Shape::String, text: "\"@\" followed by the id" },
+            Writing { shape: Shape::String, text: "\"@\" followed by the id with leading zeros (\"@02\" is id 2), digits only: the engine reads no sign" },
+        ],
+        readings: [
+            reading(ItemKind::Composition, Reads::Name, None),
+            reading(ItemKind::Layer, Reads::Id, None),
+            reading(ItemKind::Tracker, Reads::Name, None),
+            reading(ItemKind::Effect, Reads::Id, None),
+            reading(ItemKind::Mask, Reads::Id, None),
+        ],
+    },
+];
+
 /// The type a key is passed as, in whichever language asks: the SDK's own type where it defines one
 /// ([`sdk_type`]), an enum key's own type, whose name is the same in both, and otherwise the language's
 /// boolean, number or string. Swift and Kotlin spell the number `Double` and the string `String` alike,
@@ -429,13 +660,15 @@ pub(crate) fn assert_facade_names_are_refused(check: fn(&[Namespace]) -> Result<
     assert!(error.contains("`EffectsEngine`"), "{error}");
     let error = refusal(check, &[Command::of("a.jSON", "J", vec![Key::of("value", false, kind.clone())])]);
     assert!(error.contains("`JSONValue`"), "{error}");
-    let error = refusal(check, &[Command::of("a.craft", "C", vec![Key::of("color", false, kind)])]);
+    let error = refusal(check, &[Command::of("a.craft", "C", vec![Key::of("color", false, kind.clone())])]);
     assert!(error.contains("`CraftColor`"), "{error}");
+    let error = refusal(check, &[Command::of("a.run", "R", vec![Key::of("step", false, kind)])]);
+    assert!(error.contains("`RunStep`"), "{error}");
 }
 
 /// Test-only: the pin's promise proved against a renderer: one file per namespace, one call per
 /// command an app can call (`call_marker` is the language's spelling of a method), and each such
-/// command's id written on exactly one id line, which both layouts indent alike, while the id of a
+/// command's id written on exactly two id lines, the call's and its step's, which both layouts indent alike or deeper, while the id of a
 /// command no app can call is written on none. The rendered files come back for a test to weigh
 /// whatever else its language bans.
 #[cfg(test)]
@@ -449,7 +682,7 @@ pub(crate) fn assert_pin_emitted_once(render: fn(&[Namespace]) -> Vec<(String, S
     for command in &commands {
         let needle = format!("            \"{}\",\n", command.id);
         let lines = emitted.iter().map(|(_, text)| text.matches(&needle).count()).sum::<usize>();
-        assert_eq!(lines, usize::from(command.callable()), "{} is callable: {}", command.id, command.callable());
+        assert_eq!(lines, 2 * usize::from(command.callable()), "{} is callable: {}", command.id, command.callable());
     }
     emitted
 }
@@ -498,6 +731,17 @@ mod tests {
         assert_eq!(sentences.len(), 7, "every kind of sentence is read: {sentences:?}");
         for sentence in sentences {
             assert!(!sentence.contains(['\n', '\r']), "{sentence:?}");
+        }
+    }
+
+    /// Every form reads every kind of item, once and in the one order, and writes in at least one way: a
+    /// reader of the model finds a reading for any pair, never a gap it would have to fill in.
+    #[test]
+    fn every_form_of_reference_has_a_way_to_write_it_and_one_reading_for_each_kind_of_item() {
+        assert_eq!(REFERENCE_FORMS.iter().map(|form| form.word).collect::<Vec<_>>(), ["number", "place", "name", "id"]);
+        for form in REFERENCE_FORMS {
+            assert_eq!(form.readings.map(|reading| reading.item), ItemKind::EVERY, "{}", form.word);
+            assert!(!form.writings.is_empty() && !form.doc.is_empty(), "{}", form.word);
         }
     }
 
@@ -684,6 +928,17 @@ mod tests {
         assert!(
             property.contains("`view.3d`") && property.contains("`view.view3d`") && property.contains("`view3d`") && property.contains("`view`"),
             "{property}"
+        );
+    }
+
+    #[test]
+    fn a_command_has_a_step_named_after_it_and_no_other_member_may_take_that_name() {
+        let namespaces = plan(&[command("layer.newText", vec![])]).unwrap();
+        assert_eq!(namespaces.first().unwrap().methods.first().unwrap().step, "newTextStep");
+        let error = plan(&[command("layer.newText", vec![]), command("layer.newTextStep", vec![])]).err().unwrap_or_default();
+        assert!(
+            error.contains("the step of command `layer.newText`") && error.contains("command `layer.newTextStep`") && error.contains("`newTextStep`"),
+            "{error}"
         );
     }
 

@@ -59,12 +59,29 @@ final class FakeEngine: Engine, @unchecked Sendable {
     var frameReply = FrameBytes(width: 2, height: 2, format: .png, data: Data())
     /// The line an MCP call answers.
     var mcpReply: String?
-    /// What the engine reports of holding a preview surface.
-    var holdsPreview = false
+    /// What the engine reports of holding a preview surface: nil when it cannot answer, as a closed engine cannot.
+    var holdsPreview: Bool? = false
+    /// The turn each preview call took, in the order the calls reached the engine.
+    var turns: [PreviewTurn] = []
+    /// What a preview call that does not wait is answered while the engine runs a long job, as the engine answers
+    /// it: none while no job runs.
+    var busy: CraftError?
+    /// What a present that asks what became of its frame answers, read when the present reaches the engine. A
+    /// plain present reads it too and drops the answer, so a test that watches the moment a present arrives
+    /// watches both.
+    var presentedAnswer: @Sendable () async -> Presented = { .shown }
+    /// What an ending of the preview does once it has reached the engine and been recorded as `detachPreview`.
+    var ended: @Sendable () async -> Void = {}
     /// What a GPU suspend and resume throw, when a test sets it.
     var gpuRefusal: CraftError?
     /// What a GPU resume answers: nil is a device back, a note is the CPU's reason.
     var resumeNote: String?
+    /// Whether the engine holds a GPU device to preview on: a suspension gives it up, and a resume that answers no
+    /// note brings it back.
+    private(set) var hasDevice = true
+    /// What a GPU resume waits for once it has reached the engine and been recorded, as a resume waits behind a long
+    /// job in the engine's queue: nothing unless the test says.
+    var resuming: @Sendable () async -> Void = {}
 
     init(recording asked: Requests = Requests()) {
         self.asked = asked
@@ -100,12 +117,43 @@ final class FakeEngine: Engine, @unchecked Sendable {
         return frameReply
     }
 
-    override func present(params: String) async throws {
-        await asked.record("present", try JSONValue(jsonText: params))
+    override func presentWithTurn(params: String, turn: PreviewTurn) async throws {
+        try takes(turn)
+        try previewsOnADevice()
+        await asked.record("present", await asked.read(params))
+        _ = await presentedAnswer()
     }
 
-    override func hasPreviewSurface() async throws -> Bool {
-        holdsPreview
+    override func presentShownWithTurn(params: String, turn: PreviewTurn) async throws -> Presented {
+        try takes(turn)
+        try previewsOnADevice()
+        await asked.record("present_shown", await asked.read(params))
+        return await presentedAnswer()
+    }
+
+    override func hasPreviewSurfaceWithTurn(turn: PreviewTurn) async throws -> Bool {
+        try takes(turn)
+        guard let holdsPreview else { throw CraftError.Internal(detail: "the engine is closed") }
+        return holdsPreview
+    }
+
+    override func detachPreviewWithTurn(turn: PreviewTurn) async throws {
+        try takes(turn)
+        await asked.record("detachPreview", .null)
+        holdsPreview = false
+        await ended()
+    }
+
+    /// Refuses a preview call with no device to preview on, in the engine's words, as the engine refuses an attach
+    /// and a present: what a test's stand-in for the engine's attach calls too.
+    func previewsOnADevice() throws {
+        if !hasDevice { throw CraftError.Gpu(detail: "there is no device to preview on") }
+    }
+
+    /// Records the turn a preview call took, and refuses one that does not wait while a job runs.
+    private func takes(_ turn: PreviewTurn) throws {
+        turns.append(turn)
+        if turn == .unlessBusy, let busy { throw busy }
     }
 
     override func mcp(line: String) async throws -> String? {
@@ -116,11 +164,16 @@ final class FakeEngine: Engine, @unchecked Sendable {
     override func suspendGpu() async throws {
         await asked.record("suspendGpu", .null)
         if let refusal = gpuRefusal { throw refusal }
+        // The engine's surface goes with its device.
+        holdsPreview = false
+        hasDevice = false
     }
 
     override func resumeGpu() async throws -> String? {
         await asked.record("resumeGpu", .null)
+        await resuming()
         if let refusal = gpuRefusal { throw refusal }
+        hasDevice = resumeNote == nil
         return resumeNote
     }
 }
@@ -393,11 +446,19 @@ extension Engine {
 
     /// A comp `name` of `width` by `height` that is transparent but for one solid of `color` at `opacity` per
     /// cent: every pixel the solid covers is translucent, so a frame of it differs as a straight frame and
-    /// as a premultiplied one.
-    func veil(_ name: String, width: Int, height: Int, color: String, opacity: Int) async throws {
+    /// as a premultiplied one. The solid covers the comp, or, given its `solid` size, the comp's middle, with
+    /// the pixels around it clear.
+    func veil(
+        _ name: String, width: Int, height: Int, color: String, opacity: Int, solid: (width: Int, height: Int)? = nil
+    ) async throws {
+        var layer: [String: JSONValue] = ["comp": .string(name), "name": "Veil", "color": .string(color)]
+        if let solid {
+            layer["width"] = .number(Double(solid.width))
+            layer["height"] = .number(Double(solid.height))
+        }
         try await exec([
             ("comp.new", ["name": .string(name), "width": .number(Double(width)), "height": .number(Double(height))]),
-            ("layer.newSolid", ["comp": .string(name), "name": "Veil", "color": .string(color)]),
+            ("layer.newSolid", .object(layer)),
             (
                 "prop.set",
                 [

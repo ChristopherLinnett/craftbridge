@@ -74,6 +74,9 @@ private final class Calls {
 /// the count the export checks on both sides use.
 private let smokeFrames = 300
 
+/// What the smoke engine, which renders on the CPU, answers a preview: it has no device to preview on.
+private let noDevice = CraftError.Gpu(detail: "there is no device to preview on")
+
 @Suite(Removing(name: smokeFoldersName), .timeLimit(.minutes(10)))
 struct BoundarySmokeTests {
     @Test func smokeChecksCallEveryCallableOfTheBoundaryAsTheLibrarysOwnMetadataListsThem() async throws {
@@ -166,23 +169,29 @@ struct BoundarySmokeTests {
         )
         #expect(frame.data.count == 64 * 36 * 4, "the frame's bytes are not one RGBA pixel each: \(frame.data.count)")
 
-        // The preview, from an engine holding nothing: the engine's own answer is no surface, and
-        // detaching nothing is fine. iOS has no Android window, so every window call answers so.
+        // The preview, from an engine on the CPU holding nothing: the engine's own answer is that it has no
+        // device to preview on, and detaching nothing is fine. iOS has no Android window, so every window
+        // call answers so.
         let holding = try await calls.made("Engine.has_preview_surface") { try await engine.hasPreviewSurface() }
         #expect(!holding, "a fresh engine answered that it previews")
         try await calls.made("Engine.detach_preview") { try await engine.detachPreview() }
         await #expect(
-            throws: CraftError.Gpu(detail: "no surface"),
-            "a present with nothing attached was not answered the core's Gpu \"no surface\""
+            throws: noDevice,
+            "a present with no device was not answered the core's Gpu that says so"
         ) {
             try await calls.made("Engine.present") { try await engine.present(params: "{}") }
         }
         await #expect(
-            throws: CraftError.Gpu(detail: "no surface"),
-            "the present that asked what became of its frame was not answered the core's Gpu \"no surface\""
+            throws: noDevice,
+            "the present that asked what became of its frame was not answered the core's Gpu that says so"
         ) {
             try await calls.made("Engine.present_shown") { try await engine.presentShown(params: "{}") }
         }
+        // The reason the core reads in that refusal, which `CraftError.gpuRefusal` answers.
+        let reason = await calls.made("craft_error_gpu_refusal") {
+            craftErrorGpuRefusal(error: noDevice)
+        }
+        #expect(reason == .noDevice, "the core read a present with no device as \(String(describing: reason))")
         let noWindow = "this platform has no Android window to preview on"
         await #expect(throws: CraftError.Unsupported(detail: noWindow)) {
             try await calls.made("Engine.attach_window") { try await engine.attachWindow(id: 999_999) }
@@ -200,6 +209,78 @@ struct BoundarySmokeTests {
         // not a surface — the engine never gets as far as asking the GPU for one.
         await #expect(throws: CraftError.InvalidParams(detail: "that pointer names no layer")) {
             try await calls.made("attach_metal_layer") { try await attachMetalLayer(engine: engine, layer: 0) }
+        }
+        // So is the pixel buffer's, refused the same way before the engine is asked.
+        await #expect(throws: CraftError.InvalidParams(detail: "that pointer names no pixel buffer")) {
+            try await calls.made("attach_pixel_buffer") { try await attachPixelBuffer(engine: engine, buffer: 0) }
+        }
+        // Each preview call that does not wait, with no job running, answers as the call that waits.
+        let holdsUnlessBusy = try await calls.made("Engine.has_preview_surface_with_turn") {
+            try await engine.hasPreviewSurfaceWithTurn(turn: .unlessBusy)
+        }
+        #expect(!holdsUnlessBusy, "a fresh engine answered that it previews")
+        try await calls.made("Engine.detach_preview_with_turn") {
+            try await engine.detachPreviewWithTurn(turn: .unlessBusy)
+        }
+        await #expect(throws: noDevice) {
+            try await calls.made("Engine.present_with_turn") {
+                try await engine.presentWithTurn(params: "{}", turn: .unlessBusy)
+            }
+        }
+        await #expect(throws: noDevice) {
+            _ = try await calls.made("Engine.present_shown_with_turn") {
+                try await engine.presentShownWithTurn(params: "{}", turn: .unlessBusy)
+            }
+        }
+        await #expect(throws: CraftError.Unsupported(detail: noWindow)) {
+            try await calls.made("Engine.attach_window_with_turn") {
+                try await engine.attachWindowWithTurn(id: 999_999, alpha: .opaque, turn: .unlessBusy)
+            }
+        }
+        await #expect(throws: CraftError.InvalidParams(detail: "that pointer names no layer")) {
+            try await calls.made("attach_metal_layer_with_turn") {
+                try await attachMetalLayerWithTurn(engine: engine, layer: 0, turn: .unlessBusy)
+            }
+        }
+        await #expect(throws: CraftError.InvalidParams(detail: "that pointer names no pixel buffer")) {
+            try await calls.made("attach_pixel_buffer_with_turn") {
+                try await attachPixelBufferWithTurn(engine: engine, buffer: 0, turn: .unlessBusy)
+            }
+        }
+
+        // The handled calls. Each attach into a slot of its own is refused as its default form is, and a handle
+        // no engine of this process gave out is refused by each call that names one before it reaches a slot.
+        await #expect(throws: CraftError.Unsupported(detail: noWindow)) {
+            _ = try await calls.made("Engine.attach_window_slot") {
+                try await engine.attachWindowSlot(id: 999_999, alpha: .opaque, turn: .inOrder)
+            }
+        }
+        await #expect(throws: CraftError.InvalidParams(detail: "that pointer names no layer")) {
+            _ = try await calls.made("attach_metal_layer_slot") {
+                try await attachMetalLayerSlot(engine: engine, layer: 0, turn: .inOrder)
+            }
+        }
+        await #expect(throws: CraftError.InvalidParams(detail: "that pointer names no pixel buffer")) {
+            _ = try await calls.made("attach_pixel_buffer_slot") {
+                try await attachPixelBufferSlot(engine: engine, buffer: 0, turn: .inOrder)
+            }
+        }
+        let foreign = PreviewHandle(engine: .max, slot: 0)
+        let anotherEngine = CraftError.InvalidParams(detail: "the preview handle names a slot of another engine")
+        await #expect(throws: anotherEngine) {
+            _ = try await calls.made("Engine.present_into") {
+                try await engine.presentInto(handle: foreign, params: "{}", turn: .inOrder)
+            }
+        }
+        await #expect(throws: anotherEngine) {
+            try await calls.made("Engine.detach_preview_slot") {
+                try await engine.detachPreviewSlot(handle: foreign, turn: .inOrder)
+            }
+        }
+        await #expect(throws: anotherEngine) {
+            _ = try await calls.made("Engine.holds_preview_slot") {
+                try await engine.holdsPreviewSlot(handle: foreign, turn: .inOrder)
+            }
         }
 
         // The GPU: an engine started for the CPU suspends and resumes, and the resume answers the
@@ -228,6 +309,29 @@ struct BoundarySmokeTests {
         } else {
             Issue.record("the MCP tools/list answered no list of tools: \(answered)")
         }
+
+        // A background import lands with no call: the handler the SDK hands the engine hears its one record,
+        // and the project lists the file. The listener is the library's to call: what it heard is its record.
+        let photo = URL(filePath: folders.cache).appending(path: "swift-landed.png")
+        try picture(.red, to: photo)
+        let (events, told) = AsyncStream.makeStream(of: TaskEvent.self)
+        try await calls.made("Engine.listen_for_tasks") { try await sdk.listenForTasks { told.yield($0) } }
+        let importing = """
+            {"command":"file.import","params":{"background":true,"paths":["\(photo.path(percentEncoded: false))"]}}
+            """
+        let started = try JSONValue(jsonText: try await engine.request(method: "exec", params: importing))
+        var heard = events.makeAsyncIterator()
+        let event = try #require(await heard.next(), "the background import was never told")
+        calls.heard("TaskListener.told")
+        let landed: String? = if case .landed(let record) = event { record } else { nil }
+        let record = try JSONValue(jsonText: try #require(landed, "the background import was told as \(event)"))
+        #expect(
+            record.value(at: "/id") == started.value(at: "/job") && record.value(at: "/status") == "done",
+            "the background import's record: \(record)")
+        let project = try await engine.mcp(
+            line: #"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_project","arguments":{}}}"#)
+        #expect(project?.contains("swift-landed.png") == true, "get_project does not list the file the import landed")
+        try await sdk.listenForTasks(nil)
 
         // The export, with its listener and its token. The core reports on its beat, every progress
         // interval, while there is work: a report before the render has counted its frames says none of
