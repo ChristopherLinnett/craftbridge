@@ -125,6 +125,10 @@ pub(crate) struct Method {
     /// journalled. No emitter types anything from it; the facade model writes it, so a facade generated
     /// in another language can say which commands the engine journals without reading the registry.
     pub(crate) journal: bool,
+    /// Whether the command acts in the active composition whatever `comp` names, as the surface's
+    /// `ignoresComp` words it. As with `journal`, no emitter types anything from it, and the facade model
+    /// writes it.
+    pub(crate) ignores_comp: bool,
     pub(crate) params: Vec<Param>,
 }
 
@@ -229,11 +233,11 @@ fn namespace_of(path: &[&str]) -> Result<Namespace, String> {
 
 fn method_of(command: &Command, last: &str, namespace: &str) -> Result<Method, String> {
     // Read whole, so a field the surface gains stops this build until the facade says what it does with
-    // it, as the diff must; `journal` changes nothing a call is typed by — the emitters write nothing of
-    // it, and only the facade model repeats it as the surface words it — the refusal marks were read by
-    // `plan`, which makes no method of a command they keep from apps, and the batch's refusal of a step
-    // says where the step goes.
-    let Command { id, label, params, journal, refused_under_confinement: _, withheld_by_plugin: _, refused_in_batch, keys } = command;
+    // it, as the diff must; `journal` and `ignoresComp` change nothing a call is typed by — the emitters
+    // write nothing of them, and only the facade model repeats them as the surface words them — the refusal
+    // marks were read by `plan`, which makes no method of a command they keep from apps, and the batch's
+    // refusal of a step says where the step goes.
+    let Command { id, label, params, journal, refused_under_confinement: _, withheld_by_plugin: _, refused_in_batch, ignores_comp, keys } = command;
     let name = member_name(last, namespace).map_err(|error| format!("command `{id}`: {error}"))?;
     let typed = keys.iter().map(|key| param_of(id, &name, key)).collect::<Result<Vec<_>, _>>()?;
     let mut seen = BTreeSet::new();
@@ -250,6 +254,7 @@ fn method_of(command: &Command, last: &str, namespace: &str) -> Result<Method, S
         summary: format!("{}.", one_line(label).trim_end_matches('.')),
         detail: format!("The engine describes its parameters as: {}", one_line(params)),
         journal: *journal,
+        ignores_comp: *ignores_comp,
         params: typed,
     })
 }
@@ -673,13 +678,13 @@ pub(crate) fn assert_facade_names_are_refused(check: fn(&[Namespace]) -> Result<
 /// whatever else its language bans.
 #[cfg(test)]
 pub(crate) fn assert_pin_emitted_once(render: fn(&[Namespace]) -> Vec<(String, String)>, call_marker: &str) -> Vec<(String, String)> {
-    let commands = crate::surface::commands().unwrap();
-    let namespaces = plan(&commands).unwrap();
+    let commands = &crate::surface::pinned().0.commands;
+    let namespaces = plan(commands).unwrap();
     let emitted = render(&namespaces);
     assert_eq!(emitted.len(), namespaces.len());
     let methods: usize = emitted.iter().map(|(_, text)| text.matches(call_marker).count()).sum();
     assert_eq!(methods, callable_at_the_pin());
-    for command in &commands {
+    for command in commands {
         let needle = format!("            \"{}\",\n", command.id);
         let lines = emitted.iter().map(|(_, text)| text.matches(&needle).count()).sum::<usize>();
         assert_eq!(lines, 2 * usize::from(command.callable()), "{} is callable: {}", command.id, command.callable());
@@ -691,7 +696,7 @@ pub(crate) fn assert_pin_emitted_once(render: fn(&[Namespace]) -> Vec<(String, S
 /// Some command of the pin is not one, so a facade that emitted every command would fail on the count.
 #[cfg(test)]
 pub(crate) fn callable_at_the_pin() -> usize {
-    let commands = crate::surface::commands().unwrap();
+    let commands = &crate::surface::pinned().0.commands;
     let callable = commands.iter().filter(|command| command.callable()).count();
     assert!(callable < commands.len(), "every command of the pin is callable, so the count proves nothing");
     callable
@@ -944,8 +949,7 @@ mod tests {
 
     #[test]
     fn every_command_at_the_pin_is_planned_once() {
-        let commands = crate::surface::commands().unwrap();
-        let namespaces = plan(&commands).unwrap();
+        let namespaces = plan(&crate::surface::pinned().0.commands).unwrap();
         let methods: usize = namespaces.iter().map(|namespace| namespace.methods.len()).sum();
         assert_eq!(methods, callable_at_the_pin());
         assert!(namespaces.iter().all(|namespace| namespace.parent.as_ref().is_none_or(|parent| namespaces.iter().any(|other| &other.type_name == parent))));

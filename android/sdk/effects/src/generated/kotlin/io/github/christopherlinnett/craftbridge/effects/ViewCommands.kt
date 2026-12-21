@@ -365,6 +365,7 @@ public class ViewCommands internal constructor(
      * @param orientation The key `orientation`: orientation?: vertical|horizontal
      * @param position The key `position`: position? (comp px, or percent with percent: true)
      * @param percent The key `percent`: percent?: bool
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -374,6 +375,7 @@ public class ViewCommands internal constructor(
         orientation: AddGuideOrientation? = null,
         position: JSONValue? = null,
         percent: Boolean? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -382,6 +384,7 @@ public class ViewCommands internal constructor(
             "orientation" to orientation?.jsonValue,
             "position" to position?.jsonValue,
             "percent" to percent?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -392,6 +395,7 @@ public class ViewCommands internal constructor(
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param orientation The key `orientation`: orientation?: vertical|horizontal
      * @param position The key `position`: position? (percent of the comp)
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -400,6 +404,7 @@ public class ViewCommands internal constructor(
         vararg namedOnly: NamedArguments,
         orientation: AddPercentGuideOrientation? = null,
         position: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -407,6 +412,7 @@ public class ViewCommands internal constructor(
             extra,
             "orientation" to orientation?.jsonValue,
             "position" to position?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -1527,6 +1533,7 @@ public class ViewCommands internal constructor(
          * @param orientation The key `orientation`: orientation?: vertical|horizontal
          * @param position The key `position`: position? (comp px, or percent with percent: true)
          * @param percent The key `percent`: percent?: bool
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -1535,6 +1542,7 @@ public class ViewCommands internal constructor(
             orientation: AddGuideOrientation? = null,
             position: JSONValue? = null,
             percent: Boolean? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1543,6 +1551,7 @@ public class ViewCommands internal constructor(
                 "orientation" to orientation?.jsonValue,
                 "position" to position?.jsonValue,
                 "percent" to percent?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -1554,6 +1563,7 @@ public class ViewCommands internal constructor(
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param orientation The key `orientation`: orientation?: vertical|horizontal
          * @param position The key `position`: position? (percent of the comp)
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -1561,6 +1571,7 @@ public class ViewCommands internal constructor(
             vararg namedOnly: NamedArguments,
             orientation: AddPercentGuideOrientation? = null,
             position: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1568,6 +1579,7 @@ public class ViewCommands internal constructor(
                 extra,
                 "orientation" to orientation?.jsonValue,
                 "position" to position?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**

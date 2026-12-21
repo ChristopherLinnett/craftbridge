@@ -280,6 +280,7 @@ extension EffectsEngine.ViewCommands {
     ///   - orientation: The key `orientation`: orientation?: vertical|horizontal
     ///   - position: The key `position`: position? (comp px, or percent with percent: true)
     ///   - percent: The key `percent`: percent?: bool
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
@@ -287,6 +288,7 @@ extension EffectsEngine.ViewCommands {
         orientation: AddGuideOrientation? = nil,
         position: JSONValue? = nil,
         percent: Bool? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -295,6 +297,7 @@ extension EffectsEngine.ViewCommands {
                 "orientation": orientation?.jsonValue,
                 "position": position?.jsonValue,
                 "percent": percent?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -308,12 +311,14 @@ extension EffectsEngine.ViewCommands {
     ///   - orientation: The key `orientation`: orientation?: vertical|horizontal
     ///   - position: The key `position`: position? (comp px, or percent with percent: true)
     ///   - percent: The key `percent`: percent?: bool
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func addGuideStep(
         orientation: AddGuideOrientation? = nil,
         position: JSONValue? = nil,
         percent: Bool? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -322,6 +327,7 @@ extension EffectsEngine.ViewCommands {
                 "orientation": orientation?.jsonValue,
                 "position": position?.jsonValue,
                 "percent": percent?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -334,12 +340,14 @@ extension EffectsEngine.ViewCommands {
     /// - Parameters:
     ///   - orientation: The key `orientation`: orientation?: vertical|horizontal
     ///   - position: The key `position`: position? (percent of the comp)
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func addPercentGuide(
         orientation: AddPercentGuideOrientation? = nil,
         position: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -347,6 +355,7 @@ extension EffectsEngine.ViewCommands {
             [
                 "orientation": orientation?.jsonValue,
                 "position": position?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -359,11 +368,13 @@ extension EffectsEngine.ViewCommands {
     /// - Parameters:
     ///   - orientation: The key `orientation`: orientation?: vertical|horizontal
     ///   - position: The key `position`: position? (percent of the comp)
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func addPercentGuideStep(
         orientation: AddPercentGuideOrientation? = nil,
         position: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -371,6 +382,7 @@ extension EffectsEngine.ViewCommands {
             [
                 "orientation": orientation?.jsonValue,
                 "position": position?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )

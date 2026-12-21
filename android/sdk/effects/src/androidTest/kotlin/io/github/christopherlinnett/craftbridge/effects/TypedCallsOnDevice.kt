@@ -175,11 +175,55 @@ private fun alphaAt(
     y: Int,
 ): Int = data[(y * width + x) * 4 + 3].toInt() and 0xff
 
+/** The name of the comp `comp.info` answers for [named], the active comp if none, and where its first layer starts. */
+private suspend fun EffectsEngine.nameAndFirstStart(named: JSONValue? = null): Pair<String?, Double?> {
+    val info = comp.info(comp = named)
+    return (info.valueAt("/name") as? JSONValue.Text)?.value to (info.valueAt("/layers/0/start") as? JSONValue.Number)?.value
+}
+
 /** What [call] is refused with, or `null` when it is not refused. */
 private suspend fun refusal(call: suspend () -> Any?): Throwable? = runCatching { call() }.exceptionOrNull()
 
 internal val typedCallChecks: List<Case> =
     listOf(
+        Case("a typed layer.timing that names a comp with `comp` moves that comp's layer, not the active comp's") { context ->
+            withEffects(context, GpuChoice.CPU_ONLY) { engine ->
+                engine.run(
+                    listOf(
+                        // Frame rate 10 keeps the grid at a tenth of a second, so the half-second delta the call
+                        // makes lands on 0.5 exactly; an omitted frameRate is the engine's 29.97, whose frames
+                        // snap 0.5 up to 0.5005.
+                        CompCommands.newStep(
+                            name = "Target".jsonValue,
+                            width = 32.0.jsonValue,
+                            height = 18.0.jsonValue,
+                            frameRate = 10.0.jsonValue,
+                            duration = 2.0,
+                        ),
+                        LayerCommands.newSolidStep(name = "Target layer".jsonValue),
+                        CompCommands.newStep(
+                            name = "Other".jsonValue,
+                            width = 48.0.jsonValue,
+                            height = 27.0.jsonValue,
+                            frameRate = 10.0.jsonValue,
+                            duration = 2.0,
+                        ),
+                        LayerCommands.newSolidStep(name = "Other layer".jsonValue),
+                    ),
+                )
+                // A call that dropped `comp` would move the active comp's layer: the other one, made last.
+                require(engine.nameAndFirstStart().first == "Other") { "the comp made last is not the active one" }
+                engine.layer.timing(
+                    layers = JSONValue.Array(listOf("#1".jsonValue)),
+                    delta = 0.5.jsonValue,
+                    comp = ItemReference.Name("Target"),
+                )
+                val starts = engine.nameAndFirstStart("Target".jsonValue) to engine.nameAndFirstStart("Other".jsonValue)
+                require(starts == (("Target" to 0.5) to ("Other" to 0.0))) {
+                    "the comps' first layers start at $starts, not the named comp's at 0.5 and the active comp's at 0"
+                }
+            }
+        },
         Case("a typed preview draws the comp and time it names into the Surface, as the core renders that frame") { context ->
             withEffects(context, GpuChoice.PREFERRED) { engine ->
                 val late = engine.timedComps()

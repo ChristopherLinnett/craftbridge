@@ -1,7 +1,7 @@
 //! Which composition each command of the pinned registry acts in, and which commands fold their steps
 //! under one `merge` key, read by running each command on a confined headless session. EffectCraft
 //! accepts `comp` and `merge` on every command whose params text is a key list
-//! (`crates/engine/src/cmd/schema.rs`:101-121), and whether a command reads them is decided inside the
+//! (`crates/engine/src/cmd/schema.rs`:101-119), and whether a command reads them is decided inside the
 //! command's own code, so the probe asks the command, as [`crate::refused`] asks the confinement.
 //!
 //! - **The session.** Two compositions made through the engine's own commands, each with a solid layer
@@ -15,9 +15,9 @@
 //!   `comp` is given. The first two alone cannot tell a command that acts in the target from one that
 //!   acts in neither: an undo of the shared setup, a change outside both compositions and an answer
 //!   that reads neither are equal in both, and the control is what tells them apart. All three are made
-//!   twice, and a command whose readings differ the second time (a clock, the process's own memory, a
-//!   process-wide setting a send flips) is undecided, since its sends can differ for no reason of
-//!   `comp`'s.
+//!   [`ROUNDS`] times, and a command whose readings differ in any round from the first (a clock, the
+//!   process's own memory, the machine's, a process-wide setting a send flips) is undecided, since its
+//!   sends can differ for no reason of `comp`'s.
 //! - **The readings.** A send is read only through public reads: the command's answer, the composition
 //!   it left active when it changed which one is, `editor.state` once no composition is active, and the
 //!   serialized project. With no composition active the engine keeps every composition's selection
@@ -59,8 +59,22 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 
+/// The key that names the composition a command acts in, which EffectCraft accepts on every command
+/// (`crates/engine/src/cmd/schema.rs`:101-119).
+pub(crate) const COMP: &str = "comp";
+
+/// The key a command folds its step under, which EffectCraft accepts on every command as it does [`COMP`].
+pub(crate) const MERGE: &str = "merge";
+
 /// The key the shared setup's last step is made under, which a send that reads its folding names.
 const MERGE_KEY: &str = "probe";
+
+/// How many times a command's three sends are made. The surface lists what the probe reads, and every
+/// regeneration must write it the same, so a reading that follows the machine rather than the command
+/// has to be told apart: `help.systemInfo` answers the memory the machine has free, which changes from one
+/// send to the next, and in a run now and then two rounds read alike by chance, the change falling at the
+/// active send in both. Each round more must fall the same way again.
+const ROUNDS: usize = 4;
 
 /// The reason given for a command whose sends read differently when sent again, of where it acts and of
 /// whether it folds.
@@ -154,6 +168,16 @@ impl Probe {
         lines.push("undecided whether it folds:".to_string());
         lines.extend(unfolded);
         lines.join("\n")
+    }
+}
+
+#[cfg(test)]
+impl Probe {
+    /// What a probe that decided nothing reads of the commands `ids`: each undecided where it acts and
+    /// whether it folds, so a surface built from it lists the keys each `params` text names and no mark.
+    pub(crate) fn undecided<'a>(ids: impl IntoIterator<Item = &'a str>) -> Self {
+        let why = || "the probe decided nothing".to_string();
+        Probe { findings: ids.into_iter().map(|id| Finding { id: id.to_string(), verdict: Verdict::Undecided(why()), fold: Fold::Undecided(why()) }).collect() }
     }
 }
 
@@ -403,7 +427,7 @@ impl Snapshot {
         let mut backend = confined(Session::default())?;
         let target = composition(&mut backend, "Target", [32, 18], &[(0.0, 25), (1.0, 40)])?;
         let other = composition(&mut backend, "Other", [48, 27], &[(0.0, 75), (0.25, 60), (1.0, 90)])?;
-        let rotated = [("layer", "#1".into()), ("path", "transform/rotation".into()), ("value", 15.into()), ("merge", MERGE_KEY.into())];
+        let rotated = [("layer", "#1".into()), ("path", "transform/rotation".into()), ("value", 15.into()), (MERGE, MERGE_KEY.into())];
         step(&mut backend, "prop.set", params(rotated))?;
         let session = backend.session().ok_or(NO_SESSION)?;
         let before = serialized(&session.project)?;
@@ -444,12 +468,19 @@ impl Snapshot {
         Ok((backend, reading))
     }
 
-    /// The three sends of `spec` (module docs), twice over: the first round's readings and its active
-    /// send's backend, and whether the second round read the same.
+    /// The three sends of `spec` (module docs), [`ROUNDS`] times over: the first round's readings and its
+    /// active send's backend, and whether every round after it read the same, which the first that does
+    /// not ends.
     fn sends(&self, door: Door, spec: &CommandSpec) -> Result<Sends, String> {
         let ([control, named, active], backend) = self.round(door, spec)?;
-        let (again, _) = self.round(door, spec)?;
-        let repeated = again.iter().eq([&control, &named, &active]);
+        let mut repeated = true;
+        for _ in 1..ROUNDS {
+            let (again, _) = self.round(door, spec)?;
+            repeated = again.iter().eq([&control, &named, &active]);
+            if !repeated {
+                break;
+            }
+        }
         Ok(Sends { control, named, active, repeated, backend })
     }
 
@@ -458,7 +489,7 @@ impl Snapshot {
     fn round(&self, door: Door, spec: &CommandSpec) -> Result<([Reading; 3], Backend), String> {
         let args = arguments(spec);
         let mut named_args = args.clone();
-        named_args.insert("comp".to_string(), Value::from(self.target.0));
+        named_args.insert(COMP.to_string(), Value::from(self.target.0));
         let (_, control) = self.send(door, spec, self.other, Value::Object(args.clone()))?;
         let (_, named) = self.send(door, spec, self.other, Value::Object(named_args))?;
         let (backend, active) = self.send(door, spec, self.target, Value::Object(args))?;
@@ -489,7 +520,7 @@ impl Snapshot {
             return Ok(Fold::Undecided("its send changed nothing in the project, so it made no step to fold".to_string()));
         }
         let mut args = arguments(spec);
-        args.insert("merge".to_string(), Value::from(MERGE_KEY));
+        args.insert(MERGE.to_string(), Value::from(MERGE_KEY));
         let (mut merged, reading) = self.send(door, spec, self.target, Value::Object(args))?;
         if !reading.same_document(active) {
             return Ok(Fold::Undecided("under `merge` it did otherwise than without it".to_string()));
@@ -510,8 +541,8 @@ struct Sends {
     control: Reading,
     named: Reading,
     active: Reading,
-    /// Whether a second round of the sends read the same: readings that do not repeat (a clock, the
-    /// process's own memory, a process-wide setting a send flips) cannot show what `comp` does.
+    /// Whether every round of the sends read the same: readings that do not repeat (a clock, the process's
+    /// own memory, the machine's, a process-wide setting a send flips) cannot show what `comp` does.
     repeated: bool,
     backend: Backend,
 }
@@ -580,13 +611,14 @@ fn undone(backend: &mut Backend) -> Result<Value, String> {
     serialized(&backend.session().ok_or(NO_SESSION)?.project)
 }
 
-/// The probe's own arguments for the keys `spec` lists (its keys as the surface types them): the
-/// first layer, by its place, which names a layer in either composition where an id names one in one
-/// only; the opacity, which every layer has and whose keys the session holds; a small `delta`, without
+/// The probe's own arguments for the keys `spec`'s `params` text names, as the surface types them, never
+/// for the keys the surface adds from what the probe reads, which are what the sends read: the first
+/// layer, by its place, which names a layer in either composition where an id names one in one only; the
+/// opacity, which every layer has and whose keys the session holds; a small `delta`, without
 /// which a command that shifts by it changes nothing; and the first word of a required `enum`. `comp`
 /// and `merge` are the sends' own.
 fn arguments(spec: &CommandSpec) -> Map<String, Value> {
-    crate::surface::keys_of(spec)
+    crate::surface::named_keys(spec)
         .into_iter()
         .filter_map(|key| {
             let value = match (key.name.as_str(), &key.values) {
@@ -665,10 +697,15 @@ mod tests {
     /// How many times `probe.unrepeatable` was sent: its answer, which no two sends share.
     static SENT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
+    thread_local! {
+        /// How many times `probe.drifting` was sent in this test's thread, which no other test's sends move.
+        static DRIFTED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    }
+
     /// One command of each kind the rule must tell apart; one of each kind it leaves undecided, for its
     /// reason; and one with the id of a command the confinement refuses outright, which must never be
     /// sent.
-    fn registry() -> [CommandSpec; 15] {
+    fn registry() -> [CommandSpec; 16] {
         [
             command("probe.named", |session, params| rotate(session, params, &["comp", "merge"])),
             command("probe.active", |session, params| rotate(session, params, &[])),
@@ -677,6 +714,8 @@ mod tests {
             command("probe.undo", |session, _| session.execute("edit.undo", json!({}))),
             command("probe.failing", |_, _| Err(EngineError::Other("needs a footage layer".to_string()))),
             command("probe.unrepeatable", |_, _| Ok(Value::from(SENT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)))),
+            // Reads alike in its first two rounds of sends and differently in the third.
+            command("probe.drifting", |_, _| Ok(Value::from(DRIFTED.replace(DRIFTED.get() + 1) / 6))),
             command("probe.restless", |session, params| {
                 let answer = rotate(session, params, &["merge"])?;
                 session.state.last_effect = Some(SENT.fetch_add(1, std::sync::atomic::Ordering::Relaxed).to_string());
@@ -762,6 +801,13 @@ mod tests {
     #[test]
     fn a_command_whose_readings_do_not_repeat_is_undecided() {
         assert_eq!(verdict_of("probe.unrepeatable"), Verdict::Undecided(UNREPEATED.to_string()));
+    }
+
+    /// Two rounds that read alike are not enough: a reading of the machine's state can repeat once by
+    /// chance, so a command whose readings part in a later round is undecided too.
+    #[test]
+    fn a_command_whose_readings_part_after_two_rounds_is_undecided() {
+        assert_eq!(verdict_of("probe.drifting"), Verdict::Undecided(UNREPEATED.to_string()));
     }
 
     #[test]

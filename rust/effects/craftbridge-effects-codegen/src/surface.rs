@@ -15,15 +15,17 @@
 //! a pure function of the pinned engine, the plugin and the pin, so a regeneration is byte for byte the
 //! file that was committed.
 //!
-//! The same registry is probed as the surface is built ([`build_and_probe`], [`crate::probe`]): in a
+//! The same registry is probed before the surface is built ([`build_and_probe`], [`crate::probe`]): in a
 //! child process of the codegen's own, each command is run on a confined headless session of two
 //! compositions to read whether it acts in the composition `comp` names, in the active one or in
-//! neither, and whether its steps fold under one `merge` key. The codegen reports the probe's verdicts
-//! with the surface, which lists none of them.
+//! neither, and whether its steps fold under one `merge` key. The surface takes the verdicts: `comp` and
+//! `merge` each join the keys of the commands that read it where their `params` text does not name it
+//! ([`keys_of`]), and `ignoresComp` marks each command that acts in the active composition whatever
+//! `comp` names. The codegen reports the verdicts with the surface.
 
 use crate::model::{Command, Key, Surface, Tool};
-use crate::probe::Probe;
-use crate::types::type_key;
+use crate::probe::{COMP, Finding, Fold, MERGE, Probe, Verdict};
+use crate::types::{KeyType, type_key};
 use effectcraft_automation::confine::Confinement;
 use effectcraft_automation::tools;
 use effectcraft_engine::commands::{accepted_params, params_schema};
@@ -44,42 +46,53 @@ pub(crate) const TEST_PIN: &str = "0123abcd";
 /// name different versions.
 pub(crate) const ENGINE_VERSION: &str = effectcraft_engine::project::APP_VERSION;
 
-/// The surface of the pinned engine, `pin` being the commit the workspace's pin names.
-pub(crate) fn build(pin: &str) -> Result<Surface, String> {
+/// The surface of the pinned engine, `pin` being the commit the workspace's pin names, with what `probe`
+/// read of the same registry: the one reading of the registry that the surface file, and the facades,
+/// the facade model and the reference made from that file, all share. A registry that named one command
+/// twice is refused here ([`Surface::ensure_unique`]).
+pub(crate) fn build(pin: &str, probe: &Probe) -> Result<Surface, String> {
     check_pin(pin)?;
-    surface_of(pin, ENGINE_VERSION, command_specs(), tools::catalogue())
+    surface_of(pin, ENGINE_VERSION, command_specs(), tools::catalogue(), probe)
 }
 
-/// [`build`], and what the probe read of the same registry ([`crate::probe`]), in a child process of its
-/// own, as the surface was built.
-/// The verdicts are kept beside the surface, which lists none of them, so the surface is byte for byte
-/// what [`build`] makes.
+/// What the probe reads of the pinned registry ([`crate::probe`]), in a child process of its own, and
+/// [`build`] with it.
 pub(crate) fn build_and_probe(pin: &str) -> Result<(Surface, Probe), String> {
-    Ok((build(pin)?, crate::probe::contained(&mut crate::probe::child()?, &std::env::temp_dir())?))
+    let probe = crate::probe::contained(&mut crate::probe::child()?, &std::env::temp_dir())?;
+    Ok((build(pin, &probe)?, probe))
 }
 
-/// Every command of the pinned engine, by id: the one reading of the registry that the surface file and
-/// every facade built on it share, so none of them reads the registry a second way. A registry that
-/// named one command twice is refused where each path takes its reading: [`Surface::ensure_unique`]
-/// writes the file, and a facade cannot hold a member twice — two commands of one id would be two
-/// methods of one name, which [`crate::facade`] refuses while naming both.
-pub(crate) fn commands() -> Result<Vec<Command>, String> {
-    commands_of(command_specs())
+/// The surface of the pinned engine at [`TEST_PIN`] and what the probe read of it, built once for every
+/// test of the crate: the probe runs the whole registry in a child of its own, which each test that built
+/// the surface would otherwise run again.
+#[cfg(test)]
+pub(crate) fn pinned() -> &'static (Surface, Probe) {
+    static PINNED: std::sync::OnceLock<(Surface, Probe)> = std::sync::OnceLock::new();
+    PINNED.get_or_init(|| build_and_probe(TEST_PIN).unwrap())
 }
 
 /// The commands of the given registry, by id, each marked as the confined engine and the plugin's door
-/// answer it.
-fn commands_of(specs: &[CommandSpec]) -> Result<Vec<Command>, String> {
+/// answer it, and keyed and marked by what `probe` read of it, which must hold every one of them.
+fn commands_of(specs: &[CommandSpec], probe: &Probe) -> Result<Vec<Command>, String> {
     let confinement = crate::refused::confinement()?;
     let mut batch = crate::refused::Batch::open();
-    let mut commands = specs.iter().map(|spec| command_of(spec, &confinement, &mut batch)).collect::<Result<Vec<_>, _>>()?;
+    let findings: BTreeMap<&str, &Finding> = probe.findings.iter().map(|finding| (finding.id.as_str(), finding)).collect();
+    let mut commands = specs
+        .iter()
+        .map(|spec| {
+            let finding =
+                findings.get(spec.id).ok_or_else(|| format!("the probe read nothing of `{}`, which the surface keys by what the probe read", spec.id))?;
+            command_of(spec, finding, &confinement, &mut batch)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     commands.sort_by(|left, right| left.id.cmp(&right.id));
     Ok(commands)
 }
 
-/// The surface of the given registry: kept apart from [`build`] so a test can hand it a registry of its own.
-fn surface_of(pin: &str, engine_version: &str, specs: &[CommandSpec], catalogue: &[tools::ToolDef]) -> Result<Surface, String> {
-    let commands = commands_of(specs)?;
+/// The surface of the given registry: kept apart from [`build`] so a test can hand it a registry, and what
+/// the probe read of it, of its own.
+fn surface_of(pin: &str, engine_version: &str, specs: &[CommandSpec], catalogue: &[tools::ToolDef], probe: &Probe) -> Result<Surface, String> {
+    let commands = commands_of(specs, probe)?;
     let mut prober = crate::refused::Tools::open()?;
     let mut tools = catalogue.iter().map(|tool| tool_of(tool, &mut prober)).collect::<Result<Vec<_>, _>>()?;
     tools.sort_by(|left, right| left.name.cmp(&right.name));
@@ -97,7 +110,7 @@ pub(crate) fn check_pin(pin: &str) -> Result<(), String> {
     }
 }
 
-fn command_of(spec: &CommandSpec, confinement: &Confinement, batch: &mut crate::refused::Batch) -> Result<Command, String> {
+fn command_of(spec: &CommandSpec, finding: &Finding, confinement: &Confinement, batch: &mut crate::refused::Batch) -> Result<Command, String> {
     Ok(Command {
         id: spec.id.to_string(),
         label: spec.label.to_string(),
@@ -106,14 +119,39 @@ fn command_of(spec: &CommandSpec, confinement: &Confinement, batch: &mut crate::
         refused_under_confinement: crate::refused::command_refused(confinement, spec.id),
         withheld_by_plugin: craftbridge_effects::withheld_outright(spec.id),
         refused_in_batch: batch.refuses(spec.id)?,
-        keys: keys_of(spec),
+        ignores_comp: finding.verdict == Verdict::Active,
+        keys: keys_of(spec, finding),
     })
 }
 
-/// A command's keys in the order its `params` text lists them, which a typed method keeps for its
-/// parameters. A key is required when the registry's schema says so. Every key of one piece carries the
-/// piece as its description, which is all the rules read.
-pub(crate) fn keys_of(spec: &CommandSpec) -> Vec<Key> {
+/// A command's keys: the ones its `params` text names ([`named_keys`]), then each of the two keys the
+/// engine accepts on every command that the probe found the command reads, where its text does not name
+/// it: `comp` where it acts in the composition `comp` names, and `merge` where its steps fold under one
+/// `merge` key, in the order the engine lists the two (`crates/engine/src/cmd/schema.rs`:101-119). A
+/// command the probe could not decide keeps the keys its text names. The probe's keys are optional and come
+/// last, so a call made before they were listed stays one the facade takes. `comp` is a reference, which the
+/// engine's composition resolver reads as an id or a name (`crates/engine/src/cmd/params.rs`:89-106), as
+/// the facade model's reference forms read a composition; `merge` is a string, all the engine reads it as
+/// (`:85-87`). A key the text names keeps the type its piece gives, since a type that moved would break
+/// a call written for the old one.
+pub(crate) fn keys_of(spec: &CommandSpec, finding: &Finding) -> Vec<Key> {
+    let mut keys = named_keys(spec);
+    let found = [
+        (finding.verdict == Verdict::Named, COMP, KeyType::Ref, "the composition to act in, by id or name; the active composition when it is left out"),
+        (finding.fold == Fold::Folds, MERGE, KeyType::Str, "a word to fold the step under: consecutive edits made under the same word are one undo step"),
+    ];
+    for (reads, name, key_type, doc) in found {
+        if reads && !keys.iter().any(|key| key.name == name) {
+            keys.push(Key::typed(name, false, &key_type, doc));
+        }
+    }
+    keys
+}
+
+/// The keys a command's `params` text names, in its order, which a typed method keeps for its parameters.
+/// A key is required when the registry's schema says so. Every key of one piece carries the piece as its
+/// description, which is all the rules read.
+pub(crate) fn named_keys(spec: &CommandSpec) -> Vec<Key> {
     let schema = params_schema(spec);
     let required: Vec<&str> = schema.get("required").and_then(Value::as_array).into_iter().flatten().filter_map(Value::as_str).collect();
     let properties = schema.get("properties").and_then(Value::as_object);
@@ -154,13 +192,11 @@ mod tests {
     use serde_json::json;
 
     fn surface() -> Surface {
-        build(TEST_PIN).unwrap()
+        pinned().0.clone()
     }
 
-    /// What the probe read of the pinned registry, read once for every test that reads it.
     fn probe() -> &'static Probe {
-        static PROBE: std::sync::OnceLock<Probe> = std::sync::OnceLock::new();
-        PROBE.get_or_init(|| build_and_probe(TEST_PIN).unwrap().1)
+        &pinned().1
     }
 
     fn command<'a>(surface: &'a Surface, id: &str) -> &'a Command {
@@ -313,7 +349,7 @@ mod tests {
             .and_then(Value::as_array)
             .and_then(|commands| commands.iter().find(|c| c.get("id") == Some(&json!("layer.newText"))))
             .unwrap();
-        for field in ["id", "label", "params", "keys", "journal", "refusedUnderConfinement", "withheldByPlugin", "refusedInBatch"] {
+        for field in ["id", "label", "params", "keys", "journal", "refusedUnderConfinement", "withheldByPlugin", "refusedInBatch", "ignoresComp"] {
             assert!(command.get(field).is_some(), "layer.newText lacks {field}");
         }
         for key in command.get("keys").and_then(Value::as_array).unwrap() {
@@ -382,7 +418,7 @@ mod tests {
 
     #[test]
     fn the_surface_is_the_same_every_time_it_is_built() {
-        assert_eq!(surface().render().unwrap(), surface().render().unwrap());
+        assert_eq!(build(TEST_PIN, probe()).unwrap().render().unwrap(), surface().render().unwrap());
     }
 
     #[test]
@@ -393,7 +429,7 @@ mod tests {
         for bad in ["", "1037605", "1037605G", "10376058A", "main", &"a".repeat(41)] {
             assert!(check_pin(bad).is_err(), "{bad:?}");
         }
-        assert!(build("main").is_err());
+        assert!(build("main", probe()).is_err());
     }
 
     fn query(id: &'static str, params: &'static str) -> CommandSpec {
@@ -410,10 +446,15 @@ mod tests {
         }
     }
 
+    /// A surface of a registry of the test's own, of which the probe decided nothing.
+    fn undecided_surface(specs: &[CommandSpec]) -> Result<Surface, String> {
+        surface_of(TEST_PIN, "1.2.3", specs, &[], &Probe::undecided(specs.iter().map(|spec| spec.id)))
+    }
+
     #[test]
     fn a_registry_of_its_own_gives_exactly_the_keys_its_params_texts_list() {
         let specs = [query("b.second", "{layer?: id|name, mode: on|off, time? (s) | frame?}"), query("a.first", "{}"), query("c.third", "free text")];
-        let surface = surface_of(TEST_PIN, "1.2.3", &specs, &[]).unwrap();
+        let surface = undecided_surface(&specs).unwrap();
         let ids: Vec<&str> = surface.commands.iter().map(|command| command.id.as_str()).collect();
         assert_eq!(ids, ["a.first", "b.second", "c.third"]);
         let keys: Vec<(&str, bool, &str)> =
@@ -427,8 +468,48 @@ mod tests {
 
     #[test]
     fn two_commands_of_one_id_are_refused() {
-        let error = surface_of(TEST_PIN, "1.2.3", &[query("a.first", "{}"), query("a.first", "{x}")], &[]).unwrap_err();
+        let error = undecided_surface(&[query("a.first", "{}"), query("a.first", "{x}")]).unwrap_err();
         assert!(error.contains("`a.first`"), "{error}");
+    }
+
+    /// What the probe read becomes keys and a mark, on a registry of the test's own: `comp`, a reference,
+    /// joins the keys of a command that acts in the composition `comp` names, and `merge`, a string, those
+    /// of one whose steps fold, after the keys its text names and only where the text does not name it; a
+    /// command that acts in the active composition is marked; one that acts in neither, or that the probe
+    /// could not decide, keeps its text's keys and no mark.
+    #[test]
+    fn what_the_probe_read_adds_comp_merge_and_the_mark_where_the_params_text_does_not_name_them() {
+        let specs = [
+            query("a.named", "{layer?: id|name}"),
+            query("b.named", "{comp?, merge?}"),
+            query("c.active", "{}"),
+            query("d.neither", "{}"),
+            query("e.undecided", "{}"),
+        ];
+        let mut probe = Probe::undecided(specs.iter().map(|spec| spec.id));
+        for (finding, (verdict, fold)) in probe.findings.iter_mut().zip([
+            (Verdict::Named, Fold::Folds),
+            (Verdict::Named, Fold::Folds),
+            (Verdict::Active, Fold::Undecided("a reason".to_string())),
+            (Verdict::Neither, Fold::Undecided("a reason".to_string())),
+        ]) {
+            (finding.verdict, finding.fold) = (verdict, fold);
+        }
+        let surface = surface_of(TEST_PIN, "1.2.3", &specs, &[], &probe).unwrap();
+        let keys = |id: &str| command(&surface, id).keys.iter().map(|key| (key.name.as_str(), key.key_type.as_str(), key.required)).collect::<Vec<_>>();
+        assert_eq!(keys("a.named"), [("layer", "ref", false), ("comp", "ref", false), ("merge", "string", false)]);
+        assert_eq!(keys("b.named"), [("comp", "json", false), ("merge", "json", false)], "a key its text names is listed once, as its piece types it");
+        for id in ["c.active", "d.neither", "e.undecided"] {
+            assert!(keys(id).is_empty(), "{id}");
+        }
+        let marked: Vec<&str> = surface.commands.iter().filter(|command| command.ignores_comp).map(|command| command.id.as_str()).collect();
+        assert_eq!(marked, ["c.active"]);
+    }
+
+    #[test]
+    fn a_command_the_probe_read_nothing_of_is_refused() {
+        let error = surface_of(TEST_PIN, "1.2.3", &[query("a.first", "{}")], &[], &Probe::undecided([])).unwrap_err();
+        assert_eq!(error, "the probe read nothing of `a.first`, which the surface keys by what the probe read");
     }
 
     #[test]

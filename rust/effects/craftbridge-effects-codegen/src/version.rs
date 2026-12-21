@@ -64,7 +64,7 @@ mod tests {
 
     #[test]
     fn the_version_is_the_one_the_surface_records() {
-        let surface = crate::surface::build(TEST_PIN).unwrap();
+        let surface = &crate::surface::pinned().0;
         let text = build(TEST_PIN).unwrap();
         assert!(text.contains(&format!("pub(crate) const ENGINE_VERSION: &str = \"{}\";\n", surface.engine_version)), "{text}");
         assert_eq!(surface.engine_version, effectcraft_engine::project::APP_VERSION);
