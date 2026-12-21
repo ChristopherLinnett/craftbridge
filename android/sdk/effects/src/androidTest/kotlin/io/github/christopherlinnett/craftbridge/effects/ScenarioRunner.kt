@@ -212,7 +212,7 @@ internal class ScenarioRunner(
             var printed: List<JSONValue> = emptyList()
             for (call in step.calls) {
                 try {
-                    printed = make(call, engine, folder, step.stdin)
+                    printed = make(call, engine, folder, step.stdin, printed.firstOrNull())
                 } catch (refused: CraftException) {
                     return Printed(listOf(documentOf(refused)), refused, rendersOn)
                 }
@@ -224,12 +224,13 @@ internal class ScenarioRunner(
         }
     }
 
-    /** One call's answer as the documents its step prints. */
+    /** One call's answer as the documents its step prints, made after the call that answered [before]. */
     private suspend fun make(
         call: Call,
         engine: EffectsEngine,
         folder: File,
         input: List<String>,
+        before: JSONValue?,
     ): List<JSONValue> {
         val at = folder.path
         return when (call) {
@@ -250,6 +251,7 @@ internal class ScenarioRunner(
                         }
                     sent = JSONValue.Object(fields + (name to JSONValue.Text(text)))
                 }
+                sent = taking(call, sent, before)
                 val stop = call.progress
                 listOf(if (stop == null) engine.request(call.method, sent) else Listening(stop).run(call.method, sent, engine))
             }
@@ -395,3 +397,54 @@ internal class ScenarioRunner(
         }
     }
 }
+
+/**
+ * [sent], the parameters of [call], with each parameter its `from_answer` names given the [reference] at its
+ * pointer (RFC 6901) of [before], the answer of the request just before it in its step, a whole number sent as an
+ * integer, as `from-answer.toml` beside the corpus says, which every runner's tests hold it to: the parameters must
+ * be a table before any pointer is read, and the names are taken in the order of their Unicode scalars. Each
+ * pointer is read by the one resolver, [valueAt]; the corpus's reader has refused a malformed one before any step
+ * runs. A failure is the runner's own, never the plug-in's: the corpus names a value the plug-in did not answer,
+ * or one it is never sent.
+ */
+internal fun taking(
+    call: Call.Request,
+    sent: JSONValue,
+    before: JSONValue?,
+): JSONValue {
+    if (call.fromAnswer.isEmpty()) return sent
+    val fields =
+        (sent as? JSONValue.Object)?.entries
+            ?: throw RunnerFailure("`${call.method}`: parameters that take from an answer must be a table")
+    val taken =
+        call.fromAnswer.toSortedMap(scalarOrder).mapValues { (_, pointer) ->
+            // kotlinx writes a string as a JSON string literal, the one way every runner writes a pointer.
+            val written = jsonText(JSONValue.Text(pointer))
+            val answer = before ?: throw RunnerFailure("there is no answer before the call to take $written from")
+            val value = answer.valueAt(pointer) ?: throw RunnerFailure("the answer before the call holds nothing at $written")
+            val whole =
+                value.reference()
+                    ?: throw RunnerFailure(
+                        "the answer before the call holds no reference at $written: " +
+                            "a reference is a whole number from 0 to $LARGEST_REFERENCE",
+                    )
+            // Made from the whole number, so a negative zero goes as 0.
+            JSONValue.Number(whole.toDouble())
+        }
+    return JSONValue.Object(fields + taken)
+}
+
+/**
+ * The largest reference a call takes from an answer, 2^53 - 1: Kotlin's JSON reads every number as a double, and
+ * this is the last whole number whose double no other whole number is read as (2^53 + 1 is read as 2^53), so a
+ * larger one could reach the plug-in as its neighbour.
+ */
+private const val LARGEST_REFERENCE: Long = (1L shl 53) - 1
+
+/**
+ * The value as a reference: a whole number from 0 to [LARGEST_REFERENCE], however the answer wrote it (`7`, `7.0`,
+ * `-0`, `1e3`), or null for any other value. Every number is read as the nearest double, so past 2^52, where every
+ * double is whole, a number written with a fraction is the whole number nearest it, as it is on every runner.
+ */
+private fun JSONValue.reference(): Long? =
+    (this as? JSONValue.Number)?.value?.takeIf { it % 1.0 == 0.0 && it in 0.0..LARGEST_REFERENCE.toDouble() }?.toLong()

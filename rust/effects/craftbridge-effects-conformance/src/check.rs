@@ -165,14 +165,20 @@ fn identical_folders(actual: &str, reference: &str, ours: &Path, theirs: &Path) 
 fn expected(expect: &Expect, outputs: &[Outcome]) -> Option<String> {
     let at = format!("step {} {}", expect.step, expect.pointer);
     let Some(output) = outputs.get(expect.step) else { return Some(format!("{at}: the step did not run")) };
-    let documents = match stream(&output.stdout) {
+    let mut documents = match stream(&output.stdout) {
         Ok(documents) => documents,
         Err(error) => return Some(format!("{at}: the step's {error}")),
     };
-    let Some(document) = documents.get(expect.output) else {
-        return Some(format!("{at}: the step printed {} documents, none at {}", documents.len(), expect.output));
+    let printed = documents.len();
+    let Some(document) = documents.get_mut(expect.output) else {
+        return Some(format!("{at}: the step printed {printed} documents, none at {}", expect.output));
     };
-    let Some(found) = document.pointer(&expect.pointer) else { return Some(format!("{at}: the output has no such value")) };
+    let tokens = match crate::pointer::parse(&expect.pointer) {
+        Ok(tokens) => tokens,
+        Err(refused) => return Some(format!("{at}: {refused}")),
+    };
+    let Some(found) = crate::pointer::resolve(document, &tokens) else { return Some(format!("{at}: the output has no such value")) };
+    let found: &Value = found;
     if let Some(length) = expect.length {
         let held = match found {
             Value::Array(items) => Some(items.len()),

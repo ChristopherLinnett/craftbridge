@@ -66,7 +66,7 @@ pub(crate) fn from_text(text: &str) -> Structure {
 /// The structure of the plug-in's `timings` answer: its runs, the layers it timed for the frame, and its
 /// playback.
 pub(crate) fn from_json(timings: &Value) -> Structure {
-    let layers = timings.pointer("/frame/layers").and_then(Value::as_array);
+    let layers = timings.get("frame").and_then(|frame| frame.get("layers")).and_then(Value::as_array);
     let layers = layers
         .into_iter()
         .flatten()
@@ -83,8 +83,8 @@ pub(crate) fn from_json(timings: &Value) -> Structure {
         })
         .collect();
     let play = timings.get("play").map(|play| Play {
-        no_cache: play.pointer("/noCache/frames").and_then(Value::as_u64),
-        layer_cache: play.pointer("/layerCache/frames").and_then(Value::as_u64),
+        no_cache: play.get("noCache").and_then(|run| run.get("frames")).and_then(Value::as_u64),
+        layer_cache: play.get("layerCache").and_then(|run| run.get("frames")).and_then(Value::as_u64),
         cache: play.get("cache").is_some(),
     });
     Structure { runs: timings.get("runs").and_then(Value::as_u64), layers, play }
