@@ -1,15 +1,12 @@
 //! A regeneration leaves the system's temporary folder as it found it: the probe runs EffectCraft's
 //! commands, some of which write there past the confinement, in a worker whose temporary folder lies in a
-//! run folder of its own, made in the system's temporary folder and removed as the run ends. A run takes
-//! back the stamped run folders an ended run left and nothing else, and writes nothing beside the codegen,
-//! so a codegen installed where it cannot write still runs. The worker runs nowhere else.
+//! run folder of its own, made in the system's temporary folder and removed as the run ends. A run touches
+//! nothing else there, and writes nothing beside the codegen, so a codegen installed where it cannot write
+//! still runs. The worker runs nowhere else.
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
-
-/// The first line of a run folder's stamp, as the probe writes it.
-const STAMP_LINE: &str = "a run folder of the effects codegen's probe";
 
 /// The codegen at `program` run with `args` and its temporary folder `temp`.
 fn codegen(program: &Path, args: &[&OsStr], temp: &Path) -> std::io::Result<Output> {
@@ -38,17 +35,15 @@ fn watched(name: &str) -> std::io::Result<PathBuf> {
     Ok(folder)
 }
 
-/// A run folder named `name` in `temp`, as an ended run leaves one when `stamped`, and as a folder of
-/// another's with a run's name and a lock file when not.
-fn left(temp: &Path, name: &str, stamped: bool) -> std::io::Result<PathBuf> {
-    let run = temp.join(name);
-    std::fs::create_dir_all(run.join("temp/Logs"))?;
-    std::fs::write(run.join("temp/Logs/left.txt"), "left by a run\n")?;
-    std::fs::write(run.join("lock"), "")?;
-    if stamped {
-        std::fs::write(run.join("stamp"), format!("{STAMP_LINE}\n"))?;
-    }
-    Ok(run)
+/// A folder of another's in `temp`, named `name` as a run folder is, holding a `lock`, a `stamp` and a file
+/// in `temp/Logs`.
+fn another(temp: &Path, name: &str) -> std::io::Result<PathBuf> {
+    let folder = temp.join(name);
+    std::fs::create_dir_all(folder.join("temp/Logs"))?;
+    std::fs::write(folder.join("temp/Logs/left.txt"), "another's\n")?;
+    std::fs::write(folder.join("lock"), "")?;
+    std::fs::write(folder.join("stamp"), "another's\n")?;
+    Ok(folder)
 }
 
 /// The `surface` command run by `program` into `out`, its temporary folder `temp`.
@@ -63,18 +58,17 @@ fn wrote(run: &Output, out: &Path) {
     assert!(out.join("api-surface.json").is_file(), "no surface was written");
 }
 
-/// A run leaves its temporary folder as it found it, but for the stamped run folder an ended run left
-/// there, which it takes back, files and all; a folder with a run's name and a lock file but no stamp is
-/// another's, and stays.
+/// A run leaves its temporary folder as it found it, a folder of another's named as a run folder is
+/// included.
 #[test]
-fn the_surface_leaves_the_temporary_folder_as_it_found_it_and_takes_back_left_runs() -> std::io::Result<()> {
+fn the_surface_leaves_the_temporary_folder_as_it_found_it() -> std::io::Result<()> {
     let base = watched("temporary")?;
     let temp = base.join("temp");
-    left(&temp, "craftbridge-probe-run-1-2-3", true)?;
-    left(&temp, "craftbridge-probe-run-4-5-6", false)?;
+    let folder = another(&temp, "craftbridge-probe-run-1-2-3")?;
     wrote(&surface(built(), &base.join("out"), &temp)?, &base.join("out"));
-    assert_eq!(names_in(&temp)?, ["craftbridge-probe-run-4-5-6"], "the run's temporary folder is not as it found it");
-    assert_eq!(names_in(&temp.join("craftbridge-probe-run-4-5-6"))?, ["lock", "temp"], "another's folder was touched");
+    assert_eq!(names_in(&temp)?, ["craftbridge-probe-run-1-2-3"], "the run's temporary folder is not as it found it");
+    assert_eq!(names_in(&folder)?, ["lock", "stamp", "temp"], "another's folder was touched");
+    assert_eq!(std::fs::read_to_string(folder.join("temp/Logs/left.txt"))?, "another's\n", "another's file was touched");
     std::fs::remove_dir_all(&base)
 }
 
@@ -98,19 +92,30 @@ fn a_codegen_installed_where_it_cannot_write_still_writes_the_surface() -> std::
     std::fs::remove_dir_all(&base)
 }
 
-/// The worker, run by anything but `surface`, refuses, says what it needs, and writes nothing.
+/// The worker, run by anything but `surface`, refuses, says what it needs, and writes nothing: given no
+/// folder, or one not named as a run folder is, while its temporary folder lies in a folder that is,
+/// given a plain file bearing a run folder's name while its temporary folder lies where that name's
+/// folder's would, and given that folder while its temporary folder lies outside it.
 #[test]
 fn the_worker_refuses_to_run_outside_a_run_folder_its_parent_made() -> std::io::Result<()> {
     let base = watched("worker")?;
-    let unstamped = left(&base.join("temp"), "craftbridge-probe-run-7-8-9", false)?;
-    for args in [vec![OsStr::new("probe-worker")], vec![OsStr::new("probe-worker"), base.as_os_str()], vec![OsStr::new("probe-worker"), unstamped.as_os_str()]]
-    {
-        let run = codegen(built(), &args, &unstamped.join("temp"))?;
+    let named = another(&base.join("temp"), "craftbridge-probe-run-7-8-9")?;
+    let named_file = base.join("temp").join("craftbridge-probe-run-5-5-5");
+    std::fs::write(&named_file, "another's file\n")?;
+    let worker = OsStr::new("probe-worker");
+    for (args, temp) in [
+        (vec![worker], named.join("temp")),
+        (vec![worker, base.as_os_str()], named.join("temp")),
+        (vec![worker, named_file.as_os_str()], named_file.join("temp")),
+        (vec![worker, named.as_os_str()], base.join("temp")),
+    ] {
+        let run = codegen(built(), &args, &temp)?;
         let said = String::from_utf8_lossy(&run.stderr);
         assert_eq!(run.status.code(), Some(1), "{args:?}: {said}");
         assert!(said.contains("is the probe's worker, which only `surface` starts: it runs given the run folder its parent made"), "{args:?}: {said}");
-        assert_eq!(names_in(&unstamped)?, ["lock", "temp"], "{args:?} wrote into the folder it was given");
-        assert_eq!(names_in(&unstamped.join("temp"))?, ["Logs"], "{args:?} wrote into its temporary folder");
+        assert_eq!(names_in(&named)?, ["lock", "stamp", "temp"], "{args:?} wrote into the folder it was given");
+        assert_eq!(names_in(&named.join("temp"))?, ["Logs"], "{args:?} wrote into its temporary folder");
+        assert_eq!(names_in(&base.join("temp"))?, ["craftbridge-probe-run-5-5-5", "craftbridge-probe-run-7-8-9"], "{args:?} wrote into its temporary folder");
     }
     std::fs::remove_dir_all(&base)
 }

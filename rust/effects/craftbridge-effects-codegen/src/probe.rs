@@ -44,11 +44,9 @@
 //!   there (`crates/engine/src/cmd/content_fill.rs`:139-153). So the codegen reads the registry in a
 //!   child process of its own ([`contained`]), whose temporary folder lies in a run folder of its own,
 //!   made in the system's temporary folder and removed as the reading ends, and whatever a command
-//!   writes past the confinement goes with it, which command it is apart. A stamp inside makes a folder
-//!   the probe's, and a lock the child holds with its run keeps a later run off it while the child
-//!   lives; a later run takes back only stamped run folders no one holds. Nothing is written beside the
-//!   codegen. The temporary folder is the one place outside its roots a run of the probe was measured to
-//!   write to.
+//!   writes past the confinement goes with it, which command it is apart. A run touches nothing in the
+//!   temporary folder but its own folder, and nothing is written beside the codegen. The temporary
+//!   folder is the one place outside its roots a run of the probe was measured to write to.
 
 use effectcraft_automation::Backend;
 use effectcraft_engine::project::{ItemId, Project};
@@ -56,10 +54,9 @@ use effectcraft_engine::{CommandSpec, EditorState, History, Session, command_spe
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::ffi::OsString;
-use std::fs::{File, OpenOptions};
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::Arc;
 
 /// The key the shared setup's last step is made under, which a send that reads its folding names.
@@ -174,19 +171,9 @@ pub(crate) fn engine_door(backend: &mut Backend, spec: &CommandSpec, params: Val
 /// where what it writes past the confinement is contained.
 pub(crate) const WORKER: &str = "probe-worker";
 
-/// How the name of a run folder starts. The name only narrows the folders a run looks at in the system's
-/// temporary folder: what makes a folder the probe's is its stamp ([`STAMP`]).
+/// How the name of a run folder starts, so a folder a stopped run left in the system's temporary folder
+/// says whose it was. No run looks for folders by it: each run knows its own.
 const RUN: &str = "craftbridge-probe-run-";
-
-/// The file in a run folder whose first line, [`STAMP_LINE`], makes the folder the probe's. A run writes it
-/// only once it holds the folder's lock.
-const STAMP: &str = "stamp";
-
-/// The first line of a run folder's stamp.
-const STAMP_LINE: &str = "a run folder of the effects codegen's probe";
-
-/// The file in a run folder whose lock the run holds and hands its worker.
-const LOCK: &str = "lock";
 
 /// The file in a run folder the worker writes its findings to.
 const FINDINGS: &str = "findings.json";
@@ -197,21 +184,18 @@ const NAMES: u32 = 8;
 
 /// What the probe reads of the pinned registry, read by the child `child` starts in a run folder of its
 /// own in `temp`, the system's temporary folder: the child is given the folder as its last argument and
-/// the folder's lock file as its standard input, and runs with its temporary folder (`TMPDIR`) inside the
-/// run folder.
+/// runs with its temporary folder (`TMPDIR`) inside it.
 ///
-/// The run makes its folder under a name no folder holds, then takes the system's lock on the lock file
-/// inside and only then writes the stamp: a folder is the probe's once it holds the stamp, and by then its
-/// lock is held. The child holds the same open lock file, so the lock is held until the child ends,
-/// whatever ends the run. A run first takes back what an ended run left: the stamped run folders whose
-/// lock it can take. It takes the lock before it reads the stamp, so it never removes a folder whose run
-/// or worker still holds it, and never a folder without the stamp, whatever its name. As it ends, the
-/// child's failure included, it removes its own folder, so nothing a command wrote there outlives the
-/// reading (module docs). The child runs guarded, so it never outlives the codegen.
+/// The run makes its folder under a name no folder holds, open to its user alone, as `mkdtemp` makes one,
+/// and as it ends, the child's failure included, removes it, so nothing a command wrote there outlives
+/// the reading (module docs). It opens, reads and removes nothing else in the temporary folder: that
+/// folder may be shared with other users, whose files need not be what their names say, and a FIFO there
+/// would stall any open of it. A folder a run stopped before it could remove it stays for the system's own
+/// cleanup of its temporary folder, as any `mkdtemp` user's does: it was that run's alone, so no later run
+/// reads it or is harmed by it. The child runs guarded, so it never outlives the codegen.
 pub(crate) fn contained(child: &mut Command, temp: &Path) -> Result<Probe, String> {
-    take_back(temp)?;
-    let (run, lock) = new_run(temp)?;
-    let read = read_in_child(child, &run, &lock);
+    let run = new_run(temp)?;
+    let read = read_in_child(child, &run);
     let removed = taken_away(&run).map_err(|error| format!("cannot remove the probe's run folder {}: {error}", run.display()));
     match (read, removed) {
         (Ok(probe), Ok(())) => Ok(probe),
@@ -220,35 +204,10 @@ pub(crate) fn contained(child: &mut Command, temp: &Path) -> Result<Probe, Strin
     }
 }
 
-/// Remove every run folder in `temp` that holds the probe's stamp and whose lock no one holds. A folder
-/// without the stamp, one whose lock is held, and one that cannot be read, are left as they are: none of
-/// them is an ended run's to take.
-fn take_back(temp: &Path) -> Result<(), String> {
-    let listed = std::fs::read_dir(temp).map_err(|error| format!("cannot read the temporary folder {}: {error}", temp.display()))?;
-    for entry in listed {
-        let entry = entry.map_err(|error| format!("cannot read the temporary folder {}: {error}", temp.display()))?;
-        // A link is no run folder a run made, whatever it points at, so it is never followed.
-        if !entry.file_name().to_str().is_some_and(|name| name.starts_with(RUN)) || !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-            continue;
-        }
-        let run = entry.path();
-        let Ok(lock) = File::open(run.join(LOCK)) else { continue };
-        if lock.try_lock().is_ok() && stamped(&run) {
-            taken_away(&run).map_err(|error| format!("cannot take back the probe's run folder {}: {error}", run.display()))?;
-        }
-    }
-    Ok(())
-}
-
-/// Whether `run` holds the probe's stamp.
-fn stamped(run: &Path) -> bool {
-    std::fs::read_to_string(run.join(STAMP)).is_ok_and(|stamp| stamp.lines().next() == Some(STAMP_LINE))
-}
-
-/// Remove `run` whole, treating what is already gone as removed. A third party cleaning the system's
-/// temporary folder can take an abandoned run folder away between a run listing it and taking it back,
-/// and one of the run's own that vanished while it read is as cleaned as a removed one; failing the
-/// reading then would lose what it read for a folder that is exactly where the run wanted it.
+/// Remove the run's own folder `run` whole, treating what is already gone as removed: a folder that
+/// vanished while the run read, as a cleaner of the temporary folder can take it, is as cleaned as a
+/// removed one, and failing the reading then would lose what it read for a folder that is exactly where
+/// the run wanted it.
 fn taken_away(run: &Path) -> std::io::Result<()> {
     match std::fs::remove_dir_all(run) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -257,21 +216,15 @@ fn taken_away(run: &Path) -> std::io::Result<()> {
 }
 
 /// A new run folder in `temp`, made where nothing stood and open to this user alone, as `mkdtemp` makes
-/// one, with its lock file locked, held for as long as the returned file is kept, and its stamp. Should a
-/// step after the folder fail, the folder goes again.
-fn new_run(temp: &Path) -> Result<(PathBuf, File), String> {
+/// one: a name another folder holds is never taken, so the run never works in a folder it found.
+fn new_run(temp: &Path) -> Result<PathBuf, String> {
     static RUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     for _ in 0..NAMES {
         let count = RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_nanos());
         let run = temp.join(format!("{RUN}{}-{count}-{now}", std::process::id()));
         match std::fs::DirBuilder::new().mode(0o700).create(&run) {
-            Ok(()) => {
-                return held_and_stamped(&run).map(|lock| (run.clone(), lock)).map_err(|error| match taken_away(&run) {
-                    Ok(()) => error,
-                    Err(left) => format!("{error}; and cannot remove {}: {left}", run.display()),
-                });
-            }
+            Ok(()) => return Ok(run),
             Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
             Err(error) => return Err(format!("cannot make the probe's run folder {}: {error}", run.display())),
         }
@@ -279,27 +232,12 @@ fn new_run(temp: &Path) -> Result<(PathBuf, File), String> {
     Err(format!("found no name for the probe's run folder in {} that no folder holds, in {NAMES} tries", temp.display()))
 }
 
-/// Make the lock file in the new run folder `run`, take its lock, then write the stamp.
-fn held_and_stamped(run: &Path) -> Result<File, String> {
-    let (lock_file, stamp) = (run.join(LOCK), run.join(STAMP));
-    let lock = OpenOptions::new().write(true).create_new(true).open(&lock_file).map_err(|error| format!("cannot make {}: {error}", lock_file.display()))?;
-    lock.lock().map_err(|error| format!("cannot lock {}: {error}", lock_file.display()))?;
-    std::fs::write(&stamp, format!("{STAMP_LINE}\n")).map_err(|error| format!("cannot write {}: {error}", stamp.display()))?;
-    Ok(lock)
-}
-
-/// The run's lock file as a standard input for its child: the same open file, so the lock the system
-/// keeps on it is the child's to hold too.
-fn handed(lock: &File) -> Result<Stdio, String> {
-    lock.try_clone().map(Stdio::from).map_err(|error| format!("cannot hand the probe's lock to its child: {error}"))
-}
-
-/// Run `child` with `run` as its last argument, `lock` as its standard input and its temporary folder
-/// inside `run`, and read the findings it wrote there.
-fn read_in_child(child: &mut Command, run: &Path, lock: &File) -> Result<Probe, String> {
+/// Run `child` with `run` as its last argument and its temporary folder inside `run`, and read the
+/// findings it wrote there.
+fn read_in_child(child: &mut Command, run: &Path) -> Result<Probe, String> {
     let (temp, findings) = (run.join("temp"), run.join(FINDINGS));
     std::fs::create_dir(&temp).map_err(|error| format!("cannot make {}: {error}", temp.display()))?;
-    let output = craftbridge_process::guarded_output_reading(child.arg(run).env("TMPDIR", &temp), handed(lock)?)?;
+    let output = craftbridge_process::guarded_output_of(child.arg(run).env("TMPDIR", &temp))?;
     if !output.status.success() {
         return Err(format!("the probe's child ended with {}: {}", output.status, String::from_utf8_lossy(&output.stderr).trim()));
     }
@@ -309,16 +247,19 @@ fn read_in_child(child: &mut Command, run: &Path, lock: &File) -> Result<Probe, 
 
 /// The worker's side of [`contained`]: given `args`, the one argument its parent hands it, read the pinned
 /// registry and write what it read to the run folder. It refuses, writing nothing, unless that argument
-/// is a run folder that holds the probe's stamp and its own temporary folder lies inside it: run any other
-/// way, a command's writes past the confinement would land outside the folder a reading removes.
+/// is a folder named as a run folder is and its own temporary folder lies inside it: run any other way, a
+/// command's writes past the confinement would land outside the folder a reading removes. It reads
+/// nothing in the folder to tell: the folder's name and where its temporary folder lies are what keep its
+/// writes inside it.
 pub(crate) fn work(args: &[OsString]) -> Result<String, String> {
     let given = match args {
         [given] => Some(Path::new(given)),
         _ => None,
     };
-    let Some(run) = given.filter(|run| stamped(run) && std::env::temp_dir().starts_with(run)) else {
+    let named = |run: &Path| run.file_name().and_then(|name| name.to_str()).is_some_and(|name| name.starts_with(RUN));
+    let Some(run) = given.filter(|run| named(run) && run.is_dir() && std::env::temp_dir().starts_with(run)) else {
         return Err(format!(
-            "`{WORKER}` is the probe's worker, which only `surface` starts: it runs given the run folder its parent made, stamped as the probe's, with its temporary folder inside it"
+            "`{WORKER}` is the probe's worker, which only `surface` starts: it runs given the run folder its parent made, `{RUN}…`, with its temporary folder inside it"
         ));
     };
     let probe = read(command_specs(), engine_door)?;
@@ -917,23 +858,16 @@ mod tests {
     }
 
     /// A child for [`contained`]: it fails with 9 unless its temporary folder lies in the run folder it is
-    /// given (`$1`), with 8 if that folder holds `held.txt`, and with 7 unless its standard input is a file,
-    /// as the run's lock file is (macOS's `/dev/fd` names its own device, so `-ef` cannot match the two);
-    /// then it makes a folder in its temporary folder, as a command past the confinement would, and runs
-    /// `end`.
+    /// given (`$1`), and with 8 if that folder holds `held.txt`, as no folder the run made does; then it
+    /// makes a folder in its temporary folder, as a command past the confinement would, and runs `end`.
     fn sh(end: &str) -> Command {
-        let script = format!(
-            "case \"$TMPDIR\" in \"$1\"/*) ;; *) exit 9 ;; esac; [ ! -e \"$1/held.txt\" ] || exit 8; [ -f /dev/stdin ] || exit 7; mkdir \"$TMPDIR/Logs\"; {end}"
-        );
+        let script = format!("case \"$TMPDIR\" in \"$1\"/*) ;; *) exit 9 ;; esac; [ ! -e \"$1/held.txt\" ] || exit 8; mkdir \"$TMPDIR/Logs\"; {end}");
         let mut child = Command::new("sh");
         child.args(["-c", &script, "sh"]);
         child
     }
 
-    /// Whether `done` holds within 30 s. A lock let go is free only once no process holds a copy of the
-    /// open file it was taken on, and a process another test's thread starts holds a copy of every open
-    /// file of the test binary until it has started its program, so a lock let go can read as held for
-    /// that moment, and a test that waits for one waits a bounded while.
+    /// Whether `done` holds within 30 s, so a test that waits for something waits a bounded while.
     fn soon(done: impl FnMut() -> bool) -> bool {
         craftbridge_process::poll_until(std::time::Duration::from_secs(30), done)
     }
@@ -950,17 +884,47 @@ mod tests {
         names
     }
 
-    /// A run folder as an ended run would leave one, named `name` in `temp`: its lock file, its stamp when
-    /// `stamped`, and a file of the run's.
-    fn left(temp: &Path, name: &str, stamped: bool) -> PathBuf {
-        let run = temp.join(name);
-        std::fs::create_dir(&run).unwrap();
-        std::fs::write(run.join(LOCK), "").unwrap();
-        std::fs::write(run.join("held.txt"), "left by a run\n").unwrap();
-        if stamped {
-            std::fs::write(run.join(STAMP), format!("{STAMP_LINE}\n")).unwrap();
+    /// A FIFO at `path`.
+    fn fifo(path: &Path) {
+        assert!(Command::new("mkfifo").arg(path).status().unwrap().success(), "no FIFO at {path:?}");
+    }
+
+    /// Everything under `folder`, in order: each path, what kind of file it is, and a regular file's text.
+    /// It opens no FIFO, so reading it waits on nothing.
+    fn tree(folder: &Path) -> Vec<(PathBuf, String, String)> {
+        let mut found = Vec::new();
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            let kind = std::fs::symlink_metadata(&path).unwrap().file_type();
+            if kind.is_dir() {
+                found.push((path.clone(), "folder".to_string(), String::new()));
+                found.extend(tree(&path));
+            } else if kind.is_file() {
+                found.push((path.clone(), "file".to_string(), std::fs::read_to_string(&path).unwrap()));
+            } else {
+                found.push((path, format!("{kind:?}"), String::new()));
+            }
         }
-        run
+        found.sort();
+        found
+    }
+
+    /// Another user's things in `temp`, each named as a run folder is: a folder whose `lock` and `stamp`
+    /// are FIFOs, a FIFO, a file, and a folder of files named `lock`, `stamp` and `held.txt`. Returns the
+    /// FIFOs.
+    fn others(temp: &Path) -> Vec<PathBuf> {
+        let (fifos, files) = (temp.join(format!("{RUN}1-1-1")), temp.join(format!("{RUN}4-4-4")));
+        std::fs::create_dir(&fifos).unwrap();
+        std::fs::create_dir(&files).unwrap();
+        for name in ["lock", "stamp", "held.txt"] {
+            std::fs::write(files.join(name), format!("another's {name}\n")).unwrap();
+        }
+        std::fs::write(temp.join(format!("{RUN}3-3-3")), "another's file\n").unwrap();
+        let made = vec![fifos.join("lock"), fifos.join("stamp"), temp.join(format!("{RUN}2-2-2"))];
+        for each in &made {
+            fifo(each);
+        }
+        made
     }
 
     /// A run's folder goes as the reading ends, with what the child wrote in its temporary folder, whether
@@ -976,73 +940,44 @@ mod tests {
         std::fs::remove_dir_all(temp.parent().unwrap()).unwrap();
     }
 
-    /// A run takes back the stamped run folders an ended run left, whose lock no one holds, and nothing
-    /// else: a folder with a run's name and a lock file but no stamp is another's and stays, as do a file
-    /// of another's and a link with a run's name to a stamped folder, and a stamped folder whose lock is
-    /// held, as a worker that outlived its run holds it, stays whole. The run works in a folder of its own.
+    /// A run folder is open to its user alone, as `mkdtemp` makes one.
     #[test]
-    fn a_run_takes_back_only_the_stamped_run_folders_whose_lock_no_one_holds() {
-        let temp = temporary("take-back");
-        std::fs::write(temp.join("notes.txt"), "a file of another's\n").unwrap();
-        let foreign = left(&temp, &format!("{RUN}1-2-3"), false);
-        let abandoned = left(&temp, &format!("{RUN}4-5-6"), true);
-        let live = left(&temp, &format!("{RUN}7-8-9"), true);
-        let held = File::open(live.join(LOCK)).unwrap();
-        held.try_lock().unwrap();
-        let elsewhere = left(temp.parent().unwrap(), "elsewhere", true);
-        std::os::unix::fs::symlink(&elsewhere, temp.join(format!("{RUN}0-0-0"))).unwrap();
-        assert_eq!(contained(&mut succeeding(), &temp), Ok(Probe { findings: vec![] }));
-        assert!(!abandoned.exists(), "the ended run's folder was not taken back");
-        assert_eq!(names_in(&temp), [format!("{RUN}0-0-0"), format!("{RUN}1-2-3"), format!("{RUN}7-8-9"), "notes.txt".to_string()]);
-        assert_eq!(names_in(&elsewhere), ["held.txt", "lock", "stamp"], "a link was followed");
-        assert_eq!(names_in(&foreign), ["held.txt", "lock"], "another's folder was touched");
-        assert_eq!(names_in(&live), ["held.txt", "lock", "stamp"], "a live run's folder was touched");
-        drop(held);
+    fn a_run_folder_is_open_to_its_user_alone() {
+        let temp = temporary("mode");
+        let run = new_run(&temp).unwrap();
+        assert_eq!(std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&run).unwrap().permissions()) & 0o777, 0o700);
         std::fs::remove_dir_all(temp.parent().unwrap()).unwrap();
     }
 
-    /// A new run folder is open to its user alone, stamped, and its lock held while its run lives, so a
-    /// run that meets it leaves it; once its run has let the lock go, a run takes it back.
+    /// A run opens, reads and removes nothing in the temporary folder but its own folder: another's things
+    /// there named as run folders are stay as they were, a folder whose `lock` and `stamp` are FIFOs among
+    /// them, which an open or a read would wait on for ever, and the run works in a folder of its own. The
+    /// run is given 10 s; one that waits on a FIFO fails, and is let go by the test opening each FIFO
+    /// itself, for at most 30 s more, so it does not outlive the test.
     #[test]
-    fn a_live_run_folder_is_left_and_an_ended_one_taken_back() {
-        let temp = temporary("made");
-        let (run, lock) = new_run(&temp).unwrap();
-        assert!(stamped(&run));
-        assert_eq!(std::os::unix::fs::PermissionsExt::mode(&std::fs::metadata(&run).unwrap().permissions()) & 0o777, 0o700, "the run folder is open to others");
-        let other = File::open(run.join(LOCK)).unwrap();
-        assert!(other.try_lock().is_err(), "a stamped folder's lock is free while its run lives");
-        take_back(&temp).unwrap();
-        assert!(run.exists(), "a live run's folder was taken back");
-        drop(lock);
-        drop(other);
-        assert!(
-            soon(|| {
-                take_back(&temp).unwrap();
-                !run.exists()
-            }),
-            "an ended run's folder was left"
-        );
-        std::fs::remove_dir_all(temp.parent().unwrap()).unwrap();
-    }
-
-    /// A run folder being made is never taken back, whenever another run meets it: once the folder stands,
-    /// once its lock file stands unlocked (another's folder with a run's name reads the same), and once
-    /// it is locked and stamped.
-    #[test]
-    fn a_run_folder_being_made_is_never_taken_back() {
-        let temp = temporary("making");
-        let run = temp.join(format!("{RUN}1-1-1"));
-        std::fs::create_dir(&run).unwrap();
-        take_back(&temp).unwrap();
-        assert_eq!(names_in(&run), Vec::<String>::new(), "a folder just made was taken back");
-        std::fs::write(run.join(LOCK), "").unwrap();
-        take_back(&temp).unwrap();
-        assert_eq!(names_in(&run), ["lock"], "a folder whose lock file is not yet locked was taken back");
-        std::fs::remove_file(run.join(LOCK)).unwrap();
-        let lock = held_and_stamped(&run).unwrap();
-        take_back(&temp).unwrap();
-        assert_eq!(names_in(&run), ["lock", "stamp"], "a folder its run holds was taken back");
-        drop(lock);
+    fn a_run_opens_reads_and_removes_nothing_but_its_own_folder() {
+        let temp = temporary("others");
+        let fifos = others(&temp);
+        let before = tree(&temp);
+        let (sent, received) = std::sync::mpsc::channel();
+        let given = temp.clone();
+        let reading = std::thread::spawn(move || sent.send(contained(&mut succeeding(), &given)));
+        let mut read = received.recv_timeout(std::time::Duration::from_secs(10)).ok();
+        let waited = read.is_none();
+        for _ in 0..300 {
+            if read.is_some() {
+                break;
+            }
+            for each in &fifos {
+                let _ = std::fs::OpenOptions::new().read(true).write(true).open(each);
+            }
+            read = received.recv_timeout(std::time::Duration::from_millis(100)).ok();
+        }
+        assert!(read.is_some(), "the run never ended");
+        reading.join().unwrap().unwrap();
+        assert!(!waited, "the run waited on a FIFO of another's");
+        assert_eq!(read, Some(Ok(Probe { findings: vec![] })));
+        assert_eq!(tree(&temp), before, "another's things were touched");
         std::fs::remove_dir_all(temp.parent().unwrap()).unwrap();
     }
 
@@ -1056,7 +991,7 @@ mod tests {
             let (opened, link) = (Arc::clone(&opened), link.to_path_buf());
             std::thread::spawn(move || {
                 if soon(|| link.exists()) {
-                    let mut fifo = OpenOptions::new().write(true).open(&link).unwrap();
+                    let mut fifo = std::fs::OpenOptions::new().write(true).open(&link).unwrap();
                     opened.store(true, std::sync::atomic::Ordering::SeqCst);
                     std::io::Write::write_all(&mut fifo, &text).unwrap();
                     then();
@@ -1069,31 +1004,6 @@ mod tests {
         }
         writer.join().unwrap();
         read
-    }
-
-    /// What is already gone is taken back, not mourned: a third party cleaning the system's temporary
-    /// folder can take an abandoned run folder away between a take-back reading its stamp and removing
-    /// it, and the take-back still succeeds. The stamp is a FIFO here, with a second link outside the
-    /// folder, so the folder goes at exactly that step ([`read_behind`]).
-    #[test]
-    fn a_run_folder_that_is_already_gone_is_taken_back() {
-        let temp = temporary("gone");
-        let run = left(&temp, &format!("{RUN}6-6-6"), false);
-        let link = temp.parent().unwrap().join(STAMP);
-        assert!(Command::new("mkfifo").arg(run.join(STAMP)).status().unwrap().success());
-        std::fs::hard_link(run.join(STAMP), &link).unwrap();
-        let gone = run.clone();
-        let taken = read_behind(
-            &link,
-            format!("{STAMP_LINE}\n").into_bytes(),
-            move || {
-                let _ = std::fs::remove_dir_all(gone);
-            },
-            || take_back(&temp),
-        );
-        assert_eq!(taken, Ok(()));
-        assert!(!run.exists(), "the run folder stands");
-        std::fs::remove_dir_all(temp.parent().unwrap()).unwrap();
     }
 
     /// A run's own folder that another takes away while the run reads its findings leaves the reading
@@ -1122,47 +1032,19 @@ mod tests {
         std::fs::remove_dir_all(&links).unwrap();
     }
 
-    /// The lock a run hands its child, as the child's standard input, is the child's to hold: it stays held
-    /// once the run has let go of it, until the child ends. The child waits for a file the test makes, for
-    /// at most 30 s, and the test waits for the child as long.
-    #[test]
-    fn the_lock_a_run_hands_its_child_is_held_until_the_child_ends() {
-        let temp = temporary("handed");
-        let (lock_file, go) = (temp.join(LOCK), temp.join("go"));
-        let lock = OpenOptions::new().write(true).create_new(true).open(&lock_file).unwrap();
-        lock.try_lock().unwrap();
-        let waits = "n=0; while [ ! -e \"$1\" ] && [ $n -lt 3000 ]; do sleep 0.01; n=$((n+1)); done; [ -e \"$1\" ]";
-        let mut child = Command::new("sh").args(["-c", waits, "sh"]).arg(&go).stdin(handed(&lock).unwrap()).spawn().unwrap();
-        drop(lock);
-        let other = File::open(&lock_file).unwrap();
-        // Held throughout half a second, not at one instant, which a process another test's thread starts
-        // could hold for that moment ([`soon`]).
-        let held = (0..50).all(|_| {
-            std::thread::sleep(std::time::Duration::from_millis(10));
-            other.try_lock().is_err()
-        });
-        assert!(held, "the lock went with the run");
-        std::fs::write(&go, "").unwrap();
-        assert!(soon(|| child.try_wait().unwrap().is_some()), "the child never ended");
-        assert!(child.wait().unwrap().success());
-        assert!(soon(|| other.try_lock().is_ok()), "the lock outlived the child");
-        std::fs::remove_dir_all(temp.parent().unwrap()).unwrap();
-    }
-
-    /// The worker refuses, writing nothing, when it is not given a run folder stamped as the probe's with
-    /// its temporary folder inside it, and says what it needs. Its run folder is one of its own, as every
-    /// run's is.
+    /// The worker refuses, writing nothing, when it is not given a folder named as a run folder is with its
+    /// temporary folder inside it, and says what it needs. Its run folder is one of its own, as every run's
+    /// is.
     #[test]
     fn the_worker_refuses_to_run_outside_a_run_folder_its_parent_made() {
-        let needs = "`probe-worker` is the probe's worker, which only `surface` starts: it runs given the run folder its parent made, stamped as the probe's, with its temporary folder inside it";
+        let needs = "`probe-worker` is the probe's worker, which only `surface` starts: it runs given the run folder its parent made, `craftbridge-probe-run-…`, with its temporary folder inside it";
         let temp = temporary("worker");
-        let unstamped = left(&temp, &format!("{RUN}1-2-3"), false);
-        let (run, _lock) = new_run(&temp).unwrap();
-        for args in [vec![], vec![OsString::from("/")], vec![unstamped.into_os_string()], vec![run.clone().into_os_string(), OsString::from("more")]] {
+        let run = new_run(&temp).unwrap();
+        for args in [vec![], vec![OsString::from("/")], vec![temp.clone().into_os_string()], vec![run.clone().into_os_string(), OsString::from("more")]] {
             assert_eq!(work(&args), Err(needs.to_string()), "{args:?}");
         }
-        // A stamped run folder that stands, given while this process's temporary folder lies outside it,
-        // is refused on that clause alone.
+        // A run folder that stands, given while this process's temporary folder lies outside it, is
+        // refused on that clause alone.
         assert_eq!(work(&[run.into_os_string()]), Err(needs.to_string()));
         std::fs::remove_dir_all(temp.parent().unwrap()).unwrap();
     }
