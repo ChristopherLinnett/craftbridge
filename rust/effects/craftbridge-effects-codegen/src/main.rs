@@ -191,6 +191,7 @@ fn write_reference(surface: &Path, out_dir: &Path) -> ExitCode {
 /// with either.
 fn write_model(surface: &Path, out_dir: &Path) -> ExitCode {
     report(read_surface(surface).and_then(|surface| {
+        facade_model::check_pin(&surface)?;
         let namespaces = facade::plan(&surface.commands)?;
         let methods: usize = namespaces.iter().map(|namespace| namespace.methods.len()).sum();
         write_into(out_dir, facade_model::FILE, &facade_model::render(&surface, &namespaces)?)?;
@@ -281,7 +282,7 @@ mod tests {
         let from = temp("model-surface");
         let out = temp("model");
         let _ = std::fs::remove_dir_all(&out);
-        std::fs::write(&from, ONE_COMMAND_SURFACE).unwrap();
+        std::fs::write(&from, ONE_COMMAND_SURFACE.replace("0123456789abcdef0123456789abcdef01234567", facade::REFERENCE_FORMS_PIN)).unwrap();
         assert_eq!(write_model(&from, &out), ExitCode::SUCCESS);
         let text = std::fs::read_to_string(out.join(facade_model::FILE)).unwrap();
         assert!(text.starts_with("{\n  \"app\": \"effectcraft\"") && text.ends_with("}\n"), "{text}");
@@ -289,6 +290,19 @@ mod tests {
         assert_eq!(write_model(&temp("no-model-surface"), &out), ExitCode::FAILURE);
         let _ = std::fs::remove_dir_all(&out);
         let _ = std::fs::remove_file(&from);
+    }
+
+    /// The facade model describes how the engine at one pin reads a reference, so a surface of another pin is
+    /// refused, naming both pins, before anything is written.
+    #[test]
+    fn a_facade_model_of_a_surface_from_another_pin_is_refused_and_nothing_is_written() {
+        let from = temp("model-other-pin-surface");
+        let out = temp("model-other-pin");
+        let _ = std::fs::remove_dir_all(&out);
+        std::fs::write(&from, ONE_COMMAND_SURFACE).unwrap();
+        assert_eq!(write_model(&from, &out), ExitCode::FAILURE);
+        assert!(!out.exists(), "a refused surface leaves no folder and no file");
+        let _ = std::fs::remove_dir_all(&from);
     }
 
     #[test]
