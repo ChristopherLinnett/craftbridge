@@ -49,14 +49,16 @@ const POLL: Duration = Duration::from_millis(20);
 
 impl Side for Cli {
     fn run(&self, folder: &Path, step: &Step) -> Result<Outcome, String> {
-        self.invoke(folder, &step.args, &step.stdin)
+        let args: Vec<String> = step.args.iter().map(|arg| in_folder(arg, folder)).collect();
+        self.invoke(folder, &args, &step.stdin)
     }
 }
 
 impl Cli {
-    /// Runs the binary with `args` in `folder`, reading `stdin` as lines; each says where `folder` goes.
+    /// Runs the binary with `args`, as they are, in `folder`, reading `stdin` as lines, each with `folder`
+    /// written where it says [`crate::corpus::CONTAINER`]. An argument is never rewritten here: the plug-in's
+    /// is its serialized plan, whose text holds what its calls take from an answer as the corpus wrote it.
     pub(crate) fn invoke(&self, folder: &Path, args: &[String], stdin: &[String]) -> Result<Outcome, String> {
-        let args: Vec<String> = args.iter().map(|arg| in_folder(arg, folder)).collect();
         // Output goes to files, not pipes: nothing then has to be read while the process runs, and a step
         // that prints a lot cannot block on a full pipe.
         let stdout_path = folder.join(".oracle-stdout");
@@ -72,7 +74,7 @@ impl Cli {
         // when the runner ends first, however it ends.
         let mut step = Group::spawn(
             Command::new(&self.binary)
-                .args(&args)
+                .args(args)
                 .current_dir(folder)
                 // A side inherits nothing from the runner's environment and is given one variable, its
                 // configuration folder, the scenario's own. EffectCraft, the Craft libraries and the crates
@@ -117,6 +119,7 @@ impl Cli {
 #[cfg(unix)]
 mod tests {
     use super::*;
+    use crate::corpus::Host;
     use craftbridge_process::{Killed, Witness};
 
     /// How long the step the timeout test stops would run if nothing stopped it: longer than any bound a
@@ -161,8 +164,14 @@ mod tests {
     fn lines_reach_the_step_on_its_input_and_the_container_is_the_folder_in_arguments_and_lines() {
         let scratch = tempfile::tempdir().expect("scratch");
         let dir = scratch.path().to_path_buf();
-        let outcome =
-            script(&dir, "echo \"$1\"; cat").invoke(&dir, &["<container>/a".to_string()], &["x <container>".to_string(), "y".to_string()]).expect("runs");
+        let step = Step {
+            args: vec!["<container>/a".to_string()],
+            stdin: vec!["x <container>".to_string(), "y".to_string()],
+            fails: false,
+            host: Host::default(),
+            calls: Vec::new(),
+        };
+        let outcome = script(&dir, "echo \"$1\"; cat").run(&dir, &step).expect("runs");
         assert_eq!(outcome.stdout, format!("{0}/a\nx {0}\ny\n", dir.display()));
         let silent = script(&dir, "cat").invoke(&dir, &[], &[]).expect("runs");
         assert_eq!(silent.stdout, "", "a step with no lines reads an empty input");

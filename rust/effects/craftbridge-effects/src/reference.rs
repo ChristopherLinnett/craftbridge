@@ -7,7 +7,12 @@
 //! as it came (`main.rs:906-907`, `:1072-1073`), and the engine takes a string for a name before it
 //! tries it as digits, and `-` or an empty string as a name (`crates/engine/src/cmd/params.rs:91-104`):
 //! where a comp is named `1`, `render --comp 1` renders that comp and `render-frame --comp 1` the comp
-//! whose id is 1. So `export` and `timings` hand the engine their `comp` as given, never through here.
+//! whose id is 1. So `export` and `timings` hand the engine their `comp` as given, never through here,
+//! and `contentFill.generate` reads its own, resolving a named comp to its id before a fill starts, and
+//! `template.setMedia` hands its `comp` and `layer` on as given. Each of the four checks the shape with
+//! [`given`] first: a shape that is neither an id nor text would read
+//! as no comp, and a method that reads no comp as active would work on the wrong composition for a caller
+//! that named another by mistake.
 
 use craftbridge_core::{CraftError, Result};
 use serde_json::Value;

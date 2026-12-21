@@ -21,6 +21,18 @@ use serde_json::Value;
 use serde_json::map::Map;
 
 use crate::methods::{failure, number_param, object, object_params, reject_unknown, whole_param};
+use crate::reference::given;
+use crate::shape::{COMP_PARAM, Kind, Param, TIME_PARAM, names};
+
+/// What `timings` takes.
+pub(crate) const TIMINGS: [Param; 6] = [
+    COMP_PARAM,
+    TIME_PARAM,
+    Param::new("scale", Kind::Number),
+    Param::new("runs", Kind::Number),
+    Param::new("play", Kind::Number),
+    Param::new("gpu", Kind::Bool),
+];
 
 /// The command line's defaults: the frame it times is at three seconds, full size, over ten runs.
 const DEFAULT_TIME: f64 = 3.0;
@@ -36,7 +48,7 @@ const MOST_SCALE: f64 = 1.0;
 /// `timings`: `{comp?, time?, scale?, runs?, play?, gpu?}`.
 pub(crate) fn timings(backend: &mut Backend, params: &Value) -> Result<Value> {
     let obj = object_params(params, "timings")?;
-    reject_unknown(&obj, "timings", &["comp", "time", "scale", "runs", "play", "gpu"])?;
+    reject_unknown(&obj, "timings", &names(&TIMINGS))?;
     let time = number_param(&obj, "time", "timings")?.unwrap_or(DEFAULT_TIME);
     let scale = number_param(&obj, "scale", "timings")?.unwrap_or(1.0);
     if !time.is_finite() || !scale.is_finite() || scale <= 0.0 || scale > MOST_SCALE {
@@ -49,6 +61,10 @@ pub(crate) fn timings(backend: &mut Backend, params: &Value) -> Result<Value> {
         Some(Value::Bool(flag)) => *flag,
         Some(_) => return Err(CraftError::invalid_params("`timings`: `gpu` must be a bool")),
     };
+    // The engine reads a `comp` that is neither an id nor a name as none, which would time the active
+    // composition for a caller that named another by mistake: only the shape is checked here, and the
+    // engine resolves the text as it was given.
+    given(&obj, "comp", "timings")?;
     let session = backend.session().ok_or_else(|| CraftError::internal("`timings`: the backend holds no session"))?;
     let comp = session.resolve_comp(obj.get("comp")).map_err(|error| failure(Error::Engine(error), "timings", params, false))?;
     let accelerator = match (gpu, session.accel.clone()) {

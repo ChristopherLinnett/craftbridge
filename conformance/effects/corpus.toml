@@ -20,7 +20,16 @@
 #                            export at that point until it does, whatever the machine's speed, and fails the
 #                            step of a call it held nowhere, as a fill, or whose stop never came. A runner
 #                            that reaches the engine only through the SDK has no exporter to hold, and T22
-#                            says what its stop is then judged by)
+#                            says what its stop is then judged by), from_answer (each parameter it names given
+#                            the reference at its pointer, RFC 6901, of the answer of the request just before
+#                            it in the step, a reference being a whole number, sent as an integer, so a call
+#                            names an item that request answered with no number copied here; from-answer.toml
+#                            holds how every runner reads the pointer and words what it finds nothing or no
+#                            reference at, case by case, and how every runner refuses a call that takes from an
+#                            answer anywhere but straight after a request, an argument's name outside ASCII, a
+#                            top key of params, from_answer or files, and a pointer RFC 6901 does not allow,
+#                            which every runner's reader refuses wherever it reads one, naming the scenario,
+#                            before any scenario runs)
 #                            kind = "frame": params, format = "png" | "rgba8", out
 #                            kind = "mcp": every line of stdin, each reply printed
 #   [[scenario.expect]]      step, output, pointer (RFC 6901), equals or length: a value in a JSON document
@@ -1180,7 +1189,8 @@ sides = "plugin"
 # The instance an open answers and the method that sets a media control of it are the plug-in's own, which the
 # command line has no call for. A card with one media control, Photo, over a red picture is made on the first
 # step and opened afresh on every later one, so each id below is the one a fresh open of the card answers: the
-# wrapper 52 and its instance 53, the card's own picture 3, and 80 for the green picture's import. The
+# wrapper 52 and its instance 53, the card's own picture 3, and 80 for the green picture's import. Every media
+# setting names the instance as the open just before it answered it, taken from that answer. The
 # instance is the wrapper's one layer; the green picture set on Photo is one undo step, which one undo takes
 # back; the same picture given to the open itself makes the control show the same item; and a file that does
 # not import (a missing one), one that imports as no footage (a project), one that cannot stand in for a picture
@@ -1248,7 +1258,8 @@ params = { template = "<container>/card.ectemplate" }
 [[scenario.step.call]]
 kind = "request"
 method = "template.setMedia"
-params = { comp = 52, layer = 53, control = "Photo", path = "<container>/sam.png" }
+params = { control = "Photo", path = "<container>/sam.png" }
+from_answer = { comp = "/comp", layer = "/instance" }
 [[scenario.expect]]
 step = 3
 pointer = "/item"
@@ -1261,7 +1272,8 @@ params = { template = "<container>/card.ectemplate" }
 [[scenario.step.call]]
 kind = "request"
 method = "template.setMedia"
-params = { comp = 52, layer = 53, control = "Photo", path = "<container>/sam.png" }
+params = { control = "Photo", path = "<container>/sam.png" }
+from_answer = { comp = "/comp", layer = "/instance" }
 [[scenario.step.call]]
 kind = "request"
 method = "exec"
@@ -1293,7 +1305,8 @@ params = { template = "<container>/card.ectemplate" }
 [[scenario.step.call]]
 kind = "request"
 method = "template.setMedia"
-params = { comp = 52, layer = 53, control = "Photo", path = "<container>/sam.png" }
+params = { control = "Photo", path = "<container>/sam.png" }
+from_answer = { comp = "/comp", layer = "/instance" }
 [[scenario.step.call]]
 kind = "request"
 method = "exec"
@@ -1314,7 +1327,8 @@ params = { template = "<container>/card.ectemplate" }
 [[scenario.step.call]]
 kind = "request"
 method = "template.setMedia"
-params = { comp = 52, layer = 53, control = "Photo", path = "<container>/sam.png" }
+params = { control = "Photo", path = "<container>/sam.png" }
+from_answer = { comp = "/comp", layer = "/instance" }
 [[scenario.step.call]]
 kind = "request"
 method = "exec"
@@ -1351,7 +1365,8 @@ params = { template = "<container>/card.ectemplate" }
 [[scenario.step.call]]
 kind = "request"
 method = "template.setMedia"
-params = { comp = 52, layer = 53, control = "Photo", path = "<container>/none.png" }
+params = { control = "Photo", path = "<container>/none.png" }
+from_answer = { comp = "/comp", layer = "/instance" }
 [[scenario.expect]]
 step = 9
 pointer = "/kind"
@@ -1364,7 +1379,8 @@ params = { template = "<container>/card.ectemplate" }
 [[scenario.step.call]]
 kind = "request"
 method = "template.setMedia"
-params = { comp = 52, layer = 53, control = "Photo", path = "<container>/other.ecproj" }
+params = { control = "Photo", path = "<container>/other.ecproj" }
+from_answer = { comp = "/comp", layer = "/instance" }
 [[scenario.expect]]
 step = 10
 pointer = "/kind"
@@ -1377,7 +1393,8 @@ params = { template = "<container>/card.ectemplate" }
 [[scenario.step.call]]
 kind = "request"
 method = "template.setMedia"
-params = { comp = 52, layer = 53, control = "Photo", path = "<container>/tone.wav" }
+params = { control = "Photo", path = "<container>/tone.wav" }
+from_answer = { comp = "/comp", layer = "/instance" }
 [[scenario.expect]]
 step = 11
 pointer = "/kind"
@@ -1390,7 +1407,8 @@ params = { template = "<container>/card.ectemplate" }
 [[scenario.step.call]]
 kind = "request"
 method = "template.setMedia"
-params = { comp = 52, layer = 53, control = "Nope", path = "<container>/sam.png" }
+params = { control = "Nope", path = "<container>/sam.png" }
+from_answer = { comp = "/comp", layer = "/instance" }
 [[scenario.expect]]
 step = 12
 pointer = "/kind"
