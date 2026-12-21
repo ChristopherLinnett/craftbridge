@@ -1,9 +1,10 @@
 //! The claim the API surface makes of every method and every MCP tool it marks as unable to change the
-//! document: run on a document with a composition and two layers, the history and the state read
-//! before and after are the same. A method or a tool the surface says can change it is run too, where
+//! document: run on the conformance corpus's composition with two layers added, the history and the
+//! state read before and after are the same. A method or a tool the surface says can change it is run too, where
 //! the test has arguments for it, and the comparison must see a change in the one that makes one, so
 //! a comparison that reads nothing cannot pass.
 
+mod fixtures;
 mod scratch;
 
 use craftbridge_core::CraftApp;
@@ -33,36 +34,10 @@ fn tool(app: &mut EffectCraftApp, name: &str, arguments: Value) -> Result<Value,
     Ok(serde_json::from_str(&text).unwrap_or(Value::String(text)))
 }
 
-/// A session holding the document every call below is made on: a composition with a solid and a text.
-/// A session that does not come up comes back in words, for the `#[test]` function to show.
+/// The session every call below is made on, which holds the corpus's composition with a solid and a
+/// text, and the small composition with a hole the fill fills.
 fn document(scratch: &Scratch) -> Result<EffectCraftApp, String> {
-    let mut app = scratch.app().map_err(|error| format!("the app should start: {error}"))?;
-    let steps = json!({"steps": [
-        {"command": "comp.new", "params": {"name": "Main", "width": 64, "height": 64, "duration": 2}},
-        {"command": "layer.newSolid", "params": {"name": "Back", "color": "#336699"}},
-        {"command": "layer.newText", "params": {"text": "Hi"}},
-    ]});
-    app.request("run", steps).map_err(|error| format!("the document should be built: {error}"))?;
-    Ok(app)
-}
-
-/// The arguments a method is run with, where the test has any: a method that cannot change the document
-/// has them, so its claim is held, and one that can may have none.
-fn arguments_of(method: &str, scratch: &Scratch) -> Option<Value> {
-    let file = |name: &str| scratch.path().join(name).display().to_string();
-    Some(match method {
-        "info" | "commands" | "new" => json!({}),
-        "props" => json!({"layer": 1}),
-        "get" => json!({"layer": 1, "path": "transform/position"}),
-        "timings" => json!({"time": 0, "runs": 1}),
-        "previewRequest" => json!({"width": 32, "height": 32}),
-        "set" => json!({"layer": 1, "path": "transform/position", "value": [5, 6]}),
-        "exec" => json!({"command": "comp.new", "params": {"name": "Other"}}),
-        "run" => json!({"steps": [{"command": "layer.newSolid", "params": {}}]}),
-        "saveAs" => json!({"path": file("saved.craft")}),
-        "export" => json!({"output": file("out.png"), "format": "png", "end": 0}),
-        _ => return None,
-    })
+    fixtures::document(scratch)
 }
 
 /// The arguments a tool is run with, where the test has any, on the same terms.
@@ -89,10 +64,11 @@ fn call_method(app: &mut EffectCraftApp, method: &Described, params: Value) -> R
 #[test]
 fn a_method_the_surface_says_cannot_change_the_document_does_not() {
     let scratch = Scratch::new().unwrap();
+    let made = fixtures::made(&scratch).unwrap();
     let mut changed = Vec::new();
     for method in methods() {
         let mut app = document(&scratch).expect("the document is built to call on");
-        let Some(params) = arguments_of(method.name, &scratch) else {
+        let Some(params) = fixtures::valid_call(method.name, &scratch, &made).unwrap() else {
             assert!(method.changes_document, "`{}` is marked as leaving the document alone and the test has no arguments to run it with", method.name);
             continue;
         };

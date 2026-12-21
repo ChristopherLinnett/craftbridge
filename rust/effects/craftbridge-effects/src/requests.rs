@@ -63,7 +63,7 @@ use serde_json::map::Map;
 
 use crate::methods::{bool_param, failure, number_param, object, object_params, reject_unknown, string_param, tool_json, whole_number_words, whole_param};
 use crate::reference::{Given, given, reference};
-use crate::shape::{Kind, Param, names};
+use crate::shape::{COMP_PARAM, Kind, Param, TIME_PARAM, names};
 
 /// The method a refusal of these parameters names.
 const EXPORT: &str = "export";
@@ -74,7 +74,7 @@ const HARDWARE: &str = "hardware";
 
 /// Every parameter `export` takes, one per flag of `render`; any other name is refused.
 pub(crate) const FIELDS: [Param; 27] = [
-    Param::new("comp", Kind::Ref),
+    COMP_PARAM,
     Param::new("output", Kind::Str),
     Param::new("format", Kind::Str),
     Param::new("start", Kind::Number),
@@ -552,8 +552,8 @@ struct Resolved {
 
 /// The fields a frame request takes.
 const FRAME_FIELDS: [Param; 6] = [
-    Param::new("comp", Kind::Ref),
-    Param::new("time", Kind::Number),
+    COMP_PARAM,
+    TIME_PARAM,
     Param::new("frame", Kind::Number),
     Param::new("maxSide", Kind::Number),
     Param::new("scale", Kind::Number),

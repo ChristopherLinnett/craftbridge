@@ -117,16 +117,21 @@ fn keys_of(spec: &CommandSpec) -> Vec<Key> {
 /// The methods of the plugin's table, `request`'s then `request_with_progress`'s, by name, each with the
 /// keys its row lists: read from the table through `craftbridge_effects::methods`, never listed here. A
 /// method that hands its call to an engine command takes that command's keys, which are read from the
-/// engine's registry as a command's own are, whatever registry the surface was built over.
+/// engine's registry as a command's own are, whatever registry the surface was built over, after the keys
+/// the plugin reads before it hands the call on.
 fn methods_of() -> Result<Vec<Method>, String> {
     let mut methods = craftbridge_effects::methods()
         .into_iter()
         .map(|described| {
             let keys = match described.takes {
                 craftbridge_effects::Takes::Own(params) => params.iter().map(own_key).collect::<Result<Vec<_>, _>>()?,
-                craftbridge_effects::Takes::Command(id) => effectcraft_engine::find_command(id)
-                    .map(keys_of)
-                    .ok_or_else(|| format!("the method `{}` takes the keys of `{id}`, which the registry lacks", described.name))?,
+                craftbridge_effects::Takes::Command(id, before) => {
+                    let spec = effectcraft_engine::find_command(id)
+                        .ok_or_else(|| format!("the method `{}` takes the keys of `{id}`, which the registry lacks", described.name))?;
+                    let mut keys = before.iter().map(own_key).collect::<Result<Vec<_>, _>>()?;
+                    keys.extend(keys_of(spec));
+                    keys
+                }
             };
             Ok(Method { name: described.name.to_string(), progress: described.progress, changes_document: described.changes_document, keys })
         })
@@ -138,7 +143,7 @@ fn methods_of() -> Result<Vec<Method>, String> {
 /// One key of a method's own list, typed by the name the list gives, which must be one the schema allows.
 fn own_key(param: &craftbridge_effects::Param) -> Result<Key, String> {
     let key_type = crate::types::KeyType::named(param.kind.name(), None)?;
-    Ok(Key::typed(param.name, param.required, &key_type, ""))
+    Ok(Key::typed(param.name, param.required, &key_type, param.doc))
 }
 
 fn tool_of(tool: &tools::ToolDef, prober: &mut crate::refused::Tools) -> Result<Tool, String> {
@@ -273,9 +278,11 @@ mod tests {
             assert_eq!((method.name.as_str(), method.progress, method.changes_document), (row.name, row.progress, row.changes_document));
             let listed: Vec<(&str, bool, &str)> = match row.takes {
                 craftbridge_effects::Takes::Own(params) => params.iter().map(|param| (param.name, param.required, param.kind.name())).collect(),
-                craftbridge_effects::Takes::Command(id) => {
+                craftbridge_effects::Takes::Command(id, before) => {
                     let spec = effectcraft_engine::find_command(id).unwrap();
-                    keys_of(spec).iter().map(|key| (leak(&key.name), key.required, leak(&key.key_type))).collect()
+                    let mut listed: Vec<(&str, bool, &str)> = before.iter().map(|param| (param.name, param.required, param.kind.name())).collect();
+                    listed.extend(keys_of(spec).iter().map(|key| (leak(&key.name), key.required, leak(&key.key_type))));
+                    listed
                 }
             };
             let written: Vec<(&str, bool, &str)> = method.keys.iter().map(|key| (key.name.as_str(), key.required, key.key_type.as_str())).collect();

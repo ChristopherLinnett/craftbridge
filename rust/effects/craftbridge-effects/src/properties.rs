@@ -15,30 +15,18 @@ use serde_json::map::Map;
 use crate::methods::{bool_param, object, object_params, reject_unknown, string_param, tool_json};
 use crate::reference::reference;
 use crate::session::with_project_identity;
-use crate::shape::{Kind, Param, names};
+use crate::shape::{COMP_PARAM, Kind, LAYER_PARAM, PATH_PARAM, Param, TIME_PARAM, names};
 
-/// What `props` takes.
-pub(crate) const PROPS: [Param; 5] = [
-    Param::new("comp", Kind::Ref),
-    Param::new("layer", Kind::Ref),
-    Param::new("flat", Kind::Bool),
-    Param::new("time", Kind::Number),
-    Param::new("depth", Kind::Number),
-];
+/// What `props` takes. `get_layer` requires `layer`, so a call that leaves it out is refused.
+pub(crate) const PROPS: [Param; 5] = [COMP_PARAM, LAYER_PARAM.required(), Param::new("flat", Kind::Bool), TIME_PARAM, Param::new("depth", Kind::Number)];
 
-/// What `get` takes.
-pub(crate) const GET: [Param; 4] =
-    [Param::new("comp", Kind::Ref), Param::new("layer", Kind::Ref), Param::new("path", Kind::Str), Param::new("time", Kind::Number)];
+/// What `get` takes. `get_property` requires `layer` and `path`.
+pub(crate) const GET: [Param; 4] = [COMP_PARAM, LAYER_PARAM.required(), PATH_PARAM.required(), TIME_PARAM];
 
-/// What `set` takes.
-pub(crate) const SET: [Param; 6] = [
-    Param::new("comp", Kind::Ref),
-    Param::new("layer", Kind::Ref),
-    Param::new("path", Kind::Str),
-    Param::new("value", Kind::Json),
-    Param::new("time", Kind::Number),
-    Param::new("expression", Kind::Str),
-];
+/// What `set` takes. `set_property` requires `layer` and `path`; a call gives the `value`, the
+/// `expression` or both, and the tool refuses one that gives neither.
+pub(crate) const SET: [Param; 6] =
+    [COMP_PARAM, LAYER_PARAM.required(), PATH_PARAM.required(), Param::new("value", Kind::Json), TIME_PARAM, Param::new("expression", Kind::Str)];
 
 /// `props`: the layer's property tree, as a flat list of leaf properties when `flat` is set,
 /// answered with the project's identity (`projectEpoch`).

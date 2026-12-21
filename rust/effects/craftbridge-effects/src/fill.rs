@@ -27,13 +27,19 @@ use serde_json::map::Map;
 
 use crate::methods::{FILL, execute_listed, failure, object_params};
 use crate::outputs;
+use crate::reference::given;
 use crate::runner::{Ended, ListOutputs, Progress, WriterEnd, session, started_with, wait_for_end, watching};
+use crate::shape::{COMP_PARAM, Param};
 
 /// The name of frame `k` of a fill's sequence, which the command numbers from zero whatever the
 /// frame of the composition it fills (`crates/engine/src/cmd/content_fill.rs`:423).
 fn frame_name(k: usize) -> String {
     format!("fill_{k:05}.png")
 }
+
+/// What a call takes beside the keys of `contentFill.generate`, which the plugin reads before it hands the
+/// call on: the composition the layer is looked for in ([`comp_of`]), the active one when left out.
+pub(crate) const EXTRA_PARAMS: [Param; 1] = [COMP_PARAM];
 
 /// What one call will write, read as the command reads it.
 struct Plan {
@@ -307,6 +313,10 @@ pub(crate) fn render_request(_: &Value) -> Option<&Value> {
 /// files written. It has no estimate of the time left.
 pub(crate) fn generate(backend: &mut Backend, params: &Value, on_progress: Progress<'_>, list_outputs: ListOutputs<'_>) -> Result<Value> {
     let fields = object_params(params, FILL)?.into_owned();
+    // The command reads a `comp` that is neither an id nor a name as none, which would fill the active
+    // composition's layer for a caller that named another by mistake: only the shape is checked here —
+    // [`comp_of`] resolves an id, a name and digits as the command does, and a left-out `comp` as the active one.
+    given(&fields, "comp", FILL)?;
     let Some(plan) = Plan::of(session(backend)?, &fields) else { return Err(refused(backend, fields)) };
     plan.check_writes(backend).map_err(|error| failure(error, FILL, params, false))?;
     outputs::list_in_chunks(plan.files(), list_outputs)?;

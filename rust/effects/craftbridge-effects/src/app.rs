@@ -16,7 +16,7 @@ use std::path::{Path, PathBuf};
 use crate::hardware::HardwareChoice;
 use crate::requests::{self, RenderRequest};
 use crate::runner::{self, ListOutputs, Progress};
-use crate::shape::{Described, Shape, Takes};
+use crate::shape::{Contract, Described, Shape, Takes};
 use crate::{files, fill, info, mcp, methods, orphans, plugins, properties, replay, session, templates, timings};
 
 /// How many records the session's job log keeps: `finish_task` drops the oldest past this many
@@ -141,13 +141,13 @@ const METHODS: [(&str, Method, Shape); 16] = [
     ("commands", Method::Own(methods::commands), Shape::reads(Takes::Own(&methods::COMMANDS))),
     ("exec", Method::Commands(methods::exec), Shape::changes(Takes::Own(&methods::STEP))),
     ("run", Method::Commands(methods::run), Shape::changes(Takes::Own(&methods::RUN))),
-    ("props", Method::Own(properties::props), Shape::reads(Takes::Own(&properties::PROPS))),
-    ("get", Method::Own(properties::get), Shape::reads(Takes::Own(&properties::GET))),
-    ("set", Method::Own(properties::set), Shape::changes(Takes::Own(&properties::SET))),
-    ("open", Method::Own(files::open), Shape::changes(Takes::Own(&files::PATH))),
-    ("save", Method::Own(files::save), Shape::changes(Takes::Own(&files::PATH))),
-    ("saveAs", Method::Own(files::save_as), Shape::changes(Takes::Own(&files::PATH))),
-    ("new", Method::Own(files::new), Shape::changes(Takes::Own(&methods::NONE))),
+    ("props", Method::Own(properties::props), Shape::reads(Takes::Own(&properties::PROPS)).by(Contract::Tool("get_layer"))),
+    ("get", Method::Own(properties::get), Shape::reads(Takes::Own(&properties::GET)).by(Contract::Tool("get_property"))),
+    ("set", Method::Own(properties::set), Shape::changes(Takes::Own(&properties::SET)).by(Contract::Tool("set_property"))),
+    ("open", Method::Own(files::open), Shape::changes(Takes::Own(&files::OPEN_PARAMS)).by(Contract::Command("file.open"))),
+    ("save", Method::Own(files::save), Shape::changes(Takes::Own(&files::SAVE_PARAMS)).by(Contract::Command("file.save"))),
+    ("saveAs", Method::Own(files::save_as), Shape::changes(Takes::Own(&files::SAVE_AS_PARAMS)).by(Contract::Command("file.saveAs"))),
+    ("new", Method::Own(files::new), Shape::changes(Takes::Own(&methods::NONE)).by(Contract::Command("file.newProject"))),
     ("replay", Method::Commands(replay::replay), Shape::changes(Takes::Own(&replay::REPLAY))),
     ("timings", Method::Own(timings::timings), Shape::reads(Takes::Own(&timings::TIMINGS))),
     ("template.open", Method::Own(templates::open), Shape::changes(Takes::Own(&templates::OPEN_PARAMS))),
@@ -169,14 +169,21 @@ type RequestOf = fn(&Value) -> Option<&Value>;
 const PROGRESS_METHODS: [(&str, ProgressMethod, RequestOf, Shape); 3] = [
     ("export", runner::export, runner::export_request, Shape::changes(Takes::Own(&requests::FIELDS))),
     ("template.render", templates::render, templates::render_request, Shape::changes(Takes::Own(&templates::RENDER_PARAMS))),
-    (methods::FILL, fill::generate, fill::render_request, Shape::changes(Takes::Command(methods::FILL))),
+    (
+        methods::FILL,
+        fill::generate,
+        fill::render_request,
+        Shape::changes(Takes::Command(methods::FILL, &fill::EXTRA_PARAMS)).by(Contract::Command(methods::FILL)),
+    ),
 ];
 
 /// Every row of the two tables as the API surface describes it, `request`'s first.
 pub(crate) fn described() -> Vec<Described> {
     let own = METHODS.iter().map(|(name, _, shape)| (name, false, shape));
     let reporting = PROGRESS_METHODS.iter().map(|(name, .., shape)| (name, true, shape));
-    own.chain(reporting).map(|(name, progress, shape)| Described { name, progress, changes_document: shape.changes_document, takes: shape.takes }).collect()
+    own.chain(reporting)
+        .map(|(name, progress, shape)| Described { name, progress, changes_document: shape.changes_document, takes: shape.takes, contract: shape.contract })
+        .collect()
 }
 
 impl CraftApp for EffectCraftApp {

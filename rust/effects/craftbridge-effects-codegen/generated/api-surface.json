@@ -23255,6 +23255,12 @@
       "changesDocument": true,
       "keys": [
         {
+          "doc": "The composition, by id or name; left out, the active composition.",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
+        },
+        {
           "doc": "layer?",
           "name": "layer",
           "required": false,
@@ -23350,7 +23356,7 @@
       "changesDocument": true,
       "keys": [
         {
-          "doc": "",
+          "doc": "The composition, by id or name; left out, the active composition.",
           "name": "comp",
           "required": false,
           "type": "ref"
@@ -23519,7 +23525,7 @@
       "changesDocument": false,
       "keys": [
         {
-          "doc": "",
+          "doc": "The composition, by id or name; left out, the active composition.",
           "name": "comp",
           "required": false,
           "type": "ref"
@@ -23527,13 +23533,13 @@
         {
           "doc": "",
           "name": "layer",
-          "required": false,
+          "required": true,
           "type": "ref"
         },
         {
           "doc": "",
           "name": "path",
-          "required": false,
+          "required": true,
           "type": "string"
         },
         {
@@ -23564,7 +23570,7 @@
         {
           "doc": "",
           "name": "path",
-          "required": false,
+          "required": true,
           "type": "string"
         }
       ],
@@ -23606,7 +23612,7 @@
       "changesDocument": false,
       "keys": [
         {
-          "doc": "",
+          "doc": "The composition, by id or name; left out, the active composition.",
           "name": "comp",
           "required": false,
           "type": "ref"
@@ -23614,7 +23620,7 @@
         {
           "doc": "",
           "name": "layer",
-          "required": false,
+          "required": true,
           "type": "ref"
         },
         {
@@ -23690,7 +23696,7 @@
         {
           "doc": "",
           "name": "path",
-          "required": false,
+          "required": true,
           "type": "string"
         }
       ],
@@ -23701,7 +23707,7 @@
       "changesDocument": true,
       "keys": [
         {
-          "doc": "",
+          "doc": "The composition, by id or name; left out, the active composition.",
           "name": "comp",
           "required": false,
           "type": "ref"
@@ -23709,13 +23715,13 @@
         {
           "doc": "",
           "name": "layer",
-          "required": false,
+          "required": true,
           "type": "ref"
         },
         {
           "doc": "",
           "name": "path",
-          "required": false,
+          "required": true,
           "type": "string"
         },
         {
@@ -23819,7 +23825,7 @@
       "changesDocument": false,
       "keys": [
         {
-          "doc": "",
+          "doc": "The composition, by id or name; left out, the active composition.",
           "name": "comp",
           "required": false,
           "type": "ref"

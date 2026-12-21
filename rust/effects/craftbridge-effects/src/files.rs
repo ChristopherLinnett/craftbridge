@@ -11,25 +11,32 @@ use effectcraft_automation::Backend;
 use serde_json::Value;
 
 use crate::methods::{empty_params, execute, object, object_params, reject_unknown, string_param};
-use crate::shape::{Kind, Param, names};
+use crate::shape::{PATH_PARAM, Param, names};
 
-/// What `open`, `save` and `saveAs` take.
-pub(crate) const PATH: [Param; 1] = [Param::new("path", Kind::Str)];
+/// What `open` takes: the project to open, which `file.open` cannot do without.
+pub(crate) const OPEN_PARAMS: [Param; 1] = [PATH_PARAM.required()];
+
+/// What `save` takes: `file.save` writes to the file the project was opened from or last saved to when
+/// it is given no path.
+pub(crate) const SAVE_PARAMS: [Param; 1] = [PATH_PARAM];
+
+/// What `saveAs` takes: where to write, which `file.saveAs` cannot do without.
+pub(crate) const SAVE_AS_PARAMS: [Param; 1] = [PATH_PARAM.required()];
 
 /// `open`: the project at `path`, which replaces the session's.
 pub(crate) fn open(backend: &mut Backend, params: &Value) -> Result<Value> {
-    file_command(backend, params, "open", "file.open", &PATH)
+    file_command(backend, params, "open", "file.open", &OPEN_PARAMS)
 }
 
 /// `save`: the project to the file it was opened from or last saved to, or to `path`, which is the
 /// file it saves to from then on, as after `saveAs`.
 pub(crate) fn save(backend: &mut Backend, params: &Value) -> Result<Value> {
-    file_command(backend, params, "save", "file.save", &PATH)
+    file_command(backend, params, "save", "file.save", &SAVE_PARAMS)
 }
 
 /// `saveAs`: the project to `path`, which becomes the file it saves to from then on.
 pub(crate) fn save_as(backend: &mut Backend, params: &Value) -> Result<Value> {
-    file_command(backend, params, "saveAs", "file.saveAs", &PATH)
+    file_command(backend, params, "saveAs", "file.saveAs", &SAVE_AS_PARAMS)
 }
 
 /// `new`: an empty project in place of the session's, or the project template the settings name.

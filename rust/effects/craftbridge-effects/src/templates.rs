@@ -50,6 +50,7 @@ use serde_json::map::Map;
 
 use crate::imports;
 use crate::methods::{empty_params, execute, failure, object, object_params, reject_unknown, string_param};
+use crate::reference::given;
 use crate::requests::{self, FrameRequest, RenderRequest};
 use crate::runner::{self, ListOutputs, Progress, session};
 use crate::shape::{Kind, Param, names};
@@ -75,16 +76,21 @@ pub(crate) const IMPORT_PATH: &str = "path";
 const TEMPLATE: &str = "template";
 const VALUES: &str = "values";
 
+/// The template a call names, which `template.open` and `template.render` cannot do without, and the
+/// values it sets its controls to.
+const TEMPLATE_PARAM: Param = Param::new(TEMPLATE, Kind::Str).required();
+const VALUES_PARAM: Param = Param::new(VALUES, Kind::Json);
+
 /// What `template.open` takes.
-pub(crate) const OPEN_PARAMS: [Param; 2] = [Param::new(TEMPLATE, Kind::Str).required(), Param::new(VALUES, Kind::Json)];
+pub(crate) const OPEN_PARAMS: [Param; 2] = [TEMPLATE_PARAM, VALUES_PARAM];
 
 /// What `template.render` takes: the instance's own parameters and the export request under `output`.
-pub(crate) const RENDER_PARAMS: [Param; 3] = [OPEN_PARAMS[0], OPEN_PARAMS[1], Param::new(OUTPUT, Kind::Json).required()];
+pub(crate) const RENDER_PARAMS: [Param; 3] = [TEMPLATE_PARAM, VALUES_PARAM, Param::new(OUTPUT, Kind::Json).required()];
 
 /// What a template's frame call takes: the instance's own parameters and the frame request under `frame`.
-const FRAME_PARAMS: [Param; 3] = [OPEN_PARAMS[0], OPEN_PARAMS[1], Param::new(FRAME, Kind::Json)];
+const FRAME_PARAMS: [Param; 3] = [TEMPLATE_PARAM, VALUES_PARAM, Param::new(FRAME, Kind::Json)];
 
-/// What `template.setMedia` takes.
+/// What `template.setMedia` takes: the instance as `template.open` answered it, the control and the file.
 pub(crate) const SET_MEDIA_PARAMS: [Param; 4] = [
     Param::new(COMP, Kind::Ref).required(),
     Param::new(LAYER, Kind::Ref).required(),
@@ -183,6 +189,12 @@ pub(crate) fn open(backend: &mut Backend, params: &Value) -> Result<Value> {
 pub(crate) fn set_media(backend: &mut Backend, params: &Value) -> Result<Value> {
     let obj = object_params(params, SET_MEDIA)?;
     reject_unknown(&obj, SET_MEDIA, &names(&SET_MEDIA_PARAMS))?;
+    // The engine reads a composition or a layer that is neither an id nor text as none, which would set
+    // the control of the active instance for a caller that named another by mistake: the shape is
+    // checked here, and the engine resolves what it names as it was given.
+    for key in [COMP, LAYER] {
+        given(&obj, key, SET_MEDIA)?;
+    }
     let named = |key: &str| obj.get(key).filter(|given| !given.is_null()).ok_or_else(|| needs(SET_MEDIA, key));
     let text = |key: &str| string_param(&obj, key, SET_MEDIA)?.ok_or_else(|| needs(SET_MEDIA, key));
     let (comp, layer, control, path) = (named(COMP)?, named(LAYER)?, text(CONTROL)?, text(MEDIA_FILE)?);
