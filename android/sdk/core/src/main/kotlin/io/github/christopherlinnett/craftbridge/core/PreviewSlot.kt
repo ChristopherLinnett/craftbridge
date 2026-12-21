@@ -1,19 +1,10 @@
-// A preview slot of an engine beside its default slot, as the app holds it: a handle that lets the slot go when the
-// app lets the handle go.
+// A preview slot of an engine beside its default slot, as the app holds it: the native claim on the slot, which lets
+// the slot go when the app lets the claim go.
 
 package io.github.christopherlinnett.craftbridge.core
 
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewTurn
-import io.github.christopherlinnett.craftbridge.ffi.core.UniffiCleaner
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.yield
-import java.util.concurrent.atomic.AtomicBoolean
-import io.github.christopherlinnett.craftbridge.ffi.core.CraftException as BoundaryException
-import io.github.christopherlinnett.craftbridge.ffi.core.Engine as BoundaryEngine
+import io.github.christopherlinnett.craftbridge.ffi.core.SlotClaim
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewHandle as BoundaryPreviewHandle
 
 /**
@@ -28,71 +19,26 @@ import io.github.christopherlinnett.craftbridge.ffi.core.PreviewHandle as Bounda
  * its slot: a surface attached again answers a new handle. [Engine.holdsPreview] also answers no, without throwing,
  * once the surface's consumer is gone.
  *
- * A slot holds a swapchain on its surface until it is let go, so an app lets go of every slot whose surface it no
- * longer shows. Once the garbage collector finds a handle the app dropped unreachable, its slot is let go through the
- * detach [close] sends, so no handle the app has let go of keeps a surface held; the collector comes when it comes,
- * so an app that stops showing a surface detaches or closes its handle then.
+ * The slot is held by the native claim this handle owns, from the moment the engine made it, through every way the
+ * attach can end, a cancelled one included. A slot holds a swapchain on its surface until it is let go, so an app lets
+ * go of every slot whose surface it no longer shows. Once the garbage collector finds a handle the app dropped
+ * unreachable, the claim goes with it and lets the slot go as [close] does, so no handle the app has let go of keeps a
+ * surface held; the collector comes when it comes, so an app that stops showing a surface detaches or closes its
+ * handle then.
  */
 public class PreviewSlot internal constructor(
-    internal val slot: BoundaryPreviewHandle,
-    private val release: SlotRelease,
-    cleaner: UniffiCleaner,
+    private val claim: SlotClaim,
 ) : AutoCloseable {
-    private val cleanable = cleaner.register(this, release)
+    /** The slot's handle at the boundary, which the handled calls name. */
+    internal val slot: BoundaryPreviewHandle = mapped { claim.previewHandle() }
 
     /**
-     * Let the slot go without waiting for the engine. The detach is handed to the engine before this returns, so
-     * every call made after it — an attach of the same surface among them — finds the slot let go, and it takes its
-     * turn as [PreviewTurn.IN_ORDER] does, behind a long job the engine runs. Closing again, or after
-     * [Engine.detachPreview] with this handle, sends nothing. It never throws: an engine that has ended has let every
-     * slot go already. Closed inside a progress report or a task handler ([Engine.listenForTasks]), both run on the
-     * engine's own thread, which no call reaches the engine from, the detach is handed over from another thread,
-     * after this returns.
+     * Let the slot go without waiting for the engine: the native claim is freed, and its going hands the engine the
+     * slot's detach before this returns, from any thread, inside a progress report or a task handler on the engine's
+     * own thread too, so every call made after it — an attach of the same surface among them — finds the slot let go.
+     * The detach takes its turn as [PreviewTurn.IN_ORDER] does, behind a long job the engine runs. Closing again
+     * sends nothing, and after [Engine.detachPreview] with this handle the detach finds the slot empty, which is no
+     * error. It never throws: an engine that has ended has let every slot go already.
      */
-    override fun close(): Unit = cleanable.clean()
-
-    /** The slot was let go by its own detach: releasing the handle sends nothing more. */
-    internal fun detached(): Unit = release.settle()
+    override fun close(): Unit = claim.close()
 }
-
-/**
- * Lets one handled slot go: [run] hands the engine the slot's detach once, whichever runs it first, [PreviewSlot.close]
- * or the cleaner once the handle is unreachable, and not at all once [settle] has said the slot's own detach let it go.
- * It holds the engine and the slot's numbers and never the handle, which the cleaner would then never find unreachable.
- */
-internal class SlotRelease(
-    private val boundary: BoundaryEngine,
-    private val slot: BoundaryPreviewHandle,
-) : Runnable {
-    private val pending = AtomicBoolean(true)
-
-    fun settle(): Unit = pending.set(false)
-
-    override fun run() {
-        if (!pending.compareAndSet(true, false)) return
-        // Started on the caller's thread, the detach reaches the engine before the release returns, ahead of every call
-        // made after it.
-        releasing.launch(start = CoroutineStart.UNDISPATCHED) {
-            if (detachTaken()) return@launch
-            // The engine's own thread, a progress report's or a task handler's, is refused every call at once: on the
-            // pool's, the detach reaches the engine. After the engine's end it is refused again, and every slot is gone
-            // with the engine.
-            yield()
-            detachTaken()
-        }
-    }
-
-    /** Whether the engine took the detach. Nobody waits for its answer: a refusal leaves nothing more to do but the
-     * one [run] makes after it. */
-    private suspend fun detachTaken(): Boolean =
-        try {
-            boundary.detachPreviewSlot(slot, PreviewTurn.IN_ORDER)
-            true
-        } catch (refused: BoundaryException) {
-            false
-        }
-}
-
-/** Where the releases' detaches run: they outlive the call that let their handle go, and nothing cancels them. A test
- * waits for its children to end, the one barrier that says a release has done all it will. */
-internal val releasing = CoroutineScope(SupervisorJob() + Dispatchers.Default)

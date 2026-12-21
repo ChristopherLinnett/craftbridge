@@ -660,13 +660,15 @@ internal val previewChecks: List<Case> =
             previewingTwo(context) { engine ->
                 val handled = reader()
                 val plain = reader()
+                engine.attachPreview(plain.surface)
                 val first = engine.attachPreviewSlot(handled.surface)
                 refusesHeld("handled slot 0", "a second handle") { engine.attachPreviewSlot(handled.surface) }
                 refusesHeld("handled slot 0", "the default slot") { engine.attachPreview(handled.surface) }
-                engine.attachPreview(plain.surface)
+                // The default slot's refused attach left the slot as it was: its window is still held, and drawn.
+                require(engine.holdsPreview(plain.surface)) { "the default slot's window answers not held after its refused attach" }
+                engine.draws(plain, OPAQUE_BLUE, "the default slot after its refused attach", params = BLUE_FRAME)
                 refusesHeld("the default slot", "a handle") { engine.attachPreviewSlot(plain.surface) }
                 engine.draws(handled, OPAQUE_RED, "the first handle after the refusals", first, RED_FRAME)
-                engine.draws(plain, OPAQUE_BLUE, "the default slot after the refusal", params = BLUE_FRAME)
                 engine.detachPreview(first)
                 engine.detachPreview()
                 handled.close()

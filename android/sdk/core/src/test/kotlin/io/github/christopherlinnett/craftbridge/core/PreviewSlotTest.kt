@@ -1,6 +1,6 @@
-// The handled preview calls reach the slot their handle names, on the turn they are given, and a handle lets its slot
-// go through that slot's own detach when it is closed or found unreachable: once, ahead of every later call, and never
-// with a throw. No native library sits under these tests.
+// The handled preview calls reach the slot their handle names, on the turn they are given, and the native claim that
+// holds the slot is freed whichever way the attach ends but a success, and by the handle's close. No native library sits
+// under these tests: what the claim's going does is the native side's, held by its own tests.
 
 package io.github.christopherlinnett.craftbridge.core
 
@@ -8,22 +8,21 @@ import io.github.christopherlinnett.craftbridge.ffi.core.NoHandle
 import io.github.christopherlinnett.craftbridge.ffi.core.Presented
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewAlpha
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewTurn
-import io.github.christopherlinnett.craftbridge.ffi.core.UniffiCleaner
-import kotlinx.coroutines.job
-import kotlinx.coroutines.joinAll
+import io.github.christopherlinnett.craftbridge.ffi.core.SlotClaim
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import java.lang.ref.WeakReference
-import java.util.Collections
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertNotEquals
-import kotlin.test.assertNull
-import io.github.christopherlinnett.craftbridge.ffi.core.CraftException as BoundaryException
+import kotlin.test.assertIs
 import io.github.christopherlinnett.craftbridge.ffi.core.Engine as BoundaryEngine
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewHandle as BoundaryPreviewHandle
 
-/** How many collections a test asks for before it calls a dropped handle kept. */
-private const val COLLECTIONS = 20
+/** The words the stand-in refuses an attach with, as the engine refuses one at a job's beat. */
+private const val REFUSED = "the stand-in refuses this attach"
 
 /** One handled call the stand-in engine was asked: the call, the slot it named, its turn and what else it carried. */
 private data class Asked(
@@ -33,26 +32,46 @@ private data class Asked(
     val carried: String = "",
 )
 
+/** A claim with no native object under it, which the stand-in fills with a slot and which counts its frees. */
+private class CountedClaim : SlotClaim(NoHandle) {
+    var filled: BoundaryPreviewHandle? = null
+    var frees = 0
+
+    override fun previewHandle(): BoundaryPreviewHandle = filled ?: error("no attach filled this claim")
+
+    override fun destroy() {
+        frees++
+    }
+}
+
 /**
- * A boundary engine that answers the handled calls itself and records each. An attach answers the slot numbered as the
- * window id it was handed, so two attaches answer two slots; a present answers [Presented.SKIPPED], which no default
- * answer could pass for; only the slots in [holding] are held; and a detach made on a thread [refusing] names is
- * refused, as the engine refuses a call after its end, or one made on its own thread.
+ * A boundary engine that answers the handled calls itself and records each. An attach fills the claim it is handed
+ * with the slot numbered as the window id, so two attaches fill two slots, or is refused when [refusing], or waits
+ * until it is cancelled when [hanging]; a present answers [Presented.SKIPPED], which no default answer could pass for;
+ * and only the slots in [holding] are held.
  */
 private class SlotBoundary(
     private val holding: Set<ULong> = emptySet(),
-    private val refusing: (Thread) -> Boolean = { false },
+    private val refusing: Boolean = false,
+    private val hanging: CompletableDeferred<Unit>? = null,
 ) : BoundaryEngine(NoHandle) {
-    val asked: MutableList<Asked> = Collections.synchronizedList(mutableListOf())
-    val detachedOn: MutableList<Thread> = Collections.synchronizedList(mutableListOf())
+    val asked: MutableList<Asked> = mutableListOf()
 
     override suspend fun attachWindowSlot(
         id: Long,
         alpha: PreviewAlpha,
         turn: PreviewTurn,
-    ): BoundaryPreviewHandle {
+        into: SlotClaim,
+    ) {
         asked += Asked("attach", id.toULong(), turn, alpha.name)
-        return BoundaryPreviewHandle(1uL, id.toULong())
+        hanging?.let {
+            it.complete(Unit)
+            awaitCancellation()
+        }
+        // The core's own exception, as the core makes it of the engine's: making it of the boundary's reads the
+        // engine's words through the native library, which a host test has not got.
+        if (refusing) throw BusyException(REFUSED, REFUSED)
+        (into as CountedClaim).filled = BoundaryPreviewHandle(1uL, id.toULong())
     }
 
     override suspend fun presentInto(
@@ -77,58 +96,24 @@ private class SlotBoundary(
         turn: PreviewTurn,
     ) {
         asked += Asked("detach", handle.slot, turn)
-        detachedOn += Thread.currentThread()
-        if (refusing(Thread.currentThread())) throw BoundaryException.Internal("the stand-in refuses this detach")
-    }
-}
-
-/** A cleaner the test runs by hand: it keeps each task, as a cleaner keeps it until its object is unreachable. */
-private class HandCleaner : UniffiCleaner {
-    val tasks: MutableList<Runnable> = mutableListOf()
-
-    override fun register(
-        value: Any,
-        cleanUpTask: Runnable,
-    ): UniffiCleaner.Cleanable {
-        tasks += cleanUpTask
-        return object : UniffiCleaner.Cleanable {
-            override fun clean() = cleanUpTask.run()
-        }
     }
 }
 
 class PreviewSlotTest {
-    /** The handle of the slot [window] is attached into, on [turn], with [cleaner] to find it unreachable. */
-    private fun SlotBoundary.slot(
+    /** The slot [window] is attached into on [turn] through [boundary], with [claim] to hold it. */
+    private fun slot(
+        boundary: SlotBoundary,
         window: Long,
         turn: PreviewTurn = PreviewTurn.IN_ORDER,
-        cleaner: UniffiCleaner = HandCleaner(),
-    ) = runBlocking { Engine.fromBoundary(this@slot).attachSlot(window, PreviewAlpha.PREMULTIPLIED, turn, cleaner) }
-
-    /** Closes [handle] with every uncaught exception caught, and answers those, once every release it started has ended. */
-    private fun closedCatching(handle: PreviewSlot): List<Throwable> {
-        val thrown = Collections.synchronizedList(mutableListOf<Throwable>())
-        val before = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { _, failure -> thrown += failure }
-        try {
-            handle.close()
-            runBlocking {
-                releasing.coroutineContext.job.children
-                    .toList()
-                    .joinAll()
-            }
-        } finally {
-            Thread.setDefaultUncaughtExceptionHandler(before)
-        }
-        return thrown.toList()
-    }
+        claim: CountedClaim = CountedClaim(),
+    ) = runBlocking { Engine.fromBoundary(boundary).attachSlot(window, PreviewAlpha.PREMULTIPLIED, turn, claim) }
 
     @Test
     fun theHandledCallsReachTheSlotTheirHandleNamesOnTheTurnTheyAreGiven() {
         val boundary = SlotBoundary(holding = setOf(6uL))
         val engine = Engine.fromBoundary(boundary)
-        val first = boundary.slot(5L, PreviewTurn.UNLESS_BUSY)
-        val second = boundary.slot(6L)
+        val first = slot(boundary, 5L, PreviewTurn.UNLESS_BUSY)
+        val second = slot(boundary, 6L)
         val answers =
             runBlocking {
                 engine.present(second, "{\"comp\":2}", PreviewTurn.UNLESS_BUSY)
@@ -152,48 +137,34 @@ class PreviewSlotTest {
     }
 
     @Test
-    fun aClosedHandleHasItsSlotDetachedBeforeTheCloseReturnsAndOnlyOnce() {
-        val boundary = SlotBoundary()
-        val closed = boundary.slot(5L)
-        val detached = boundary.slot(6L)
-        boundary.asked.clear()
-        closed.close()
-        assertEquals(listOf(Asked("detach", 5uL, PreviewTurn.IN_ORDER)), boundary.asked, "the close's detach, before it returned")
-        // Handed over on the caller's own thread, the detach reaches the engine ahead of every call made after the close.
-        assertEquals(listOf(Thread.currentThread()), boundary.detachedOn, "the close's detach was made on another thread")
-        closed.close()
-        runBlocking { Engine.fromBoundary(boundary).detachPreview(detached) }
-        detached.close()
-        assertEquals(2, boundary.asked.size, "a second close, or a close after the handle's detach, sent ${boundary.asked.drop(1)}")
+    fun aSlotIsHeldByTheClaimItsAttachFilledUntilTheSlotIsClosed() {
+        val claim = CountedClaim()
+        val held = slot(SlotBoundary(), 5L, claim = claim)
+        assertEquals(0, claim.frees, "a slot attached is held, its claim kept")
+        held.close()
+        assertEquals(1, claim.frees, "closing the slot freed the claim that holds it")
     }
 
     @Test
-    fun aHandleTheAppDropsIsUnreachableToItsCleanerWhichDetachesItsSlot() {
-        val boundary = SlotBoundary()
-        val cleaner = HandCleaner()
-        val dropped = WeakReference(boundary.slot(5L, cleaner = cleaner))
-        repeat(COLLECTIONS) { if (dropped.get() != null) Runtime.getRuntime().gc() }
-        assertNull(dropped.get(), "the cleaner's task kept the handle reachable, so it would never be released")
-        boundary.asked.clear()
-        // What the cleaner does once it finds the handle unreachable.
-        cleaner.tasks.single().run()
-        assertEquals(listOf(Asked("detach", 5uL, PreviewTurn.IN_ORDER)), boundary.asked)
+    fun anAttachRefusedFreesTheClaimItWasHandedAndMakesNoSlot() {
+        val claim = CountedClaim()
+        val refused = runCatching { slot(SlotBoundary(refusing = true), 5L, claim = claim) }.exceptionOrNull()
+        assertIs<BusyException>(refused, "the refusal goes on to the caller")
+        assertEquals(1, claim.frees, "the refused attach's claim was freed")
     }
 
     @Test
-    fun aReleaseRefusedOnTheCallersThreadIsMadeAgainFromAnother() {
-        val caller = Thread.currentThread()
-        val boundary = SlotBoundary(refusing = { it == caller })
-        assertEquals(emptyList(), closedCatching(boundary.slot(5L)))
-        assertEquals(2, boundary.detachedOn.size, "the release was made ${boundary.detachedOn.size} times")
-        assertEquals(caller, boundary.detachedOn.first(), "the release was first made on another thread than the caller's")
-        assertNotEquals(caller, boundary.detachedOn.last(), "the release was made again on the thread that was refused")
-    }
-
-    @Test
-    fun aReleaseTheEngineRefusesEverywhereEndsWithNothingThrown() {
-        val boundary = SlotBoundary(refusing = { true })
-        assertEquals(emptyList(), closedCatching(boundary.slot(5L)), "a refused release escaped as an uncaught exception")
-        assertEquals(2, boundary.detachedOn.size, "the release was made ${boundary.detachedOn.size} times")
+    fun anAttachCancelledWhileTheEngineHasItFreesTheClaimItWasHanded() {
+        val claim = CountedClaim()
+        val waiting = CompletableDeferred<Unit>()
+        val boundary = SlotBoundary(hanging = waiting)
+        runBlocking {
+            val engine = Engine.fromBoundary(boundary)
+            val attach =
+                launch(start = CoroutineStart.UNDISPATCHED) { engine.attachSlot(5L, PreviewAlpha.OPAQUE, PreviewTurn.IN_ORDER, claim) }
+            waiting.await()
+            attach.cancelAndJoin()
+        }
+        assertEquals(1, claim.frees, "the cancelled attach's claim was freed")
     }
 }

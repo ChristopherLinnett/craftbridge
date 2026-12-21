@@ -959,12 +959,12 @@ public protocol EngineProtocol: AnyObject, Sendable {
 
     /**
      * [`Self::attach_window_with_turn`] into a new preview slot of the window's own, beside the default
-     * slot: it answers the slot's [`PreviewHandle`], which [`Self::present_into`],
-     * [`Self::detach_preview_slot`] and [`Self::holds_preview_slot`] name. Every refusal and platform answer
+     * slot, which `into` holds: the claim's [`SlotClaim::preview_handle`] names the slot to [`Self::present_into`],
+     * [`Self::detach_preview_slot`] and [`Self::holds_preview_slot`]. Every refusal and platform answer
      * of that call is this one's, and a refused one makes no slot. Its holding check answers no once the
      * window is gone, its consumer let go by the app.
      */
-    func attachWindowSlot(id: Int64, alpha: PreviewAlpha, turn: PreviewTurn) async throws -> PreviewHandle
+    func attachWindowSlot(id: Int64, alpha: PreviewAlpha, turn: PreviewTurn, into: SlotClaim) async throws
 
     /**
      * Attach the window the `id` names as the engine's preview surface, as [`Self::attach_window`]
@@ -1530,24 +1530,25 @@ open class Engine: EngineProtocol, @unchecked Sendable {
 
     /**
      * [`Self::attach_window_with_turn`] into a new preview slot of the window's own, beside the default
-     * slot: it answers the slot's [`PreviewHandle`], which [`Self::present_into`],
-     * [`Self::detach_preview_slot`] and [`Self::holds_preview_slot`] name. Every refusal and platform answer
+     * slot, which `into` holds: the claim's [`SlotClaim::preview_handle`] names the slot to [`Self::present_into`],
+     * [`Self::detach_preview_slot`] and [`Self::holds_preview_slot`]. Every refusal and platform answer
      * of that call is this one's, and a refused one makes no slot. Its holding check answers no once the
      * window is gone, its consumer let go by the app.
      */
-    open func attachWindowSlot(id: Int64, alpha: PreviewAlpha, turn: PreviewTurn) async throws -> PreviewHandle {
+    open func attachWindowSlot(id: Int64, alpha: PreviewAlpha, turn: PreviewTurn, into: SlotClaim) async throws {
         return
             try await uniffiRustCallAsync(
                 rustFutureFunc: {
                     uniffi_craftbridge_core_ffi_fn_method_engine_attach_window_slot(
                         self.uniffiCloneHandle(), FfiConverterInt64.lower(id),
-                        FfiConverterTypePreviewAlpha_lower(alpha), FfiConverterTypePreviewTurn_lower(turn)
+                        FfiConverterTypePreviewAlpha_lower(alpha), FfiConverterTypePreviewTurn_lower(turn),
+                        FfiConverterTypeSlotClaim_lower(into)
                     )
                 },
-                pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_rust_buffer,
-                completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_rust_buffer,
-                freeFunc: ffi_craftbridge_core_ffi_rust_future_free_rust_buffer,
-                liftFunc: FfiConverterTypePreviewHandle_lift,
+                pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_void,
+                completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_void,
+                freeFunc: ffi_craftbridge_core_ffi_rust_future_free_void,
+                liftFunc: { $0 },
                 errorHandler: FfiConverterTypeCraftError_lift
             )
     }
@@ -1994,6 +1995,142 @@ public func FfiConverterTypeProgressListener_lift(_ handle: UInt64) throws -> Pr
 #endif
 public func FfiConverterTypeProgressListener_lower(_ value: ProgressListener) -> UInt64 {
     return FfiConverterTypeProgressListener.lower(value)
+}
+
+/// One preview slot of an engine, held for the caller that made this claim and handed it to a `_slot` attach:
+/// the slot lives while the claim does, and the claim's drop, once the caller's last handle to it goes, hands the
+/// engine the slot's detach, as the core's `Receipt` says, from whatever thread drops it. A claim no attach
+/// filled holds nothing, and its drop sends nothing.
+public protocol SlotClaimProtocol: AnyObject, Sendable {
+
+    /**
+     * The handle of the slot this claim holds, which [`crate::Engine::present_into`],
+     * [`crate::Engine::detach_preview_slot`] and [`crate::Engine::holds_preview_slot`] name. A claim no attach
+     * filled, its attach refused or not yet answered, is refused with `InvalidParams`.
+     */
+    func previewHandle() throws -> PreviewHandle
+
+}
+/// One preview slot of an engine, held for the caller that made this claim and handed it to a `_slot` attach:
+/// the slot lives while the claim does, and the claim's drop, once the caller's last handle to it goes, hands the
+/// engine the slot's detach, as the core's `Receipt` says, from whatever thread drops it. A claim no attach
+/// filled holds nothing, and its drop sends nothing.
+open class SlotClaim: SlotClaimProtocol, @unchecked Sendable {
+    fileprivate let handle: UInt64
+
+    /// Used to instantiate a [FFIObject] without an actual handle, for fakes in tests, mostly.
+    #if swift(>=5.8)
+        @_documentation(visibility: private)
+    #endif
+    public struct NoHandle {
+        public init() {}
+    }
+
+    // TODO: We'd like this to be `private` but for Swifty reasons,
+    // we can't implement `FfiConverter` without making this `required` and we can't
+    // make it `required` without making it `public`.
+    #if swift(>=5.8)
+        @_documentation(visibility: private)
+    #endif
+    required public init(unsafeFromHandle handle: UInt64) {
+        self.handle = handle
+    }
+
+    // This constructor can be used to instantiate a fake object.
+    // - Parameter noHandle: Placeholder value so we can have a constructor separate from the default empty one that may be implemented for classes extending [FFIObject].
+    //
+    // - Warning:
+    //     Any object instantiated with this constructor cannot be passed to an actual Rust-backed object. Since there isn't a backing handle the FFI lower functions will crash.
+    #if swift(>=5.8)
+        @_documentation(visibility: private)
+    #endif
+    public init(noHandle: NoHandle) {
+        self.handle = 0
+    }
+
+    #if swift(>=5.8)
+        @_documentation(visibility: private)
+    #endif
+    public func uniffiCloneHandle() -> UInt64 {
+        return try! rustCall { uniffi_craftbridge_core_ffi_fn_clone_slotclaim(self.handle, $0) }
+    }
+    /**
+     * A claim that holds no slot yet, to hand to one attach.
+     */
+    public convenience init() {
+        let handle =
+            try! rustCall {
+                uniffiCallStatus in
+                uniffi_craftbridge_core_ffi_fn_constructor_slotclaim_new(
+                    uniffiCallStatus
+                )
+            }
+        self.init(unsafeFromHandle: handle)
+    }
+
+    deinit {
+        if handle == 0 {
+            // Mock objects have handle=0 don't try to free them
+            return
+        }
+
+        try! rustCall { uniffi_craftbridge_core_ffi_fn_free_slotclaim(handle, $0) }
+    }
+
+    /**
+     * The handle of the slot this claim holds, which [`crate::Engine::present_into`],
+     * [`crate::Engine::detach_preview_slot`] and [`crate::Engine::holds_preview_slot`] name. A claim no attach
+     * filled, its attach refused or not yet answered, is refused with `InvalidParams`.
+     */
+    open func previewHandle() throws -> PreviewHandle {
+        return try FfiConverterTypePreviewHandle_lift(
+            try rustCallWithError(FfiConverterTypeCraftError_lift) {
+                uniffiCallStatus in
+                uniffi_craftbridge_core_ffi_fn_method_slotclaim_preview_handle(
+                    self.uniffiCloneHandle(), uniffiCallStatus
+                )
+            })
+    }
+
+}
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+public struct FfiConverterTypeSlotClaim: FfiConverter {
+    typealias FfiType = UInt64
+    typealias SwiftType = SlotClaim
+
+    public static func lift(_ handle: UInt64) throws -> SlotClaim {
+        return SlotClaim(unsafeFromHandle: handle)
+    }
+
+    public static func lower(_ value: SlotClaim) -> UInt64 {
+        return value.uniffiCloneHandle()
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SlotClaim {
+        let handle: UInt64 = try readInt(&buf)
+        return try lift(handle)
+    }
+
+    public static func write(_ value: SlotClaim, into buf: inout [UInt8]) {
+        writeInt(&buf, lower(value))
+    }
+}
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSlotClaim_lift(_ handle: UInt64) throws -> SlotClaim {
+    return try FfiConverterTypeSlotClaim.lift(handle)
+}
+
+#if swift(>=5.8)
+    @_documentation(visibility: private)
+#endif
+public func FfiConverterTypeSlotClaim_lower(_ value: SlotClaim) -> UInt64 {
+    return FfiConverterTypeSlotClaim.lower(value)
 }
 
 /// Told of the app's background work, on the engine's thread, between two calls. The engine ignores a listener
@@ -3566,24 +3703,24 @@ public func attachMetalLayer(engine: Engine, layer: UInt64) async throws {
             errorHandler: FfiConverterTypeCraftError_lift
         )
 }
-/// [`attach_metal_layer_with_turn`] into a new preview slot of the layer's own, beside the default slot: it
-/// answers the slot's [`PreviewHandle`], which [`Engine::present_into`], [`Engine::detach_preview_slot`] and
-/// [`Engine::holds_preview_slot`] name. Every refusal and platform answer of that call is this one's, and a
+/// [`attach_metal_layer_with_turn`] into a new preview slot of the layer's own, beside the default slot, which
+/// `into` holds: the claim's [`SlotClaim::preview_handle`] names the slot to [`Engine::present_into`], [`Engine::detach_preview_slot`]
+/// and [`Engine::holds_preview_slot`]. Every refusal and platform answer of that call is this one's, and a
 /// refused one makes no slot. The layer is held, as the default slot holds it, until its slot lets the
 /// surface go.
-public func attachMetalLayerSlot(engine: Engine, layer: UInt64, turn: PreviewTurn) async throws -> PreviewHandle {
+public func attachMetalLayerSlot(engine: Engine, layer: UInt64, turn: PreviewTurn, into: SlotClaim) async throws {
     return
         try await uniffiRustCallAsync(
             rustFutureFunc: {
                 uniffi_craftbridge_core_ffi_fn_func_attach_metal_layer_slot(
                     FfiConverterTypeEngine_lower(engine), FfiConverterUInt64.lower(layer),
-                    FfiConverterTypePreviewTurn_lower(turn)
+                    FfiConverterTypePreviewTurn_lower(turn), FfiConverterTypeSlotClaim_lower(into)
                 )
             },
-            pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_rust_buffer,
-            completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_rust_buffer,
-            freeFunc: ffi_craftbridge_core_ffi_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterTypePreviewHandle_lift,
+            pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_void,
+            completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_void,
+            freeFunc: ffi_craftbridge_core_ffi_rust_future_free_void,
+            liftFunc: { $0 },
             errorHandler: FfiConverterTypeCraftError_lift
         )
 }
@@ -3646,24 +3783,24 @@ public func attachPixelBuffer(engine: Engine, buffer: UInt64) async throws {
             errorHandler: FfiConverterTypeCraftError_lift
         )
 }
-/// [`attach_pixel_buffer_with_turn`] into a new preview slot of the buffer's own, beside the default slot: it
-/// answers the slot's [`PreviewHandle`], which [`Engine::present_into`], [`Engine::detach_preview_slot`] and
-/// [`Engine::holds_preview_slot`] name. Every refusal and platform answer of that call is this one's, and a
+/// [`attach_pixel_buffer_with_turn`] into a new preview slot of the buffer's own, beside the default slot, which
+/// `into` holds: the claim's [`SlotClaim::preview_handle`] names the slot to [`Engine::present_into`], [`Engine::detach_preview_slot`]
+/// and [`Engine::holds_preview_slot`]. Every refusal and platform answer of that call is this one's, and a
 /// refused one makes no slot. The buffer is held, as the default slot holds it, until its slot lets the
 /// target go.
-public func attachPixelBufferSlot(engine: Engine, buffer: UInt64, turn: PreviewTurn) async throws -> PreviewHandle {
+public func attachPixelBufferSlot(engine: Engine, buffer: UInt64, turn: PreviewTurn, into: SlotClaim) async throws {
     return
         try await uniffiRustCallAsync(
             rustFutureFunc: {
                 uniffi_craftbridge_core_ffi_fn_func_attach_pixel_buffer_slot(
                     FfiConverterTypeEngine_lower(engine), FfiConverterUInt64.lower(buffer),
-                    FfiConverterTypePreviewTurn_lower(turn)
+                    FfiConverterTypePreviewTurn_lower(turn), FfiConverterTypeSlotClaim_lower(into)
                 )
             },
-            pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_rust_buffer,
-            completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_rust_buffer,
-            freeFunc: ffi_craftbridge_core_ffi_rust_future_free_rust_buffer,
-            liftFunc: FfiConverterTypePreviewHandle_lift,
+            pollFunc: ffi_craftbridge_core_ffi_rust_future_poll_void,
+            completeFunc: ffi_craftbridge_core_ffi_rust_future_complete_void,
+            freeFunc: ffi_craftbridge_core_ffi_rust_future_free_void,
+            liftFunc: { $0 },
             errorHandler: FfiConverterTypeCraftError_lift
         )
 }
@@ -3727,7 +3864,7 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer() != 51666 {
         return InitializationResult.apiChecksumMismatch
     }
-    if uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer_slot() != 4458 {
+    if uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer_slot() != 28090 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_func_attach_metal_layer_with_turn() != 11034 {
@@ -3736,7 +3873,7 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_func_attach_pixel_buffer() != 64530 {
         return InitializationResult.apiChecksumMismatch
     }
-    if uniffi_craftbridge_core_ffi_checksum_func_attach_pixel_buffer_slot() != 17388 {
+    if uniffi_craftbridge_core_ffi_checksum_func_attach_pixel_buffer_slot() != 11399 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_func_attach_pixel_buffer_with_turn() != 43528 {
@@ -3817,7 +3954,7 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_method_engine_attach_window() != 58494 {
         return InitializationResult.apiChecksumMismatch
     }
-    if uniffi_craftbridge_core_ffi_checksum_method_engine_attach_window_slot() != 19232 {
+    if uniffi_craftbridge_core_ffi_checksum_method_engine_attach_window_slot() != 63754 {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_method_engine_attach_window_with_alpha() != 2435 {
@@ -3835,6 +3972,9 @@ private let initializationResult: InitializationResult = {
     if uniffi_craftbridge_core_ffi_checksum_method_progresslistener_progress() != 54350 {
         return InitializationResult.apiChecksumMismatch
     }
+    if uniffi_craftbridge_core_ffi_checksum_method_slotclaim_preview_handle() != 25534 {
+        return InitializationResult.apiChecksumMismatch
+    }
     if uniffi_craftbridge_core_ffi_checksum_method_tasklistener_told() != 53210 {
         return InitializationResult.apiChecksumMismatch
     }
@@ -3842,6 +3982,9 @@ private let initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if uniffi_craftbridge_core_ffi_checksum_constructor_nativereply_new() != 14791 {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if uniffi_craftbridge_core_ffi_checksum_constructor_slotclaim_new() != 33419 {
         return InitializationResult.apiChecksumMismatch
     }
 

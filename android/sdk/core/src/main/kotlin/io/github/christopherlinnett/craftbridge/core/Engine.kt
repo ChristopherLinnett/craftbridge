@@ -12,8 +12,7 @@ import io.github.christopherlinnett.craftbridge.ffi.core.Presented
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewAlpha
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewTurn
 import io.github.christopherlinnett.craftbridge.ffi.core.Recovery
-import io.github.christopherlinnett.craftbridge.ffi.core.UniffiCleaner
-import io.github.christopherlinnett.craftbridge.ffi.core.UniffiLib
+import io.github.christopherlinnett.craftbridge.ffi.core.SlotClaim
 import io.github.christopherlinnett.craftbridge.ffi.core.setDeviceCodecs
 import io.github.christopherlinnett.craftbridge.ffi.core.windowAddress
 import kotlinx.coroutines.CancellationException
@@ -203,16 +202,18 @@ public class Engine internal constructor(
         previewStep(turn) {
             attachingWindow(windowOf(surface), NativeSurfaces::release) { window ->
                 val address = mapped { windowAddress(window) }
-                // The engine gives the surface it held up before it makes this one, and an attach that
-                // fails leaves none, so nothing is remembered until this one is held; a busy one ran
-                // nothing, so what was remembered stands.
+                // Nothing is remembered while the attach runs: one cancelled may have run, and taken the slot.
+                // One the engine refused leaves the slot holding the window it held, or nothing: the core
+                // refuses some attaches before it changes the slot and the rest once it has let the old surface
+                // go, never leaving another surface there. [holdsPreview] asks the engine whether the slot holds
+                // one, so the window remembered stands for a refused attach either way.
                 val held = attachedWindow
                 attachedWindow = NO_WINDOW
                 try {
                     mapped { boundary.attachWindowWithTurn(window, alpha, turn) }
-                } catch (busy: BusyException) {
+                } catch (refused: CraftException) {
                     attachedWindow = held
-                    throw busy
+                    throw refused
                 }
                 attachedWindow = address
                 attachedAlpha = alpha
@@ -273,7 +274,8 @@ public class Engine internal constructor(
         }
 
     /** The address of the window the last [attachPreview] handed the engine's default slot, or [NO_WINDOW] since a detach
-     * or a failed attach: a window's, not a [Surface]'s, because one [Surface] object can name one window
+     * or an attach cancelled as it ran; a refused one leaves the slot holding this window or none, as [attachPreview]
+     * says. A window's, not a [Surface]'s, because one [Surface] object can name one window
      * after another — a `SurfaceView` hands out the one object for every surface it makes — and an address
      * keeps none of the app's surfaces alive. Only [holdsPreview] reads it, and only together with the engine's
      * own report, so a window remembered that the engine no longer holds — given up, or lost with the GPU —
@@ -397,17 +399,15 @@ public class Engine internal constructor(
         turn: PreviewTurn = PreviewTurn.IN_ORDER,
     ): PreviewSlot = attachingWindow(windowOf(surface), NativeSurfaces::release) { window -> attachSlot(window, alpha, turn) }
 
-    /** [attachPreviewSlot] of the window the native library holds under the id [window], whose slot [cleaner] lets go
-     * once the handle is unreachable: the bindings' own cleaner, or a test's. */
+    /** [attachPreviewSlot] of the window the native library holds under the id [window], into [claim], which the native
+     * side fills with the slot, so the slot has an owner however the attach ends, and which is freed here when the
+     * attach ends refused or cancelled. A test hands in a claim of its own. */
     internal suspend fun attachSlot(
         window: Long,
         alpha: PreviewAlpha,
         turn: PreviewTurn,
-        cleaner: UniffiCleaner = UniffiLib.CLEANER,
-    ): PreviewSlot {
-        val slot = mapped { boundary.attachWindowSlot(window, alpha, turn) }
-        return PreviewSlot(slot, SlotRelease(boundary, slot), cleaner)
-    }
+        claim: SlotClaim = SlotClaim(),
+    ): PreviewSlot = PreviewSlot(answeredInto(claim) { boundary.attachWindowSlot(window, alpha, turn, it) })
 
     /**
      * Draw one frame into the surface [handle]'s slot holds, and show it: [present] of the default slot, for this slot
@@ -431,7 +431,7 @@ public class Engine internal constructor(
 
     /**
      * Give up the surface [handle]'s slot holds, and leave every other slot as it is. The slot is empty for good from
-     * then on, and releasing the handle sends nothing more. Detaching a slot already let go is not an error.
+     * then on, and detaching a slot already let go, as closing the handle after this does, is not an error.
      *
      * @throws InvalidParamsException for a handle of another engine, [CraftException] once the engine has ended.
      */
@@ -440,7 +440,6 @@ public class Engine internal constructor(
         turn: PreviewTurn = PreviewTurn.IN_ORDER,
     ) {
         mapped { boundary.detachPreviewSlot(handle.slot, turn) }
-        handle.detached()
     }
 
     /** Whether [handle]'s slot still holds its surface, as the engine answers it: no once the slot was let go, and no,
@@ -623,22 +622,22 @@ internal inline fun <R> attachingWindow(
     }
 
 /**
- * Make [call], which answers into [reply], and hand [reply] over once it has; when the call throws, the
- * engine's refusal or the caller's cancel, free [reply] before the failure goes on, since nobody else is
- * handed it. A reply is a native object the call can have filled even on a cancel, so this is what frees
- * it on every path where the caller never sees it.
+ * Make [call], which answers into [into], and hand [into] over once it has; when the call throws, the
+ * engine's refusal or the caller's cancel, free [into] before the failure goes on, since nobody else is
+ * handed it. A native reply or a slot claim is a native object the call can have filled even on a cancel, so
+ * this is what frees it on every path where the caller never sees it.
  */
-internal suspend fun answeredInto(
-    reply: NativeReply,
-    call: suspend (NativeReply) -> Unit,
-): NativeReply {
+internal suspend fun <T : AutoCloseable> answeredInto(
+    into: T,
+    call: suspend (T) -> Unit,
+): T {
     try {
-        mapped { call(reply) }
+        mapped { call(into) }
     } catch (failed: Throwable) {
-        reply.close()
+        into.close()
         throw failed
     }
-    return reply
+    return into
 }
 
 /** What names no window: the id the native library hands out for a surface that is no live window, and

@@ -21,7 +21,8 @@
 //! and Kotlin's `ByteArray` lives on the JVM heap and Swift's `Data` in memory Swift owns, so a
 //! frame's bytes are copied at least once on the way out of Rust. A reply answered into a
 //! [`NativeReply`] does not cross at all: the object the caller holds keeps it, and the caller reads it
-//! where it lies. A value UniFFI cannot carry, a frame or an answer of about `i32::MAX` bytes, is refused
+//! where it lies. Nor does a slot a `_slot` attach fills: the [`SlotClaim`] the caller holds keeps it, and
+//! lets it go when the caller's last handle to it goes. A value UniFFI cannot carry, a frame or an answer of about `i32::MAX` bytes, is refused
 //! with `InvalidParams` before it is lowered or held (see [`MAX_FRAME_BYTES`], [`MAX_ANSWER_BYTES`] and
 //! [`MAX_MCP_LINE_BYTES`]).
 
@@ -41,9 +42,11 @@ mod folders;
 mod frames;
 mod gpu;
 mod native_reply;
+mod one_call;
 mod platform;
 mod progress;
 mod recovery;
+mod slot_claim;
 #[cfg(test)]
 mod surface_tests;
 mod tasks;
@@ -60,6 +63,7 @@ pub use native_reply::NativeReply;
 pub use platform::PreviewAlpha;
 pub use progress::ProgressListener;
 pub use recovery::{Recovery, RecoveryNote};
+pub use slot_claim::SlotClaim;
 pub use tasks::{TaskEvent, TaskListener};
 
 uniffi::setup_scaffolding!();
