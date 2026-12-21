@@ -21,7 +21,7 @@
 //! neither, and whether its steps fold under one `merge` key. The codegen reports the probe's verdicts
 //! with the surface, which lists none of them.
 
-use crate::model::{Command, Key, Surface, Tool};
+use crate::model::{Command, Key, Method, Surface, Tool};
 use crate::probe::Probe;
 use crate::types::type_key;
 use effectcraft_automation::confine::Confinement;
@@ -83,7 +83,8 @@ fn surface_of(pin: &str, engine_version: &str, specs: &[CommandSpec], catalogue:
     let mut prober = crate::refused::Tools::open()?;
     let mut tools = catalogue.iter().map(|tool| tool_of(tool, &mut prober)).collect::<Result<Vec<_>, _>>()?;
     tools.sort_by(|left, right| left.name.cmp(&right.name));
-    let surface = Surface { app: "effectcraft".to_string(), engine_version: engine_version.to_string(), pin: pin.to_string(), commands, tools };
+    let methods = methods_of()?;
+    let surface = Surface { app: "effectcraft".to_string(), engine_version: engine_version.to_string(), pin: pin.to_string(), commands, tools, methods };
     surface.ensure_unique()?;
     Ok(surface)
 }
@@ -128,12 +129,45 @@ pub(crate) fn keys_of(spec: &CommandSpec) -> Vec<Key> {
     pieces.iter().map(|(key, piece)| Key::typed(key, required.contains(&key.as_str()), &type_key(key, piece), piece)).collect()
 }
 
+/// The methods of the plugin's table, `request`'s then `request_with_progress`'s, by name, each with the
+/// keys its row lists: read from the table through `craftbridge_effects::methods`, never listed here. A
+/// method that hands its call to an engine command takes that command's keys, which are read from the
+/// engine's registry as a command's own are, whatever registry the surface was built over, after the keys
+/// the plugin reads before it hands the call on.
+fn methods_of() -> Result<Vec<Method>, String> {
+    let mut methods = craftbridge_effects::methods()
+        .into_iter()
+        .map(|described| {
+            let keys = match described.takes {
+                craftbridge_effects::Takes::Own(params) => params.iter().map(own_key).collect::<Result<Vec<_>, _>>()?,
+                craftbridge_effects::Takes::Command(id, before) => {
+                    let spec = effectcraft_engine::find_command(id)
+                        .ok_or_else(|| format!("the method `{}` takes the keys of `{id}`, which the registry lacks", described.name))?;
+                    let mut keys = before.iter().map(own_key).collect::<Result<Vec<_>, _>>()?;
+                    keys.extend(keys_of(spec));
+                    keys
+                }
+            };
+            Ok(Method { name: described.name.to_string(), progress: described.progress, changes_document: described.changes_document, keys })
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    methods.sort_by(|left, right| left.name.cmp(&right.name));
+    Ok(methods)
+}
+
+/// One key of a method's own list, typed by the name the list gives, which must be one the schema allows.
+fn own_key(param: &craftbridge_effects::Param) -> Result<Key, String> {
+    let key_type = crate::types::KeyType::named(param.kind.name(), None)?;
+    Ok(Key::typed(param.name, param.required, &key_type, param.doc))
+}
+
 fn tool_of(tool: &tools::ToolDef, prober: &mut crate::refused::Tools) -> Result<Tool, String> {
     Ok(Tool {
         name: tool.name.to_string(),
         description: tool.description.to_string(),
         bridge_only: tool.bridge_only,
         refused_under_confinement: prober.refused(tool)?,
+        changes_document: craftbridge_effects::tool_changes_document(tool),
         input_schema: tool.input_schema(),
     })
 }
@@ -254,6 +288,86 @@ mod tests {
         }
     }
 
+    /// The surface's methods are the rows of the plugin's two tables, `request`'s then
+    /// `request_with_progress`'s, none left out and none added, each with the keys its row lists.
+    #[test]
+    fn the_surface_lists_the_methods_of_both_tables_with_the_keys_their_rows_list() {
+        let surface = surface();
+        let mut rows = craftbridge_effects::methods();
+        rows.sort_by_key(|row| row.name);
+        assert_eq!(surface.methods.len(), rows.len());
+        for (method, row) in surface.methods.iter().zip(&rows) {
+            assert_eq!((method.name.as_str(), method.progress, method.changes_document), (row.name, row.progress, row.changes_document));
+            let listed: Vec<(&str, bool, &str)> = match row.takes {
+                craftbridge_effects::Takes::Own(params) => params.iter().map(|param| (param.name, param.required, param.kind.name())).collect(),
+                craftbridge_effects::Takes::Command(id, before) => {
+                    let spec = effectcraft_engine::find_command(id).unwrap();
+                    let mut listed: Vec<(&str, bool, &str)> = before.iter().map(|param| (param.name, param.required, param.kind.name())).collect();
+                    listed.extend(keys_of(spec).iter().map(|key| (leak(&key.name), key.required, leak(&key.key_type))));
+                    listed
+                }
+            };
+            let written: Vec<(&str, bool, &str)> = method.keys.iter().map(|key| (key.name.as_str(), key.required, key.key_type.as_str())).collect();
+            assert_eq!(written, listed, "`{}`", method.name);
+        }
+        let progress: Vec<&str> = surface.methods.iter().filter(|method| method.progress).map(|method| method.name.as_str()).collect();
+        assert_eq!(progress, ["contentFill.generate", "export", "template.render"]);
+    }
+
+    /// A name for the comparison above, which holds names of two kinds of owner side by side.
+    fn leak(text: &str) -> &'static str {
+        Box::leak(text.to_string().into_boxed_str())
+    }
+
+    /// The marks of the methods and the tools that say a call leaves the document alone: the ones the
+    /// issue's acceptance names, and no tool the engine does not call read-only.
+    #[test]
+    fn the_reads_are_marked_and_every_other_tool_can_change_the_document() {
+        let surface = surface();
+        let reads: Vec<&str> = surface.methods.iter().filter(|method| !method.changes_document).map(|method| method.name.as_str()).collect();
+        assert_eq!(reads, ["commands", "get", "info", "previewRequest", "props", "timings"]);
+        for name in ["get_state", "get_project", "get_comp", "get_layer", "get_property"] {
+            assert!(!surface.tools.iter().find(|tool| tool.name == name).unwrap().changes_document, "`{name}` only reads");
+        }
+        for tool in &surface.tools {
+            let engine_says_read_only = tools::find(&tool.name).unwrap().descriptor().pointer("/annotations/readOnlyHint") == Some(&json!(true));
+            assert_eq!(!tool.changes_document, engine_says_read_only, "`{}`", tool.name);
+        }
+        for name in ["command_run", "execute_command", "batch", "command_batch", "history", "run_script", "save_project"] {
+            assert!(surface.tools.iter().find(|tool| tool.name == name).unwrap().changes_document, "`{name}` can change the document");
+        }
+    }
+
+    /// Every enum the surface publishes carries every word the engine's own text for the key lists, and no
+    /// other, and every spelling that text gives beside a word as its alias: the words are read again here
+    /// from the text, apart from the type rules that read them for the surface, so a word a rule dropped,
+    /// or made up, fails by command and key. What the engine takes beyond what its text says is the engine's
+    /// own to state, which a model that offers these words and passes any other spelling on as written
+    /// leaves to it.
+    #[test]
+    fn every_enum_of_the_surface_lists_the_words_and_aliases_of_the_engines_own_text() {
+        let surface = surface();
+        let (mut enums, mut aliased) = (0, Vec::new());
+        for command in &surface.commands {
+            for key in command.keys.iter().filter(|key| key.key_type == "enum") {
+                let (_, listed) = key.doc.split_once(':').unwrap_or_else(|| panic!("`{}` `{}`: no words in `{}`", command.id, key.name, key.doc));
+                let listed: Vec<&str> = listed.split('|').map(|item| item.split(" (").next().map_or("", str::trim)).collect();
+                let words: Vec<&str> = key.values.iter().flatten().map(String::as_str).collect();
+                assert_eq!(words, listed, "`{}` `{}`", command.id, key.name);
+                let stated = key.doc.matches("alias ").count();
+                assert_eq!(key.aliases.len(), stated, "`{}` `{}` states {stated} aliases and the surface holds {:?}", command.id, key.name, key.aliases);
+                if stated > 0 {
+                    aliased.push(format!("{} {}", command.id, key.name));
+                }
+                enums += 1;
+            }
+        }
+        assert!(enums > 150, "the surface types {enums} enum keys");
+        assert_eq!(aliased, ["camera.dolly mode", "camera.orbit mode", "camera.pan mode"], "the enums whose text states an alias");
+        let dolly = key(&surface, "camera.dolly", "mode");
+        assert_eq!(dolly.aliases.iter().map(|alias| (alias.name.as_str(), alias.of.as_str())).collect::<Vec<_>>(), [("toCameraTarget", "toCameraPoi")]);
+    }
+
     /// Every command of the pinned registry gets exactly one verdict, in the registry's order by id, and
     /// the probe reads some command of the pin each way, so a probe that read nothing fails here.
     #[test]
@@ -322,8 +436,13 @@ mod tests {
             }
         }
         for tool in written.get("tools").and_then(Value::as_array).unwrap() {
-            for field in ["name", "description", "bridgeOnly", "refusedUnderConfinement", "inputSchema"] {
+            for field in ["name", "description", "bridgeOnly", "refusedUnderConfinement", "changesDocument", "inputSchema"] {
                 assert!(tool.get(field).is_some(), "{tool} lacks {field}");
+            }
+        }
+        for method in written.get("methods").and_then(Value::as_array).unwrap() {
+            for field in ["name", "progress", "changesDocument", "keys"] {
+                assert!(method.get(field).is_some(), "{method} lacks {field}");
             }
         }
         assert_eq!(Surface::parse(&text).unwrap(), surface());

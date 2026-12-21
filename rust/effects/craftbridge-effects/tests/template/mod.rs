@@ -13,15 +13,14 @@ mod set_media;
 
 use super::common::Scratch;
 use super::export::{QUEUED_HARDWARE, entries_under, run_times_marked, same_files};
+use super::media_template;
 use super::{cli, scrub, scrubbed};
 use craftbridge_core::{CancelToken, CraftApp, CraftError, Engine, GpuChoice, PixelFormat};
 use craftbridge_effects::EffectCraftApp;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
-/// The template's file in the container, and the picture to put in its Photo control's place.
-pub(crate) const FILE: &str = "card.ectemplate";
-pub(crate) const REPLACEMENT: &str = "sam.png";
+pub(crate) use crate::media_template::{FILE, REPLACEMENT};
 
 /// The method a template is exported through.
 pub(crate) const RENDER: &str = "template.render";
@@ -55,30 +54,8 @@ pub(crate) fn make_media(scratch: &Scratch, size: (u32, u32), seconds: f64, font
 
 /// [`make`], with the template's own Photo picture of this colour and its media control so called.
 fn make_over(scratch: &Scratch, size: (u32, u32), seconds: f64, font: &str, picture: [u8; 3], media: &str) -> Result<(PathBuf, PathBuf), String> {
-    let (photo, replacement) = (scratch.path().join("photo.png"), scratch.path().join(REPLACEMENT));
-    for (file, colour) in [(&photo, picture), (&replacement, [30, 200, 30])] {
-        image::RgbImage::from_pixel(32, 32, image::Rgb(colour)).save(file).map_err(|e| format!("the picture is written: {e}"))?;
-    }
-    let template = scratch.path().join(FILE);
     let mut app = scratch.app().map_err(|e| e.to_string())?;
-    let mut exec = |command: &str, params: Value| app.request("exec", json!({"command": command, "params": params})).map_err(|e| format!("{command}: {e}"));
-    exec("comp.new", json!({"name": "Card", "width": size.0, "height": size.1, "duration": seconds, "frameRate": 30}))?;
-    exec("layer.newSolid", json!({"comp": 1, "name": "Bg", "color": "#223344"}))?;
-    exec("effect.apply", json!({"layers": ["Bg"], "effect": "fill"}))?;
-    exec("layer.newText", json!({"comp": 1, "text": "Hello", "name": "Name", "font": font}))?;
-    let imported = exec("file.import", json!({"paths": [photo.display().to_string()]}))?;
-    let item = imported.pointer("/items/0").cloned().ok_or("the picture imports as an item")?;
-    let added = exec("layer.addItem", json!({"comp": 1, "item": item}))?;
-    let layer = added.get("layer").cloned().ok_or("the picture is added as a layer")?;
-    for (time, at) in [(0, [20, 20]), (1, [70, 40])] {
-        exec("prop.addKey", json!({"comp": 1, "layer": layer, "path": "transform/position", "time": time, "value": at}))?;
-    }
-    exec("essential.addProperty", json!({"comp": 1, "layer": "Name", "path": "text/sourceText", "name": "Name"}))?;
-    exec("essential.addMedia", json!({"layer": layer, "name": media}))?;
-    exec("essential.addProperty", json!({"comp": 1, "layer": "Bg", "path": "effects/#1/color", "name": "Colour"}))?;
-    exec("essential.addProperty", json!({"comp": 1, "layer": "Name", "path": "transform/opacity", "name": "Opacity"}))?;
-    exec("essential.exportTemplate", json!({"comp": 1, "path": template.display().to_string()}))?;
-    Ok((template, replacement))
+    media_template::make_over(&mut app, scratch.path(), size, seconds, font, picture, media)
 }
 
 /// The command line's `render-frame --template` with these values and flags: the PNG it wrote.
@@ -367,7 +344,10 @@ fn a_call_the_command_line_would_not_make_is_refused() {
         refused("template.open", json!({"template": path, "values": [1]})),
         "`template.open`: `values` must be a JSON object mapping control names to values"
     );
-    assert_eq!(refused("template.open", json!({"template": path, "frame": {}})), "`template.open`: unknown parameter(s) `frame`");
+    assert_eq!(
+        refused("template.open", json!({"template": path, "frame": {}})),
+        "`template.open`: unknown parameter(s) `frame`; it takes `template`, `values`"
+    );
     drop(refused);
     let out = |name: &str| scratch.path().join(name).display().to_string();
     let words = |params: Value| render(&scratch, params).expect_err("refused").to_string();
@@ -377,7 +357,7 @@ fn a_call_the_command_line_would_not_make_is_refused() {
         words(request(json!({"output": out("x.mp4"), "comp": 1, "queue": true}))),
         "`template.render`: `output` cannot name `comp`, `queue`: a template renders a new instance"
     );
-    assert_eq!(words(json!({"template": path, "frame": {}})), "`template.render`: unknown parameter(s) `frame`");
+    assert_eq!(words(json!({"template": path, "frame": {}})), "`template.render`: unknown parameter(s) `frame`; it takes `template`, `values`, `output`");
     assert_eq!(words(request(json!({}))), "`export`: `output` is required (or `queue`)");
     // The render would overwrite the template it was made from, as the command line refuses.
     let cli_words =
@@ -386,7 +366,7 @@ fn a_call_the_command_line_would_not_make_is_refused() {
     assert_eq!(words(request(json!({"output": path}))), format!("`template.render`: `output` {path} would overwrite `template` {path}"));
     let frame = |params: Value| scratch.app().expect("the app starts").frame(params, PixelFormat::Png).expect_err("refused").to_string();
     assert_eq!(frame(json!({"template": path, "frame": {"comp": 1}})), "`template.render`: `frame` cannot name `comp`: a template renders a new instance");
-    assert_eq!(frame(json!({"template": path, "output": {}})), "`template.render`: unknown parameter(s) `output`");
+    assert_eq!(frame(json!({"template": path, "output": {}})), "`template.render`: unknown parameter(s) `output`; it takes `template`, `values`, `frame`");
 }
 
 #[test]
@@ -820,7 +800,7 @@ fn a_call_is_refused_in_the_order_the_command_line_refuses_it() {
     // First of all, the command line's parser refuses an option it does not know, which a field the
     // request does not take is, and a request that is no object at all.
     assert!(theirs(&["--widht", "1", "--out", &out, "--comp", "1"]).contains("unknown option `--widht`"));
-    assert_eq!(ours(json!({"output": out, "widht": 1, "comp": 1})), "`export`: unknown parameter(s) `widht`");
+    assert!(ours(json!({"output": out, "widht": 1, "comp": 1})).starts_with("`export`: unknown parameter(s) `widht`; it takes `comp`, `output`, "));
     assert_eq!(ours(json!(5)), "`export`: its parameters must be a JSON object");
     assert!(theirs(&["--out", &out, "--comp", "1"]).contains("--template renders a new instance"));
     assert_eq!(ours(json!({"output": out, "comp": 1})), "`template.render`: `output` cannot name `comp`: a template renders a new instance");
@@ -837,7 +817,10 @@ fn a_call_is_refused_in_the_order_the_command_line_refuses_it() {
         cli(scratch.root(), &args).expect("the command line ran").stderr
     };
     assert!(theirs_frame(&["--nope", "1", "--comp", "1"]).contains("unknown option `--nope`"));
-    assert_eq!(frame(json!({"template": path, "values": [1], "frame": {"nope": 1, "comp": 1}})), "`frame`: unknown parameter(s) `nope`");
+    assert!(
+        frame(json!({"template": path, "values": [1], "frame": {"nope": 1, "comp": 1}}))
+            .starts_with("`frame`: unknown parameter(s) `nope`; it takes `comp`, `time`, ")
+    );
     assert_eq!(
         frame(json!({"template": path, "values": [1], "frame": {"comp": 1}})),
         "`template.render`: `frame` cannot name `comp`: a template renders a new instance"

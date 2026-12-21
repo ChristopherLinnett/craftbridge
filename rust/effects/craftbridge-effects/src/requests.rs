@@ -63,6 +63,7 @@ use serde_json::map::Map;
 
 use crate::methods::{bool_param, failure, number_param, object, object_params, reject_unknown, string_param, tool_json, whole_number_words, whole_param};
 use crate::reference::{Given, given, reference};
+use crate::shape::{COMP_PARAM, Kind, Param, TIME_PARAM, names};
 
 /// The method a refusal of these parameters names.
 const EXPORT: &str = "export";
@@ -72,34 +73,34 @@ const QUEUE: &str = "queue";
 const HARDWARE: &str = "hardware";
 
 /// Every parameter `export` takes, one per flag of `render`; any other name is refused.
-const FIELDS: [&str; 27] = [
-    "comp",
-    "output",
-    "format",
-    "start",
-    "end",
-    "workArea",
-    "fps",
-    "resolution",
-    "scale",
-    "quality",
-    "channels",
-    "jpegQuality",
-    "bitrate",
-    "prores",
-    "audio",
-    "profile",
-    "level",
-    "rateControl",
-    "videoQuality",
-    "keyint",
-    "webmCodec",
-    "audioBitrate",
-    "opusApp",
-    "exrCompression",
-    "exrDepth",
-    QUEUE,
-    HARDWARE,
+pub(crate) const FIELDS: [Param; 27] = [
+    COMP_PARAM,
+    Param::new("output", Kind::Str),
+    Param::new("format", Kind::Str),
+    Param::new("start", Kind::Number),
+    Param::new("end", Kind::Number),
+    Param::new("workArea", Kind::Bool),
+    Param::new("fps", Kind::Number),
+    Param::new("resolution", Kind::Json),
+    Param::new("scale", Kind::Json),
+    Param::new("quality", Kind::Str),
+    Param::new("channels", Kind::Str),
+    Param::new("jpegQuality", Kind::Number),
+    Param::new("bitrate", Kind::Number),
+    Param::new("prores", Kind::Str),
+    Param::new("audio", Kind::Str),
+    Param::new("profile", Kind::Str),
+    Param::new("level", Kind::Str),
+    Param::new("rateControl", Kind::Str),
+    Param::new("videoQuality", Kind::Number),
+    Param::new("keyint", Kind::Number),
+    Param::new("webmCodec", Kind::Str),
+    Param::new("audioBitrate", Kind::Number),
+    Param::new("opusApp", Kind::Str),
+    Param::new("exrCompression", Kind::Str),
+    Param::new("exrDepth", Kind::Str),
+    Param::new(QUEUE, Kind::Bool),
+    Param::new(HARDWARE, Kind::Bool),
 ];
 
 /// A composition named by its id or by its name.
@@ -245,7 +246,7 @@ impl RenderRequest {
     /// encoders, so the choice would be dropped without a word.
     pub(crate) fn fields(params: &Value) -> Result<Cow<'_, Map<String, Value>>> {
         let obj = object_params(params, EXPORT)?;
-        reject_unknown(&obj, EXPORT, &FIELDS)?;
+        reject_unknown(&obj, EXPORT, &names(&FIELDS))?;
         let is_true = |key: &str| obj.get(key) == Some(&Value::Bool(true));
         if is_true(QUEUE) && is_true(HARDWARE) {
             return Err(CraftError::invalid_params(format!(
@@ -432,7 +433,12 @@ const PREVIEW_REQUEST: &str = "previewRequest";
 const MOST_BOX_SIDE: u64 = u32::MAX as u64;
 
 /// The parameters `previewRequest` takes.
-const PREVIEW_REQUEST_FIELDS: [&str; 4] = ["comp", "time", "width", "height"];
+pub(crate) const PREVIEW_REQUEST_FIELDS: [Param; 4] = [
+    Param::new("comp", Kind::Ref),
+    Param::new("time", Kind::Number),
+    Param::new("width", Kind::Number).required(),
+    Param::new("height", Kind::Number).required(),
+];
 
 /// `previewRequest`: `{comp?, time?, width, height}`, the box a preview fills in pixels, answered as
 /// `{request, requestText, contentWidth, contentHeight}` (plan §14).
@@ -448,7 +454,7 @@ const PREVIEW_REQUEST_FIELDS: [&str; 4] = ["comp", "time", "width", "height"];
 /// time under a millisecond, which Kotlin writes with an exponent and Swift without.
 pub(crate) fn preview_request(backend: &mut Backend, params: &Value) -> Result<Value> {
     let obj = object_params(params, PREVIEW_REQUEST)?;
-    reject_unknown(&obj, PREVIEW_REQUEST, &PREVIEW_REQUEST_FIELDS)?;
+    reject_unknown(&obj, PREVIEW_REQUEST, &names(&PREVIEW_REQUEST_FIELDS))?;
     // The time is echoed as the caller wrote it, once it is known to be a number.
     let time = number_param(&obj, "time", PREVIEW_REQUEST)?.and_then(|_| obj.get("time")).cloned();
     let side = |key: &str| {
@@ -545,7 +551,14 @@ struct Resolved {
 }
 
 /// The fields a frame request takes.
-const FRAME_FIELDS: [&str; 6] = ["comp", "time", "frame", "maxSide", "scale", "transparent"];
+const FRAME_FIELDS: [Param; 6] = [
+    COMP_PARAM,
+    TIME_PARAM,
+    Param::new("frame", Kind::Number),
+    Param::new("maxSide", Kind::Number),
+    Param::new("scale", Kind::Number),
+    Param::new("transparent", Kind::Bool),
+];
 
 impl FrameRequest {
     /// The request as an object of the fields a frame takes, and of those in `also`, which a caller
@@ -553,7 +566,7 @@ impl FrameRequest {
     /// its flags before it reads any of them.
     pub(crate) fn fields<'a>(params: &'a Value, also: &[&str]) -> Result<Cow<'a, Map<String, Value>>> {
         let obj = object_params(params, METHOD)?;
-        let known: Vec<&str> = FRAME_FIELDS.iter().chain(also).copied().collect();
+        let known: Vec<&str> = names(&FRAME_FIELDS).into_iter().chain(also.iter().copied()).collect();
         reject_unknown(&obj, METHOD, &known)?;
         Ok(obj)
     }
@@ -834,7 +847,7 @@ mod tests {
         // command line refuses an unknown option before it reads any.
         for request in [json!({"queue": true, "widht": 1}), json!({"queue": true, "hardware": true, "widht": 1})] {
             let error = RenderRequest::from_params(&request).expect_err("an unknown name");
-            assert_eq!(error, CraftError::invalid_params("`export`: unknown parameter(s) `widht`"), "{request}");
+            assert!(error.to_string().starts_with("`export`: unknown parameter(s) `widht`; it takes "), "{request}: {error}");
         }
     }
 
@@ -863,7 +876,9 @@ mod tests {
             (json!({"output": "/c/x", "comp": -1}), "`export`: `comp` must be an id, a name or `-`"),
             (json!({"output": "/c/x", "scale": true}), "`export`: `scale` must be a factor or a preset name"),
         ] {
-            assert_eq!(RenderRequest::from_params(&bad), Err(CraftError::invalid_params(words)), "{bad}");
+            let refused = RenderRequest::from_params(&bad).expect_err("refused").to_string();
+            let recites = words.contains("unknown parameter(s)");
+            assert!(if recites { refused.starts_with(words) } else { refused == CraftError::invalid_params(words).to_string() }, "{bad}: {refused}");
         }
     }
 
@@ -871,7 +886,7 @@ mod tests {
     /// else's, so a caller is never pointed at the wrong field.
     #[test]
     fn every_parameter_refuses_a_wrong_value_by_its_own_name() {
-        for name in FIELDS {
+        for name in names(&FIELDS) {
             let bad = Value::Object(Map::from_iter([(name.to_string(), json!([1]))]));
             let refusal = RenderRequest::from_params(&bad).expect_err("an array is no kind of value").to_string();
             assert!(refusal.starts_with(&format!("`export`: `{name}` must be ")), "{name}: {refusal}");
@@ -911,7 +926,7 @@ mod tests {
             ("queue", json!(true)),
             ("hardware", json!(true)),
         ];
-        assert_eq!(values.iter().map(|(name, _)| *name).collect::<Vec<_>>(), FIELDS, "a value for each accepted name");
+        assert_eq!(values.iter().map(|(name, _)| *name).collect::<Vec<_>>(), names(&FIELDS), "a value for each accepted name");
         let left_out = RenderRequest::from_params(&json!({})).expect("reads");
         for (name, value) in values {
             let given = RenderRequest::from_params(&Value::Object(Map::from_iter([(name.to_string(), value)]))).expect("reads");
