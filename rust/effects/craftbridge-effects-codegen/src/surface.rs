@@ -316,6 +316,36 @@ mod tests {
         }
     }
 
+    /// Every enum the surface publishes carries every word the engine's own text for the key lists, and no
+    /// other, and every spelling that text gives beside a word as its alias: the words are read again here
+    /// from the text, apart from the type rules that read them for the surface, so a word a rule dropped,
+    /// or made up, fails by command and key. What the engine takes beyond what its text says is the engine's
+    /// own to state, which a model that offers these words and passes any other spelling on as written
+    /// leaves to it.
+    #[test]
+    fn every_enum_of_the_surface_lists_the_words_and_aliases_of_the_engines_own_text() {
+        let surface = surface();
+        let (mut enums, mut aliased) = (0, Vec::new());
+        for command in &surface.commands {
+            for key in command.keys.iter().filter(|key| key.key_type == "enum") {
+                let (_, listed) = key.doc.split_once(':').unwrap_or_else(|| panic!("`{}` `{}`: no words in `{}`", command.id, key.name, key.doc));
+                let listed: Vec<&str> = listed.split('|').map(|item| item.split(" (").next().map_or("", str::trim)).collect();
+                let words: Vec<&str> = key.values.iter().flatten().map(String::as_str).collect();
+                assert_eq!(words, listed, "`{}` `{}`", command.id, key.name);
+                let stated = key.doc.matches("alias ").count();
+                assert_eq!(key.aliases.len(), stated, "`{}` `{}` states {stated} aliases and the surface holds {:?}", command.id, key.name, key.aliases);
+                if stated > 0 {
+                    aliased.push(format!("{} {}", command.id, key.name));
+                }
+                enums += 1;
+            }
+        }
+        assert!(enums > 150, "the surface types {enums} enum keys");
+        assert_eq!(aliased, ["camera.dolly mode", "camera.orbit mode", "camera.pan mode"], "the enums whose text states an alias");
+        let dolly = key(&surface, "camera.dolly", "mode");
+        assert_eq!(dolly.aliases.iter().map(|alias| (alias.name.as_str(), alias.of.as_str())).collect::<Vec<_>>(), [("toCameraTarget", "toCameraPoi")]);
+    }
+
     #[test]
     fn the_header_names_the_app_the_engine_and_the_pin() {
         let surface = surface();

@@ -87,6 +87,20 @@ pub(crate) struct Key {
     pub(crate) values: Option<Vec<String>>,
     #[serde(default)]
     pub(crate) doc: String,
+    /// The spellings the engine's own text states beside an `enum`'s words, each with the word it stands
+    /// for: the words are the canonical spellings, and an alias is passed on as written. A key whose text
+    /// states none has none, which says nothing of what the engine takes beyond its text.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) aliases: Vec<Alias>,
+}
+
+/// A spelling of an enum word that the engine's text gives beside it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct Alias {
+    /// The alias as the engine takes it.
+    pub(crate) name: String,
+    /// The canonical word it stands for.
+    pub(crate) of: String,
 }
 
 impl Key {
@@ -98,7 +112,11 @@ impl Key {
             KeyType::Enum(words) => Some(words.clone()),
             _ => None,
         };
-        Key { name: name.to_string(), required, key_type: key_type.name().to_string(), values, doc: doc.to_string() }
+        let aliases = match key_type {
+            KeyType::Enum(words) => crate::types::enum_aliases(doc, words).into_iter().map(|(name, of)| Alias { name, of }).collect(),
+            _ => Vec::new(),
+        };
+        Key { name: name.to_string(), required, key_type: key_type.name().to_string(), values, doc: doc.to_string(), aliases }
     }
 }
 
@@ -221,7 +239,7 @@ impl Key {
     /// value once here, as [`Command::of`] does for commands.
     pub(crate) fn raw(name: &str, required: bool, key_type: &str, values: Option<&[&str]>) -> Self {
         let words = values.map(|list| list.iter().map(|word| (*word).to_string()).collect());
-        Key { name: name.to_string(), required, key_type: key_type.to_string(), values: words, doc: String::new() }
+        Key { name: name.to_string(), required, key_type: key_type.to_string(), values: words, doc: String::new(), aliases: Vec::new() }
     }
 }
 

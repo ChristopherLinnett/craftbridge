@@ -41,6 +41,9 @@
 //!   report progress: a caller that kept a view of the document without a re-read, or that waits on the
 //!   call as a plain one, is wrong. A method's keys are judged as a command's are.
 //!
+//! - An alias the engine's text stated beside an enum word that it stops stating: an app may pass it as
+//!   written. One it comes to state is compatible.
+//!
 //! Everything else is compatible and still listed: a new command, a new optional key wherever it stands, a
 //! new enum word, a key that became optional, a new tool, a changed label, `journal` flag, `params` text or
 //! description, a refusal or a withholding that was lifted, a step the batch came to take — a changed
@@ -218,7 +221,7 @@ fn compare_method(old: &Method, new: &Method) -> Vec<Change> {
 
 fn compare_key(subject: &str, old: &Key, new: &Key, changes: &mut Vec<Change>) {
     // The name is the key's identity, and `doc` is its piece of the `params` text, judged with the command.
-    let Key { name: _, required: _, key_type: _, values: _, doc: _ } = old;
+    let Key { name: _, required: _, key_type: _, values: _, doc: _, aliases: _ } = old;
     if !old.required && new.required {
         changes.push(Change::changed(Kind::Key, subject, "required false -> true".to_string(), true));
     }
@@ -249,6 +252,16 @@ fn compare_key(subject: &str, old: &Key, new: &Key, changes: &mut Vec<Change>) {
                 changes.push(Change::changed(Kind::Key, subject, format!("values {} -> {}", words(was), words(is)), true));
             }
         }
+    }
+    // A spelling the engine's text stops stating is one an app may pass as written, and the engine may no
+    // longer take it; one it comes to state is compatible.
+    let (was, is): (BTreeSet<&str>, BTreeSet<&str>) =
+        (old.aliases.iter().map(|alias| alias.name.as_str()).collect(), new.aliases.iter().map(|alias| alias.name.as_str()).collect());
+    let spelt = |sign: char, list: Vec<&&str>| list.iter().map(|alias| format!(" {sign}{}", escaped(alias))).collect::<String>();
+    let (lost, gained) = (was.difference(&is).collect::<Vec<_>>(), is.difference(&was).collect::<Vec<_>>());
+    if !lost.is_empty() || !gained.is_empty() {
+        let breaks = !lost.is_empty();
+        changes.push(Change::changed(Kind::Key, subject, format!("aliases{}{}", spelt('-', lost), spelt('+', gained)), breaks));
     }
 }
 
@@ -562,6 +575,17 @@ mod tests {
             ("a.b:mode", Verb::Changed, "values -off +auto", true)
         );
         assert!(one_command(|c| *key_at(c, 2) = Key::raw("mode", false, "enum", Some(&["off", "on"]))).is_empty(), "the order of the words is no change");
+    }
+
+    #[test]
+    fn an_alias_that_is_no_longer_stated_breaks_and_one_that_is_new_does_not() {
+        use crate::model::Alias;
+        let alias = || Alias { name: "disable".to_string(), of: "off".to_string() };
+        let with_alias = || Command::of("a.b", "A label", vec![Key { aliases: vec![alias()], ..Key::raw("mode", false, "enum", Some(&["on", "off"])) }]);
+        let without = || Command::of("a.b", "A label", vec![Key::raw("mode", false, "enum", Some(&["on", "off"]))]);
+        let changes = |old: Command, new: Command| compare(&Surface::of(vec![old], vec![]), &Surface::of(vec![new], vec![]));
+        assert_eq!(only(&changes(with_alias(), without())), ("a.b:mode", Verb::Changed, "aliases -disable", true));
+        assert_eq!(only(&changes(without(), with_alias())), ("a.b:mode", Verb::Changed, "aliases +disable", false));
     }
 
     #[test]

@@ -1095,6 +1095,12 @@
       "doc": "The `camera` commands.",
       "enums": [
         {
+          "aliases": [
+            {
+              "name": "toCameraTarget",
+              "of": "toCameraPoi"
+            }
+          ],
           "cases": [
             {
               "doc": "The value `towardsCursor`.",
@@ -1118,6 +1124,12 @@
           "name": "DollyMode"
         },
         {
+          "aliases": [
+            {
+              "name": "aroundCameraTarget",
+              "of": "aroundCameraPoi"
+            }
+          ],
           "cases": [
             {
               "doc": "The value `aroundCursor`.",
@@ -1141,6 +1153,12 @@
           "name": "OrbitMode"
         },
         {
+          "aliases": [
+            {
+              "name": "toCameraTarget",
+              "of": "cameraPoi"
+            }
+          ],
           "cases": [
             {
               "doc": "The value `underCursor`.",

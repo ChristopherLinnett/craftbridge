@@ -149,6 +149,8 @@ pub(crate) struct Param {
     pub(crate) key_type: KeyType,
     /// The name of the key's enum type, when the key is an enum.
     pub(crate) enum_name: Option<String>,
+    /// The spellings the engine's text states beside the words of an enum key, as the surface holds them.
+    pub(crate) aliases: Vec<crate::model::Alias>,
     /// Its documentation: the key and its piece of the `params` text, on one line.
     pub(crate) doc: String,
 }
@@ -163,6 +165,8 @@ pub(crate) struct EnumType {
     /// Its documentation, one sentence.
     pub(crate) doc: String,
     pub(crate) cases: Vec<EnumCase>,
+    /// The spellings of its words the engine's text states, which a value of the type may carry as well.
+    pub(crate) aliases: Vec<crate::model::Alias>,
 }
 
 /// One value of an enum key.
@@ -255,14 +259,14 @@ fn method_of(command: &Command, last: &str, namespace: &str) -> Result<Method, S
 
 fn param_of(command: &str, method: &str, key: &crate::model::Key) -> Result<Param, String> {
     // Read whole, as `method_of` reads its command.
-    let crate::model::Key { name: key_name, required, key_type, values, doc } = key;
+    let crate::model::Key { name: key_name, required, key_type, values, doc, aliases } = key;
     let name = member_name(key_name, method).map_err(|error| format!("command `{command}` key `{key_name}`: {error}"))?;
     // The surface file holds a key's type as its name and an `enum`'s words beside it; the type comes
     // back from that one spelling, and a file that spells it wrong is refused here by name, not guessed.
     let key_type = KeyType::named(key_type, values.as_deref()).map_err(|why| format!("command `{command}` key `{key_name}`: {why}"))?;
     let enum_name = matches!(key_type, KeyType::Enum(_)).then(|| format!("{}{}", upper_initial(method), upper_initial(&name)));
     let doc = format!("The key `{}`: {}", one_line(key_name), one_line(doc));
-    Ok(Param { key: key_name.clone(), name, required: *required, key_type, enum_name, doc })
+    Ok(Param { key: key_name.clone(), name, required: *required, key_type, enum_name, aliases: aliases.clone(), doc })
 }
 
 /// The enum types a namespace's methods need, one for each enum key.
@@ -284,7 +288,7 @@ fn enums_of(methods: &[Method]) -> Result<Vec<EnumType>, String> {
                 return Err(format!("command `{}` key `{}`: two values are named `{}`", method.id, param.key, case.name));
             }
             let doc = format!("The values the engine accepts for the key `{}` of `{}`.", one_line(&param.key), one_line(&method.id));
-            enums.push(EnumType { name: name.clone(), id: method.id.clone(), key: param.key.clone(), doc, cases });
+            enums.push(EnumType { name: name.clone(), id: method.id.clone(), key: param.key.clone(), doc, cases, aliases: param.aliases.clone() });
         }
     }
     Ok(enums)

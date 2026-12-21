@@ -27,7 +27,7 @@ use crate::facade::{
     ENGINE, EXTRA, EXTRA_DOC, EnumCase, EnumType, FROM_WORD_DOC, Method, Namespace, Param, RETURNS_DOC, RUN_ONLY_STEP_RETURNS_DOC, STEP_DOC, STEP_RETURNS_DOC,
     STEP_TYPE, THROWS_DOC, WORD_DOC, sdk_type,
 };
-use crate::model::{Key, Surface};
+use crate::model::{Alias, Key, Surface};
 use crate::types::KeyType;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -167,6 +167,10 @@ struct ModelEnum {
     key: String,
     doc: String,
     cases: Vec<ModelCase>,
+    /// The spellings the engine's text states beside the words, each with the word it stands for: a
+    /// generator offers the words and passes an alias on as written.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    aliases: Vec<Alias>,
 }
 
 /// One value of an enum key, as [`EnumCase`] decides it.
@@ -269,6 +273,7 @@ impl ModelEnum {
             key: each.key.clone(),
             doc: each.doc.clone(),
             cases: each.cases.iter().map(ModelCase::of).collect(),
+            aliases: each.aliases.clone(),
         }
     }
 }
@@ -292,7 +297,7 @@ mod tests {
         let motion_blur = Command::of(
             "layer.mask.motionBlur",
             "Motion Blur.",
-            vec![Key::typed("mode", false, &KeyType::Enum(vec!["sameAsLayer".to_string(), "None".to_string()]), "The mode.")],
+            vec![Key::typed("mode", false, &KeyType::Enum(vec!["sameAsLayer".to_string(), "None".to_string()]), "mode?: sameAsLayer (alias asLayer)|None")],
         );
         Surface::of(
             vec![
@@ -325,7 +330,7 @@ mod tests {
     /// where the first object of that level stands in a model's text, the keys the schema requires there and
     /// the ones it lets a file leave out. A change to any of these lists is a change of shape, which raises
     /// the version, in the schema as here.
-    const SHAPE: [(&[&str], &[&str], &[&str]); 9] = [
+    const SHAPE: [(&[&str], &[&str], &[&str]); 10] = [
         (
             &[],
             &[
@@ -357,7 +362,8 @@ mod tests {
         (&["namespaces", "0"], &["path", "typeName", "name", "doc", "methods", "enums"], &["parent"]),
         (&["namespaces", "0", "methods", "0"], &["id", "name", "step", "inBatch", "summary", "detail", "journal", "params"], &[]),
         (&["namespaces", "0", "methods", "0", "params", "0"], &["key", "name", "required", "type", "doc"], &["enumName"]),
-        (&["namespaces", "0", "enums", "0"], &["name", "command", "key", "doc", "cases"], &[]),
+        (&["namespaces", "0", "enums", "0"], &["name", "command", "key", "doc", "cases"], &["aliases"]),
+        (&["namespaces", "0", "enums", "0", "aliases", "0"], &["name", "of"], &[]),
         (&["namespaces", "0", "enums", "0", "cases", "0"], &["name", "value", "doc"], &[]),
     ];
 
@@ -509,7 +515,7 @@ mod tests {
 "methods":[{"name":"props","progress":false,"changesDocument":false,"keys":[{"name":"layer","required":false,"type":"ref"}]}],"tools":[{"name":"get_state","changesDocument":false}],
 "namespaces":[{"path":"layer","typeName":"LayerCommands","name":"layer","doc":"d","methods":[{"id":"l.n","name":"newText","step":"newTextStep","inBatch":true,"summary":"s","detail":"d","journal":true,
 "params":[{"key":"k","name":"k","required":false,"type":"bool","doc":""}]}],
-"enums":[{"name":"E","command":"l.n","key":"k","doc":"d","cases":[{"name":"on","value":"on","doc":""}]}]}]}"#;
+"enums":[{"name":"E","command":"l.n","key":"k","doc":"d","cases":[{"name":"on","value":"on","doc":""}],"aliases":[{"name":"yes","of":"on"}]}]}]}"#;
         let read: FacadeModel = serde_json::from_str(minimal).unwrap();
         assert_eq!(read.namespaces.first().unwrap().parent, None, "a namespace the engine holds has no parent");
         assert_eq!(
@@ -691,6 +697,27 @@ mod tests {
         for name in ["get_state", "get_project", "get_comp", "get_layer", "get_property"] {
             assert!(reads.contains(&name), "`{name}` is in the model's reads: {reads:?}");
         }
+    }
+
+    /// An enum the engine's text states aliases for carries them, each with its canonical word, and one whose
+    /// text states none carries none: a generator offers the words and passes an alias on as written.
+    #[test]
+    fn an_enum_carries_the_aliases_the_engines_text_states() {
+        let surface = crate::surface::build(crate::surface::TEST_PIN).unwrap();
+        let model = read(&render(&surface, &crate::facade::plan(&surface.commands).unwrap()).unwrap());
+        let enums: Vec<(&str, &str, &[Alias])> = model
+            .namespaces
+            .iter()
+            .flat_map(|namespace| namespace.enums.iter())
+            .filter(|each| !each.aliases.is_empty())
+            .map(|each| (each.command.as_str(), each.key.as_str(), each.aliases.as_slice()))
+            .collect();
+        let commands: Vec<(&str, &str)> = enums.iter().map(|(command, key, _)| (*command, *key)).collect();
+        assert_eq!(commands, [("camera.dolly", "mode"), ("camera.orbit", "mode"), ("camera.pan", "mode")]);
+        assert_eq!(
+            enums.first().map(|(.., aliases)| aliases.to_vec()),
+            Some(vec![Alias { name: "toCameraTarget".to_string(), of: "toCameraPoi".to_string() }])
+        );
     }
 
     #[test]

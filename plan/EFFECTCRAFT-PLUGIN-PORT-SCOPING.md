@@ -456,7 +456,8 @@ A failed step of `run` names its step whichever row it maps onto: `CommandFailed
                 "required": { "type": "boolean" },
                 "type": { "enum": ["bool", "number", "string", "enum", "vec2", "vec3", "color", "ref", "json"] },
                 "values": { "type": "array", "items": { "type": "string" } },
-                "doc": { "type": "string" }
+                "doc": { "type": "string" },
+                "aliases": { "type": "array", "items": { "type": "object", "required": ["name", "of"], "properties": { "name": { "type": "string" }, "of": { "type": "string" } } } }
               }
             }
           }
@@ -496,7 +497,8 @@ A failed step of `run` names its step whichever row it maps onto: `CommandFailed
                 "required": { "type": "boolean" },
                 "type": { "enum": ["bool", "number", "string", "enum", "vec2", "vec3", "color", "ref", "json"] },
                 "values": { "type": "array", "items": { "type": "string" } },
-                "doc": { "type": "string" }
+                "doc": { "type": "string" },
+                "aliases": { "type": "array", "items": { "type": "object", "required": ["name", "of"], "properties": { "name": { "type": "string" }, "of": { "type": "string" } } } }
               }
             }
           }
@@ -552,7 +554,8 @@ A failed step of `run` names its step whichever row it maps onto: `CommandFailed
                 "required": { "type": "boolean" },
                 "type": { "enum": ["bool", "number", "string", "enum", "vec2", "vec3", "color", "ref", "json"] },
                 "values": { "type": "array", "items": { "type": "string" } },
-                "doc": { "type": "string" }
+                "doc": { "type": "string" },
+                "aliases": { "type": "array", "items": { "type": "object", "required": ["name", "of"], "properties": { "name": { "type": "string" }, "of": { "type": "string" } } } }
               }
             }
           }
@@ -622,6 +625,7 @@ A failed step of `run` names its step whichever row it maps onto: `CommandFailed
                 "command": { "type": "string" },
                 "key": { "type": "string" },
                 "doc": { "type": "string" },
+                "aliases": { "type": "array", "items": { "type": "object", "required": ["name", "of"], "properties": { "name": { "type": "string" }, "of": { "type": "string" } } } },
                 "cases": {
                   "type": "array",
                   "items": {

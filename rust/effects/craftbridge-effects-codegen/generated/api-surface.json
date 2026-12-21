@@ -502,6 +502,12 @@
           "type": "json"
         },
         {
+          "aliases": [
+            {
+              "name": "toCameraTarget",
+              "of": "toCameraPoi"
+            }
+          ],
           "doc": "mode?: towardsCursor|toCursor|toCameraPoi (alias toCameraTarget; default: along the view axis)",
           "name": "mode",
           "required": false,
@@ -723,6 +729,12 @@
           "type": "json"
         },
         {
+          "aliases": [
+            {
+              "name": "aroundCameraTarget",
+              "of": "aroundCameraPoi"
+            }
+          ],
           "doc": "mode?: aroundCursor|aroundScene|aroundCameraPoi (default; alias aroundCameraTarget)",
           "name": "mode",
           "required": false,
@@ -804,6 +816,12 @@
           "type": "json"
         },
         {
+          "aliases": [
+            {
+              "name": "toCameraTarget",
+              "of": "cameraPoi"
+            }
+          ],
           "doc": "mode?: underCursor|cameraPoi (default; alias toCameraTarget)",
           "name": "mode",
           "required": false,

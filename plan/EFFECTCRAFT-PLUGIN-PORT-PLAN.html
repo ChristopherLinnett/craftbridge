@@ -1197,7 +1197,8 @@ pub fn set_device_codecs(codecs: Vec&lt;CodecInfo&gt;);   // the device&#39;s co
                 &quot;required&quot;: { &quot;type&quot;: &quot;boolean&quot; },
                 &quot;type&quot;: { &quot;enum&quot;: [&quot;bool&quot;, &quot;number&quot;, &quot;string&quot;, &quot;enum&quot;, &quot;vec2&quot;, &quot;vec3&quot;, &quot;color&quot;, &quot;ref&quot;, &quot;json&quot;] },
                 &quot;values&quot;: { &quot;type&quot;: &quot;array&quot;, &quot;items&quot;: { &quot;type&quot;: &quot;string&quot; } },
-                &quot;doc&quot;: { &quot;type&quot;: &quot;string&quot; }
+                &quot;doc&quot;: { &quot;type&quot;: &quot;string&quot; },
+                &quot;aliases&quot;: { &quot;type&quot;: &quot;array&quot;, &quot;items&quot;: { &quot;type&quot;: &quot;object&quot;, &quot;required&quot;: [&quot;name&quot;, &quot;of&quot;], &quot;properties&quot;: { &quot;name&quot;: { &quot;type&quot;: &quot;string&quot; }, &quot;of&quot;: { &quot;type&quot;: &quot;string&quot; } } } }
               }
             }
           }
@@ -1237,7 +1238,8 @@ pub fn set_device_codecs(codecs: Vec&lt;CodecInfo&gt;);   // the device&#39;s co
                 &quot;required&quot;: { &quot;type&quot;: &quot;boolean&quot; },
                 &quot;type&quot;: { &quot;enum&quot;: [&quot;bool&quot;, &quot;number&quot;, &quot;string&quot;, &quot;enum&quot;, &quot;vec2&quot;, &quot;vec3&quot;, &quot;color&quot;, &quot;ref&quot;, &quot;json&quot;] },
                 &quot;values&quot;: { &quot;type&quot;: &quot;array&quot;, &quot;items&quot;: { &quot;type&quot;: &quot;string&quot; } },
-                &quot;doc&quot;: { &quot;type&quot;: &quot;string&quot; }
+                &quot;doc&quot;: { &quot;type&quot;: &quot;string&quot; },
+                &quot;aliases&quot;: { &quot;type&quot;: &quot;array&quot;, &quot;items&quot;: { &quot;type&quot;: &quot;object&quot;, &quot;required&quot;: [&quot;name&quot;, &quot;of&quot;], &quot;properties&quot;: { &quot;name&quot;: { &quot;type&quot;: &quot;string&quot; }, &quot;of&quot;: { &quot;type&quot;: &quot;string&quot; } } } }
               }
             }
           }
@@ -1289,7 +1291,8 @@ pub fn set_device_codecs(codecs: Vec&lt;CodecInfo&gt;);   // the device&#39;s co
                 &quot;required&quot;: { &quot;type&quot;: &quot;boolean&quot; },
                 &quot;type&quot;: { &quot;enum&quot;: [&quot;bool&quot;, &quot;number&quot;, &quot;string&quot;, &quot;enum&quot;, &quot;vec2&quot;, &quot;vec3&quot;, &quot;color&quot;, &quot;ref&quot;, &quot;json&quot;] },
                 &quot;values&quot;: { &quot;type&quot;: &quot;array&quot;, &quot;items&quot;: { &quot;type&quot;: &quot;string&quot; } },
-                &quot;doc&quot;: { &quot;type&quot;: &quot;string&quot; }
+                &quot;doc&quot;: { &quot;type&quot;: &quot;string&quot; },
+                &quot;aliases&quot;: { &quot;type&quot;: &quot;array&quot;, &quot;items&quot;: { &quot;type&quot;: &quot;object&quot;, &quot;required&quot;: [&quot;name&quot;, &quot;of&quot;], &quot;properties&quot;: { &quot;name&quot;: { &quot;type&quot;: &quot;string&quot; }, &quot;of&quot;: { &quot;type&quot;: &quot;string&quot; } } } }
               }
             }
           }
@@ -1359,6 +1362,7 @@ pub fn set_device_codecs(codecs: Vec&lt;CodecInfo&gt;);   // the device&#39;s co
                 &quot;command&quot;: { &quot;type&quot;: &quot;string&quot; },
                 &quot;key&quot;: { &quot;type&quot;: &quot;string&quot; },
                 &quot;doc&quot;: { &quot;type&quot;: &quot;string&quot; },
+                &quot;aliases&quot;: { &quot;type&quot;: &quot;array&quot;, &quot;items&quot;: { &quot;type&quot;: &quot;object&quot;, &quot;required&quot;: [&quot;name&quot;, &quot;of&quot;], &quot;properties&quot;: { &quot;name&quot;: { &quot;type&quot;: &quot;string&quot; }, &quot;of&quot;: { &quot;type&quot;: &quot;string&quot; } } } },
                 &quot;cases&quot;: {
                   &quot;type&quot;: &quot;array&quot;,
                   &quot;items&quot;: {

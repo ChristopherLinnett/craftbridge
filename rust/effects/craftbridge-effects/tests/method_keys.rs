@@ -257,11 +257,17 @@ fn each_methods_flags_and_kinds_are_the_ones_a_valid_call_shows() {
     let mut expected: BTreeSet<(String, String, Exercise)> = BTreeSet::new();
     for method in craftbridge_effects::methods() {
         let calls = fixtures::prepared(method.name, &scratch, &made).unwrap().calls;
+        let keys = keys_of(&method).unwrap();
         for valid in &calls {
             let answered = on_fresh_session(&scratch, &made, &method, valid.clone()).unwrap();
             assert!(answered.is_ok(), "a valid call of `{}` is refused: {valid}: {answered:?}", method.name);
+            // A key declared required is in every call that is answered, whatever the conditional cases below
+            // say of leaving one out: a key some answered call lacks is not required of every call.
+            for key in keys.iter().filter(|key| key.required) {
+                assert!(valid.get(&key.name).is_some(), "`{}` declares `{}` required and a valid call lacks it: {valid}", method.name, key.name);
+            }
         }
-        for key in keys_of(&method).unwrap() {
+        for key in keys {
             let mut note = |exercise: Exercise| exercised.insert((method.name.to_string(), key.name.clone(), exercise));
             for exercise in [Exercise::Given, Exercise::LeftOut].into_iter().chain((key.kind != Some(Kind::Json)).then_some(Exercise::WrongKind)) {
                 expected.insert((method.name.to_string(), key.name.clone(), exercise));
