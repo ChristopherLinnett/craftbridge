@@ -208,7 +208,9 @@ import Testing
 
     /// Every case of `from-answer.toml` comes out as it says, word for word, through the refusal the corpus's
     /// reader makes and then the carry both Swift runners make: the table the desktop and Kotlin runners' tests
-    /// hold theirs to as well.
+    /// hold theirs to as well. Every reference taken goes out as an integer, as the SDK writes it: `JSONValue`'s
+    /// `==` holds a negative zero equal to 0, which `JSONEncoder` writes `-0`, so the table's `sent` alone would
+    /// not tell them apart.
     @Test func everyCaseOfWhatACallTakesFromTheAnswerBeforeItComesOutAsTheTableSays() throws {
         let cases = try AnswerCases(file: AnswerCases.file).cases
         #expect(!cases.isEmpty, "\(AnswerCases.file.lastPathComponent) holds no case")
@@ -221,9 +223,16 @@ import Testing
             case .success(.request(let method, let params, let files, _, let fromAnswer)):
                 let folder = FileManager.default.temporaryDirectory
                 do {
-                    made = .success(
-                        try Call.parameters(
-                            of: method, params, files: files, in: folder, taking: fromAnswer, from: one.answer))
+                    let sent = try Call.parameters(
+                        of: method, params, files: files, in: folder, taking: fromAnswer, from: one.answer)
+                    let fields: [String: JSONValue] = if case .object(let fields) = sent { fields } else { [:] }
+                    for name in fromAnswer.keys {
+                        let written = try fields[name].map { try $0.jsonText() } ?? ""
+                        #expect(
+                            !written.isEmpty && written.allSatisfy { $0.isASCII && $0.isNumber },
+                            "\(one.name): \(name) goes out as \(written), where a reference goes as an integer")
+                    }
+                    made = .success(sent)
                 } catch let failure as RunnerFailure {
                     made = .failure(failure)
                 }

@@ -144,15 +144,14 @@ fn make(app: &mut EffectCraftApp, call: &Call, before: &str, stdin: &str, contai
     }
 }
 
-/// `params`, the parameters of the request `method`, with each parameter `from_answer` names given the value at
+/// `params`, the parameters of the request `method`, with each parameter `from_answer` names given the reference at
 /// its pointer in the answer the request before the call printed, `before`, as `conformance/effects/from-answer.toml`
 /// says, which every runner's tests hold it to: the parameters must be a table before any pointer is read, and the
 /// names are taken in the order of their Unicode scalars, which is a `String`'s own order, its UTF-8 bytes'. Each
 /// pointer is read by the runner's one parser and resolver ([`crate::pointer`]); the corpus's reader has refused a
-/// malformed one before any step runs. The answer is read back from its printed text with every float to its
-/// last bit (`serde_json`'s `float_roundtrip`), so the plug-in is sent the number the answer held. A failure is
-/// the runner's, never the plug-in's: the plug-in answered what it answered, and the corpus named a value it does
-/// not hold.
+/// malformed one before any step runs. What a pointer names is carried only as a [`reference`], sent as an
+/// integer. A failure is the runner's, never the plug-in's: the plug-in answered what it answered, and the corpus
+/// named a value it does not hold, or one that is no reference, which the plug-in is never sent.
 fn taking(method: &str, mut params: Value, from_answer: &BTreeMap<String, String>, before: &str) -> Result<Value, String> {
     if from_answer.is_empty() {
         return Ok(params);
@@ -165,9 +164,31 @@ fn taking(method: &str, mut params: Value, from_answer: &BTreeMap<String, String
         let tokens = crate::pointer::parse(pointer)?;
         let held = answer.as_mut().ok_or_else(|| format!("there is no answer before the call to take {written} from"))?;
         let taken = crate::pointer::resolve(held, &tokens).ok_or_else(|| format!("the answer before the call holds nothing at {written}"))?;
-        object.insert(name.clone(), taken.clone());
+        let whole = reference(taken).ok_or_else(|| {
+            format!("the answer before the call holds no reference at {written}: a reference is a whole number from 0 to {LARGEST_REFERENCE}")
+        })?;
+        object.insert(name.clone(), Value::from(whole));
     }
     Ok(params)
+}
+
+/// The largest reference a call takes from an answer, 2^53 - 1: Swift's and Kotlin's JSON read every number as a
+/// double, and this is the last whole number whose double no other whole number is read as (2^53 + 1 is read as
+/// 2^53), so a larger one could reach the plug-in from those runners as its neighbour.
+const LARGEST_REFERENCE: u64 = (1 << 53) - 1;
+
+/// `value` as a reference: a whole number from 0 to [`LARGEST_REFERENCE`], however the answer spells it (`7`,
+/// `7.0`, `-0`, `1e3`), or nothing for any other value. A number spelt with a fraction or an exponent is read as
+/// the nearest double, as Swift and Kotlin read every number, so past 2^52, where every double is whole, such a
+/// spelling is the whole number nearest it on every runner alike; `serde_json`'s `float_roundtrip` makes that
+/// nearest double the correctly rounded one, which is what the other two read.
+fn reference(value: &Value) -> Option<u64> {
+    if let Some(whole) = value.as_u64() {
+        return (whole <= LARGEST_REFERENCE).then_some(whole);
+    }
+    let real = value.as_f64().filter(|_| value.is_f64())?;
+    // `-0` is read as a negative zero, which is the reference 0, and its cast is 0.
+    (real.fract() == 0.0 && (0.0..=LARGEST_REFERENCE as f64).contains(&real)).then_some(real as u64)
 }
 
 /// A call that runs long: its answer, with the listener of the call told to stop once `progress` says so,
@@ -246,32 +267,42 @@ mod tests {
         assert_eq!(image::open(&out).expect("a PNG").to_rgba8().dimensions(), (8, 6));
     }
 
-    /// A `run` of two `comp.new` steps answers each step's `{comp}`, the parameters `comp.info` takes, and leaves
-    /// the second composition the active one: a call given the first step's answer as its `params` describes the
-    /// first, where a call that took nothing would describe the active one. A value the answer does not hold
-    /// fails the step as the runner's failure, never as the plug-in's.
+    /// A `run` of two `comp.new` steps answers each step's `{comp}` and leaves the second composition the active
+    /// one: a `previewRequest` given the first step's composition describes the first, where one that took nothing
+    /// would describe the active one, and is sent it as the integer the engine reads a reference as. A value the
+    /// answer does not hold, or one that is no reference, fails the step as the runner's failure, never as the
+    /// plug-in's.
     #[test]
-    fn a_parameter_taken_from_an_answer_is_the_value_the_request_before_answered_there() {
-        let made = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"run\"\nparams = { steps = [{ command = \"comp.new\", params = { name = \"First\", width = 8, height = 6 } }, { command = \"comp.new\", params = { name = \"Second\", width = 8, height = 6 } }] }\n";
-        let info = |pointer: &str| {
+    fn a_parameter_taken_from_an_answer_is_the_reference_the_request_before_answered_there() {
+        let made = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"run\"\nparams = { steps = [{ command = \"comp.new\", params = { name = \"First\", width = 8, height = 6 } }, { command = \"comp.new\", params = { name = \"Second\", width = 16, height = 12 } }] }\n";
+        let fit = |pointer: &str| {
             format!(
-                "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"exec\"\nparams = {{ command = \"comp.info\" }}\nfrom_answer = {{ params = \"{pointer}\" }}\n"
+                "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"previewRequest\"\nparams = {{ width = 64, height = 64 }}\nfrom_answer = {{ comp = \"{pointer}\" }}\n"
             )
         };
-        let (_scratch, answer) = printed("", &format!("{made}{}", info("/0/result")), "");
-        let described: Value = serde_json::from_str(&answer.expect("runs")).expect("JSON");
-        assert_eq!((described["id"].as_u64(), described["name"].as_str()), (Some(1), Some("First")), "{described}");
-        let (_scratch, missing) = printed("", &format!("{made}{}", info("/nope")), "");
+        let (_scratch, answer) = printed("", &format!("{made}{}", fit("/0/result/comp")), "");
+        let fitted: Value = serde_json::from_str(&answer.expect("runs")).expect("JSON");
+        assert_eq!(
+            (&fitted["contentWidth"], &fitted["contentHeight"], &fitted["request"]["comp"]),
+            (&Value::from(8), &Value::from(6), &Value::from(1)),
+            "{fitted}"
+        );
+        let (_scratch, missing) = printed("", &format!("{made}{}", fit("/nope")), "");
         assert_eq!(missing, Err("the answer before the call holds nothing at \"/nope\"".to_string()));
-        let listed = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"exec\"\nparams = [1]\nfrom_answer = { params = \"\" }\n";
+        let (_scratch, table) = printed("", &format!("{made}{}", fit("/0/result")), "");
+        assert_eq!(
+            table,
+            Err("the answer before the call holds no reference at \"/0/result\": a reference is a whole number from 0 to 9007199254740991".to_string())
+        );
+        let listed = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"exec\"\nparams = [1]\nfrom_answer = { params = \"/0/result/comp\" }\n";
         let (_scratch, refused) = printed("", &format!("{made}{listed}"), "");
         assert_eq!(refused, Err("`exec`: parameters that take from an answer must be a table".to_string()));
     }
 
     /// Every case of `conformance/effects/from-answer.toml` comes out as it says, word for word, through the
     /// refusal this runner's corpus reader makes and then its carry: the table the Swift and Kotlin runners' tests
-    /// hold theirs to as well. The answer goes in as the text the request before the call printed, none when no
-    /// request came before it.
+    /// hold theirs to as well. The answer goes in as the text the request before the call printed: the case's
+    /// `printed` text as it stands, or its `answer` as `serde_json` prints it; none when no request came before it.
     #[test]
     fn every_case_of_what_a_call_takes_from_the_answer_before_it_comes_out_as_the_table_says() {
         #[derive(Deserialize)]
@@ -285,6 +316,7 @@ mod tests {
             name: String,
             call: Call,
             answer: Option<Value>,
+            printed: Option<String>,
             before: Option<String>,
             sent: Option<Value>,
             fails: Option<String>,
@@ -305,9 +337,15 @@ mod tests {
                 if case.before.as_deref().is_some_and(|kind| kind != "frame" && kind != "mcp") {
                     return Some(format!("{}: the call before it is a frame or an mcp line, or a request when `before` is not given", case.name));
                 }
-                let before = case.answer.as_ref().map(Value::to_string).unwrap_or_default();
+                // The answer as the plug-in printed it, read as the runner reads every answer. `serde_json` keeps an
+                // integer apart from a float, so a reference sent as `7.0` differs from the table's `7`.
+                let before = match (&case.answer, &case.printed) {
+                    (Some(_), Some(_)) => return Some(format!("{}: the case names both `answer` and `printed`", case.name)),
+                    (answer, printed) => printed.clone().or_else(|| answer.as_ref().map(Value::to_string)),
+                };
                 // The corpus is refused before any call is made, so what its reader refuses is the case's outcome.
-                let after_request = case.answer.is_some() && case.before.is_none();
+                let after_request = before.is_some() && case.before.is_none();
+                let before = before.unwrap_or_default();
                 let made = crate::corpus::refusal(&case.call, after_request).map_or_else(|| taking(method, params.clone(), from_answer, &before), Err);
                 (made != outcome).then(|| format!("{}: {made:?}, where the table says {outcome:?}", case.name))
             })

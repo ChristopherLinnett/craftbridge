@@ -50,12 +50,6 @@ enum Answer: Equatable, Sendable, CustomStringConvertible {
         guard case .reply(let reply) = self else { return nil }
         return reply
     }
-
-    /// Whether the engine refused the call.
-    var isRefusal: Bool {
-        guard case .refused = self else { return false }
-        return true
-    }
 }
 
 /// One call as it was made: the door it goes through, the method it asks, what the corpus's rules name its
@@ -150,47 +144,35 @@ private struct Replay {
 
     /// `call` as it was made on `engine` after the call that answered `before`, or nil for a call that goes
     /// through no door. Whether the typed calls cover it is judged from the corpus alone, for every call it
-    /// declares; what is judged here, on every making, is what that judgement cannot see: the values an
-    /// answer gave the call, which exist only once that answer does. A typed call must spell the call as it
-    /// was sent exactly when it spells the call the corpus declares, which an issue at `place` records
-    /// otherwise; but where a typed argument refuses the type of a value the answer gave, which the corpus
-    /// cannot declare and the carry hands on as it is, no typed call spells the call as it was sent, and the
-    /// engine must refuse that value too.
+    /// declares, one after a refusal that ends its step among them; what is judged here, on every making, is
+    /// that the judgement holds for the call as it was sent: a typed call spells it exactly when it spells the
+    /// call the corpus declares, which an issue at `place` records otherwise. That proves the judgement's
+    /// stand-ins sound: the text a file gives, the folder `<container>` names, and a reference an answer
+    /// gives, which is a whole number on every making, as the judgement stands it, and which every typed
+    /// argument reads alike whatever number it is.
     private func make(_ call: Call, on engine: EffectsEngine, after before: JSONValue?, at place: String)
         async throws -> Made?
     {
         guard let (door, method) = door(of: call), let measuredAs = call.measuredAs,
-            let (answer, spelt, refusesCarried) = try await answer(to: call, on: engine, after: before)
+            let (answer, spelt) = try await answer(to: call, on: engine, after: before)
         else { return nil }
-        if refusesCarried {
-            #expect(
-                answer.isRefusal,
-                """
-                \(place): a typed argument of `\(method)` refuses a value the answer before it gave, \
-                so the engine must refuse it too, and it answered \(answer)
-                """)
-        } else {
-            let declared = try isSpelt(call)
-            let judged = "a typed call \(declared ? "spells" : "does not spell") the `\(method)` request as declared"
-            #expect(
-                spelt == declared, "\(place): \(judged), and \(spelt ? "spells" : "does not spell") it as it was sent")
-        }
+        let declared = try isSpelt(call)
+        let judged = "a typed call \(declared ? "spells" : "does not spell") the `\(method)` request as declared"
+        #expect(spelt == declared, "\(place): \(judged), and \(spelt ? "spells" : "does not spell") it as it was sent")
         return Made(door: door, method: method, measuredAs: measuredAs, typed: spelt && route == .typed, answer: answer)
     }
 
-    /// What `call` answers on `engine` after the call that answered `before`; whether a typed call spells it with
-    /// the parameters it was sent, which on the typed route is the call that made it; and whether a typed argument
-    /// refuses the type of a value the answer gave it, so that a typed call spells it with each such value standing
-    /// for one of its argument's type and not with the value itself. Nil for a call that goes through no door.
+    /// What `call` answers on `engine` after the call that answered `before`, and whether a typed call spells it
+    /// with the parameters it was sent, which on the typed route is the call that made it. Nil for a call that
+    /// goes through no door.
     private func answer(to call: Call, on engine: EffectsEngine, after before: JSONValue?) async throws
-        -> (Answer, spelt: Bool, refusesCarried: Bool)?
+        -> (Answer, spelt: Bool)?
     {
         switch call {
         case .request(let method, let params, let files, nil, let fromAnswer):
             let sent = try Call.parameters(
                 of: method, params, files: files, in: container, taking: fromAnswer, from: before)
             let spelling = typedRequest(method, sent)
-            let refusesCarried = spelling == nil && typedRequest(method, sent, carrying: Set(fromAnswer.keys)) != nil
             let typed = route == .typed ? spelling : nil
             let answer = try await answered {
                 if let typed { return .reply(try await typed(engine)) }
@@ -201,12 +183,11 @@ private struct Replay {
                 }
                 return .reply(try await engine.request(method, try handed(sent)))
             }
-            return (answer, spelling != nil, refusesCarried)
+            return (answer, spelling != nil)
         case .request(let method, let params, let files, let stop?, let fromAnswer):
             let sent = try Call.parameters(
                 of: method, params, files: files, in: container, taking: fromAnswer, from: before)
             let spelling = typedJob(method, sent)
-            let refusesCarried = spelling == nil && typedJob(method, sent, carrying: Set(fromAnswer.keys)) != nil
             let typed = route == .typed ? spelling : nil
             let hearing = Hearing(stop: stop)
             let progress: ProgressHandler = { done, total, _ in hearing.hear(done: done, total: total) }
@@ -223,7 +204,7 @@ private struct Replay {
                 if route == .text { return .reply(try JSONValue(readingJSON: try await job.resultJSON)) }
                 return .reply(try await job.result)
             }
-            return (answer, spelling != nil, refusesCarried)
+            return (answer, spelling != nil)
         case .frame(let params, let format, _):
             let sent = params.replacing(containerMarker, with: container.path(percentEncoded: false))
             let spelling = TypedFrame(sent)
@@ -243,8 +224,7 @@ private struct Replay {
                 return .picture(
                     width: frame.width, height: frame.height, format: "\(frame.format)", bytes: frame.data)
             }
-            // A frame takes nothing from an answer.
-            return (answer, spelling != nil, false)
+            return (answer, spelling != nil)
         case .mcp:
             return nil
         }
@@ -274,21 +254,29 @@ private let anywhere = URL(filePath: "/", directoryHint: .isDirectory)
 /// Whether a typed call spells `call`, read from the corpus alone, so that every call it declares is judged,
 /// one after a refusal that ends its step among them: a parameter a file holds is a text, whatever the file
 /// says, and one an answer gives is named by the corpus while its value exists only once that answer does,
-/// so it stands for a value of the type the typed call's argument of its name takes.
+/// so it stands for a reference, a whole number, the only value a call takes from an answer.
 private func isSpelt(_ call: Call) throws -> Bool {
     switch call {
     case .request(let method, let params, let files, let stop, let fromAnswer):
-        let sent = try Call.parameters(of: method, params, files: files, in: anywhere, taking: [:], from: nil) {
+        let written = try Call.parameters(of: method, params, files: files, in: anywhere, taking: [:], from: nil) {
             _ in ""
         }
-        let carried = Set(fromAnswer.keys)
-        return stop == nil
-            ? typedRequest(method, sent, carrying: carried) != nil : typedJob(method, sent, carrying: carried) != nil
+        let sent = standing(written, forReferencesIn: fromAnswer.keys)
+        return stop == nil ? typedRequest(method, sent) != nil : typedJob(method, sent) != nil
     case .frame(let params, _, _):
         return TypedFrame(params) != nil
     case .mcp:
         return false
     }
+}
+
+/// `params` with each parameter an answer gives, `carried`, standing for a reference: 0, since every typed
+/// argument reads every whole number alike. Parameters that are no table are left as they are, which no typed
+/// call spells, as a runner refuses them.
+private func standing(_ params: JSONValue, forReferencesIn carried: some Sequence<String>) -> JSONValue {
+    guard case .object(var fields) = params else { return params }
+    for name in carried { fields[name] = 0 }
+    return .object(fields)
 }
 
 /// What is wrong with how the typed calls cover `call`, judged from the corpus alone: nil when a typed call
@@ -545,16 +533,26 @@ private func whyTheDoorAlone(makes call: Call) -> String? {
         #expect(judged == [nil, nil, nil, "a typed call does not spell a `props` request"], "\(judged)")
     }
 
-    /// An argument an answer gives stands for a value of its own type when the corpus is judged: the output a
-    /// `template.render` takes from the export before it is an object holding its file, as the typed render reads
-    /// it, so a typed call spells the render. A key no typed argument takes is still no spelling.
-    @Test func aCarriedOutputStandsForAnOutputOfItsOwnShape() throws {
+    /// An argument an answer gives stands for a reference when the corpus is judged, the only value a call takes
+    /// from an answer: a `props` layer taken from one is spelt by a typed call, whose argument takes a reference,
+    /// and a `template.render` output taken from one is not, since the typed render reads its output as an
+    /// object holding its file, which no answer gives a call.
+    @Test func aCarriedArgumentStandsForAReference() throws {
         let text = """
             [[scenario]]
-            id = "carried-output"
-            title = "a render's output taken from the export before it"
+            id = "carried"
+            title = "arguments taken from the answer before the call"
             sides = "plugin"
             [[scenario.step]]
+            [[scenario.step.call]]
+            kind = "request"
+            method = "exec"
+            params = { command = "layer.newText", params = { comp = 1, text = "Hi" } }
+            [[scenario.step.call]]
+            kind = "request"
+            method = "props"
+            params = { comp = 1 }
+            from_answer = { layer = "/layer" }
             [[scenario.step.call]]
             kind = "request"
             method = "export"
@@ -566,15 +564,9 @@ private func whyTheDoorAlone(makes call: Call) -> String? {
             params = { template = "card.ectemplate" }
             progress = {}
             from_answer = { output = "/rendered/0" }
-            [[scenario.step.call]]
-            kind = "request"
-            method = "template.render"
-            params = { template = "card.ectemplate", colour = "red" }
-            progress = {}
-            from_answer = { output = "/rendered/0" }
             """
         let scenario = try #require(try Corpus(toml: text).scenarios.first)
         let judged = try #require(scenario.steps.first).doorCalls.map(misjudged)
-        #expect(judged == [nil, nil, "a typed call does not spell a `template.render` request"], "\(judged)")
+        #expect(judged == [nil, nil, nil, "a typed call does not spell a `template.render` request"], "\(judged)")
     }
 }

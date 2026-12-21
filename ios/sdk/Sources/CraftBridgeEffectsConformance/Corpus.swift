@@ -177,7 +177,8 @@ public struct AnswerCase: Decodable, Sendable {
     public let name: String
     /// The request, as the corpus writes one, or the runner's refusal of it as it reads the corpus.
     public private(set) var call: Result<Call, RunnerFailure>
-    /// What the request before the call answered, or nil when no request came before it.
+    /// What the request before the call answered, or nil when no request came before it: the case's `answer`, or
+    /// its `printed` text read as the SDK reads an answer, for an answer TOML cannot write.
     public let answer: JSONValue?
     /// The parameters the request is then sent with, or the runner's failure, word for word.
     public let outcome: Result<JSONValue, RunnerFailure>
@@ -185,15 +186,21 @@ public struct AnswerCase: Decodable, Sendable {
     /// The kind of the call just before it when that is no request, `frame` or `mcp`, or nil.
     public let before: String?
 
-    private enum CodingKeys: String, CodingKey, CaseIterable { case name, call, answer, before, sent, fails }
+    private enum CodingKeys: String, CodingKey, CaseIterable { case name, call, answer, printed, before, sent, fails }
 
-    /// Reads one case's table, refusing a key the runner does not read and a case that names neither or both of
-    /// `sent` and `fails`.
+    /// Reads one case's table, refusing a key the runner does not read, a case that names both `answer` and
+    /// `printed`, and one that names neither or both of `sent` and `fails`.
     public init(from decoder: any Decoder) throws {
         let table = try decoder.table(CodingKeys.self, allowing: names(CodingKeys.self))
         name = try table.decode(String.self, forKey: .name)
         call = .success(try table.decode(Call.self, forKey: .call))
-        answer = try table.decodeIfPresent(JSONValue.self, forKey: .answer)
+        let written = try table.decodeIfPresent(JSONValue.self, forKey: .answer)
+        let printed = try table.decodeIfPresent(String.self, forKey: .printed)
+        if written != nil, printed != nil {
+            let why = "the case `\(name)` names both `answer` and `printed`"
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath, debugDescription: why))
+        }
+        answer = try printed.map { try JSONValue(jsonText: $0) } ?? written
         before = try table.decodeIfPresent(String.self, forKey: .before)
         if let before, before != "frame", before != "mcp" {
             let why = "the case `\(name)` says the call before it is \(before), where a frame or an mcp line is meant"
@@ -433,7 +440,7 @@ public enum FrameFormat: String, Decodable, Sendable {
 public enum Call: Decodable, Sendable {
     /// A request of the engine's method table, with the files whose text it takes as parameters, the way
     /// its progress is heard when it reports any, and the parameters it takes from the answer of the request
-    /// just before it in its step, each by its pointer (RFC 6901) in that answer.
+    /// just before it in its step, each a reference by its pointer (RFC 6901) in that answer.
     case request(
         method: String, params: JSONValue, files: [String: String], progress: Stop?, fromAnswer: [String: String])
     /// A frame, written to `out`.

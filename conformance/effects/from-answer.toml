@@ -5,19 +5,31 @@
 # its own carry, and must give its outcome word for word.
 #
 # [[case]]   name, call (a request, as corpus.toml writes one), answer (what the call just before it in its
-#            step printed; no key when it is the step's first call), before (the kind of that call when it is
-#            no request: "frame" or "mcp"), and one of sent (the parameters the call is then sent with) or
-#            fails (the runner's failure, which ends the step)
+#            step printed; no key when it is the step's first call) or printed (the same as the JSON text it
+#            printed, which the runner reads as it reads an answer, for an answer TOML cannot write: TOML has
+#            no null and keeps no number's spelling), before (the kind of that call when it is no request:
+#            "frame" or "mcp"), and one of sent (the parameters the call is then sent with) or fails (the
+#            runner's failure, which ends the step)
 #
 # A pointer is read as RFC 6901 reads it, by one parser and one resolver in each runner: in each key, `~1` is
 # a slash and then `~0` a tilde; a key of an object is any text, digits with a leading zero among them; and an
 # index into an array is `0` or ASCII digits with no leading zero, never with a sign. RFC 6901's own examples
-# (its §5) are a case below. A value is carried as the answer holds it, whatever its type and whatever the
-# method reads under that name, which is the engine's to judge, and a number to its last bit, as the answer
-# printed it. Once a call takes anything from an answer its parameters must be a table, which is checked
-# before any pointer is read; the parameters are then taken in the order of their names, and the first whose
-# pointer finds nothing fails the step. A failure writes the pointer as a JSON string literal, as serde_json
-# writes one: Swift's JSONEncoder writes the same once it is told to leave a slash as it is, and
+# (its §5) that name a number are a case below.
+#
+# What a pointer names is carried only as a reference: a whole number from 0 to 2^53 - 1, however the
+# answer writes it (7, 7.0, -0, 1e3), which every runner sends as an integer. Any other value there, null,
+# a fraction, a negative number, a number past that bound, a text, a bool, an array or a table, fails the
+# step before the request is sent: the answer before the call holds no reference at "<pointer>": a reference
+# is a whole number from 0 to 9007199254740991. Swift's and Kotlin's JSON read every number as a double, and
+# the bound is the last whole number whose double no other whole number is read as (2^53 + 1 is read as
+# 2^53), so a larger one could reach the plug-in from them as its neighbour. A number written with a fraction or an exponent is read as the nearest double on
+# every runner, so past 2^52, where every double is whole, such a number is the whole number nearest it; the
+# engine writes a number as its double's shortest text, so it never answers one so.
+#
+# Once a call takes anything from an answer its parameters must be a table, which is checked before any
+# pointer is read; the parameters are then taken in the order of their names, and the first whose pointer
+# finds nothing, or no reference, fails the step. A failure writes the pointer as a JSON string literal, as
+# serde_json writes one: Swift's JSONEncoder writes the same once it is told to leave a slash as it is, and
 # kotlinx.serialization writes it so.
 #
 # A runner refuses three things when it reads the corpus, before any call is made, the first of them first.
@@ -42,15 +54,15 @@
 
 [[case]]
 name = "the empty pointer names the whole answer"
-call = { kind = "request", method = "exec", from_answer = { params = "" } }
-answer = { comp = 1 }
-sent = { params = { comp = 1 } }
+call = { kind = "request", method = "exec", from_answer = { at = "" } }
+printed = '7'
+sent = { at = 7 }
 
 [[case]]
 name = "a key names a member of an object, and an index an item of an array"
 call = { kind = "request", method = "exec", from_answer = { at = "/a/b/1/c" } }
-answer = { a = { b = [1, { c = "x" }] } }
-sent = { at = "x" }
+answer = { a = { b = [1, { c = 7 }] } }
+sent = { at = 7 }
 
 [[case]]
 name = "0 is an index"
@@ -109,8 +121,8 @@ fails = 'the answer before the call holds nothing at "/list/2"'
 [[case]]
 name = "digits with a leading zero are a key of an object"
 call = { kind = "request", method = "exec", from_answer = { at = "/00", other = "/0" } }
-answer = { "00" = "zero zero", "0" = "zero" }
-sent = { at = "zero zero", other = "zero" }
+answer = { "00" = 100, "0" = 0 }
+sent = { at = 100, other = 0 }
 
 [[case]]
 name = "~1 is a slash in a key, and ~0 a tilde"
@@ -167,10 +179,10 @@ answer = { a = 1 }
 fails = 'the answer before the call holds nothing at "/a/0"'
 
 [[case]]
-name = "RFC 6901's own examples (its §5), each naming what the RFC says it names"
-call = { kind = "request", method = "exec", from_answer = { whole = "", foo = "/foo", first = "/foo/0", empty = "/", slash = "/a~1b", percent = "/c%d", caret = "/e^f", bar = "/g|h", backslash = "/i\\j", quote = "/k\"l", space = "/ ", tilde = "/m~0n" } }
+name = "RFC 6901's own examples (its §5) that name a number, each naming what the RFC says it names"
+call = { kind = "request", method = "exec", from_answer = { empty = "/", slash = "/a~1b", percent = "/c%d", caret = "/e^f", bar = "/g|h", backslash = "/i\\j", quote = "/k\"l", space = "/ ", tilde = "/m~0n" } }
 answer = { foo = ["bar", "baz"], "" = 0, "a/b" = 1, "c%d" = 2, "e^f" = 3, "g|h" = 4, "i\\j" = 5, "k\"l" = 6, " " = 7, "m~n" = 8 }
-sent = { whole = { foo = ["bar", "baz"], "" = 0, "a/b" = 1, "c%d" = 2, "e^f" = 3, "g|h" = 4, "i\\j" = 5, "k\"l" = 6, " " = 7, "m~n" = 8 }, foo = ["bar", "baz"], first = "bar", empty = 0, slash = 1, percent = 2, caret = 3, bar = 4, backslash = 5, quote = 6, space = 7, tilde = 8 }
+sent = { empty = 0, slash = 1, percent = 2, caret = 3, bar = 4, backslash = 5, quote = 6, space = 7, tilde = 8 }
 
 [[case]]
 name = "a text that does not start with a slash is no pointer, and is refused before the answer is read"
@@ -203,16 +215,94 @@ answer = { ok = 1 }
 fails = "`exec`: the parameter name \"\u00E9\" is not ASCII"
 
 [[case]]
-name = "a value is carried as the answer holds it, whatever the method reads there: the whole of an info answer as props' layer, which the engine refuses"
-call = { kind = "request", method = "props", params = { comp = 1 }, from_answer = { layer = "" } }
-answer = { version = "0.26.0", commands = 769, effects = 308 }
-sent = { comp = 1, layer = { version = "0.26.0", commands = 769, effects = 308 } }
+name = "a whole number written with a fraction, 7.0, is the reference 7, sent as an integer"
+call = { kind = "request", method = "exec", from_answer = { at = "/at" } }
+printed = '{"at": 7.0}'
+sent = { at = 7 }
 
 [[case]]
-name = "a number is carried to its last bit: 49771.864470014276, which a float reader that is not correctly rounded reads a unit in the last place lower"
-call = { kind = "request", method = "exec", from_answer = { at = "/t" } }
-answer = { t = 49771.864470014276 }
-sent = { at = 49771.864470014276 }
+name = "-0, which every runner's JSON reads as a negative zero, is the reference 0, sent as 0"
+call = { kind = "request", method = "exec", from_answer = { at = "/at" } }
+printed = '{"at": -0}'
+sent = { at = 0 }
+
+[[case]]
+name = "a whole number written with an exponent, 1e3, is the reference 1000"
+call = { kind = "request", method = "exec", from_answer = { at = "/at" } }
+printed = '{"at": 1e3}'
+sent = { at = 1000 }
+
+[[case]]
+name = "the largest reference, 2^53 - 1, is sent whole"
+call = { kind = "request", method = "exec", from_answer = { at = "/at" } }
+answer = { at = 9007199254740991 }
+sent = { at = 9007199254740991 }
+
+[[case]]
+name = "2^53, one past the largest reference, is no reference"
+call = { kind = "request", method = "exec", from_answer = { at = "/at" } }
+answer = { at = 9007199254740992 }
+fails = 'the answer before the call holds no reference at "/at": a reference is a whole number from 0 to 9007199254740991'
+
+[[case]]
+name = "9007199254740993, which a reader of doubles reads as 2^53, is no reference on any runner"
+call = { kind = "request", method = "exec", from_answer = { at = "/at" } }
+printed = '{"at": 9007199254740993}'
+fails = 'the answer before the call holds no reference at "/at": a reference is a whole number from 0 to 9007199254740991'
+
+[[case]]
+name = "a whole number written with a huge exponent, 1e300, is read as 10^300 and past the bound alike on every reader of doubles"
+call = { kind = "request", method = "exec", from_answer = { at = "/at" } }
+printed = '{"at": 1e300}'
+fails = 'the answer before the call holds no reference at "/at": a reference is a whole number from 0 to 9007199254740991'
+
+[[case]]
+name = "a fraction past 2^52 is read as the nearest double, which is whole there, alike on every runner: 4503599627370496.5 is the reference 4503599627370496"
+call = { kind = "request", method = "exec", from_answer = { at = "/at" } }
+printed = '{"at": 4503599627370496.5}'
+sent = { at = 4503599627370496 }
+
+[[case]]
+name = "a fraction is no reference"
+call = { kind = "request", method = "exec", from_answer = { at = "/at" } }
+answer = { at = 7.5 }
+fails = 'the answer before the call holds no reference at "/at": a reference is a whole number from 0 to 9007199254740991'
+
+[[case]]
+name = "a negative number is no reference"
+call = { kind = "request", method = "exec", from_answer = { at = "/at" } }
+answer = { at = -1 }
+fails = 'the answer before the call holds no reference at "/at": a reference is a whole number from 0 to 9007199254740991'
+
+[[case]]
+name = "null is no reference, though the pointer finds it"
+call = { kind = "request", method = "exec", from_answer = { at = "/at" } }
+printed = '{"at": null}'
+fails = 'the answer before the call holds no reference at "/at": a reference is a whole number from 0 to 9007199254740991'
+
+[[case]]
+name = "a text is no reference, though it spells one"
+call = { kind = "request", method = "exec", from_answer = { at = "/at" } }
+answer = { at = "7" }
+fails = 'the answer before the call holds no reference at "/at": a reference is a whole number from 0 to 9007199254740991'
+
+[[case]]
+name = "a bool is no reference"
+call = { kind = "request", method = "exec", from_answer = { at = "/at" } }
+answer = { at = true }
+fails = 'the answer before the call holds no reference at "/at": a reference is a whole number from 0 to 9007199254740991'
+
+[[case]]
+name = "an array is no reference, though it holds one"
+call = { kind = "request", method = "exec", from_answer = { at = "/at" } }
+answer = { at = [7] }
+fails = 'the answer before the call holds no reference at "/at": a reference is a whole number from 0 to 9007199254740991'
+
+[[case]]
+name = "a table is no reference: the whole of an info answer is never sent as props' layer"
+call = { kind = "request", method = "props", params = { comp = 1 }, from_answer = { layer = "" } }
+answer = { version = "0.26.0", commands = 769, effects = 308 }
+fails = 'the answer before the call holds no reference at "": a reference is a whole number from 0 to 9007199254740991'
 
 [[case]]
 name = "a value taken from the answer replaces the parameter written under its name"

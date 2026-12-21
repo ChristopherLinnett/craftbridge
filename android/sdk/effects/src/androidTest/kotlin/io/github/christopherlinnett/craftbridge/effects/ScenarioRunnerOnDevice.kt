@@ -271,35 +271,48 @@ private val failureChecks =
     }
 
 /**
- * A `run` of two `comp.new` steps answers each step's `{comp}`, the parameters `comp.info` takes, and leaves the
- * second composition the active one: a call given the first step's answer as its `params` describes the first,
- * where a call that took nothing would describe the active one. A value the answer does not hold is the runner's
- * failure, never the plug-in's.
+ * A `run` of two `comp.new` steps answers each step's `{comp}` and leaves the second composition the active one: a
+ * `previewRequest` given the first step's composition describes the first, where one that took nothing would describe
+ * the active one, and is sent it as the integer the engine reads a reference as. A value the answer does not hold, or
+ * one that is no reference, is the runner's failure, never the plug-in's.
  */
 private val answerChecks =
-    Case("a parameter taken from an answer is the value the request before answered there") { context ->
+    Case("a parameter taken from an answer is the reference the request before answered there") { context ->
         val made =
             "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"run\"\nparams = { steps = [" +
                 "{ command = \"comp.new\", params = { name = \"First\", width = 8, height = 6 } }, " +
-                "{ command = \"comp.new\", params = { name = \"Second\", width = 8, height = 6 } }] }\n"
+                "{ command = \"comp.new\", params = { name = \"Second\", width = 16, height = 12 } }] }\n"
 
-        fun info(pointer: String) =
-            "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"exec\"\n" +
-                "params = { command = \"comp.info\" }\nfrom_answer = { params = \"$pointer\" }\n"
-        val named = "[[scenario.expect]]\nstep = 0\npointer = \"/name\"\nequals = \"First\"\n"
-        val taken = outcomeOf(context, scenarioWith(made + info("/0/result"), named))
-        require(taken.failures.isEmpty() && taken.checks == 1) { "${taken.failures}" }
-        val missing = outcomeOf(context, scenarioWith(made + info("/nope")))
+        fun fit(pointer: String) =
+            "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"previewRequest\"\n" +
+                "params = { width = 64, height = 64 }\nfrom_answer = { comp = \"$pointer\" }\n"
+        val described =
+            "[[scenario.expect]]\nstep = 0\npointer = \"/contentWidth\"\nequals = 8\n" +
+                "[[scenario.expect]]\nstep = 0\npointer = \"/request/comp\"\nequals = 1\n"
+        val taken = outcomeOf(context, scenarioWith(made + fit("/0/result/comp"), described))
+        require(taken.failures.isEmpty() && taken.checks == 2) { "${taken.failures}" }
+        val missing = outcomeOf(context, scenarioWith(made + fit("/nope")))
         agreed(missing.failures, listOf("step 0: the answer before the call holds nothing at \"/nope\""), "a missing value's failures")
+        val table = outcomeOf(context, scenarioWith(made + fit("/0/result")))
+        agreed(
+            table.failures,
+            listOf(
+                "step 0: the answer before the call holds no reference at \"/0/result\": " +
+                    "a reference is a whole number from 0 to 9007199254740991",
+            ),
+            "a table's failures",
+        )
         // A call that takes from an answer first in its step never runs: the corpus is refused as it is read, naming the
         // scenario and where the call stands.
-        val first = runCatching { scenarioWith(info("")) }.exceptionOrNull() as? RunnerFailure
+        val first = runCatching { scenarioWith(fit("")) }.exceptionOrNull() as? RunnerFailure
         agreed(
             first?.description,
-            "X: step 0, call 0: `exec`: a call takes from an answer only straight after a request",
+            "X: step 0, call 0: `previewRequest`: a call takes from an answer only straight after a request",
             "the first call's refusal",
         )
-        val listed = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"exec\"\nparams = [1]\nfrom_answer = { params = \"\" }\n"
+        val listed =
+            "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"exec\"\nparams = [1]\n" +
+                "from_answer = { params = \"/0/result/comp\" }\n"
         val refused = outcomeOf(context, scenarioWith(made + listed))
         agreed(refused.failures, listOf("step 0: `exec`: parameters that take from an answer must be a table"), "a listed call's failures")
     }

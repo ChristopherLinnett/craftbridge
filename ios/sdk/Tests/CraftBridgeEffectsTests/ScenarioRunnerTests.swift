@@ -347,44 +347,61 @@ private let scenarioFolders = runFolder(scenarioFoldersName)
         #expect(read.failures.isEmpty && read.steps == 1 && read.checks == 1, "\(read.failures)")
     }
 
-    /// A `run` of two `comp.new` steps answers each step's `{comp}`, the parameters `comp.info` takes, and leaves
-    /// the second composition the active one: a call given the first step's answer as its `params` describes
-    /// the first, where a call that took nothing would describe the active one. A value the answer does not
-    /// hold is the runner's failure, never the plug-in's.
-    @Test func aParameterTakenFromAnAnswerIsTheValueTheRequestBeforeAnsweredThere() async throws {
+    /// A `run` of two `comp.new` steps answers each step's `{comp}` and leaves the second composition the active
+    /// one: a `previewRequest` given the first step's composition describes the first, where one that took nothing
+    /// would describe the active one, and is sent it as the integer the engine reads a reference as. A value the
+    /// answer does not hold, or one that is no reference, is the runner's failure, never the plug-in's.
+    @Test func aParameterTakenFromAnAnswerIsTheReferenceTheRequestBeforeAnsweredThere() async throws {
         let made = """
             [[scenario.step.call]]
             kind = "request"
             method = "run"
             params = { steps = [\
             { command = "comp.new", params = { name = "First", width = 8, height = 6 } }, \
-            { command = "comp.new", params = { name = "Second", width = 8, height = 6 } }] }
+            { command = "comp.new", params = { name = "Second", width = 16, height = 12 } }] }
 
             """
-        func info(_ pointer: String) -> String {
+        func fit(_ pointer: String) -> String {
             """
             [[scenario.step.call]]
             kind = "request"
-            method = "exec"
-            params = { command = "comp.info" }
-            from_answer = { params = "\(pointer)" }
+            method = "previewRequest"
+            params = { width = 64, height = 64 }
+            from_answer = { comp = "\(pointer)" }
 
             """
         }
-        let named = "[[scenario.expect]]\nstep = 0\npointer = \"/name\"\nequals = \"First\"\n"
+        let described = """
+            [[scenario.expect]]
+            step = 0
+            pointer = "/contentWidth"
+            equals = 8
+            [[scenario.expect]]
+            step = 0
+            pointer = "/request/comp"
+            equals = 1
+
+            """
         let taken = await ScenarioRunner(root: scenarioFolders).run(
-            try scenario(calls: made + info("/0/result"), named))
-        #expect(taken.failures.isEmpty && taken.checks == 1, "\(taken.failures)")
-        let missing = await ScenarioRunner(root: scenarioFolders).run(try scenario(calls: made + info("/nope")))
+            try scenario(calls: made + fit("/0/result/comp"), described))
+        #expect(taken.failures.isEmpty && taken.checks == 2, "\(taken.failures)")
+        let missing = await ScenarioRunner(root: scenarioFolders).run(try scenario(calls: made + fit("/nope")))
         #expect(missing.failures == [#"step 0: the answer before the call holds nothing at "/nope""#])
+        let table = await ScenarioRunner(root: scenarioFolders).run(try scenario(calls: made + fit("/0/result")))
+        #expect(
+            table.failures == [
+                #"step 0: the answer before the call holds no reference at "/0/result": "#
+                    + "a reference is a whole number from 0 to 9007199254740991"
+            ])
         // A call that takes from an answer first in its step never runs: the corpus is refused as it is read, naming
         // the scenario and where the call stands.
         let first = RunnerFailure(
-            description: "X: step 0, call 0: `exec`: a call takes from an answer only straight after a request")
-        #expect(throws: first) { try scenario(calls: info("")) }
+            description: "X: step 0, call 0: `previewRequest`: "
+                + "a call takes from an answer only straight after a request")
+        #expect(throws: first) { try scenario(calls: fit("")) }
         let listed =
             "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"exec\"\nparams = [1]\n"
-            + "from_answer = { params = \"\" }\n"
+            + "from_answer = { params = \"/0/result/comp\" }\n"
         let refused = await ScenarioRunner(root: scenarioFolders).run(try scenario(calls: made + listed))
         #expect(refused.failures == ["step 0: `exec`: parameters that take from an answer must be a table"])
     }

@@ -139,10 +139,10 @@ pub(crate) enum FrameFormat {
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub(crate) enum Call {
     /// `CraftApp::request`: the method and its parameters; each `files` entry puts the text of a file
-    /// in the parameter of that name, and each `from_answer` entry the value at that pointer (RFC 6901)
-    /// of the answer of the request just before it in the step, so a call names what that request
-    /// answered as it answered it. With `progress` the call is `CraftApp::request_with_progress`, which
-    /// is how `export` and `template.render` run.
+    /// in the parameter of that name, and each `from_answer` entry the reference at that pointer (RFC
+    /// 6901) of the answer of the request just before it in the step, a whole number sent as an integer,
+    /// so a call names what that request answered with no number copied by hand. With `progress` the
+    /// call is `CraftApp::request_with_progress`, which is how `export` and `template.render` run.
     Request {
         method: String,
         #[serde(default = "no_params")]

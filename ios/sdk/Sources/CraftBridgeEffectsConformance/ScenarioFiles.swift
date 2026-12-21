@@ -164,17 +164,18 @@ extension Call {
     /// The parameters the request `method` is sent with from the scenario's folder `folder`: `params` with
     /// the folder's path written wherever they say `<container>`, under each key of `files` the text `read`
     /// answers for the file that key names, which is the file's own unless the caller reads another way, and
-    /// under each key of `fromAnswer` the value at its pointer (RFC 6901) of `answer`, the answer of the
-    /// request just before it in its step, so a call names what that request answered as it answered it. What a
-    /// call takes from an answer is as `from-answer.toml` beside the corpus says, which every runner's tests hold
-    /// it to: the parameters must be a table before any pointer is read, and the keys are taken in the order of
-    /// their Unicode scalars.
+    /// under each key of `fromAnswer` the reference at its pointer (RFC 6901) of `answer`, the answer of the
+    /// request just before it in its step, a whole number sent as an integer, so a call names an item that
+    /// request answered with no number copied by hand. What a call takes from an answer is as `from-answer.toml`
+    /// beside the corpus says, which every runner's tests hold it to: the parameters must be a table before any
+    /// pointer is read, and the keys are taken in the order of their Unicode scalars.
     ///
     /// - Throws: ``CraftError/InvalidParams(detail:)`` for parameters that take a file and are no object,
     ///   ``CraftError/Io(detail:)`` for a file that does not read, and ``RunnerFailure`` for parameters that
-    ///   take from an answer and are no object, or an answer that holds nothing at a pointer, or none: the
-    ///   corpus then names a value the plug-in did not answer, which is no failure of the plug-in's. A pointer
-    ///   RFC 6901 does not allow is refused when the corpus is read, before any call is made.
+    ///   take from an answer and are no object, or an answer that holds nothing at a pointer, or no reference,
+    ///   or none: the corpus then names a value the plug-in did not answer, or one it is never sent, which is no
+    ///   failure of the plug-in's. A pointer RFC 6901 does not allow is refused when the corpus is read, before
+    ///   any call is made.
     public static func parameters(
         of method: String,
         _ params: JSONValue,
@@ -211,9 +212,35 @@ extension Call {
             guard let taken else {
                 throw RunnerFailure(description: "the answer before the call holds nothing at \(written)")
             }
-            fields[name] = taken
+            guard let reference = taken.reference else {
+                throw RunnerFailure(
+                    description: """
+                        the answer before the call holds no reference at \(written): \
+                        a reference is a whole number from 0 to \(largestReference)
+                        """)
+            }
+            // Made from the whole number, so a negative zero goes as 0, which `JSONEncoder` would write `-0`.
+            fields[name] = .number(Double(reference))
         }
         return .object(fields)
+    }
+}
+
+/// The largest reference a call takes from an answer, 2^53 - 1: Swift's JSON reads every number as a double, and
+/// this is the last whole number whose double no other whole number is read as (2^53 + 1 is read as 2^53), so a
+/// larger one could reach the plug-in as its neighbour.
+let largestReference: UInt64 = (1 << 53) - 1
+
+extension JSONValue {
+    /// The value as a reference: a whole number from 0 to 2^53 - 1, however the answer wrote it (`7`, `7.0`,
+    /// `-0`, `1e3`), or nil for any other value. Every number is read as the nearest double, so past 2^52, where
+    /// every double is whole, a number written with a fraction is the whole number nearest it, as it is on every
+    /// runner.
+    var reference: UInt64? {
+        guard case .number(let real) = self, let whole = UInt64(exactly: real), whole <= largestReference else {
+            return nil
+        }
+        return whole
     }
 }
 

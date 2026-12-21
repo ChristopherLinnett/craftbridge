@@ -73,7 +73,7 @@ internal sealed class Call {
     /**
      * A request of the engine's method table, with the files whose text it takes as parameters, the way its
      * progress is heard when it reports any, and the parameters it takes from the answer of the request just
-     * before it in its step, each by its pointer (RFC 6901) in that answer.
+     * before it in its step, each a reference by its pointer (RFC 6901) in that answer.
      */
     data class Request(
         val method: String,
@@ -597,8 +597,8 @@ internal val scalarOrder =
 /**
  * One case of what a request takes from the answer of the request before it, as `from-answer.toml` beside the
  * corpus holds it: the request, the runner's refusal of it as it reads the corpus (null when it takes it), that
- * answer (null when no request came before it), and either the parameters the request is then sent with or the
- * runner's failure, word for word.
+ * answer as the case writes it or as its printed text reads (null when no request came before it), and either the
+ * parameters the request is then sent with or the runner's failure, word for word.
  */
 internal data class AnswerCase(
     /** What the case shows, which a failure names. */
@@ -616,7 +616,7 @@ private val NOT_A_REQUEST = setOf("frame", "mcp")
 /** The cases [text] holds, read as strictly as the corpus is: each names exactly one of `sent` and `fails`. */
 internal fun answerCasesOf(text: String): List<AnswerCase> =
     Table(tomlDocument(text, "the cases"), setOf("case")).tables("case") { value ->
-        val table = Table(value, setOf("name", "call", "answer", "before", "sent", "fails"))
+        val table = Table(value, setOf("name", "call", "answer", "printed", "before", "sent", "fails"))
         val name = table.text("name")
         val call = decodeCall(table.required("call")) as? Call.Request ?: throw RunnerFailure("the case `$name` makes no request")
         val before = table.textOrNull("before")
@@ -628,7 +628,10 @@ internal fun answerCasesOf(text: String): List<AnswerCase> =
         if ((sent == null) == (fails == null)) {
             throw RunnerFailure("the case `$name` names neither or both of `sent` and `fails`")
         }
-        val answer = table.value("answer")
+        val printed = table.textOrNull("printed")
+        if (printed != null && table.value("answer") != null) throw RunnerFailure("the case `$name` names both `answer` and `printed`")
+        // An answer TOML cannot write is printed, and read as the SDK reads an answer.
+        val answer = printed?.let(::jsonValueOf) ?: table.value("answer")
         AnswerCase(name, call, refusal(call, afterRequest = answer != null && before == null), answer, sent, fails)
     }
 
