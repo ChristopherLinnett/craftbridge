@@ -347,6 +347,65 @@ private let scenarioFolders = runFolder(scenarioFoldersName)
         #expect(read.failures.isEmpty && read.steps == 1 && read.checks == 1, "\(read.failures)")
     }
 
+    /// A `run` of two `comp.new` steps answers each step's `{comp}` and leaves the second composition the active
+    /// one: a `previewRequest` given the first step's composition describes the first, where one that took nothing
+    /// would describe the active one, and is sent it as the integer the engine reads a reference as. A value the
+    /// answer does not hold, or one that is no reference, is the runner's failure, never the plug-in's.
+    @Test func aParameterTakenFromAnAnswerIsTheReferenceTheRequestBeforeAnsweredThere() async throws {
+        let made = """
+            [[scenario.step.call]]
+            kind = "request"
+            method = "run"
+            params = { steps = [\
+            { command = "comp.new", params = { name = "First", width = 8, height = 6 } }, \
+            { command = "comp.new", params = { name = "Second", width = 16, height = 12 } }] }
+
+            """
+        func fit(_ pointer: String) -> String {
+            """
+            [[scenario.step.call]]
+            kind = "request"
+            method = "previewRequest"
+            params = { width = 64, height = 64 }
+            from_answer = { comp = "\(pointer)" }
+
+            """
+        }
+        let described = """
+            [[scenario.expect]]
+            step = 0
+            pointer = "/contentWidth"
+            equals = 8
+            [[scenario.expect]]
+            step = 0
+            pointer = "/request/comp"
+            equals = 1
+
+            """
+        let taken = await ScenarioRunner(root: scenarioFolders).run(
+            try scenario(calls: made + fit("/0/result/comp"), described))
+        #expect(taken.failures.isEmpty && taken.checks == 2, "\(taken.failures)")
+        let missing = await ScenarioRunner(root: scenarioFolders).run(try scenario(calls: made + fit("/nope")))
+        #expect(missing.failures == [#"step 0: the answer before the call holds nothing at "/nope""#])
+        let table = await ScenarioRunner(root: scenarioFolders).run(try scenario(calls: made + fit("/0/result")))
+        #expect(
+            table.failures == [
+                #"step 0: the answer before the call holds no reference at "/0/result": "#
+                    + "a reference is a whole number from 0 to 9007199254740991"
+            ])
+        // A call that takes from an answer first in its step never runs: the corpus is refused as it is read, naming
+        // the scenario and where the call stands.
+        let first = RunnerFailure(
+            description: "X: step 0, call 0: `previewRequest`: "
+                + "a call takes from an answer only straight after a request")
+        #expect(throws: first) { try scenario(calls: fit("")) }
+        let listed =
+            "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"exec\"\nparams = [1]\n"
+            + "from_answer = { params = \"/0/result/comp\" }\n"
+        let refused = await ScenarioRunner(root: scenarioFolders).run(try scenario(calls: made + listed))
+        #expect(refused.failures == ["step 0: `exec`: parameters that take from an answer must be a table"])
+    }
+
     @Test func aFileTheScenarioNamesThatCannotBeReadOrWrittenIsThePlugInsFailureInItsOwnWords() async throws {
         let comp = """
             [[scenario.step.call]]
@@ -481,7 +540,7 @@ private let scenarioFolders = runFolder(scenarioFoldersName)
     private func stopping(at fraction: String?) throws -> Stop {
         let progress = fraction.map { "{ cancel_at = \($0) }" } ?? "{}"
         let call = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"export\"\nprogress = \(progress)\n"
-        guard case .request(_, _, _, let stop?)? = try scenario(calls: call).steps.first?.calls.first else {
+        guard case .request(_, _, _, let stop?, _)? = try scenario(calls: call).steps.first?.calls.first else {
             throw RunnerFailure(description: "no stop in \(progress)")
         }
         return stop

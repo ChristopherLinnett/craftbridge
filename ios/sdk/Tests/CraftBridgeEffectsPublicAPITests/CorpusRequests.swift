@@ -33,32 +33,15 @@ extension JSONValue {
         self = try JSONDecoder().decode(JSONValue.self, from: Data(text.utf8))
     }
 
-    /// The value with whatever `pointer` (RFC 6901) names taken out: a key of an object removed, an item of
-    /// an array made null, so the items after it keep their places. A pointer that names nothing changes
-    /// nothing.
+    /// The value with whatever `pointer` (RFC 6901) names taken out, through the conformance module's one parser
+    /// and one resolver: a key of an object removed, an item of an array made null, so the items after it keep
+    /// their places. A pointer that names nothing, or the whole value, changes nothing; the corpus's reader has
+    /// refused one RFC 6901 does not allow.
     func omitting(_ pointer: String) -> JSONValue {
-        guard let tokens = Self.pointerTokens(pointer) else { return self }
-        return omitting(tokens[...])
-    }
-
-    private func omitting(_ tokens: ArraySlice<String>) -> JSONValue {
-        guard let token = tokens.first else { return self }
-        let rest = tokens.dropFirst()
-        switch self {
-        case .object(var fields):
-            if rest.isEmpty {
-                fields[token] = nil
-            } else if let inner = fields[token] {
-                fields[token] = inner.omitting(rest)
-            }
-            return .object(fields)
-        case .array(var items):
-            guard let at = Int(token), items.indices.contains(at) else { return self }
-            items[at] = rest.isEmpty ? .null : items[at].omitting(rest)
-            return .array(items)
-        default:
-            return self
-        }
+        guard let tokens = try? Self.pointerTokens(pointer), !tokens.isEmpty else { return self }
+        var kept = self
+        kept.resolve(tokens[...]) { $0 = nil }
+        return kept
     }
 
     /// The value with every number made zero: what is left says what was measured, and not how long it took.
@@ -93,7 +76,7 @@ extension Call {
     /// every such method's.
     var measuredAs: String? {
         switch self {
-        case .request(let method, _, _, nil): method
+        case .request(let method, _, _, nil, _): method
         case .request: "a render"
         case .frame: "a frame"
         case .mcp: nil
