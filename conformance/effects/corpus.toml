@@ -163,7 +163,7 @@ reference = "t3.ecproj"
 
 [[scenario]]
 id = "T4"
-title = "props of the text layer: an identical tree"
+title = "props of the text layer, named by its name, its place and its id alone: an identical tree"
 [[scenario.step]]
 args = [
   "run", "--json", "--empty",
@@ -189,14 +189,52 @@ params = { path = "<container>/t4.ecproj" }
 kind = "request"
 method = "props"
 params = { comp = 1, layer = "Title" }
+# The same layer by its place and by its id alone, the forms of a reference that are neither a number nor a
+# name. The comp is the project's first item, so the layer is its second.
+[[scenario.step]]
+args = ["props", "--json", "--project", "<container>/t4.ecproj", "1", "#1"]
+[[scenario.step.call]]
+kind = "request"
+method = "open"
+params = { path = "<container>/t4.ecproj" }
+[[scenario.step.call]]
+kind = "request"
+method = "props"
+params = { comp = 1, layer = "#1" }
+[[scenario.step]]
+args = ["props", "--json", "--project", "<container>/t4.ecproj", "1", "@2"]
+[[scenario.step.call]]
+kind = "request"
+method = "open"
+params = { path = "<container>/t4.ecproj" }
+[[scenario.step.call]]
+kind = "request"
+method = "props"
+params = { comp = 1, layer = "@2" }
 [[scenario.expect]]
 step = 1
 pointer = "/properties/children/0/children/0/value"
 equals = "Hello"
+[[scenario.expect]]
+step = 2
+pointer = "/name"
+equals = "Title"
+[[scenario.expect]]
+step = 3
+pointer = "/name"
+equals = "Title"
 # The plug-in answers the project's identity beside the tree; the command line's `props` answers no identity.
 [[scenario.same]]
 kind = "output"
 step = 1
+omit = ["/projectEpoch"]
+[[scenario.same]]
+kind = "output"
+step = 2
+omit = ["/projectEpoch"]
+[[scenario.same]]
+kind = "output"
+step = 3
 omit = ["/projectEpoch"]
 
 [[scenario]]
