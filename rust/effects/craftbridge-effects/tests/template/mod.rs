@@ -13,15 +13,14 @@ mod set_media;
 
 use super::common::Scratch;
 use super::export::{QUEUED_HARDWARE, entries_under, run_times_marked, same_files};
+use super::media_template;
 use super::{cli, scrub, scrubbed};
 use craftbridge_core::{CancelToken, CraftApp, CraftError, Engine, GpuChoice, PixelFormat};
 use craftbridge_effects::EffectCraftApp;
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 
-/// The template's file in the container, and the picture to put in its Photo control's place.
-pub(crate) const FILE: &str = "card.ectemplate";
-pub(crate) const REPLACEMENT: &str = "sam.png";
+pub(crate) use crate::media_template::{FILE, REPLACEMENT};
 
 /// The method a template is exported through.
 pub(crate) const RENDER: &str = "template.render";
@@ -55,30 +54,8 @@ pub(crate) fn make_media(scratch: &Scratch, size: (u32, u32), seconds: f64, font
 
 /// [`make`], with the template's own Photo picture of this colour and its media control so called.
 fn make_over(scratch: &Scratch, size: (u32, u32), seconds: f64, font: &str, picture: [u8; 3], media: &str) -> Result<(PathBuf, PathBuf), String> {
-    let (photo, replacement) = (scratch.path().join("photo.png"), scratch.path().join(REPLACEMENT));
-    for (file, colour) in [(&photo, picture), (&replacement, [30, 200, 30])] {
-        image::RgbImage::from_pixel(32, 32, image::Rgb(colour)).save(file).map_err(|e| format!("the picture is written: {e}"))?;
-    }
-    let template = scratch.path().join(FILE);
     let mut app = scratch.app().map_err(|e| e.to_string())?;
-    let mut exec = |command: &str, params: Value| app.request("exec", json!({"command": command, "params": params})).map_err(|e| format!("{command}: {e}"));
-    exec("comp.new", json!({"name": "Card", "width": size.0, "height": size.1, "duration": seconds, "frameRate": 30}))?;
-    exec("layer.newSolid", json!({"comp": 1, "name": "Bg", "color": "#223344"}))?;
-    exec("effect.apply", json!({"layers": ["Bg"], "effect": "fill"}))?;
-    exec("layer.newText", json!({"comp": 1, "text": "Hello", "name": "Name", "font": font}))?;
-    let imported = exec("file.import", json!({"paths": [photo.display().to_string()]}))?;
-    let item = imported.pointer("/items/0").cloned().ok_or("the picture imports as an item")?;
-    let added = exec("layer.addItem", json!({"comp": 1, "item": item}))?;
-    let layer = added.get("layer").cloned().ok_or("the picture is added as a layer")?;
-    for (time, at) in [(0, [20, 20]), (1, [70, 40])] {
-        exec("prop.addKey", json!({"comp": 1, "layer": layer, "path": "transform/position", "time": time, "value": at}))?;
-    }
-    exec("essential.addProperty", json!({"comp": 1, "layer": "Name", "path": "text/sourceText", "name": "Name"}))?;
-    exec("essential.addMedia", json!({"layer": layer, "name": media}))?;
-    exec("essential.addProperty", json!({"comp": 1, "layer": "Bg", "path": "effects/#1/color", "name": "Colour"}))?;
-    exec("essential.addProperty", json!({"comp": 1, "layer": "Name", "path": "transform/opacity", "name": "Opacity"}))?;
-    exec("essential.exportTemplate", json!({"comp": 1, "path": template.display().to_string()}))?;
-    Ok((template, replacement))
+    media_template::make_over(&mut app, scratch.path(), size, seconds, font, picture, media)
 }
 
 /// The command line's `render-frame --template` with these values and flags: the PNG it wrote.

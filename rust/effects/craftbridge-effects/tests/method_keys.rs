@@ -5,6 +5,7 @@
 //! method no valid call reaches is left out of a well-shaped call one required key at a time instead.
 
 mod fixtures;
+mod media_template;
 mod scratch;
 
 use craftbridge_core::{CraftApp, CraftError};
@@ -19,9 +20,20 @@ use std::collections::BTreeSet;
 /// A key no method takes.
 const UNKNOWN: &str = "noSuchKey";
 
-/// A key whose omission a method refuses though it is not required of every call: a call must give
+/// A key whose omission a method refuses though it is not required of every call: an `export` must give an
 /// `output` or ask to render the project's own `queue`.
-const CONDITIONAL: [(&str, &str); 1] = [("export", "output")];
+const CONDITIONAL: [(&str, &str); 2] = [("export", "output"), ("export", "queue")];
+
+/// The keys of a command the engine reads without checking their kind: a value of another kind is read as
+/// the key left out, or as its text, and the call is answered. The key is the engine's, which the plugin
+/// hands the call to as it came, so the plugin has no refusal to hold it to; the test holds the list both
+/// ways, failing when the engine refuses a value of another kind here or accepts one in a key not named.
+const ENGINE_ACCEPTS_ANY_KIND: [(&str, &str); 4] = [
+    ("contentFill.generate", "alphaExpansion"),
+    ("contentFill.generate", "referenceTime"),
+    ("contentFill.generate", "outputDir"),
+    ("contentFill.generate", "wait"),
+];
 
 /// Call `method` the way its row says to call it, which reaches the progress door for a method that
 /// reports progress.
@@ -133,43 +145,6 @@ fn a_methods_required_keys_are_the_ones_its_command_or_tool_requires() {
     assert!(read >= 8, "the contracts of the file methods, `new`, the three property methods and `contentFill.generate`: {read}");
 }
 
-/// The full set of parameters of a method the fixtures give no runnable call for: it need only reach the
-/// method's parser, since no session would answer it. A method joining `NO_CALL` names its set here.
-fn call_shape(method: &str, scratch: &Scratch) -> Option<Value> {
-    Some(match method {
-        "template.setMedia" => json!({"comp": 1, "layer": 1, "control": "Photo", "path": fixtures::file(scratch, "photo.png")}),
-        _ => return None,
-    })
-}
-
-/// The required flags of a method no valid call shows — its call needs the session its own test builds —
-/// are held the way the plugin's own requirements are held everywhere else: a well-shaped call left
-/// without each key in turn is refused exactly when the key is declared required.
-#[test]
-fn the_required_flags_of_a_method_without_a_valid_call_are_refused_one_by_one() {
-    let scratch = Scratch::new().unwrap();
-    for name in fixtures::NO_CALL {
-        let method = craftbridge_effects::methods().into_iter().find(|method| method.name == name).expect("a method without a valid call is in the table");
-        let shape = call_shape(name, &scratch)
-            .unwrap_or_else(|| panic!("`{name}` gives the parameters its parser reads in `call_shape`, so its required keys can be refused one by one"));
-        for param in declared(&method) {
-            let left_out = on_fresh_session(&scratch, &method, without(&shape, param.name)).unwrap();
-            assert_eq!(left_out.is_err(), param.required, "`{}` without `{}` (required: {}): {left_out:?}", method.name, param.name, param.required);
-            // A value of another kind is refused by the key's name, a composition or a layer that is neither
-            // an id nor text included: the engine would read it as none and work on the active one.
-            for wrong in wrong_for(param.kind) {
-                let refused = on_fresh_session(&scratch, &method, with(&shape, param.name, wrong.clone())).unwrap();
-                match refused {
-                    Err(CraftError::InvalidParams { message }) => {
-                        assert!(message.contains(&format!("`{}` must be", param.name)), "`{}` `{}` given {wrong}: {message}", method.name, param.name)
-                    }
-                    other => panic!("`{}` `{}` given {wrong} must be refused as a value of another kind, got {other:?}", method.name, param.name),
-                }
-            }
-        }
-    }
-}
-
 /// What a value of `kind` is.
 fn is_of(kind: Kind, value: &Value) -> bool {
     match kind {
@@ -206,51 +181,131 @@ fn with(params: &Value, name: &str, value: Value) -> Value {
     Value::Object(given)
 }
 
-/// One call of `method` on a session of its own, which holds the document and the file it saves to.
-fn on_fresh_session(scratch: &Scratch, method: &Described, params: Value) -> Result<Result<Value, CraftError>, String> {
-    let mut app = fixtures::saved_document(scratch)?;
-    Ok(call(&mut app, method, params))
+/// One key of a method as this test holds it: its name, its kind where the plugin types it (the engine
+/// types the keys of a command it hands the call to), and whether a call must give it.
+struct Key {
+    name: String,
+    kind: Option<Kind>,
+    required: bool,
 }
 
-/// Each method is held to a call that is valid by what the method does, not by what its description says:
-/// the call is answered; every key it gives is of the kind the description names; a key left out is refused
-/// exactly when the description says it is required; and a value of another kind in any key is refused.
-/// `Kind::Json` has no other kind to refuse, so its requiredness is all that holds it.
+/// Every key the method takes: the plugin's own, and for a method that hands its call to an engine command
+/// that command's, with the flags its parameter schema gives them.
+fn keys_of(method: &Described) -> Result<Vec<Key>, String> {
+    let own = |params: &[Param]| {
+        params.iter().map(|param| Key { name: param.name.to_string(), kind: Some(param.kind), required: param.required }).collect::<Vec<_>>()
+    };
+    match method.takes {
+        Takes::Own(params) => Ok(own(params)),
+        Takes::Command(id, before) => {
+            let spec = effectcraft_engine::find_command(id).ok_or_else(|| format!("no command `{id}`"))?;
+            let required = required_by_contract(Contract::Command(id))?.unwrap_or_default();
+            let mut keys = own(before);
+            for name in effectcraft_engine::commands::accepted_params(spec.params).unwrap_or_default() {
+                keys.push(Key { required: required.contains(&name), name, kind: None });
+            }
+            Ok(keys)
+        }
+    }
+}
+
+/// What a test did with a key of a method.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Exercise {
+    /// Gave it a value a call is answered with.
+    Given,
+    /// Left it out of a call that gives it.
+    LeftOut,
+    /// Gave it a value of another kind.
+    WrongKind,
+}
+
+/// A value the engine refuses in a key of a command the plugin hands its call to, which the plugin does
+/// not type: the engine's own words for the key (`params` text of the command) say whether it takes an id
+/// or a name, a number, text, a flag or one of a few words, and this is a value of none of those that
+/// the key takes. The engine reads some of its keys loosely, so the key is exercised when the engine
+/// refuses one of the values here, and the test fails naming the key when it refuses none.
+fn wrong_for_engine_key(method: &str, key: &str) -> Result<Vec<Value>, String> {
+    Ok(match (method, key) {
+        ("contentFill.generate", "layer" | "referenceLayer") => vec![json!(true)],
+        ("contentFill.generate", "method" | "range" | "lightingCorrection") => vec![json!("noSuchWord")],
+        ("contentFill.generate", "alphaExpansion" | "referenceTime") => vec![json!("x"), json!(true), json!([1])],
+        ("contentFill.generate", "outputDir") => vec![json!(5), json!(true), json!([1])],
+        ("contentFill.generate", "wait") => vec![json!("x"), json!(5), json!([1])],
+        _ => return Err(format!("`{method}` `{key}`: the engine's own key has no value this test knows it refuses: give it one")),
+    })
+}
+
+/// One call of `method` on a session of its own, prepared as the method's fixtures say, with `params`.
+fn on_fresh_session(scratch: &Scratch, made: &Made, method: &Described, params: Value) -> Result<Result<Value, CraftError>, String> {
+    let mut prepared = fixtures::prepared(method.name, scratch, made)?;
+    Ok(call(&mut prepared.app, method, params))
+}
+
+/// Each method is held to calls that are valid by what the method does, not by what its description says,
+/// and every key it takes is exercised in all three ways, which the test asserts of itself and fails
+/// naming each key it did not: the key is given in a call that is answered, in a value of the kind the
+/// description names; it is left out of that call, which is refused exactly when the description says the
+/// key is required (or, for `export`, when the call then names neither an `output` nor a `queue`); and it is
+/// given a value of another kind, which is refused by the key's name. A `Kind::Json` key has no other kind
+/// to refuse, so only the first two hold it.
 #[test]
 fn each_methods_flags_and_kinds_are_the_ones_a_valid_call_shows() {
     let scratch = Scratch::new().unwrap();
     let made: Made = fixtures::made(&scratch).unwrap();
-    let mut without_call = Vec::new();
+    let mut exercised: BTreeSet<(String, String, Exercise)> = BTreeSet::new();
+    let mut expected: BTreeSet<(String, String, Exercise)> = BTreeSet::new();
     for method in craftbridge_effects::methods() {
-        let Some(valid) = fixtures::valid_call(method.name, &scratch, &made).unwrap() else {
-            without_call.push(method.name);
-            continue;
-        };
-        let answered = on_fresh_session(&scratch, &method, valid.clone()).unwrap();
-        assert!(answered.is_ok(), "the valid call of `{}` is refused: {answered:?}", method.name);
-        let given = valid.as_object().expect("a call is an object");
-        for param in declared(&method) {
-            if param.required {
-                assert!(given.contains_key(param.name), "the valid call of `{}` gives its required `{}`", method.name, param.name);
+        let calls = fixtures::prepared(method.name, &scratch, &made).unwrap().calls;
+        for valid in &calls {
+            let answered = on_fresh_session(&scratch, &made, &method, valid.clone()).unwrap();
+            assert!(answered.is_ok(), "a valid call of `{}` is refused: {valid}: {answered:?}", method.name);
+        }
+        for key in keys_of(&method).unwrap() {
+            let mut note = |exercise: Exercise| exercised.insert((method.name.to_string(), key.name.clone(), exercise));
+            for exercise in [Exercise::Given, Exercise::LeftOut].into_iter().chain((key.kind != Some(Kind::Json)).then_some(Exercise::WrongKind)) {
+                expected.insert((method.name.to_string(), key.name.clone(), exercise));
             }
-            let Some(value) = given.get(param.name) else { continue };
-            assert!(is_of(param.kind, value), "`{}` `{}` is described as {} and the valid call gives {value}", method.name, param.name, param.kind.name());
-            let left_out = on_fresh_session(&scratch, &method, without(&valid, param.name)).unwrap();
-            let needed = param.required || CONDITIONAL.contains(&(method.name, param.name));
-            assert_eq!(left_out.is_err(), needed, "`{}` without `{}` (required: {}): {left_out:?}", method.name, param.name, param.required);
-            for wrong in wrong_for(param.kind) {
-                let refused = on_fresh_session(&scratch, &method, with(&valid, param.name, wrong.clone())).unwrap();
-                match (&refused, param.kind) {
-                    (Err(_), Kind::Ref) => {}
-                    (Err(CraftError::InvalidParams { message }), _) => {
-                        assert!(message.contains(&format!("`{}` must be", param.name)), "`{}` `{}` given {wrong}: {message}", method.name, param.name)
+            let Some(valid) = calls.iter().find(|call| call.get(&key.name).is_some()) else { continue };
+            let value = &valid[key.name.as_str()];
+            if let Some(kind) = key.kind {
+                assert!(is_of(kind, value), "`{}` `{}` is described as {} and a valid call gives {value}", method.name, key.name, kind.name());
+            }
+            note(Exercise::Given);
+            let left_out = on_fresh_session(&scratch, &made, &method, without(valid, &key.name)).unwrap();
+            let needed = key.required || CONDITIONAL.contains(&(method.name, key.name.as_str()));
+            assert_eq!(left_out.is_err(), needed, "`{}` without `{}` (required: {}): {left_out:?}", method.name, key.name, key.required);
+            note(Exercise::LeftOut);
+            let wrong = match key.kind {
+                Some(kind) => wrong_for(kind),
+                None => wrong_for_engine_key(method.name, &key.name).unwrap(),
+            };
+            let mut engine_refused = false;
+            let loose = ENGINE_ACCEPTS_ANY_KIND.contains(&(method.name, key.name.as_str()));
+            for wrong in &wrong {
+                let refused = on_fresh_session(&scratch, &made, &method, with(valid, &key.name, wrong.clone())).unwrap();
+                match (&refused, key.kind) {
+                    (Err(CraftError::InvalidParams { message }), Some(_)) => {
+                        assert!(message.contains(&format!("`{}` must be", key.name)), "`{}` `{}` given {wrong}: {message}", method.name, key.name);
+                        note(Exercise::WrongKind);
                     }
-                    other => panic!("`{}` `{}` given {wrong} must be refused as a value of another kind, got {other:?}", method.name, param.name),
+                    (Err(_), None) => engine_refused = true,
+                    (Ok(_), None) if loose => {}
+                    other => panic!("`{}` `{}` given {wrong} must be refused as a value of another kind, got {other:?}", method.name, key.name),
                 }
+            }
+            if key.kind.is_none() {
+                assert_eq!(
+                    engine_refused, !loose,
+                    "`{}` `{}`: the engine's reading of a value of another kind is not the one ENGINE_ACCEPTS_ANY_KIND says",
+                    method.name, key.name
+                );
+                note(Exercise::WrongKind);
             }
         }
     }
-    assert_eq!(without_call, fixtures::NO_CALL, "a method of the table has a valid call or is named in the fixtures with its reason");
+    let never: Vec<String> = expected.difference(&exercised).map(|(method, key, how)| format!("`{method}` `{key}` {how:?}")).collect();
+    assert!(never.is_empty(), "keys the fixtures never exercised: {never:?}");
 }
 
 /// The methods the table answers are the ones the description lists: each call's refusal of a name it

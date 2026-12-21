@@ -44,7 +44,6 @@ pub fn document(scratch: &Scratch) -> Result<EffectCraftApp, String> {
 }
 
 /// The same session once it has a file it saves to, as `save` without a path needs.
-#[allow(dead_code)] // read by the binary that leaves keys out; dead code sees one test binary, this module serves both
 pub fn saved_document(scratch: &Scratch) -> Result<EffectCraftApp, String> {
     let mut app = document(scratch)?;
     exec(&mut app, "file.saveAs", json!({"path": file(scratch, "kept.ecproj")}))?;
@@ -56,10 +55,14 @@ pub fn file(scratch: &Scratch, name: &str) -> String {
     scratch.path().join(name).display().to_string()
 }
 
-/// A project file and a template of the document, made by the app's own commands in the container.
+/// A project file and the templates of the document, made by the app's own commands in the container.
 pub struct Made {
     pub project: String,
+    /// A template with a Colour control, which `template.open` and `template.render` take.
     pub template: String,
+    /// A template with a Photo media control, and the picture to put in its place.
+    pub media_template: String,
+    pub replacement: String,
 }
 
 pub fn made(scratch: &Scratch) -> Result<Made, String> {
@@ -70,40 +73,81 @@ pub fn made(scratch: &Scratch) -> Result<Made, String> {
     exec(&mut app, "essential.addProperty", json!({"comp": 1, "layer": "Back", "path": "effects/#1/color", "name": "Colour"}))?;
     let template = file(scratch, "made.ectemplate");
     exec(&mut app, "essential.exportTemplate", json!({"comp": 1, "path": template}))?;
-    Ok(Made { project, template })
+    let mut media_app = scratch.app().map_err(|error| error.to_string())?;
+    let (media_template, replacement) = crate::media_template::make_over(&mut media_app, scratch.path(), (96, 64), 1.0, "Arial", [200, 30, 30], "Photo")?;
+    Ok(Made { project, template, media_template: media_template.display().to_string(), replacement: replacement.display().to_string() })
 }
 
-/// A call of `method` that is valid, giving every key the call must give and, beside them, the optional
-/// keys this document can answer for — or nothing where no valid call can be made without work the call's
-/// own test does: `template.setMedia` needs a media control on the instance a template opened, which
-/// only its own test builds, and opening that instance is itself a change the read-only calls cannot sit beside.
-pub fn valid_call(method: &str, scratch: &Scratch, made: &Made) -> Result<Option<Value>, String> {
+/// A session and the calls that are valid on it for one method: the first gives the keys the call must give
+/// and as many of the others as sit beside one another, and each one after it gives the keys the ones
+/// before it could not, so that every key a method takes is given in some valid call.
+pub struct Prepared {
+    pub app: EffectCraftApp,
+    pub calls: Vec<Value>,
+}
+
+/// The session `method` is called on, and its valid calls. A session holds the document and the file it
+/// saves to; the session of `template.setMedia` holds the instance of a template with a media control as
+/// well, which the call names as `template.open` answered it, so the call needs that setup before anything
+/// is read of the document.
+pub fn prepared(method: &str, scratch: &Scratch, made: &Made) -> Result<Prepared, String> {
     let out = |name: &str| file(scratch, name);
-    Ok(Some(match method {
-        "info" | "new" => json!({}),
-        "commands" => json!({"filter": "comp.new", "enabledOnly": true, "schemas": false}),
-        "exec" => json!({"command": "layer.newSolid", "params": {"name": "Extra"}}),
-        "run" => json!({"steps": [{"command": "layer.newSolid", "params": {"name": "Extra"}}]}),
-        "props" => json!({"comp": 1, "layer": 1, "flat": true, "time": 0, "depth": 1}),
-        "get" => json!({"comp": 1, "layer": 1, "path": "transform/position", "time": 0}),
-        "set" => json!({"comp": 1, "layer": 1, "path": "transform/position", "value": [5, 6], "time": 0, "expression": "[6, 7]"}),
-        "open" => json!({"path": made.project}),
-        "save" => json!({"path": out("again.ecproj")}),
-        "saveAs" => json!({"path": out("copy.ecproj")}),
-        "replay" => json!({"script": corpus_script()?, "keepGoing": true}),
-        "timings" => json!({"comp": 1, "time": 0, "scale": 0.5, "runs": 1, "play": 1, "gpu": false}),
-        "previewRequest" => json!({"comp": 1, "time": 0, "width": 32, "height": 32}),
-        "template.open" => json!({"template": made.template, "values": {"Colour": "#aa3300"}}),
-        "template.render" => {
-            json!({"template": made.template, "values": {"Colour": "#aa3300"}, "output": {"output": out("t.png"), "format": "png", "start": 0, "end": 0.1}})
+    let mut app = saved_document(scratch)?;
+    let colour = json!({"Colour": "#aa3300"});
+    let export = |output: &str, more: Value| {
+        let mut call = json!({"comp": 1, "output": out(output), "start": 0, "end": 0.1});
+        if let (Some(call), Some(more)) = (call.as_object_mut(), more.as_object()) {
+            call.extend(more.clone());
         }
-        "export" => json!({"comp": 1, "output": out("e.png"), "format": "png", "start": 0, "end": 0.1, "resolution": 0.5}),
-        "contentFill.generate" => json!({"comp": "F", "layer": "Bg", "outputDir": out("fillout"), "method": "edgeBlend"}),
-        _ => return Ok(None),
-    }))
+        call
+    };
+    let calls = match method {
+        "info" | "new" => vec![json!({})],
+        "commands" => vec![json!({"filter": "comp.new", "enabledOnly": true, "schemas": false})],
+        "exec" => vec![json!({"command": "layer.newSolid", "params": {"name": "Extra"}})],
+        "run" => vec![json!({"steps": [{"command": "layer.newSolid", "params": {"name": "Extra"}}]})],
+        "props" => vec![json!({"comp": 1, "layer": 1, "flat": true, "time": 0, "depth": 1})],
+        "get" => vec![json!({"comp": 1, "layer": 1, "path": "transform/position", "time": 0})],
+        "set" => vec![json!({"comp": 1, "layer": 1, "path": "transform/position", "value": [5, 6], "time": 0, "expression": "[6, 7]"})],
+        "open" => vec![json!({"path": made.project})],
+        "save" => vec![json!({"path": out("again.ecproj")})],
+        "saveAs" => vec![json!({"path": out("copy.ecproj")})],
+        "replay" => vec![json!({"script": corpus_script()?, "keepGoing": true})],
+        "timings" => vec![json!({"comp": 1, "time": 0, "scale": 0.5, "runs": 1, "play": 1, "gpu": false})],
+        "previewRequest" => vec![json!({"comp": 1, "time": 0, "width": 32, "height": 32})],
+        "template.open" => vec![json!({"template": made.template, "values": colour})],
+        "template.render" => {
+            vec![json!({"template": made.template, "values": colour, "output": {"output": out("t.png"), "format": "png", "start": 0, "end": 0.1}})]
+        }
+        "export" => {
+            // The project's own queue is what `queue` renders: one item is waiting in it.
+            exec(&mut app, "renderQueue.add", json!({"comp": 1, "output": out("queued.png"), "format": "png", "start": 0, "end": 0.1}))?;
+            vec![
+                export("e1.png", json!({"format": "png", "resolution": 0.5, "quality": "best", "channels": "rgb", "workArea": true})),
+                export("e2.png", json!({"format": "png", "scale": "half", "fps": 10, "jpegQuality": 80})),
+                export(
+                    "e3.mp4",
+                    json!({"format": "h264", "bitrate": 500, "profile": "main", "level": "4.0", "rateControl": "bitrate", "videoQuality": 60, "keyint": 5, "audio": "off", "hardware": true}),
+                ),
+                export("e4.webm", json!({"format": "webm", "webmCodec": "vp9", "audio": "off"})),
+                export("e5.mov", json!({"format": "prores", "prores": "hq", "audio": "off"})),
+                export("e6.exr", json!({"format": "exr", "exrCompression": "zip", "exrDepth": "half"})),
+                export("e7.wav", json!({"format": "wav", "audioBitrate": 96, "opusApp": "audio"})),
+                json!({"queue": true}),
+            ]
+        }
+        "contentFill.generate" => vec![
+            json!({"comp": "F", "layer": "Bg", "outputDir": out("fillout"), "method": "edgeBlend"}),
+            json!({"comp": "F", "layer": "Bg", "outputDir": out("fillout2"), "method": "surface", "range": "workArea", "alphaExpansion": 2,
+                   "lightingCorrection": "none", "referenceLayer": "Bg", "referenceTime": 0, "wait": true}),
+        ],
+        "template.setMedia" => {
+            let opened =
+                app.request("template.open", json!({"template": made.media_template})).map_err(|error| format!("the media template opens: {error}"))?;
+            let named = |key: &str| opened.get(key).cloned().ok_or_else(|| format!("`template.open` answered no `{key}`: {opened}"));
+            vec![json!({"comp": named("comp")?, "layer": named("instance")?, "control": "Photo", "path": made.replacement})]
+        }
+        other => return Err(format!("`{other}` has no valid call: give it one, or the table holds a method these tests do not know")),
+    };
+    Ok(Prepared { app, calls })
 }
-
-/// The methods no valid call is made for, and why: the list a test holds the table to, so a method added to
-/// the table is given a call or named here.
-#[allow(dead_code)] // read by the binary that holds the table to its calls; dead code sees one test binary, this module serves both
-pub const NO_CALL: [&str; 1] = ["template.setMedia"];
