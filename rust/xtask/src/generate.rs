@@ -191,7 +191,11 @@ fn check_in(root: &Path, registry: &[Generator], scratch: &Path) -> ExitCode {
         let out_dir = scratch.join(generator.output_dir);
         let committed = root.join(generator.output_dir);
         let made = generate_into(generator, &out_dir, &written);
-        written.0.push((generator.output_dir, out_dir.clone()));
+        // Only a generator that succeeded wrote an output a later one may read: a failed one may have left
+        // part of it, which a reader would take for the whole.
+        if made.is_ok() {
+            written.0.push((generator.output_dir, out_dir.clone()));
+        }
         match made {
             Err(error) => {
                 failed = true;
@@ -578,6 +582,32 @@ mod tests {
             "the output after the failure was never put in place"
         );
         assert!(!root.0.join("rust/x/generated/nested").exists(), "the output after the failure holds nothing of the failed run");
+    }
+
+    /// An output whose generator failed is no output of this run's, under `--check` as in a run that
+    /// writes: a later generator that reads it gets the error naming it, never the part the failed one
+    /// left, as a surface written before its model failed would be.
+    #[test]
+    fn a_generator_that_failed_leaves_no_output_for_a_later_one_to_read() {
+        static READ: std::sync::Mutex<Vec<Result<(), String>>> = std::sync::Mutex::new(Vec::new());
+        fn half(out_dir: &Path, _written: &Written) -> Result<(), String> {
+            fs::write(out_dir.join("surface.json"), "{}\n").map_err(|error| error.to_string())?;
+            Err("the facade model could not be planned".to_string())
+        }
+        fn reads(_out_dir: &Path, written: &Written) -> Result<(), String> {
+            let found = written.output("rust/x/generated").map(|_| ());
+            READ.lock().unwrap().push(found.clone());
+            found
+        }
+        let root = Scratch::new("check-failed-output");
+        let registry = [
+            Generator { name: "surface", output_dir: "rust/x/generated", generate: half },
+            Generator { name: "docs", output_dir: "docs/generated", generate: reads },
+        ];
+        assert_eq!(code(check_against_registry(&root.0, &registry)), 1);
+        assert_eq!(code(write_registry(&root.0, &registry)), 1);
+        let unwritten = "this run has not written `rust/x/generated`: its generator failed, or runs after the one that reads it";
+        assert_eq!(*READ.lock().unwrap(), [Err(unwritten.to_string()), Err(unwritten.to_string())], "under --check, then writing");
     }
 
     /// A generator that reads another's output reads the one this run wrote, in a run that writes and in

@@ -6,7 +6,8 @@
 //! only the process leaves its children running, so the group is what gets signalled, and what is waited
 //! on. A group of its own is also out of reach of the terminal's Ctrl-C, which goes to the terminal's
 //! group, so a [`Group`] is led by a guard, which ends it when the program that started it ends first;
-//! [`guarded_output_of`] runs a program to its end in such a group and keeps what it printed. [`Group`]'s
+//! [`guarded_output_of`] runs a program to its end in such a group and keeps what it printed, and
+//! [`guarded_output_reading`] the same with an input handed to it. [`Group`]'s
 //! doc says when a group is signalled, what a stop can know of its end on each platform ([`Killed`]), and
 //! what the guard's one kill can miss on macOS. Nothing here lists the machine's processes, and a
 //! [`Witness`] lets a test learn that the processes it watched have ended from their own ends alike. A
@@ -25,7 +26,7 @@ mod poll;
 mod rerun;
 mod witness;
 
-pub use command::{guarded_output_of, output_of};
+pub use command::{guarded_output_of, guarded_output_reading, output_of};
 pub use group::{Group, Killed};
 pub use poll::poll_until;
 pub use rerun::{RerunError, rerun, rerun_refusing};

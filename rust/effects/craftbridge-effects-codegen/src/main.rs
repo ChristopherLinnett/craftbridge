@@ -14,8 +14,8 @@
 //!
 //! `surface` writes `api-surface.json` into `<out-dir>` and reports, with what the file holds, what the
 //! probe read of the same registry ([`probe::Probe::report`]) in a child process of its own, the
-//! internal `probe-worker`, which is no command of this command line and runs only in the scratch folder
-//! its parent made ([`probe::contained`], [`probe::work`]); `facade-model` the facade model — the
+//! internal `probe-worker`, which is no command of this command line and runs only in a run folder its
+//! parent made ([`probe::contained`], [`probe::work`]); `facade-model` the facade model — the
 //! surface as [`facade::plan`] decides its facades, for a generator in a language this crate holds no
 //! emitter of, from a surface file — `swift` one Swift file for each command namespace,
 //! `kotlin` one Kotlin file for each, in the package the `:effects` module declares, `docs` the Markdown

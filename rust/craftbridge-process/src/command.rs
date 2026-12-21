@@ -16,9 +16,16 @@ pub fn output_of(command: &mut Command) -> Result<Output, String> {
 /// still runs then is no longer watched and runs on until it ends by itself. A failure to collect the output
 /// stops the group ([`Group::stop`]) before the error is returned.
 pub fn guarded_output_of(command: &mut Command) -> Result<Output, String> {
+    guarded_output_reading(command, Stdio::null())
+}
+
+/// [`guarded_output_of`], with `input` as the process's standard input in place of none. A process handed
+/// an open file this way holds it for as long as it runs, so a lock the system keeps on that open file,
+/// taken before, stays held until the process ends too, whatever ends the program that started it.
+pub fn guarded_output_reading(command: &mut Command, input: Stdio) -> Result<Output, String> {
     let program = command.get_program().to_string_lossy().into_owned();
     let failed = |error: std::io::Error| format!("could not run {program}: {error}");
-    let mut group = Group::spawn(command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped())).map_err(failed)?;
+    let mut group = Group::spawn(command.stdin(input).stdout(Stdio::piped()).stderr(Stdio::piped())).map_err(failed)?;
     group.wait_with_output().map_err(failed)
 }
 
@@ -34,5 +41,17 @@ mod tests {
         assert_eq!((output.status.code(), output.stdout.as_slice(), output.stderr.as_slice()), (Some(3), &b"out"[..], &b"err"[..]));
         let missing = guarded_output_of(&mut Command::new("/nonexistent/program")).unwrap_err();
         assert!(missing.starts_with("could not run /nonexistent/program: "), "{missing}");
+    }
+
+    /// A guarded run handed an input reads it as its standard input, and one handed none reads nothing.
+    #[test]
+    fn a_guarded_run_reads_the_input_it_is_handed() {
+        let (reader, mut writer) = std::io::pipe().unwrap();
+        std::io::Write::write_all(&mut writer, b"handed").unwrap();
+        drop(writer);
+        let read = guarded_output_reading(Command::new("sh").args(["-c", "cat"]), Stdio::from(reader)).unwrap();
+        assert_eq!((read.status.code(), read.stdout.as_slice()), (Some(0), &b"handed"[..]));
+        let none = guarded_output_of(Command::new("sh").args(["-c", "cat"])).unwrap();
+        assert_eq!((none.status.code(), none.stdout.as_slice()), (Some(0), &b""[..]));
     }
 }

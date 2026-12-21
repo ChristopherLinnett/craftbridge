@@ -42,21 +42,22 @@
 //!   names no path still writes there: Enable Logging opens its log in the system's temporary folder
 //!   (`crates/engine/src/cmd/app_more.rs`:384-395), and a content-aware fill makes its output folder
 //!   there (`crates/engine/src/cmd/content_fill.rs`:139-153). So the codegen reads the registry in a
-//!   child process of its own ([`contained`]), whose temporary folder lies in the probe's scratch
-//!   folder, one fixed folder beside the codegen in the build's target folder, cleared as each reading
-//!   starts and removed as it ends, and whatever a command writes past the confinement goes with it,
-//!   which command it is apart. The temporary folder is the one place outside its roots a run of the
-//!   probe was measured to write to.
+//!   child process of its own ([`contained`]), whose temporary folder lies in a run folder of its own,
+//!   in the probe's scratch folder beside the codegen in the build's target folder, removed as the
+//!   reading ends, and whatever a command writes past the confinement goes with it, which command it
+//!   is apart. A lock the child holds with its run keeps a later run off the folder while the child
+//!   lives, and a later run takes back the run folders no one holds. The temporary folder is the one
+//!   place outside its roots a run of the probe was measured to write to.
 
 use effectcraft_automation::Backend;
 use effectcraft_engine::project::{ItemId, Project};
 use effectcraft_engine::{CommandSpec, EditorState, History, Session, command_specs};
 use serde::{Deserialize, Serialize};
-use serde_json::{Map, Value, json};
+use serde_json::{Map, Value};
 use std::ffi::OsString;
-use std::fs::{File, OpenOptions};
+use std::fs::{File, OpenOptions, TryLockError};
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 use std::sync::Arc;
 
 /// The key the shared setup's last step is made under, which a send that reads its folding names.
@@ -167,71 +168,130 @@ pub(crate) fn engine_door(backend: &mut Backend, spec: &CommandSpec, params: Val
 }
 
 /// The codegen's internal command that is the probe's worker, the child [`contained`] starts. It is no
-/// command of the codegen's own command line: it runs only in the scratch folder its parent made
-/// ([`work`]), where what it writes past the confinement is contained.
+/// command of the codegen's own command line: it runs only in a run folder its parent made ([`work`]),
+/// where what it writes past the confinement is contained.
 pub(crate) const WORKER: &str = "probe-worker";
 
-/// The name of the probe's scratch folder, beside the running codegen ([`scratch_folder`]).
+/// The name of the folder of the probe's run folders, beside the running codegen ([`scratch_parent`]).
 const SCRATCH: &str = "craftbridge-effects-codegen-probe";
 
-/// The file in the scratch folder the worker writes its findings to.
+/// How the name of a run folder starts, before the numbers that make it the run's own: only the probe
+/// names a folder so, and it reclaims nothing named otherwise ([`run_of`]).
+const RUN: &str = "probe-run-";
+
+/// The end of the name of a run folder's lock file, beside the folder.
+const LOCK: &str = ".lock";
+
+/// The file in a run folder the worker writes its findings to.
 const FINDINGS: &str = "findings.json";
 
-/// The probe's scratch folder: one fixed folder beside the running program, which runs from the build's
-/// target folder, so the folder lies there too. Every reading clears it as it starts and removes it as it
-/// ends ([`contained`]), so what a stopped reading left there stays only until the next one.
-pub(crate) fn scratch_folder() -> Result<PathBuf, String> {
+/// The folder of the probe's run folders: one fixed folder beside the running program, which runs from
+/// the build's target folder, so the folder lies there too.
+pub(crate) fn scratch_parent() -> Result<PathBuf, String> {
     let program = std::env::current_exe().map_err(|error| format!("cannot find the running codegen, beside which the probe's scratch folder lies: {error}"))?;
     let folder = program.parent().ok_or_else(|| format!("the running codegen {} lies in no folder", program.display()))?;
     Ok(folder.join(SCRATCH))
 }
 
-/// What the probe reads of the pinned registry, read by the child `child` starts, given `scratch` as its
-/// last argument and running with its temporary folder (`TMPDIR`) inside it. One reading at a time holds
-/// the folder: the system's lock on a file beside it, which is let go however its holder ends. The folder
-/// is cleared as the reading starts, which takes back what a stopped reading left, and removed as it ends,
-/// the child's failure included, so nothing a command wrote there outlives the reading (module docs). The
-/// child runs guarded, so it never outlives the codegen.
-pub(crate) fn contained(child: &mut Command, scratch: &Path) -> Result<Probe, String> {
-    let _turn = locked(scratch)?;
-    cleared(scratch)?;
-    std::fs::create_dir(scratch).map_err(|error| format!("cannot make the probe's scratch folder {}: {error}", scratch.display()))?;
-    let read = read_in_child(child, scratch);
-    match (read, cleared(scratch)) {
+/// The run folder `name` names, a run folder's or its lock file's name: [`RUN`], then only digits and
+/// dashes, then for a lock [`LOCK`]. Any other name is none of the probe's.
+fn run_of(name: &str) -> Option<&str> {
+    let run = name.strip_suffix(LOCK).unwrap_or(name);
+    let numbers = run.strip_prefix(RUN)?;
+    (!numbers.is_empty() && numbers.bytes().all(|byte| byte.is_ascii_digit() || byte == b'-')).then_some(run)
+}
+
+/// What the probe reads of the pinned registry, read by the child `child` starts in a run folder of its
+/// own in `parent`: the child is given the folder as its last argument and the folder's lock file as its
+/// standard input, and runs with its temporary folder (`TMPDIR`) inside the folder.
+///
+/// The run takes the system's lock on its lock file before it makes the folder, and the child holds the
+/// same open file, so the lock is held until the child ends, whatever ends the run. A run first takes
+/// back what an ended run left: the run folders whose lock it can take, which no run or worker holds any
+/// more. It never removes a folder whose lock is held, so no run clears another's while that one's worker
+/// still writes, nor anything in `parent` named otherwise. As it ends, the child's failure included, it
+/// removes its own folder, so nothing a command wrote there outlives the reading (module docs). The child
+/// runs guarded, so it never outlives the codegen.
+pub(crate) fn contained(child: &mut Command, parent: &Path) -> Result<Probe, String> {
+    std::fs::create_dir_all(parent).map_err(|error| format!("cannot make the probe's scratch folder {}: {error}", parent.display()))?;
+    take_back(parent)?;
+    let (run, lock) = new_run(parent)?;
+    let read = read_in_child(child, &run, &lock);
+    match (read, removed(&run)) {
         (Ok(probe), Ok(())) => Ok(probe),
         (Err(error), Ok(())) | (Ok(_), Err(error)) => Err(error),
         (Err(error), Err(left)) => Err(format!("{error}; and {left}")),
     }
 }
 
-/// The lock on the file beside `scratch`, held for as long as the returned file is kept.
-fn locked(scratch: &Path) -> Result<File, String> {
-    let mut name = scratch.as_os_str().to_owned();
-    name.push(".lock");
-    let lock = PathBuf::from(name);
-    OpenOptions::new()
-        .create(true)
-        .write(true)
-        .truncate(false)
-        .open(&lock)
-        .and_then(|file| file.lock().map(|()| file))
-        .map_err(|error| format!("cannot lock {}: {error}", lock.display()))
-}
-
-/// Remove `scratch` with all it holds; one that is not there is cleared already.
-fn cleared(scratch: &Path) -> Result<(), String> {
-    match std::fs::remove_dir_all(scratch) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(format!("cannot clear the probe's scratch folder {}: {error}", scratch.display())),
-        _ => Ok(()),
+/// Remove every run folder in `parent` whose lock no one holds, with its lock file. A run's lock file is
+/// made, and its lock taken, before its folder, so a folder whose lock file is missing is left as it is.
+fn take_back(parent: &Path) -> Result<(), String> {
+    let listed = std::fs::read_dir(parent).map_err(|error| format!("cannot read the probe's scratch folder {}: {error}", parent.display()))?;
+    for entry in listed {
+        let name = entry.map_err(|error| format!("cannot read the probe's scratch folder {}: {error}", parent.display()))?.file_name();
+        let Some(run) = name.to_str().filter(|name| name.ends_with(LOCK)).and_then(run_of) else { continue };
+        let lock_file = parent.join(name.as_os_str());
+        // Another run may take the same folder back between the listing and the open: then it is gone.
+        let lock = match File::open(&lock_file) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            opened => opened.map_err(|error| format!("cannot open {}: {error}", lock_file.display()))?,
+        };
+        match lock.try_lock() {
+            Ok(()) => removed(&parent.join(run))?,
+            Err(TryLockError::WouldBlock) => {}
+            Err(TryLockError::Error(error)) => return Err(format!("cannot lock {}: {error}", lock_file.display())),
+        }
     }
+    Ok(())
 }
 
-/// Run `child` with `scratch` as its last argument and its temporary folder inside it, and read the
-/// findings it wrote there.
-fn read_in_child(child: &mut Command, scratch: &Path) -> Result<Probe, String> {
-    let (temp, findings) = (scratch.join("temp"), scratch.join(FINDINGS));
+/// A new run folder in `parent`, named for this process, its count of runs and the time, and its lock
+/// file, made first and locked, held for as long as the returned file is kept. The time keeps the name
+/// apart from one an ended process of the same number left, whose worker may still hold it.
+fn new_run(parent: &Path) -> Result<(PathBuf, File), String> {
+    static RUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let count = RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_nanos());
+    let run = parent.join(format!("{RUN}{}-{count}-{now}", std::process::id()));
+    let lock_file = lock_of(&run);
+    let lock = OpenOptions::new().write(true).create_new(true).open(&lock_file).map_err(|error| format!("cannot make {}: {error}", lock_file.display()))?;
+    lock.lock().map_err(|error| format!("cannot lock {}: {error}", lock_file.display()))?;
+    std::fs::create_dir(&run).map_err(|error| format!("cannot make the probe's run folder {}: {error}", run.display()))?;
+    Ok((run, lock))
+}
+
+/// The lock file of the run folder `run`, beside it.
+fn lock_of(run: &Path) -> PathBuf {
+    let mut name = run.as_os_str().to_owned();
+    name.push(LOCK);
+    PathBuf::from(name)
+}
+
+/// Remove the run folder `run` with all it holds, then its lock file, which its caller holds the lock of;
+/// one already gone is removed already.
+fn removed(run: &Path) -> Result<(), String> {
+    let gone = |result: std::io::Result<()>, what: &Path| match result {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(format!("cannot remove the probe's {}: {error}", what.display())),
+        _ => Ok(()),
+    };
+    gone(std::fs::remove_dir_all(run), run)?;
+    let lock_file = lock_of(run);
+    gone(std::fs::remove_file(&lock_file), &lock_file)
+}
+
+/// The run's lock file as a standard input for its child: the same open file, so the lock the system
+/// keeps on it is the child's to hold too.
+fn handed(lock: &File) -> Result<Stdio, String> {
+    lock.try_clone().map(Stdio::from).map_err(|error| format!("cannot hand the probe's lock to its child: {error}"))
+}
+
+/// Run `child` with `run` as its last argument, `lock` as its standard input and its temporary folder
+/// inside `run`, and read the findings it wrote there.
+fn read_in_child(child: &mut Command, run: &Path, lock: &File) -> Result<Probe, String> {
+    let (temp, findings) = (run.join("temp"), run.join(FINDINGS));
     std::fs::create_dir(&temp).map_err(|error| format!("cannot make {}: {error}", temp.display()))?;
-    let output = craftbridge_process::guarded_output_of(child.arg(scratch).env("TMPDIR", &temp))?;
+    let output = craftbridge_process::guarded_output_reading(child.arg(run).env("TMPDIR", &temp), handed(lock)?)?;
     if !output.status.success() {
         return Err(format!("the probe's child ended with {}: {}", output.status, String::from_utf8_lossy(&output.stderr).trim()));
     }
@@ -240,25 +300,27 @@ fn read_in_child(child: &mut Command, scratch: &Path) -> Result<Probe, String> {
 }
 
 /// The worker's side of [`contained`]: given `args`, the one argument its parent hands it, read the pinned
-/// registry and write what it read to the scratch folder. It refuses, writing nothing, unless that
-/// argument is the probe's scratch folder ([`scratch_folder`]), made, and its temporary folder lies
-/// inside it: run any other way, a command's writes past the confinement would land outside the folder
-/// a reading removes.
+/// registry and write what it read to the run folder. It refuses, writing nothing, unless that argument
+/// is a run folder of the probe's scratch folder ([`scratch_parent`]), made, and its temporary folder lies
+/// inside it: run any other way, a command's writes past the confinement would land outside the folder a
+/// reading removes.
 pub(crate) fn work(args: &[OsString]) -> Result<String, String> {
-    let scratch = scratch_folder()?;
+    let parent = scratch_parent()?;
+    let named_a_run =
+        |run: &Path| run.parent() == Some(parent.as_path()) && run.file_name().and_then(|name| name.to_str()).is_some_and(|name| run_of(name) == Some(name));
     let given = match args {
         [given] => Some(Path::new(given)),
         _ => None,
     };
-    if given != Some(scratch.as_path()) || !scratch.is_dir() || !std::env::temp_dir().starts_with(&scratch) {
+    let Some(run) = given.filter(|run| named_a_run(run) && run.is_dir() && std::env::temp_dir().starts_with(run)) else {
         return Err(format!(
-            "`{WORKER}` is the probe's worker, which only `surface` starts: it runs given the scratch folder its parent made, {}, with its temporary folder inside it",
-            scratch.display()
+            "`{WORKER}` is the probe's worker, which only `surface` starts: it runs given a run folder its parent made in {}, with its temporary folder inside it",
+            parent.display()
         ));
-    }
+    };
     let probe = read(command_specs(), engine_door)?;
     let text = serde_json::to_string(&probe).map_err(|error| format!("the probe's findings do not serialize: {error}"))?;
-    let file = scratch.join(FINDINGS);
+    let file = run.join(FINDINGS);
     std::fs::write(&file, text).map_err(|error| format!("cannot write {}: {error}", file.display()))?;
     Ok(format!("{} holds what the probe read of {} commands", file.display(), probe.findings.len()))
 }
@@ -273,8 +335,8 @@ pub(crate) fn child() -> Result<Command, String> {
 }
 
 /// In this crate's own tests the running program is the test binary, so the child is that binary
-/// running the one ignored test that is the probe's worker. The scratch folder [`contained`] adds as
-/// the last argument names no test, so the test binary runs that test alone.
+/// running the one ignored test that is the probe's worker. The run folder [`contained`] adds as the
+/// last argument names no test, so the test binary runs that test alone, which reads the folder there.
 #[cfg(test)]
 pub(crate) fn child() -> Result<Command, String> {
     let mut child = Command::new(std::env::current_exe().map_err(|error| error.to_string())?);
@@ -367,7 +429,7 @@ impl Reading {
         let now = session.active_comp_id();
         let activated = (now != Some(active)).then_some(now.map(|id| id.0));
         session.activate_comp_none();
-        let state = step(backend, "editor.state", json!({}))?;
+        let state = step(backend, "editor.state", params([]))?;
         let project = serialized(&backend.session().ok_or(NO_SESSION)?.project)?;
         Ok(Reading { answer, activated, state, project })
     }
@@ -397,7 +459,8 @@ impl Snapshot {
         let mut backend = confined(Session::default())?;
         let target = composition(&mut backend, "Target", [32, 18], &[(0.0, 25), (1.0, 40)])?;
         let other = composition(&mut backend, "Other", [48, 27], &[(0.0, 75), (0.25, 60), (1.0, 90)])?;
-        step(&mut backend, "prop.set", json!({"layer": "#1", "path": "transform/rotation", "value": 15, "merge": MERGE_KEY}))?;
+        let rotated = [("layer", "#1".into()), ("path", "transform/rotation".into()), ("value", 15.into()), ("merge", MERGE_KEY.into())];
+        step(&mut backend, "prop.set", params(rotated))?;
         let session = backend.session().ok_or(NO_SESSION)?;
         let before = serialized(&session.project)?;
         Ok(Snapshot {
@@ -418,11 +481,13 @@ impl Snapshot {
 
     /// A confined session of the snapshot with `active` the active composition.
     fn backend(&self, active: ItemId) -> Result<Backend, String> {
-        let mut session = Session::default();
-        session.project = self.project.clone();
-        session.saved_project = self.saved.clone();
-        session.history = self.history.clone();
-        session.state = self.state.clone();
+        let mut session = Session {
+            project: self.project.clone(),
+            saved_project: self.saved.clone(),
+            history: self.history.clone(),
+            state: self.state.clone(),
+            ..Session::default()
+        };
         session.activate_comp(active);
         confined(session)
     }
@@ -532,21 +597,33 @@ const PLAYHEAD: f64 = 0.5;
 /// made.
 fn composition(backend: &mut Backend, name: &str, size: [u32; 2], keys: &[(f64, u32)]) -> Result<ItemId, String> {
     let [width, height] = size;
-    let made = step(backend, "comp.new", json!({"name": name, "width": width, "height": height, "frameRate": 10, "duration": 1}))?;
+    let made = step(
+        backend,
+        "comp.new",
+        params([("name", name.into()), ("width", width.into()), ("height", height.into()), ("frameRate", 10.into()), ("duration", 1.into())]),
+    )?;
     let id = made.get("comp").and_then(Value::as_u64).map(ItemId).ok_or_else(|| format!("`comp.new` answered {made}, with no `comp`"))?;
-    step(backend, "layer.newSolid", json!({"name": format!("{name} layer")}))?;
+    step(backend, "layer.newSolid", params([("name", format!("{name} layer").into())]))?;
+    let key = |time: f64| [("layer", "#1".into()), ("path", OPACITY.into()), ("time", time.into())];
     for (time, value) in keys {
-        step(backend, "prop.addKey", json!({"layer": "#1", "path": OPACITY, "time": time, "value": value}))?;
+        let [layer, path, time] = key(*time);
+        step(backend, "prop.addKey", params([layer, path, time, ("value", (*value).into())]))?;
     }
-    step(backend, "layer.select", json!({"layers": ["#1"]}))?;
-    let selected: Vec<Value> = keys.iter().map(|(time, _)| json!({"layer": "#1", "path": OPACITY, "time": time})).collect();
-    step(backend, "keys.select", json!({"keys": selected}))?;
-    step(backend, "time.set", json!({"time": PLAYHEAD}))?;
+    step(backend, "layer.select", params([("layers", vec!["#1"].into())]))?;
+    let selected: Vec<Value> = keys.iter().map(|(time, _)| params(key(*time))).collect();
+    step(backend, "keys.select", params([("keys", selected.into())]))?;
+    step(backend, "time.set", params([("time", PLAYHEAD.into())]))?;
     Ok(id)
 }
 
 /// The property every layer has whose keys the session holds.
 const OPACITY: &str = "transform/opacity";
+
+/// The parameters of one of the probe's own steps, from each key and its value. Built here rather than by
+/// `json!`, whose expansion unwraps each value it is given.
+fn params<const N: usize>(pairs: [(&str, Value); N]) -> Value {
+    Value::Object(pairs.into_iter().map(|(key, value)| (key.to_string(), value)).collect())
+}
 
 /// The project as it serializes.
 fn serialized(project: &Project) -> Result<Value, String> {
@@ -555,7 +632,7 @@ fn serialized(project: &Project) -> Result<Value, String> {
 
 /// Undo once on `backend`, and the project it leaves.
 fn undone(backend: &mut Backend) -> Result<Value, String> {
-    step(backend, "edit.undo", json!({}))?;
+    step(backend, "edit.undo", params([]))?;
     serialized(&backend.session().ok_or(NO_SESSION)?.project)
 }
 
@@ -569,10 +646,10 @@ fn arguments(spec: &CommandSpec) -> Map<String, Value> {
         .into_iter()
         .filter_map(|key| {
             let value = match (key.name.as_str(), &key.values) {
-                ("layer", _) => json!("#1"),
-                ("layers", _) => json!(["#1"]),
-                ("path", _) => json!(OPACITY),
-                ("delta", _) => json!(0.1),
+                ("layer", _) => "#1".into(),
+                ("layers", _) => vec!["#1"].into(),
+                ("path", _) => OPACITY.into(),
+                ("delta", _) => 0.1.into(),
                 (_, Some(words)) if key.required => Value::from(words.first()?.as_str()),
                 _ => return None,
             };
@@ -585,6 +662,7 @@ fn arguments(spec: &CommandSpec) -> Map<String, Value> {
 mod tests {
     use super::*;
     use effectcraft_engine::EngineError;
+    use serde_json::json;
 
     /// The test registry's door: its commands are not the engine's, so each runs as its spec says.
     fn test_door(backend: &mut Backend, spec: &CommandSpec, params: Value) -> Result<Value, String> {
@@ -818,56 +896,131 @@ mod tests {
         assert_ne!(item(&sends.named.project, snapshot.other), item(&snapshot.before, snapshot.other), "the active composition did not change");
     }
 
-    /// The probe's worker as this crate's tests start it ([`child`]): it is given the scratch folder its
-    /// parent made, which, being the same program, it finds where its parent did.
+    /// The probe's worker as this crate's tests start it ([`child`]): it is given its run folder as the
+    /// test binary's last argument.
     #[test]
-    #[ignore = "the worker the tests' probe starts, in the scratch folder its parent made"]
+    #[ignore = "the worker the tests' probe starts, in the run folder its parent made"]
     fn the_worker_of_the_tests() {
-        work(&[scratch_folder().unwrap().into_os_string()]).unwrap();
+        work(&std::env::args_os().last().into_iter().collect::<Vec<_>>()).unwrap();
     }
 
-    /// The scratch folder is cleared as a reading starts, so what a stopped reading left there is gone
-    /// before the child runs, and removed as the reading ends, with what the child wrote in its temporary
-    /// folder, whether the child succeeds or fails. The child is given the folder as an argument and
-    /// compares it as data, so a folder named with `$` or `"` is read as it is named.
-    #[test]
-    fn the_scratch_folder_is_cleared_as_a_reading_starts_and_removed_as_it_ends() {
-        let base = std::env::temp_dir().join(format!("craftbridge-probe-test-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&base);
-        let scratch = base.join("scratch-$HOME-\"q");
-        let script = |end: &str| format!("case \"$TMPDIR\" in \"$1\"/*) ;; *) exit 9 ;; esac; [ ! -e \"$1/stale\" ] || exit 7; mkdir \"$TMPDIR/Logs\"; {end}");
-        let child = |end: &str| {
-            let mut child = Command::new("sh");
-            child.args(["-c", &script(end), "sh"]);
-            child
-        };
-        let succeeding = child(&format!("printf '{{\"findings\":[]}}' > \"$1/{FINDINGS}\""));
-        for (mut child, succeeds) in [(succeeding, true), (child("echo gone >&2; exit 3"), false)] {
-            std::fs::create_dir_all(scratch.join("stale")).unwrap();
-            let read = contained(&mut child, &scratch);
-            match succeeds {
-                true => assert_eq!(read, Ok(Probe { findings: vec![] })),
-                false => assert!(read.as_ref().is_err_and(|error| error.starts_with("the probe's child ended with exit status: 3: gone")), "{read:?}"),
-            }
-            assert!(!scratch.exists(), "the scratch folder was left");
-        }
-        std::fs::remove_dir_all(&base).unwrap();
+    /// A fresh folder of this test's, named `name`, to stand for the probe's scratch folder: its name
+    /// holds a `$` and a `"`, which a child reads as data, never as part of its program.
+    fn scratch(name: &str) -> PathBuf {
+        let parent = std::env::temp_dir().join(format!("craftbridge-probe-test-{name}-{}", std::process::id())).join("scratch-$HOME-\"q");
+        let _ = std::fs::remove_dir_all(parent.parent().unwrap());
+        std::fs::create_dir_all(&parent).unwrap();
+        parent
     }
 
-    /// The worker refuses, writing nothing, when it is not given the scratch folder its parent made, with
-    /// its temporary folder inside it, and says what it needs.
-    #[test]
-    fn the_worker_refuses_to_run_outside_its_parents_scratch_folder() {
-        let scratch = scratch_folder().unwrap();
-        let needs = format!(
-            "`probe-worker` is the probe's worker, which only `surface` starts: it runs given the scratch folder its parent made, {}, with its temporary folder inside it",
-            scratch.display()
+    /// A child for [`contained`]: it fails with 9 unless its temporary folder lies in the run folder it is
+    /// given (`$1`), with 8 if that folder holds `held.txt`, and with 7 unless its standard input is a file,
+    /// as the run's lock file is (macOS's `/dev/fd` names its own device, so `-ef` cannot match the two);
+    /// then it makes a folder in its temporary folder, as a command past the confinement would, and runs
+    /// `end`.
+    fn sh(end: &str) -> Command {
+        let script = format!(
+            "case \"$TMPDIR\" in \"$1\"/*) ;; *) exit 9 ;; esac; [ ! -e \"$1/held.txt\" ] || exit 8; [ -f /dev/stdin ] || exit 7; mkdir \"$TMPDIR/Logs\"; {end}"
         );
-        for args in [vec![], vec![OsString::from("/")], vec![scratch.clone().into_os_string(), OsString::from("more")]] {
+        let mut child = Command::new("sh");
+        child.args(["-c", &script, "sh"]);
+        child
+    }
+
+    /// The names in `folder`, in order.
+    fn names_in(folder: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        names.sort();
+        names
+    }
+
+    /// A run's folder goes as the reading ends, with what the child wrote in its temporary folder, whether
+    /// the child succeeds or fails, and its lock file with it.
+    #[test]
+    fn a_run_folder_goes_with_what_its_child_wrote_however_the_child_ends() {
+        let parent = scratch("ends");
+        let succeeding = format!("printf '{{\"findings\":[]}}' > \"$1/{FINDINGS}\"");
+        assert_eq!(contained(&mut sh(&succeeding), &parent), Ok(Probe { findings: vec![] }));
+        assert_eq!(names_in(&parent), Vec::<String>::new(), "the run left its folder");
+        let failing = contained(&mut sh("echo gone >&2; exit 3"), &parent);
+        assert!(failing.as_ref().is_err_and(|error| error.starts_with("the probe's child ended with exit status: 3: gone")), "{failing:?}");
+        assert_eq!(names_in(&parent), Vec::<String>::new(), "the failed run left its folder");
+        std::fs::remove_dir_all(parent.parent().unwrap()).unwrap();
+    }
+
+    /// A run takes back the run folders an ended run left, whose lock no one holds, and nothing else: a
+    /// file of another's in the scratch folder stays, and so does a run folder whose lock is held, as a
+    /// worker that outlived its run holds it; the run works in a folder of its own.
+    #[test]
+    fn a_run_takes_back_only_the_run_folders_whose_lock_no_one_holds() {
+        let parent = scratch("take-back");
+        std::fs::write(parent.join("notes.txt"), "a file of another's\n").unwrap();
+        std::fs::create_dir(parent.join("probe-other")).unwrap();
+        for run in ["probe-run-1-2", "probe-run-3-4"] {
+            std::fs::create_dir(parent.join(run)).unwrap();
+            std::fs::write(parent.join(run).join("held.txt"), "left by a run\n").unwrap();
+            std::fs::write(parent.join(format!("{run}.lock")), "").unwrap();
+        }
+        let held = File::open(parent.join("probe-run-3-4.lock")).unwrap();
+        held.lock().unwrap();
+        let succeeding = format!("printf '{{\"findings\":[]}}' > \"$1/{FINDINGS}\"");
+        assert_eq!(contained(&mut sh(&succeeding), &parent), Ok(Probe { findings: vec![] }));
+        assert_eq!(names_in(&parent), ["notes.txt", "probe-other", "probe-run-3-4", "probe-run-3-4.lock"]);
+        assert_eq!(std::fs::read_to_string(parent.join("probe-run-3-4/held.txt")).unwrap(), "left by a run\n");
+        drop(held);
+        std::fs::remove_dir_all(parent.parent().unwrap()).unwrap();
+    }
+
+    /// The lock a run hands its child, as the child's standard input, is the child's to hold: it stays held
+    /// once the run has let go of it, until the child ends.
+    #[test]
+    fn the_lock_a_run_hands_its_child_is_held_until_the_child_ends() {
+        let parent = scratch("handed");
+        let (lock_file, fifo) = (parent.join("probe-run-5-6.lock"), parent.join("go"));
+        let lock = OpenOptions::new().write(true).create_new(true).open(&lock_file).unwrap();
+        lock.lock().unwrap();
+        assert!(Command::new("mkfifo").arg(&fifo).status().unwrap().success());
+        let mut child = Command::new("sh").args(["-c", "read go < \"$1\"", "sh"]).arg(&fifo).stdin(handed(&lock).unwrap()).spawn().unwrap();
+        drop(lock);
+        let other = File::open(&lock_file).unwrap();
+        assert!(matches!(other.try_lock(), Err(TryLockError::WouldBlock)), "the lock went with the run");
+        std::fs::write(&fifo, "go\n").unwrap();
+        assert!(child.wait().unwrap().success());
+        assert!(other.try_lock().is_ok(), "the lock outlived the child");
+        std::fs::remove_dir_all(parent.parent().unwrap()).unwrap();
+    }
+
+    /// The worker refuses, writing nothing, when it is not given a run folder of the probe's scratch folder
+    /// with its temporary folder inside it, and says what it needs.
+    #[test]
+    fn the_worker_refuses_to_run_outside_a_run_folder_its_parent_made() {
+        let parent = scratch_parent().unwrap();
+        let needs = format!(
+            "`probe-worker` is the probe's worker, which only `surface` starts: it runs given a run folder its parent made in {}, with its temporary folder inside it",
+            parent.display()
+        );
+        let run = parent.join("probe-run-0-0");
+        for args in
+            [vec![], vec![OsString::from("/")], vec![parent.join("probe-other").into_os_string()], vec![run.clone().into_os_string(), OsString::from("more")]]
+        {
             assert_eq!(work(&args), Err(needs.clone()), "{args:?}");
         }
-        // Its own scratch folder, given while its temporary folder is the system's, is refused alike.
-        assert_eq!(work(&[scratch.into_os_string()]), Err(needs));
+        // A run folder that stands, given while this process's temporary folder lies outside it, is
+        // refused on that clause alone.
+        std::fs::create_dir_all(&run).unwrap();
+        let refused = work(&[run.clone().into_os_string()]);
+        std::fs::remove_dir_all(&run).unwrap();
+        assert_eq!(refused, Err(needs));
+    }
+
+    #[test]
+    fn a_run_folder_is_named_by_the_probe_alone() {
+        for (name, run) in [("probe-run-12-0", Some("probe-run-12-0")), ("probe-run-12-0.lock", Some("probe-run-12-0"))] {
+            assert_eq!(run_of(name), run, "{name}");
+        }
+        for name in ["probe-run-", "probe-run-.lock", "probe-run-1a", "probe-other", "notes.txt", "probe-run-1.lock.lock"] {
+            assert_eq!(run_of(name), None, "{name}");
+        }
     }
 
     /// The report says what the probe read in these words: the counts, the two lists of where commands
