@@ -88,7 +88,7 @@
                       "key": { "type": "string" },
                       "name": { "type": "string" },
                       "required": { "type": "boolean" },
-                      "type": { "enum": ["bool", "number", "string", "enum", "vec2", "vec3", "color", "ref", "json"] },
+                      "type": { "enum": ["bool", "number", "string", "enum", "vec2", "vec3", "color", "ref", "refList", "json"] },
                       "enumName": { "type": "string" },
                       "doc": { "type": "string" }
                     }

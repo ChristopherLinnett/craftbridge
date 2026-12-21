@@ -41,7 +41,9 @@ pub(crate) const FILE: &str = "facade-model.json";
 
 /// The shape the file is written in, which the schema fixes. A change a reader of the file would read
 /// otherwise — a key added, renamed or dropped, or one coming to mean something else — raises it, here
-/// and in the schema, so a reader built for an earlier shape refuses the file by this number.
+/// and in the schema, so a reader built for an earlier shape refuses the file by this number. A word added
+/// to a list the schema closes, such as the key types, leaves it as it is: a reader meets a word it does
+/// not know where it reads that list, and can refuse it by name there.
 pub(crate) const SCHEMA_VERSION: u32 = 3;
 
 /// Whether `surface` is of the pin the reference forms were read at ([`REFERENCE_FORMS_PIN`]), refused naming
@@ -96,7 +98,7 @@ struct FacadeModel {
     run_only_step_returns_doc: String,
     /// The type the SDK defines for a key, by the name of the key's type, for each key type it defines one
     /// for ([`sdk_type`]); a key of any other type is passed as the language's own boolean, number or
-    /// string, or as its enum type.
+    /// string, as its enum type, or, a `refList`, as the language's own list of the type named for `ref`.
     sdk_types: BTreeMap<String, String>,
     /// The forms an `ItemReference` is written in and how the engine reads each for each kind of item
     /// ([`REFERENCE_FORMS`]).
@@ -410,8 +412,7 @@ mod tests {
     /// list, the number and the file the plan holds cannot name different shapes.
     #[test]
     fn the_schema_the_plan_holds_lists_the_shape_and_the_version_the_code_writes() {
-        let file = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plan/contracts/facade-model.schema.json");
-        let schema: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
+        let schema = crate::types::plan_schema("facade-model.schema.json");
         assert_eq!(schema["properties"]["schemaVersion"]["const"].as_u64(), Some(u64::from(SCHEMA_VERSION)));
         for (path, required, optional) in SHAPE {
             let level = path.iter().fold(&schema, |node, step| match step.parse::<usize>() {
@@ -475,8 +476,9 @@ mod tests {
 
     /// The model names the type each facade passes a key as: a key of every type, planned once, is passed by
     /// the Swift and the Kotlin facade alike as the type the model names for its key type, and a key of a
-    /// type the model names none for is one a language passes as its own boolean, number or string, or as
-    /// the enum type the model names for that key. A facade generated from the model types each key so.
+    /// type the model names none for is one a language passes as its own boolean, number or string, as
+    /// the enum type the model names for that key, or, a list of references, as its own list of the type the
+    /// model names for `ref`. A facade generated from the model types each key so.
     #[test]
     fn every_key_the_sdk_types_is_passed_as_the_type_the_model_names_in_both_facades() {
         let keys = KeyType::EVERY
@@ -503,6 +505,19 @@ mod tests {
                         param.key
                     );
                 }
+                None if param.key_type == KeyType::RefList => {
+                    let element = model.sdk_types.get(KeyType::Ref.name()).expect("the model names the type of one reference");
+                    assert!(
+                        swift.contains(&format!("        {}: [{element}]? = nil,\n", param.name)),
+                        "the Swift facade passes `{}` as [{element}]:\n{swift}",
+                        param.key
+                    );
+                    assert!(
+                        kotlin.contains(&format!("        {}: List<{element}>? = null,\n", param.name)),
+                        "the Kotlin facade passes `{}` as List<{element}>:\n{kotlin}",
+                        param.key
+                    );
+                }
                 None => assert!(
                     matches!(param.key_type, KeyType::Bool | KeyType::Number | KeyType::Str | KeyType::Enum(_)),
                     "the model names no type for `{}`, a key no language passes as a type of its own",
@@ -511,6 +526,26 @@ mod tests {
             }
         }
         assert!(model.sdk_types.keys().all(|name| params.iter().any(|param| param.key_type.name() == name)), "{:?}", model.sdk_types);
+    }
+
+    /// `layer.select`'s `layers` at the pin is a list of references in the model, as in the surface it is
+    /// planned from: the engine reads the key as one reference or an array of them (`select` in
+    /// `cmd/layer/select.rs`, through `resolve_layers_skipping` in `cmd/params.rs`), and a list of one names
+    /// one layer, so every facade takes the list.
+    #[test]
+    fn layer_select_takes_its_layers_as_a_list_of_references_at_the_pin() {
+        let commands = crate::surface::commands().unwrap();
+        let namespaces = crate::facade::plan(&commands).unwrap();
+        let model = read(&render(&Surface::of(commands, vec![]), &namespaces).unwrap());
+        let layers = model
+            .namespaces
+            .iter()
+            .flat_map(|namespace| &namespace.methods)
+            .filter(|method| method.id == "layer.select")
+            .flat_map(|method| &method.params)
+            .find(|param| param.key == "layers")
+            .expect("`layer.select` takes `layers` at the pin");
+        assert_eq!((layers.key_type.as_str(), layers.required), (KeyType::RefList.name(), true));
     }
 
     #[test]

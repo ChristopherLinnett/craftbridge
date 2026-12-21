@@ -16,9 +16,10 @@
 //! Grouping, naming, ordering and the documentation's sentences come from [`crate::facade`]; only how
 //! Kotlin spells and lays them out is here. The emitted code names `EffectsEngine`, `JSONValue`,
 //! `NamedArguments`, `Vec2`, `Vec3`, `CraftColor` and `ItemReference`, which the hand-written Kotlin
-//! sources define, and the internal `EffectsEngine.command` they call through. It meets every Kotlin rule
-//! written code does, which the gate's android stage reads it for with Spotless, detekt and Lint: no `!!`,
-//! no `TODO()`, no exit, so a call that fails throws, as the Swift facade does.
+//! sources define, the language's own `List`, which a list of references is passed as and sent through
+//! `:core`'s `jsonValue` of a list, and the internal `EffectsEngine.command` they call through. It meets
+//! every Kotlin rule written code does, which the gate's android stage reads it for with Spotless, detekt
+//! and Lint: no `!!`, no `TODO()`, no exit, so a call that fails throws, as the Swift facade does.
 //!
 //! Every argument of a call is passed by name, as the Swift facade's labels make every Swift call pass
 //! its own. Kotlin has no named-only parameter, so each method takes first a `vararg` of a type with no
@@ -86,7 +87,7 @@ const KEYWORDS: &[&str] = &[
 /// `ItemReference` would take an enum key's words where both conform alike, and `@JvmInline` would name
 /// the nested type — and [`check`] refuses such a name. A value type's name joins its method's name and
 /// its key's, each with a capital first, so a name with one capital (`Boolean`, `Double`, `String`,
-/// `Map`) cannot be one, nor can `Vec2` or `Vec3`, since a key that starts with a digit takes its
+/// `List`, `Map`) cannot be one, nor can `Vec2` or `Vec3`, since a key that starts with a digit takes its
 /// method's name in front. The acronyms and the two-word names can: a command `x.jSON` with a key `value`
 /// would name one `JSONValue`, and `x.jvm` with a key `inline` one `JvmInline`. Every entry stays
 /// weighed, as it is this list, not how names are built today, that [`check`] reads.
@@ -99,6 +100,7 @@ const NAMED_TYPES: &[&str] = &[
     "JSONRepresentable",
     "JSONValue",
     "JvmInline",
+    "List",
     "Map",
     "NamedArguments",
     "RunStep",
@@ -219,8 +221,9 @@ fn file(namespace: &Namespace) -> String {
 /// The `:core` types and extensions the namespace's file names, and only those, in the sorted order
 /// ktlint wants: `JSONValue`, which every method returns and passes `extra` as and every enum value's
 /// type is written as, and [`NAMED_ARGUMENTS`], which every method takes first; the types of its keys;
-/// the `jsonValue` extensions, through which a `Boolean`, a `Double` or a `String` key passes, every
-/// other key type carrying its own; and `JSONRepresentable`, which its enum values' types are written as.
+/// the `jsonValue` extensions, through which a `Boolean`, a `Double`, a `String` or a list key passes,
+/// every other key type carrying its own; and `JSONRepresentable`, which its enum values' types are
+/// written as.
 fn imports(namespace: &Namespace) -> Vec<&'static str> {
     let mut named: Vec<&'static str> = Vec::new();
     let mut push = |name: &'static str| {
@@ -235,7 +238,7 @@ fn imports(namespace: &Namespace) -> Vec<&'static str> {
     for method in &namespace.methods {
         for param in &method.params {
             match param.key_type {
-                KeyType::Bool | KeyType::Number | KeyType::Str => push("jsonValue"),
+                KeyType::Bool | KeyType::Number | KeyType::Str | KeyType::RefList => push("jsonValue"),
                 KeyType::Vec2 => push("Vec2"),
                 KeyType::Vec3 => push("Vec3"),
                 KeyType::Color => push("CraftColor"),
@@ -360,9 +363,10 @@ fn parameter(param: &Param) -> String {
     if param.required { format!("{name}: {kotlin_type}") } else { format!("{name}: {kotlin_type}? = null") }
 }
 
-/// The Kotlin type a key is passed as: the shared table, with Kotlin's word for a boolean.
+/// The Kotlin type a key is passed as: the shared table, with Kotlin's word for a boolean and its list of a
+/// type, whose `List` [`NAMED_TYPES`] weighs.
 fn type_name(param: &Param) -> String {
-    facade::type_name(param, "Boolean")
+    facade::type_name(param, "Boolean", |element| format!("List<{element}>"))
 }
 
 /// A KDoc comment at `indent`: one line if the text fits one and there are no sections, a block
@@ -581,11 +585,21 @@ mod tests {
             (KeyType::Color, "CraftColor"),
             (KeyType::Ref, "ItemReference"),
             (KeyType::Json, "JSONValue"),
+            (KeyType::RefList, "List<ItemReference>"),
         ] {
             let text = text_of(&[Command::of("a.b", "B", vec![Key::of("k", false, key_type)])], "ACommands.kt");
             assert!(text.contains(&format!("k: {name}? = null,")), "{name} missing from {text}");
             assert!(text.contains(r#""k" to k?.jsonValue,"#), "{name} maps wrongly in {text}");
         }
+    }
+
+    #[test]
+    fn a_list_of_references_is_taken_as_a_list_and_sent_through_its_json_value() {
+        let keys = vec![Key::of("layers", true, KeyType::RefList), Key::of("items", false, KeyType::RefList)];
+        let text = text_of(&[Command::of("layer.select", "Select.", keys)], "LayerCommands.kt");
+        assert!(text.contains("        layers: List<ItemReference>,\n        items: List<ItemReference>? = null,\n"), "{text}");
+        assert_eq!(text.matches("\"layers\" to layers.jsonValue,\n").count(), 2, "the call and the step: {text}");
+        assert_eq!(text.matches("\"items\" to items?.jsonValue,\n").count(), 2, "the call and the step: {text}");
     }
 
     #[test]
@@ -632,11 +646,11 @@ mod tests {
             "LayerCommands.kt",
         );
         assert_eq!(imported(&typed), ["CraftColor", "JSONValue", "NamedArguments", "Vec2"], "{typed}");
-        // A boolean, a number and a string pass through `:core`'s extensions; every other key type,
+        // A boolean, a number, a string and a list pass through `:core`'s extensions; every other key type,
         // `JSONValue` itself among them, carries its own `jsonValue`.
         let plain = text_of(&[Command::of("a.b", "B", vec![Key::of("k", false, KeyType::Json), Key::of("r", false, KeyType::Ref)])], "ACommands.kt");
         assert_eq!(imported(&plain), ["JSONValue", "NamedArguments"], "{plain}");
-        for key_type in [KeyType::Bool, KeyType::Number, KeyType::Str] {
+        for key_type in [KeyType::Bool, KeyType::Number, KeyType::Str, KeyType::RefList] {
             let text = text_of(&[Command::of("a.b", "B", vec![Key::of("k", false, key_type)])], "ACommands.kt");
             assert_eq!(imported(&text), ["JSONValue", "NamedArguments", "jsonValue"], "{text}");
         }

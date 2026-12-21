@@ -341,6 +341,9 @@ mod tests {
         assert!(tool.values.as_ref().is_some_and(|values| values.iter().any(|value| value == "twirlClockwise")));
         let mode = key(&surface, "layer.mask.motionBlur", "mode");
         assert_eq!(mode.values, Some(vec!["sameAsLayer".to_string(), "on".to_string(), "off".to_string()]));
+        let layers = key(&surface, "layer.select", "layers");
+        assert_eq!((layers.key_type.as_str(), layers.required), ("refList", true), "a list of references");
+        assert_eq!(key(&surface, "layer.setMask", "mask").key_type, "ref", "a reference whose forms include `@uid`");
     }
 
     #[test]
@@ -433,10 +436,10 @@ mod tests {
 
     #[test]
     fn every_type_the_rules_give_is_one_the_schema_allows() {
-        let allowed = ["bool", "number", "string", "enum", "vec2", "vec3", "color", "ref", "json"];
+        let allowed: Vec<&str> = crate::types::KeyType::EVERY.iter().map(crate::types::KeyType::name).collect();
         let counts = type_counts(&surface());
         assert!(counts.keys().all(|name| allowed.contains(&name.as_str())), "{counts:?}");
-        for used in ["bool", "number", "enum", "vec2", "color", "ref", "json"] {
+        for used in ["bool", "number", "enum", "vec2", "color", "ref", "refList", "json"] {
             assert!(counts.get(used).is_some_and(|count| *count > 0), "no key is typed {used}: {counts:?}");
         }
     }

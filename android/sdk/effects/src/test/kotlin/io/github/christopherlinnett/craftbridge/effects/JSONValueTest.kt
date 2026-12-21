@@ -28,6 +28,16 @@ class JSONValueTest {
     }
 
     @Test
+    fun aListOfValuesIsAJSONArrayOfEachInItsOrder() {
+        assertEquals(JSONValue.Array(listOf(numbers(3.0, 4.0), numbers(1.0, 2.0))), listOf(Vec2(3.0, 4.0), Vec2(1.0, 2.0)).jsonValue)
+        assertEquals(
+            JSONValue.Array(listOf(JSONValue.Text("Title"), JSONValue.Number(3.0))),
+            listOf(ItemReference.Name("Title"), ItemReference.Number(3)).jsonValue,
+        )
+        assertEquals(JSONValue.Array(emptyList()), emptyList<ItemReference>().jsonValue)
+    }
+
+    @Test
     fun aJSONValueIsItsOwnJSON() {
         val value: JSONRepresentable = JSONValue.Object(mapOf("a" to JSONValue.Null))
         assertEquals(value, value.jsonValue)

@@ -3260,7 +3260,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun select(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue,
+        layers: List<ItemReference>,
         add: JSONValue? = null,
         toggle: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -3419,7 +3419,7 @@ public class LayerCommands internal constructor(
     public suspend fun setMask(
         vararg namedOnly: NamedArguments,
         layer: JSONValue? = null,
-        mask: JSONValue,
+        mask: ItemReference,
         mode: JSONValue? = null,
         inverted: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -6366,7 +6366,7 @@ public class LayerCommands internal constructor(
          */
         public fun selectStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue,
+            layers: List<ItemReference>,
             add: JSONValue? = null,
             toggle: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
@@ -6524,7 +6524,7 @@ public class LayerCommands internal constructor(
         public fun setMaskStep(
             vararg namedOnly: NamedArguments,
             layer: JSONValue? = null,
-            mask: JSONValue,
+            mask: ItemReference,
             mode: JSONValue? = null,
             inverted: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,

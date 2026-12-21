@@ -12973,7 +12973,7 @@
               "key": "layers",
               "name": "layers",
               "required": true,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `add`: add?",
@@ -13145,7 +13145,7 @@
               "key": "mask",
               "name": "mask",
               "required": true,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `mode`: mode?",
@@ -15667,7 +15667,7 @@
               "key": "effect",
               "name": "effect",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "clearStep",
@@ -15692,7 +15692,7 @@
               "key": "effect",
               "name": "effect",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `tool`: tool?: warp|turbulence|twirlClockwise|twirlCounterclockwise|pucker|bloat|shiftPixels|reflection|clone|reconstruction|freeze|thaw",
@@ -19152,7 +19152,7 @@
               "key": "items",
               "name": "items",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "deleteStep",
@@ -19180,7 +19180,7 @@
               "key": "items",
               "name": "items",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "duplicateStep",
@@ -19198,7 +19198,7 @@
               "key": "items",
               "name": "items",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `folder`: folder: id|name|null (root)",
@@ -19237,7 +19237,7 @@
               "key": "items",
               "name": "items",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "newFolderStep",
@@ -19280,7 +19280,7 @@
               "key": "items",
               "name": "items",
               "required": true,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `add`: add?",
@@ -19383,7 +19383,7 @@
               "key": "items",
               "name": "items",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "usageStep",

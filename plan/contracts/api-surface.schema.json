@@ -28,7 +28,7 @@
               "properties": {
                 "name": { "type": "string" },
                 "required": { "type": "boolean" },
-                "type": { "enum": ["bool", "number", "string", "enum", "vec2", "vec3", "color", "ref", "json"] },
+                "type": { "enum": ["bool", "number", "string", "enum", "vec2", "vec3", "color", "ref", "refList", "json"] },
                 "values": { "type": "array", "items": { "type": "string" } },
                 "doc": { "type": "string" }
               }

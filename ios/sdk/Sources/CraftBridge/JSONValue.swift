@@ -113,6 +113,11 @@ extension String: JSONRepresentable {
     public var jsonValue: JSONValue { .string(self) }
 }
 
+extension Array: JSONRepresentable where Element: JSONRepresentable {
+    /// A JSON array of the elements in their order, each as the engine takes it.
+    public var jsonValue: JSONValue { .array(map(\.jsonValue)) }
+}
+
 /// A value the engine takes as a word, passed as that word.
 public protocol JSONStringRepresentable: JSONRepresentable, RawRepresentable<String> {}
 

@@ -4763,7 +4763,7 @@ extension EffectsEngine.LayerCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func select(
-        layers: JSONValue,
+        layers: [ItemReference],
         add: JSONValue? = nil,
         toggle: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -4790,7 +4790,7 @@ extension EffectsEngine.LayerCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func selectStep(
-        layers: JSONValue,
+        layers: [ItemReference],
         add: JSONValue? = nil,
         toggle: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -5071,7 +5071,7 @@ extension EffectsEngine.LayerCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func setMask(
         layer: JSONValue? = nil,
-        mask: JSONValue,
+        mask: ItemReference,
         mode: JSONValue? = nil,
         inverted: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -5101,7 +5101,7 @@ extension EffectsEngine.LayerCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setMaskStep(
         layer: JSONValue? = nil,
-        mask: JSONValue,
+        mask: ItemReference,
         mode: JSONValue? = nil,
         inverted: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
