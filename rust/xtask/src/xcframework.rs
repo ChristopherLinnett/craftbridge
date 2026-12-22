@@ -20,7 +20,7 @@
 //! and time; the headers, written anew by every run, are compared byte for byte.
 
 use crate::compiled::Artifact;
-use crate::swap::Turn;
+use crate::swap::{Times, Turn};
 use crate::swift_bindings::Linked;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -176,7 +176,9 @@ fn join(xcodebuild: &Path, turn: &Turn, framework: &Path, libraries: &[(PathBuf,
             String::from_utf8_lossy(&output.stderr).trim()
         ));
     }
-    turn.publish(staged)
+    // The copies keep the times `xcodebuild` gave them, their libraries' own, which is how the next run's
+    // check knows a library it holds already ([`holds_already`]).
+    turn.publish(staged, Times::Kept)
 }
 
 /// Build the libraries and their headers, and join them unless the framework holds them already. Returns
@@ -341,32 +343,47 @@ mod tests {
         );
     }
 
-    /// The layout `xcodebuild -create-xcframework` writes, as its `Info.plist` names it: a framework holding
-    /// a copy, made with its time, of each library in `libraries`, beside a copy of that library's headers.
-    fn framework_of(scratch: &Scratch, libraries: &[(&str, &Path)]) -> PathBuf {
-        let framework = scratch.0.join("F.xcframework");
-        let mut entries = String::new();
-        for (index, (library, headers)) in libraries.iter().enumerate() {
-            let slice = framework.join(format!("slice-{index}"));
-            fs::create_dir_all(slice.join("Headers")).unwrap();
-            let copy = slice.join("lib.a");
-            fs::copy(scratch.0.join(library), &copy).unwrap();
-            fs::File::options().write(true).open(&copy).unwrap().set_modified(fs::metadata(scratch.0.join(library)).unwrap().modified().unwrap()).unwrap();
-            for name in crate::bindings::files_under(headers).unwrap() {
-                fs::copy(headers.join(&name), slice.join("Headers").join(&name)).unwrap();
-            }
-            entries.push_str(&format!(
-                "<dict><key>LibraryIdentifier</key><string>slice-{index}</string><key>LibraryPath</key><string>lib.a</string><key>HeadersPath</key><string>Headers</string></dict>"
-            ));
-        }
-        fs::write(
-            framework.join("Info.plist"),
-            format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<plist version=\"1.0\"><dict><key>AvailableLibraries</key><array>{entries}</array></dict></plist>\n"),
-        )
-        .unwrap();
-        framework
+    /// A stand-in `xcodebuild` at `root`, running `script`, for the joins a test makes there.
+    fn stand_in(root: &Scratch, script: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        root.write("xcodebuild", script);
+        fs::set_permissions(root.0.join("xcodebuild"), fs::Permissions::from_mode(0o755)).unwrap();
+        root.0.join("xcodebuild")
     }
 
+    /// The stand-in `xcodebuild -create-xcframework` that lays a framework out as the real one does, as its
+    /// `Info.plist` names it: a copy, made with its time, of each library it is given, beside a copy of that
+    /// library's headers.
+    const LAYOUT_XCODEBUILD: &str = r#"#!/bin/sh
+for out; do :; done
+mkdir "$out" || exit 1
+entries="" index=0
+while [ "$#" -gt 2 ]; do
+  case "$1" in
+    -library) library="$2"; shift ;;
+    -headers)
+      slice="$out/slice-$index"
+      mkdir "$slice" && cp -p "$library" "$slice/lib.a" && cp -R "$2" "$slice/Headers" || exit 1
+      entries="$entries<dict><key>LibraryIdentifier</key><string>slice-$index</string><key>LibraryPath</key><string>lib.a</string><key>HeadersPath</key><string>Headers</string></dict>"
+      index=$((index + 1))
+      shift ;;
+  esac
+  shift
+done
+printf '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>AvailableLibraries</key><array>%s</array></dict></plist>\n' "$entries" > "$out/Info.plist"
+"#;
+
+    /// The framework `join` puts in place at `root` from `libraries`, each a library and its headers folder,
+    /// with the stand-in [`LAYOUT_XCODEBUILD`]: what the next run's reuse check reads is what a publish left.
+    fn framework_of(root: &Scratch, libraries: &[(PathBuf, PathBuf)]) -> PathBuf {
+        let framework = Path::new("F.xcframework");
+        let turn = Turn::take(&root.0, &|_| Ok(())).unwrap();
+        join(&stand_in(root, LAYOUT_XCODEBUILD), &turn, framework, libraries).unwrap();
+        root.0.join(framework)
+    }
+
+    /// The framework a join published holds its libraries as the next run reads them, so it is joined again
+    /// only when a library or its headers changed.
     #[test]
     #[cfg_attr(not(target_os = "macos"), ignore = "reads the framework with plutil, which only macOS has")]
     fn a_framework_is_joined_again_only_when_a_library_or_its_headers_changed() {
@@ -380,7 +397,7 @@ mod tests {
         let device = (scratch.0.join("device/lib.a"), scratch.0.join("device-headers"));
         let simulator = (scratch.0.join("simulator/lib.a"), scratch.0.join("simulator-headers"));
         let both = [device.clone(), simulator.clone()];
-        let joined = || framework_of(&scratch, &[("device/lib.a", &device.1), ("simulator/lib.a", &simulator.1)]);
+        let joined = || framework_of(&scratch, &both);
         let framework = joined();
         assert!(holds_already(&framework, &both), "the framework holds both libraries, each beside its headers");
         assert!(holds_already(&framework, &[simulator.clone(), device.clone()]), "in whichever order");
@@ -437,16 +454,14 @@ mkdir "$out" && cp "$library" "$out/library"
     /// writes land there, and the framework holds the next join's library and nothing else.
     #[test]
     fn a_writer_a_stopped_join_left_cannot_change_what_the_next_join_publishes() {
-        use std::os::unix::fs::PermissionsExt;
         let root = Scratch::new("xcframework-left-writer");
-        root.write("xcodebuild", STANDIN_XCODEBUILD);
-        fs::set_permissions(root.0.join("xcodebuild"), fs::Permissions::from_mode(0o755)).unwrap();
+        let xcodebuild = stand_in(&root, STANDIN_XCODEBUILD);
         root.write("stopped/lib.a", "stop");
         root.write("next/lib.a", "next");
         let framework = Path::new("ios/sdk/Frameworks/Lib.xcframework");
         let joined = |library: &str| {
             let turn = Turn::take(&root.0, &|_| Ok(())).unwrap();
-            join(&root.0.join("xcodebuild"), &turn, framework, &[(root.0.join(library), root.0.join("headers"))])
+            join(&xcodebuild, &turn, framework, &[(root.0.join(library), root.0.join("headers"))])
         };
         assert!(joined("stopped/lib.a").is_err(), "the stopped run's join fails");
         joined("next/lib.a").unwrap();
