@@ -125,6 +125,12 @@ const MEDIA_FILE: &str = "path";
 const FOOTAGE_IMPORT: &str = "file.import";
 const SET: &str = "essential.set";
 
+/// The engine's read of an instance by its identity: a query, which changes nothing and makes no undo step
+/// (`query!` in `crates/engine/src/cmd.rs` at the pin), that finds the instance as `essential.set` does,
+/// through `instance` and `instance_place` in `crates/engine/src/cmd/essential.rs`, and so refuses an
+/// identity that names no instance as `EngineError::InstanceGone`, in the words the set would.
+const INSTANCE_READ: &str = "essential.instance";
+
 /// The engine's name for the undo step a media control's replacement is: the step `essential.set` makes
 /// when it is given an item (`crates/engine/src/cmd/essential.rs`:634 at the pin), which here holds the
 /// file's import too.
@@ -483,20 +489,23 @@ fn name_wrapper(backend: &mut Backend, source: u64, parent: u64, instance: u64) 
 /// Point the media control `control` of the instance whose identity is `instance` at the file `path`,
 /// imported as footage, as one undo step, and answer what `essential.set` answers.
 ///
-/// The import and the set run first on a rehearsal of the session ([`imports::rehearsal`]), so a file
-/// that does not import, a control the instance lacks, one the item cannot stand in for, or an instance
-/// that has gone is refused in the words and kind those commands answer, and the session is left as it
-/// was, the import included. The rehearsal holds the session's project, whose table of identities comes
-/// with it (`InstanceIds` at the pin), so the identity names the same instance there. The session then
-/// makes the same change in one `engine.batch`, which folds the import and the set into one undo step and
-/// rolls both back should the set fail after all; its own refusal is not the one to answer, since it words
-/// every failing step its own way and drops the step's kind (`batch` in `crates/engine/src/cmd/batch.rs` at
-/// the pin). The set the batch runs names its control by the number the rehearsal resolved it to, not by
-/// the name given, and its instance by the identity, a number the rehearsal accepted: the batch rewrites
-/// any string that starts `$` and a step number as a reference to that step (`substitute` in `batch.rs`),
-/// and a control may well be named `$2`, which would then read as a reference to a step of the batch
-/// instead of the control it names.
+/// The instance is found first, by the engine's own read of an identity ([`INSTANCE_READ`]), so an
+/// instance that has gone is refused as such before the file is looked at: a file that would be refused
+/// on its own never hides that the instance must be opened again. The import and the set then run on a
+/// rehearsal of the session ([`imports::rehearsal`]), so a file that does not import, a control the
+/// instance lacks, or one the item cannot stand in for is refused in the words and kind those commands
+/// answer, and the session is left as it was, the import included. The rehearsal holds the session's
+/// project, whose table of identities comes with it (`InstanceIds` at the pin), so the identity names the
+/// same instance there. The session then makes the same change in one `engine.batch`, which folds the
+/// import and the set into one undo step and rolls both back should the set fail after all; its own
+/// refusal is not the one to answer, since it words every failing step its own way and drops the step's
+/// kind (`batch` in `crates/engine/src/cmd/batch.rs` at the pin). The set the batch runs names its control
+/// by the number the rehearsal resolved it to, not by the name given, and its instance by the identity, a
+/// number the rehearsal accepted: the batch rewrites any string that starts `$` and a step number as a
+/// reference to that step (`substitute` in `batch.rs`), and a control may well be named `$2`, which would
+/// then read as a reference to a step of the batch instead of the control it names.
 fn replace_media(backend: &mut Backend, instance: &Value, control: &str, path: &str) -> Result<Value> {
+    execute(backend, None, INSTANCE_READ, object([(INSTANCE, instance.clone())]), None)?;
     let mut rehearsal = imports::rehearsal(backend)?;
     let item = import_footage(&mut rehearsal, control, path)?;
     let named = execute(&mut rehearsal, None, SET, media_set(instance, Value::from(control), Value::from(item)), None)?;

@@ -44,6 +44,8 @@ private let identityFoldersName = "templateidentity"
         }
         await #expect(throws: gone) { try await card.set("Name", "Wilma") }
         await #expect(throws: gone) { try await card.set("Photo", media: dir.appending(path: "photo.png")) }
+        // A file the import would refuse on its own does not answer in the gone instance's place.
+        await #expect(throws: gone) { try await card.set("Photo", media: dir.appending(path: "none.png")) }
         #expect(try await engine.exec("edit.history.list") == history, "a refused use changed the project")
         try await engine.shutDown()
     }

@@ -2,10 +2,10 @@
 //! media control of an instance already open is pointed at a file as a media value given to the open is
 //! applied, in one undo step, and a file that does not import, a control the instance lacks or one the
 //! file cannot stand in for is refused in the words the open refuses it in, with the project left as it
-//! was. An instance that has gone is refused as not found, in the engine's words, however it went. A
-//! control named so that it reads as a batch reference is set as well, by the number the rehearsal
-//! resolved; every set that lands is checked against the replacement file's own name, so a set that kept
-//! the template's footage could not pass.
+//! was. An instance that has gone is refused as not found, in the engine's words, however it went and
+//! whatever file the call names. A control named so that it reads as a batch reference is set as well,
+//! by the number the rehearsal resolved; every set that lands is checked against the replacement file's
+//! own name, so a set that kept the template's footage could not pass.
 
 use super::{REPLACEMENT, make, make_media, opened, sam, template_params};
 use crate::common::Scratch;
@@ -13,7 +13,7 @@ use craftbridge_core::{CraftApp, CraftError, PixelFormat};
 use craftbridge_effects::EffectCraftApp;
 use effectcraft_engine::EngineError;
 use serde_json::{Value, json};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The method under test.
 const SET_MEDIA: &str = "template.setMedia";
@@ -151,28 +151,56 @@ fn a_media_value_given_to_the_open_and_one_set_after_it_make_the_same_instance()
     assert!(set_later != untouched, "the comparison bites: the values change the frame");
 }
 
+/// The files a media control cannot show, each refused its own way: one that is not there, one that does
+/// not import, a folder and a project, which import as no footage, a sound, which has no picture, and a
+/// file outside the container, which the confinement refuses.
+struct Unshowable {
+    missing: PathBuf,
+    text: PathBuf,
+    folder: PathBuf,
+    project: PathBuf,
+    sound: PathBuf,
+    outside: PathBuf,
+}
+
+impl Unshowable {
+    /// Writes the files into the scratch's container: the missing one is only a name, and the one outside the
+    /// container is the scratch's own.
+    fn make(scratch: &Scratch) -> Result<Self, String> {
+        let at = |name: &str| scratch.path().join(name);
+        std::fs::write(at("note.txt"), "no picture").map_err(|error| format!("a text file: {error}"))?;
+        std::fs::create_dir(at("empty")).map_err(|error| format!("an empty folder: {error}"))?;
+        let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../conformance/effects/fixtures/tone.wav");
+        std::fs::copy(fixture, at("tone.wav")).map_err(|error| format!("a sound with no picture: {error}"))?;
+        let mut saver = scratch.app().map_err(|error| format!("the app starts: {error}"))?;
+        exec(&mut saver, "comp.new", json!({"name": "Other", "width": 8, "height": 8, "duration": 1, "frameRate": 10}))
+            .map_err(|error| format!("a comp: {error}"))?;
+        saver.request("saveAs", json!({"path": at("other.ecproj").display().to_string()})).map_err(|error| format!("a project file: {error}"))?;
+        let outside = scratch.outside_file().map_err(|error| format!("a file outside the container: {error}"))?;
+        Ok(Self { missing: at("none.png"), text: at("note.txt"), folder: at("empty"), project: at("other.ecproj"), sound: at("tone.wav"), outside })
+    }
+
+    /// Every one of them.
+    fn all(&self) -> [&PathBuf; 6] {
+        [&self.missing, &self.text, &self.folder, &self.project, &self.sound, &self.outside]
+    }
+}
+
 #[test]
 fn a_file_the_instance_cannot_show_is_refused_as_the_open_refuses_it_and_changes_nothing() {
     let scratch = Scratch::new().expect("a scratch folder");
     let (template, _) = make(&scratch, (96, 64), 1.0, "Arial").expect("the template is made");
     let at = |name: &str| scratch.path().join(name);
-    std::fs::write(at("note.txt"), "no picture").expect("a text file");
-    std::fs::create_dir(at("empty")).expect("an empty folder");
-    let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../conformance/effects/fixtures/tone.wav");
-    std::fs::copy(fixture, at("tone.wav")).expect("a sound with no picture");
-    let mut saver = scratch.app().expect("the app starts");
-    exec(&mut saver, "comp.new", json!({"name": "Other", "width": 8, "height": 8, "duration": 1, "frameRate": 10})).expect("a comp");
-    saver.request("saveAs", json!({"path": at("other.ecproj").display().to_string()})).expect("a project file");
-    let outside = scratch.outside_file().expect("a file outside the container");
+    let files = Unshowable::make(&scratch).expect("the files are made");
     let not_footage = |path: &Path| format!("control `Photo`: {} did not import as footage", path.display());
-    let cases: Vec<(&str, std::path::PathBuf, Option<String>)> = vec![
-        ("Photo", at("none.png"), None),
-        ("Photo", at("note.txt"), None),
-        ("Photo", at("empty"), Some(not_footage(&at("empty")))),
-        ("Photo", at("other.ecproj"), Some(not_footage(&at("other.ecproj")))),
-        ("Photo", at("tone.wav"), None),
+    let cases: Vec<(&str, PathBuf, Option<String>)> = vec![
+        ("Photo", files.missing.clone(), None),
+        ("Photo", files.text.clone(), None),
+        ("Photo", files.folder.clone(), Some(not_footage(&files.folder))),
+        ("Photo", files.project.clone(), Some(not_footage(&files.project))),
+        ("Photo", files.sound.clone(), None),
         ("Nope", at(super::REPLACEMENT), None),
-        ("Photo", outside.clone(), None),
+        ("Photo", files.outside.clone(), None),
     ];
     for (control, path, words) in cases {
         let (mut app, opened) = opened(&scratch, &template).expect("the template opens");
@@ -192,16 +220,16 @@ fn a_file_the_instance_cannot_show_is_refused_as_the_open_refuses_it_and_changes
     // engine's own calls make: a missing control is not found, and a file outside the container is
     // the confinement's to refuse, in the words an import of it is refused in.
     let (mut app, opened) = opened(&scratch, &template).expect("the template opens");
-    let missing = set_media(&mut app, &opened, "Photo", &at("none.png")).expect_err("refused");
-    let missing_words = format!("control `Photo`: cannot import {}: ", at("none.png").display());
+    let missing = set_media(&mut app, &opened, "Photo", &files.missing).expect_err("refused");
+    let missing_words = format!("control `Photo`: cannot import {}: ", files.missing.display());
     assert!(
         matches!(&missing, CraftError::CommandFailed { command, message, step: None } if command == "file.import" && message.starts_with(&missing_words)),
         "{missing:?}"
     );
     let lacked = set_media(&mut app, &opened, "Nope", &at(super::REPLACEMENT)).expect_err("refused");
     assert!(matches!(lacked, CraftError::NotFound { .. }), "{lacked:?}");
-    let confined = set_media(&mut app, &opened, "Photo", &outside).expect_err("refused");
-    let imported = exec(&mut app, "file.import", json!({"paths": [outside.display().to_string()]})).expect_err("refused");
+    let confined = set_media(&mut app, &opened, "Photo", &files.outside).expect_err("refused");
+    let imported = exec(&mut app, "file.import", json!({"paths": [files.outside.display().to_string()]})).expect_err("refused");
     assert!(matches!(confined, CraftError::Io { .. }) && confined == imported, "{confined:?} against {imported:?}");
 }
 
@@ -224,11 +252,14 @@ fn the_instance_is_the_one_the_open_answered_whatever_else_the_wrapper_holds() {
 /// The three ways an instance goes, each after the card is opened on a fresh app: its open undone, step
 /// by step until the wrapper holds no layer; its project replaced; and its layer deleted and the card
 /// opened again, whose new instance is set where the old one is refused. Each refusal is not found, in
-/// the engine's own words for an identity that names no instance, and changes nothing.
+/// the engine's own words for an identity that names no instance, and changes nothing, whatever file the
+/// call names: the instance is resolved before the file is imported, so a file that would be refused on
+/// its own never hides that the instance has gone.
 #[test]
 fn a_set_media_of_an_instance_that_has_gone_is_not_found_in_the_engines_words() {
     let scratch = Scratch::new().expect("a scratch folder");
     let (template, photo) = make(&scratch, (96, 64), 1.0, "Arial").expect("the template is made");
+    let unshowable = Unshowable::make(&scratch).expect("the files are made");
     let layers = |app: &mut EffectCraftApp, opened: &Value| -> Vec<Value> {
         let wrapper = exec(app, "comp.info", json!({"comp": opened["comp"]})).expect("the wrapper reads");
         wrapper["layers"].as_array().cloned().unwrap_or_default()
@@ -254,15 +285,22 @@ fn a_set_media_of_an_instance_that_has_gone_is_not_found_in_the_engines_words() 
         assert_shows_replacement(app, &again, "Photo", &answer).expect("the new instance reads");
     };
     let ways: [(&str, &dyn Fn(&mut EffectCraftApp, &Value)); 3] = [("undone", &undone), ("replaced", &replaced), ("deleted", &deleted)];
+    // Every case is run and each one answered otherwise is listed, so a failure names them all.
+    let mut otherwise = Vec::new();
     for (way, gone) in ways {
-        let (mut app, opened) = opened(&scratch, &template).expect("the template opens");
-        gone(&mut app, &opened);
-        let before = project_and_history(&mut app).expect("the state reads");
-        let refused = set_media(&mut app, &opened, "Photo", &photo).expect_err("refused");
-        let identity = opened["instance"].as_u64().expect("the open answered an identity");
-        assert_eq!(refused, CraftError::not_found(EngineError::InstanceGone(identity.to_string()).to_string()), "{way}");
-        assert_eq!(project_and_history(&mut app).expect("the state reads"), before, "{way}: the refusal changes nothing");
+        for file in [&photo].into_iter().chain(unshowable.all()) {
+            let (mut app, opened) = opened(&scratch, &template).expect("the template opens");
+            gone(&mut app, &opened);
+            let before = project_and_history(&mut app).expect("the state reads");
+            let refused = set_media(&mut app, &opened, "Photo", file).expect_err("refused");
+            let identity = opened["instance"].as_u64().expect("the open answered an identity");
+            if refused != CraftError::not_found(EngineError::InstanceGone(identity.to_string()).to_string()) {
+                otherwise.push(format!("{way}, {}: {refused:?}", file.display()));
+            }
+            assert_eq!(project_and_history(&mut app).expect("the state reads"), before, "{way}, {}: the refusal changes nothing", file.display());
+        }
     }
+    assert!(otherwise.is_empty(), "answered otherwise than as the gone instance:\n{}", otherwise.join("\n"));
 }
 
 /// A template none of whose controls an instance can set, its one control a comment, gets no identity
