@@ -6,16 +6,23 @@
 //! The descriptions are read by running the reads, never from EffectCraft's sources, and the corpus is run
 //! for them as it is run to be checked: each scenario that runs on the plug-in goes through
 //! [`crate::check::run_steps`] on the plug-in's side, in a folder of its own with its fixtures, each step a
-//! process of its own made by [`crate::host::run`], every call made as the step writes it. The one
-//! difference is what a step prints: a plan that asks for the reads ([`crate::host::Plan::reads`]) prints,
-//! in place of its last call's answer, what the eight reads answer of the document the step left, the
-//! step's calls having ended where they end on any run, with the texts those calls wrote and the failure
-//! that ended them, if one did ([`answered`]). A failure ends a step only where the corpus states that
-//! refusal, and anywhere else fails the run. The reads are asked through the doors an app asks them
-//! through, so each reply holds what a door adds to the engine's (the project's identity on `get_state`
-//! and `get_project`): a tool through the app's MCP line and `jobs.list` through `exec`, for every
-//! composition the project lists, every layer of each, and every property the layer's flat form lists
-//! ([`walked`]). No read answers an error by design, so a read that fails fails the step.
+//! process of its own made by [`crate::host::run`], every call made as the step writes it, and each step
+//! prints what it prints on any run. A plan that asks for the reads ([`crate::host::Plan::reads`]) also
+//! records, beside the step's folder and never in place of its output, what the eight reads answer of the
+//! document the step left, the step's calls having ended where they end on any run, with the texts those
+//! calls wrote ([`record`]). Each scenario's outputs are then held to what the scenario states of them by
+//! the checks the conformance stage makes of a side ([`crate::check::unheld`]): a step that parts from its
+//! scenario fails the run, in the checker's words, and no reads of it are described. The reads are asked
+//! through the doors an app asks them through, so each reply holds what a door adds to the engine's (the
+//! project's identity on `get_state` and `get_project`): a tool through the app's MCP line and `jobs.list`
+//! through `exec`, for every composition the project lists, every layer of each, and every property the
+//! layer's flat form lists ([`walked`]). No read answers an error by design, so a read that fails fails the
+//! step.
+//!
+//! A step that asks for the GPU needs a machine that gives one: the corpus is described where every step can
+//! be made, the hosted macOS job, whose `generated` stage makes `read-replies.json` again and fails on a file
+//! that parts from it. On a machine with no GPU, `--replies` writes nothing and ends with its own status
+//! ([`lacking_the_gpu`]), and `cargo xtask generate` keeps the file the repository holds.
 //!
 //! A description gives each field the replies hold, the JSON types it takes and whether some reply leaves
 //! it out; an object keyed by ids (the editor's playhead of each composition) is described by its values,
@@ -35,11 +42,13 @@ use crate::corpus::Scenario;
 use crate::host::document;
 use crate::oracle::Side;
 use craftbridge_core::CraftApp;
+use craftbridge_core::gpu::GpuDevice;
 use craftbridge_effects::EffectCraftApp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::Path;
+use std::io::Write;
+use std::path::{Path, PathBuf};
 
 /// The file `--replies` writes the descriptions to, in the folder it is given.
 pub(crate) const FILE: &str = "read-replies.json";
@@ -49,6 +58,10 @@ pub(crate) const FLAG: &str = "--replies";
 
 /// The flag that gives the most words an enum key of the engine's registry offers, which [`FLAG`] needs.
 pub(crate) const LARGEST_ENUM: &str = "--largest-enum";
+
+/// The flag that holds every reply [`FLAG`] gathers to the descriptions in a file it names ([`held_to`]) before
+/// any is written: what a check of the whole corpus asks, the repository's own file being the one it names.
+pub(crate) const HOLD: &str = "--hold";
 
 /// A reply, or one value inside it, as the replies over the corpus held it.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -146,35 +159,43 @@ pub(crate) struct Replies {
     pub(crate) written: BTreeSet<String>,
 }
 
-/// Every scenario of `scenarios` that runs on the plug-in, run on `side` to answer the reads after each step, each
-/// in a folder of its own that holds its fixtures, read from `fixtures`. A scenario's folder is its place in the
-/// corpus, never its id, which names it in a failure alone: an id is any text, `A/../B` and `B` among them, which
-/// as paths would share a folder. A step whose call fails where the corpus states no refusal at that step fails
-/// the run, as a read that fails does in the step itself ([`answered`]).
+/// Every scenario of `scenarios` that runs on the plug-in, run on `side` with each step recording the reads of the
+/// document it left, each in a folder of its own that holds its fixtures, read from `fixtures`. A scenario's
+/// folder is its place in the corpus, never its id, which names it in a failure alone: an id is any text,
+/// `A/../B` and `B` among them, which as paths would share a folder. Each scenario's outputs are held to what it
+/// states of them as the conformance stage holds a side's ([`crate::check::unheld`]) before any of its reads is
+/// taken: a refusal of another kind than the one stated, a stated refusal that never came, a failure a
+/// step answers in its reply, as a replay's report or an MCP reply does, where the scenario states success,
+/// and a failure the scenario states nothing of at all, refusal or answered inside the reply, each fails the
+/// run.
 pub(crate) fn gathered<'a>(side: &dyn Side, scenarios: impl IntoIterator<Item = &'a Scenario>, fixtures: &Path) -> Result<Replies, String> {
     let scratch = tempfile::Builder::new().prefix("craftbridge-replies-").tempdir().map_err(|error| format!("cannot make a folder for the corpus: {error}"))?;
     let mut replies = Replies::default();
     for (place, scenario) in scenarios.into_iter().enumerate().filter(|(_, scenario)| scenario.sides.runs_plugin()) {
         let id = &scenario.id;
-        let ran =
-            crate::check::run_steps(side, false, scenario, &scratch.path().join(place.to_string()), fixtures).map_err(|error| format!("{id}: {error}"))?;
-        let refusals = scenario.expected(crate::corpus::KIND);
-        for (step, outcome) in ran.outputs.iter().enumerate() {
-            let said = |what: &str| format!("{id}: step {step} {what}: {}", outcome.stdout.trim());
-            let answered: Map<String, Value> = serde_json::from_str(&outcome.stdout).map_err(|error| said(&format!("answered no reads ({error})")))?;
-            if let Some(refused) = answered.get(REFUSED).filter(|_| !refusals.contains_key(&step)) {
-                return Err(format!("{id}: step {step}: a call failed where the corpus states no refusal: {refused}"));
-            }
-            let of = answered.get(REPLIES).and_then(Value::as_object).ok_or_else(|| said("answered no reads"))?;
+        let folder = scratch.path().join(place.to_string());
+        let ran = crate::check::run_steps(side, false, scenario, &folder, fixtures).map_err(|error| format!("{id}: {error}"))?;
+        let unheld = crate::check::unheld(scenario, &ran);
+        if !unheld.is_empty() {
+            return Err(format!("{id}: {}", unheld.join("; ")));
+        }
+        let recorded = recorded(&beside(&folder)).map_err(|error| format!("{id}: {error}"))?;
+        if recorded.len() != ran.outputs.len() {
+            return Err(format!("{id}: each step records the reads once, and {} ran where {} recorded them", ran.outputs.len(), recorded.len()));
+        }
+        for (step, line) in recorded.iter().enumerate() {
+            let said = |what: &str| format!("{id}: step {step} {what}: {}", line.trim());
+            let answered: Map<String, Value> = serde_json::from_str(line).map_err(|error| said(&format!("recorded no reads ({error})")))?;
+            let of = answered.get(REPLIES).and_then(Value::as_object).ok_or_else(|| said("recorded no reads"))?;
             for (label, answers) in of {
-                let read = READS.into_iter().find(|read| read.label() == *label).ok_or_else(|| said(&format!("answered `{label}`, no read")))?;
-                let answers = answers.as_array().ok_or_else(|| said(&format!("answered `{label}` with no list of replies")))?;
+                let read = READS.into_iter().find(|read| read.label() == *label).ok_or_else(|| said(&format!("recorded `{label}`, no read")))?;
+                let answers = answers.as_array().ok_or_else(|| said(&format!("recorded `{label}` with no list of replies")))?;
                 replies.of.entry(read).or_default().extend(answers.iter().cloned());
             }
-            let written = answered.get(WRITTEN).and_then(Value::as_array).ok_or_else(|| said("answered no list of the texts its calls wrote"))?;
+            let written = answered.get(WRITTEN).and_then(Value::as_array).ok_or_else(|| said("recorded no list of the texts its calls wrote"))?;
             let texts = written
                 .iter()
-                .map(|text| text.as_str().map(str::to_string).ok_or_else(|| said("answered a text its calls wrote that is no text")))
+                .map(|text| text.as_str().map(str::to_string).ok_or_else(|| said("recorded a text its calls wrote that is no text")))
                 .collect::<Result<Vec<String>, String>>()?;
             replies.written.extend(texts);
         }
@@ -182,22 +203,49 @@ pub(crate) fn gathered<'a>(side: &dyn Side, scenarios: impl IntoIterator<Item = 
     Ok(replies)
 }
 
-/// The keys of what a step that asks for the reads prints ([`answered`]).
+/// The keys of what a step that asks for the reads records ([`record`]).
 const REPLIES: &str = "replies";
 const WRITTEN: &str = "written";
-const REFUSED: &str = "refused";
 
-/// What a step that asks for the reads prints: each read's replies of the document `app` holds, under its label;
-/// every text the step's calls wrote, `sent` being what they handed the plug-in; and, when a call failed and
-/// ended the step's calls there, as it does on any run, the failure. A read that fails fails the step, naming
-/// the read and what it was given: no read answers an error by design, so a failed one would otherwise leave its
-/// branch of the document undescribed and the description short of what the step left.
-pub(crate) fn answered(app: &mut EffectCraftApp, sent: &[Value], refused: Option<Value>) -> Result<Value, String> {
+/// The file the steps of the scenario run in `folder` record the reads in, one line a step in the order they
+/// run: beside the folder and outside it, so no rule of the scenario's folder and no call of a step meets it.
+pub(crate) fn beside(folder: &Path) -> PathBuf {
+    let mut file = folder.as_os_str().to_owned();
+    file.push(".reads");
+    PathBuf::from(file)
+}
+
+/// What the reads answer of the document `app` holds, added to `file` as a line of its own: each read's replies,
+/// under its label, and every text the step's calls wrote, `sent` being what they handed the plug-in. A read that
+/// fails fails the step, naming the read and what it was given: no read answers an error by design, so a failed
+/// one would otherwise leave its branch of the document undescribed and the description short of what the step
+/// left.
+pub(crate) fn record(app: &mut EffectCraftApp, sent: &[Value], file: &Path) -> Result<(), String> {
     let mut written = BTreeSet::new();
     sent.iter().for_each(|value| texts(value, &mut written));
-    let mut entries = vec![(REPLIES, asked(app)?), (WRITTEN, Value::Array(written.into_iter().map(Value::String).collect()))];
-    entries.extend(refused.map(|refused| (REFUSED, refused)));
-    Ok(Value::Object(entries.into_iter().map(|(key, value)| (key.to_string(), value)).collect()))
+    let entries = [(REPLIES, asked(app)?), (WRITTEN, Value::Array(written.into_iter().map(Value::String).collect()))];
+    let line = Value::Object(entries.into_iter().map(|(key, value)| (key.to_string(), value)).collect());
+    let mut to = std::fs::OpenOptions::new().create(true).append(true).open(file).map_err(|error| format!("cannot open {}: {error}", file.display()))?;
+    writeln!(to, "{line}").map_err(|error| format!("cannot write {}: {error}", file.display()))
+}
+
+/// The lines the steps of one scenario recorded in `file` ([`record`]): none where no step recorded any.
+fn recorded(file: &Path) -> Result<Vec<String>, String> {
+    match std::fs::read_to_string(file) {
+        Ok(text) => Ok(text.lines().map(str::to_string).collect()),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+        Err(error) => Err(format!("cannot read {}: {error}", file.display())),
+    }
+}
+
+/// The first step of `scenarios` that runs on the plug-in and asks for the GPU, named by its scenario, with the
+/// device `gpu` gives when that device holds none: a corpus with such a step cannot be described on this machine,
+/// where the step would fail. `gpu` is asked only when a step asks for the GPU.
+pub(crate) fn lacking_the_gpu<'a>(scenarios: impl IntoIterator<Item = &'a Scenario>, gpu: impl FnOnce() -> GpuDevice) -> Option<String> {
+    let asks = |scenario: &&Scenario| scenario.sides.runs_plugin() && scenario.steps.iter().any(|step| step.host.gpu);
+    let scenario = scenarios.into_iter().find(asks)?;
+    let gpu = gpu();
+    gpu.parts().is_none().then(|| format!("{} asks for the GPU, and this machine gives none ({})", scenario.id, gpu.summary()))
 }
 
 /// Every text `value` holds, into `written`, each as it was written: the step recorded what its calls sent as the
@@ -310,12 +358,42 @@ pub(crate) fn render(descriptions: &[(Read, Shape)], most: usize) -> Result<Stri
         .map(|(read, shape)| {
             let shape = serde_json::to_value(shape).map_err(|error| format!("`{}`: cannot write its description: {error}", read.label()))?;
             let kind = if read.tool { "tool" } else { "command" };
-            Ok(document([("name", Value::from(read.name)), ("kind", Value::from(kind)), ("arguments", Value::Object(read.arguments())), ("shape", shape)]))
+            Ok(document([(NAME, Value::from(read.name)), ("kind", Value::from(kind)), (ARGUMENTS, Value::Object(read.arguments())), (SHAPE, shape)]))
         })
         .collect::<Result<Vec<_>, String>>()?;
-    let file = document([("largestEnum", Value::from(most)), ("reads", Value::Array(reads))]);
+    let file = document([(MOST, Value::from(most)), (DESCRIBED, Value::Array(reads))]);
     let text = serde_json::to_string_pretty(&file).map_err(|error| format!("cannot write the descriptions: {error}"))?;
     Ok(format!("{text}\n"))
+}
+
+/// The keys of the descriptions' file that [`render`] writes and [`parsed`] reads back.
+const MOST: &str = "largestEnum";
+const DESCRIBED: &str = "reads";
+const NAME: &str = "name";
+const ARGUMENTS: &str = "arguments";
+const SHAPE: &str = "shape";
+
+/// The descriptions a file [`render`] wrote holds, each with its read, and the bound they were written with.
+pub(crate) fn parsed(text: &str) -> Result<(Vec<(Read, Shape)>, usize), String> {
+    let file: Value = serde_json::from_str(text).map_err(|error| format!("the descriptions are no JSON: {error}"))?;
+    let most = file.get(MOST).and_then(Value::as_u64).and_then(|most| usize::try_from(most).ok()).ok_or_else(|| format!("no `{MOST}` is given"))?;
+    let entries = file.get(DESCRIBED).and_then(Value::as_array).ok_or_else(|| format!("no list `{DESCRIBED}` is given"))?;
+    let described = entries.iter().map(|entry| {
+        let arguments = entry.get(ARGUMENTS).cloned().unwrap_or_default();
+        let read = READS.into_iter().find(|read| entry.get(NAME) == Some(&Value::from(read.name)) && arguments == Value::Object(read.arguments()));
+        let read = read.ok_or_else(|| format!("{entry} describes no read"))?;
+        let shape = serde_json::from_value(entry.get(SHAPE).cloned().unwrap_or_default());
+        Ok((read, shape.map_err(|error| format!("the description of `{}` reads as none: {error}", read.label()))?))
+    });
+    Ok((described.collect::<Result<Vec<_>, String>>()?, most))
+}
+
+/// Hold every reply of `replies` to the descriptions in `file` ([`HOLD`]): how many were held, or the first
+/// that parts from its description, naming the read and the place in the reply.
+pub(crate) fn held_to(file: &Path, replies: &Replies) -> Result<usize, String> {
+    let text = std::fs::read_to_string(file).map_err(|error| format!("cannot read {}: {error}", file.display()))?;
+    let (descriptions, _) = parsed(&text).map_err(|error| format!("{}: {error}", file.display()))?;
+    hold(&descriptions, replies)
 }
 
 /// What tells a field of words from one of names: the texts the corpus wrote, and how many words the
@@ -461,14 +539,12 @@ fn is_word(text: &str) -> bool {
 }
 
 /// A JSON type as JSON Schema spells it.
-#[cfg(test)]
 fn spelt(kind: JsonType) -> String {
     serde_json::to_string(&kind).unwrap_or_default()
 }
 
 /// Hold every reply of `replies` to the description of its read among `descriptions`; the first that
 /// parts from it, naming the read and the place in the reply.
-#[cfg(test)]
 fn hold(descriptions: &[(Read, Shape)], replies: &Replies) -> Result<usize, String> {
     let mut held = 0;
     for read in READS {
@@ -484,7 +560,6 @@ fn hold(descriptions: &[(Read, Shape)], replies: &Replies) -> Result<usize, Stri
 
 /// Hold `value` to `shape`, as a field of `holder` when it is one: the first place it parts from it, as a
 /// JSON pointer into the reply, and how.
-#[cfg(test)]
 fn check(shape: &Shape, holder: &Shape, value: &Value, at: &str) -> Result<(), String> {
     if shape.recursive {
         return match holder.recursive {
@@ -521,7 +596,6 @@ fn check(shape: &Shape, holder: &Shape, value: &Value, at: &str) -> Result<(), S
 }
 
 /// The JSON pointer to the field `name` of the object at `at`.
-#[cfg(test)]
 fn pointer(at: &str, name: &str) -> String {
     format!("{at}/{}", name.replace('~', "~0").replace('/', "~1"))
 }
@@ -580,15 +654,14 @@ mod tests {
         Corpus::parse(text).unwrap()
     }
 
+    /// The repository's file of the descriptions.
+    fn committed_file() -> PathBuf {
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("generated").join(FILE)
+    }
+
     /// The descriptions as the repository holds them, and the bound they were written with.
     fn committed() -> (Vec<(Read, Shape)>, usize) {
-        let file = Path::new(env!("CARGO_MANIFEST_DIR")).join("generated").join(FILE);
-        let text: Value = serde_json::from_str(&std::fs::read_to_string(file).unwrap()).unwrap();
-        let reads = text["reads"].as_array().unwrap().iter().map(|entry| {
-            let read = READS.into_iter().find(|read| read.name == entry["name"] && Value::Object(read.arguments()) == entry["arguments"]).unwrap();
-            (read, serde_json::from_value(entry["shape"].clone()).unwrap())
-        });
-        (reads.collect(), usize::try_from(text["largestEnum"].as_u64().unwrap()).unwrap())
+        parsed(&std::fs::read_to_string(committed_file()).unwrap()).unwrap()
     }
 
     /// The description of `read` among `descriptions`.
@@ -716,33 +789,124 @@ mod tests {
         replies.of[&GET_PROJECT].iter().flat_map(|project| list(project, GET_PROJECT, "items").unwrap()).filter_map(|item| item["name"].as_str()).collect()
     }
 
-    /// A step whose call fails where the corpus states that refusal (an expectation of `/kind` at the step)
-    /// answers the reads of the document its calls left, which end at the failure as on any run; where the
-    /// corpus states none, the failure fails the run, naming the scenario, the step and the failure.
+    /// A call of a command the engine does not have, which it refuses as `InvalidParams`.
+    const FAILS: &str = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"exec\"\nparams = { command = \"no.such\" }\n";
+
+    /// An expectation that the output of `step` holds `equals`, a TOML value, at `pointer`.
+    fn stated(step: usize, pointer: &str, equals: &str) -> String {
+        format!("[[scenario.expect]]\nstep = {step}\npointer = \"{pointer}\"\nequals = {equals}\n")
+    }
+
+    /// A call that fails ends its step's calls where it ends them on any run: the step prints the failure, and the
+    /// reads are of the document the calls before it left, whose texts alone are the app's.
     #[test]
-    fn a_failed_call_ends_a_reads_step_where_the_corpus_states_it_and_fails_the_run_where_not() {
-        let fails = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"exec\"\nparams = { command = \"no.such\" }\n";
-        let calls = format!("{}{fails}{}", comp("Made"), comp("Never"));
-        let stated = "[[scenario.expect]]\nstep = 0\npointer = \"/kind\"\nequals = \"InvalidParams\"\n";
-        let replies = gathered(&InProcess, &one_step(&calls, stated).scenarios, Path::new(".")).unwrap();
+    fn a_failed_call_ends_its_step_where_it_ends_on_any_run_and_the_reads_are_of_what_it_left() {
+        let calls = format!("{}{FAILS}{}", comp("Made"), comp("Never"));
+        let replies = gathered(&InProcess, &one_step(&calls, &stated(0, "/kind", "\"InvalidParams\"")).scenarios, Path::new(".")).unwrap();
         assert_eq!(names(&replies), ["Made"]);
         assert!(replies.written.contains("Made") && replies.written.contains("no.such"), "the texts the calls made wrote are the app's own");
         assert!(!replies.written.contains("Never"), "a call the step never made wrote nothing");
-        let failed = gathered(&InProcess, &one_step(&calls, "").scenarios, Path::new(".")).unwrap_err();
-        assert!(failed.starts_with("R: step 0: a call failed where the corpus states no refusal: {\"error\":"), "{failed}");
-        // A refusal the corpus states at another step vouches for that step alone: the failed step states none,
-        // however many refusals the scenario states elsewhere.
-        let apart = corpus_of(&format!(
-            "[[scenario]]\nid = \"R\"\ntitle = \"r\"\nsides = \"plugin\"\n[[scenario.step]]\n{calls}\n[[scenario.step]]\n{}[[scenario.expect]]\nstep = 1\npointer = \"/kind\"\nequals = \"InvalidParams\"\n",
-            comp("Second")
+    }
+
+    /// A step that refuses where its scenario states no refusal fails the run that gathers the reads, in the
+    /// checker's own words, naming the scenario and the step — and no read of the corpus is described at all.
+    /// Generation runs no comparison with the command line, nor with any other side: the step's answer is the
+    /// only place a failure shows, so the corpus's silence about it is the defect, not something a later
+    /// comparison is left to notice.
+    #[test]
+    fn an_unstated_refusal_fails_the_run_that_gathers_the_reads() {
+        let failed = gathered(&InProcess, &one_step(&format!("{}{FAILS}", comp("Made")), "").scenarios, Path::new(".")).unwrap_err();
+        assert!(failed.starts_with("R: step 0: the answer reports a failure the scenario states nothing of: {\"error\":"), "{failed}");
+        assert!(failed.contains("\"kind\":\"InvalidParams\""), "{failed}");
+        // The same call, stated, is the corpus's own: the run goes on and describes what the step left.
+        gathered(&InProcess, &one_step(&format!("{}{FAILS}", comp("Made")), &stated(0, "/kind", "\"InvalidParams\"")).scenarios, Path::new("."))
+            .expect("stated");
+    }
+
+    /// A step that records the reads prints what it prints on any run, byte for byte, and its reads go beside its
+    /// folder, a line for the step.
+    #[test]
+    fn a_step_that_records_the_reads_prints_what_it_prints_on_any_run() {
+        let scratch = tempfile::tempdir().unwrap();
+        let folder = scratch.path().join("0");
+        std::fs::create_dir(&folder).unwrap();
+        let corpus = one_step(&format!("{}{FAILS}", comp("Made")), "");
+        let printed = |reads: bool| {
+            let plan = crate::plugin::Plugin::plan(&folder, &corpus.scenarios[0].steps[0], reads).unwrap();
+            crate::host::run(&plan, "", &folder, crate::oracle::config_folder(&folder)).unwrap()
+        };
+        let ordinary = printed(false);
+        assert!(ordinary.contains("\"kind\":\"InvalidParams\""), "{ordinary}");
+        assert_eq!(recorded(&beside(&folder)).unwrap().len(), 0, "a step of any other run records nothing");
+        assert_eq!(printed(true), ordinary, "the reads sit beside the output, never in place of it");
+        let lines = recorded(&beside(&folder)).unwrap();
+        assert_eq!(lines.len(), 1, "{lines:?}");
+        assert!(lines[0].starts_with("{\"replies\":{") && lines[0].contains("\"Made\""), "{}", lines[0]);
+    }
+
+    /// How the run over `corpus` fails, its fixtures read from `fixtures`.
+    fn failure(corpus: &Corpus, fixtures: &Path) -> String {
+        gathered(&InProcess, &corpus.scenarios, fixtures).unwrap_err()
+    }
+
+    /// A refusal of another kind than the one its scenario states fails the run, in the words of the checks the
+    /// conformance stage makes of a side, naming the scenario and the step.
+    #[test]
+    fn a_refusal_of_another_kind_than_the_one_stated_fails_the_run() {
+        let refused = failure(&one_step(FAILS, &stated(0, "/kind", "\"Unsupported\"")), Path::new("."));
+        assert_eq!(refused, "R: step 0 /kind: found \"InvalidParams\", expected \"Unsupported\"");
+    }
+
+    /// A refusal its scenario states that never came fails the run, in the checks' words.
+    #[test]
+    fn a_stated_refusal_that_never_came_fails_the_run() {
+        let missing = failure(&one_step(&comp("Fine"), &stated(0, "/kind", "\"InvalidParams\"")), Path::new("."));
+        assert_eq!(missing, "R: step 0 /kind: the output has no such value");
+    }
+
+    /// A replay whose report answers a failure where its scenario states success fails the run, in the checks'
+    /// words: the report is the step's output, as on any run.
+    #[test]
+    fn a_replay_that_reports_a_failure_where_success_is_stated_fails_the_run() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("fails.jsonl"), "{\"command\": \"comp.info\", \"params\": {\"comp\": \"nope\"}}\n").unwrap();
+        let replay = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"replay\"\nfiles = { script = \"fails.jsonl\" }\n";
+        let fixture = "[[scenario.fixture]]\nfrom = \"fails.jsonl\"\nto = \"fails.jsonl\"\n";
+        let corpus = corpus_of(&format!(
+            "[[scenario]]\nid = \"R\"\ntitle = \"r\"\nsides = \"plugin\"\n{fixture}[[scenario.step]]\n{replay}{}",
+            stated(0, "/ok", "true")
         ));
-        let elsewhere = gathered(&InProcess, &apart.scenarios, Path::new(".")).unwrap_err();
-        assert!(elsewhere.starts_with("R: step 0: a call failed where the corpus states no refusal:"), "{elsewhere}");
+        assert_eq!(failure(&corpus, folder.path()), "R: step 0 /ok: found false, expected true");
+    }
+
+    /// An MCP reply that answers a failed tool call where its scenario states success fails the run, in the
+    /// checks' words: the reply is the step's output, as on any run.
+    #[test]
+    fn an_mcp_reply_that_reports_a_failure_where_success_is_stated_fails_the_run() {
+        let line = r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"no.such"}}}"#;
+        let mcp = format!("stdin = ['{line}']\n[[scenario.step.call]]\nkind = \"mcp\"\n");
+        let replied = failure(&one_step(&mcp, &stated(0, "/result/isError", "false")), Path::new("."));
+        assert_eq!(replied, "R: step 0 /result/isError: found true, expected false");
+    }
+
+    /// The failures the corpus records in a reply hold as it states them, and those steps are described: T18's
+    /// MCP refusals of a script and T19's failing replay.
+    #[test]
+    fn the_corpus_s_failures_answered_in_a_reply_hold_and_their_steps_are_described() {
+        let file = crate::default_corpus();
+        let corpus = Corpus::parse(&std::fs::read_to_string(&file).unwrap()).unwrap();
+        let chosen: Vec<&Scenario> = corpus.scenarios.iter().filter(|scenario| ["T18", "T19"].contains(&scenario.id.as_str())).collect();
+        assert_eq!(chosen.len(), 2);
+        let replies = gathered(&InProcess, chosen, file.parent().unwrap()).unwrap();
+        assert_eq!(replies.of[&GET_PROJECT].len(), 3, "a step of T18 and both of T19");
     }
 
     /// The texts an app wrote are its own whatever carried them, read as the plug-in reads them to run them: a
     /// replay script read from a file, as the replay reads its lines (past a byte order mark, beside a line that is
     /// no JSON), and lines of MCP, as the door reads them, a command's parameters given as JSON text among them.
+    /// The script's failing line is stated of the step, as every failure a step answers in its reply is: the run
+    /// that gathers the reads holds the step to its scenario, and would refuse the step for a failure it says
+    /// nothing of.
     #[test]
     fn the_texts_an_app_writes_through_mcp_and_through_a_file_are_its_own() {
         let folder = tempfile::tempdir().unwrap();
@@ -751,7 +915,7 @@ mod tests {
         let line = r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"comp.new","params":{"name":"Lined"}}}}"#;
         let texted = r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"comp.new","params":"{\"name\": \"Texted\"}"}}}"#;
         let steps = format!(
-            "[[scenario.fixture]]\nfrom = \"script.jsonl\"\nto = \"script.jsonl\"\n[[scenario.step]]\n[[scenario.step.call]]\nkind = \"request\"\nmethod = \"replay\"\nfiles = {{ script = \"script.jsonl\" }}\n[[scenario.step]]\nstdin = ['{line}', '{texted}']\n[[scenario.step.call]]\nkind = \"mcp\"\n"
+            "[[scenario.fixture]]\nfrom = \"script.jsonl\"\nto = \"script.jsonl\"\n[[scenario.step]]\n[[scenario.step.call]]\nkind = \"request\"\nmethod = \"replay\"\nfiles = {{ script = \"script.jsonl\" }}\n[[scenario.expect]]\nstep = 0\npointer = \"/first_failure/line\"\nequals = 2\n[[scenario.step]]\nstdin = ['{line}', '{texted}']\n[[scenario.step.call]]\nkind = \"mcp\"\n"
         );
         let corpus = corpus_of(&format!("[[scenario]]\nid = \"R\"\ntitle = \"r\"\nsides = \"plugin\"\n{steps}"));
         let replies = gathered(&InProcess, &corpus.scenarios, folder.path()).unwrap();
@@ -812,14 +976,20 @@ mod tests {
         assert!(answer(&mut app, JOBS, &[]).is_ok_and(|jobs| jobs.get("running").is_some()), "a command's read through `exec`");
     }
 
-    /// A side that records the folder of every step it is handed and answers the reads of nothing.
+    /// A step's outcome that printed `stdout`, having recorded `reads` beside `folder` as a step records them.
+    fn recording(folder: &Path, stdout: &str, reads: &str) -> Result<Outcome, String> {
+        let mut file = std::fs::OpenOptions::new().create(true).append(true).open(beside(folder)).map_err(|error| error.to_string())?;
+        writeln!(file, "{reads}").map_err(|error| error.to_string())?;
+        Ok(Outcome { success: true, ended: "an answer".to_string(), stdout: stdout.to_string(), stderr: String::new() })
+    }
+
+    /// A side that records the folder of every step it is handed and the reads of nothing.
     struct Records(std::cell::RefCell<Vec<std::path::PathBuf>>);
 
     impl Side for Records {
         fn run(&self, folder: &Path, _step: &Step) -> Result<Outcome, String> {
             self.0.borrow_mut().push(folder.to_path_buf());
-            let stdout = json!({"replies": {}, "written": []}).to_string();
-            Ok(Outcome { success: true, ended: "an answer".to_string(), stdout, stderr: String::new() })
+            recording(folder, "{}", &json!({"replies": {}, "written": []}).to_string())
         }
     }
 
@@ -837,33 +1007,66 @@ mod tests {
         assert!(folders.iter().all(|folder| folder.parent() == Some(parent) && !folder.starts_with("/abs")), "{folders:?}");
     }
 
-    /// A side that prints `said` for every step, as a step that answers no reads would.
-    struct Says(&'static str);
+    /// A side whose every step prints `{}` and records `reads`, or records nothing, as a step whose app could not
+    /// be made does.
+    struct Says(Option<&'static str>);
 
     impl Side for Says {
-        fn run(&self, _folder: &Path, _step: &Step) -> Result<Outcome, String> {
-            Ok(Outcome { success: true, ended: "an answer".to_string(), stdout: self.0.to_string(), stderr: String::new() })
+        fn run(&self, folder: &Path, _step: &Step) -> Result<Outcome, String> {
+            match self.0 {
+                Some(reads) => recording(folder, "{}", reads),
+                None => Ok(Outcome { success: true, ended: "an answer".to_string(), stdout: "{}".to_string(), stderr: String::new() }),
+            }
         }
     }
 
-    /// A step that answers anything but the reads, such as a failure to start its app, fails the corpus's
-    /// run, naming the scenario, the step and what it answered.
+    /// A step that records anything but the reads, or records nothing, fails the corpus's run, naming the scenario,
+    /// and the step and what it recorded where it recorded something.
     #[test]
-    fn a_step_that_answers_no_reads_fails_naming_its_scenario() {
+    fn a_step_that_records_no_reads_fails_naming_its_scenario() {
         let corpus = one_step("[[scenario.step.call]]\nkind = \"request\"\nmethod = \"info\"\n", "");
-        let failed = |said: &'static str| gathered(&Says(said), &corpus.scenarios, Path::new(".")).unwrap_err();
-        let no_app = "{\"error\": \"no app\", \"kind\": \"Io\"}";
-        assert_eq!(failed(no_app), format!("R: step 0 answered no reads: {no_app}"));
+        let failed = |reads: Option<&'static str>| gathered(&Says(reads), &corpus.scenarios, Path::new(".")).unwrap_err();
+        assert_eq!(failed(None), "R: each step records the reads once, and 1 ran where 0 recorded them");
+        let no_reads = "{\"error\": \"no app\", \"kind\": \"Io\"}";
+        assert_eq!(failed(Some(no_reads)), format!("R: step 0 recorded no reads: {no_reads}"));
         let unknown = "{\"replies\": {\"error\": []}, \"written\": []}";
-        assert_eq!(failed(unknown), format!("R: step 0 answered `error`, no read: {unknown}"));
+        assert_eq!(failed(Some(unknown)), format!("R: step 0 recorded `error`, no read: {unknown}"));
         let unlisted = "{\"replies\": {\"get_state\": {}}, \"written\": []}";
-        assert_eq!(failed(unlisted), format!("R: step 0 answered `get_state` with no list of replies: {unlisted}"));
+        assert_eq!(failed(Some(unlisted)), format!("R: step 0 recorded `get_state` with no list of replies: {unlisted}"));
         let unwritten = "{\"replies\": {}}";
-        assert_eq!(failed(unwritten), format!("R: step 0 answered no list of the texts its calls wrote: {unwritten}"));
+        assert_eq!(failed(Some(unwritten)), format!("R: step 0 recorded no list of the texts its calls wrote: {unwritten}"));
         let not_text = "{\"replies\": {}, \"written\": [1]}";
-        assert_eq!(failed(not_text), format!("R: step 0 answered a text its calls wrote that is no text: {not_text}"));
-        let text = failed("not JSON");
-        assert!(text.starts_with("R: step 0 answered no reads (") && text.ends_with("): not JSON"), "{text}");
+        assert_eq!(failed(Some(not_text)), format!("R: step 0 recorded a text its calls wrote that is no text: {not_text}"));
+        let text = failed(Some("not JSON"));
+        assert!(text.starts_with("R: step 0 recorded no reads (") && text.ends_with("): not JSON"), "{text}");
+    }
+
+    /// A corpus that asks for the GPU is described only where the machine gives one: with the GPU made
+    /// unavailable, as a machine with no adapter answers the request, the first scenario that asks for it is
+    /// named, and a corpus that asks for none is described without the machine being asked.
+    #[test]
+    fn a_corpus_that_asks_for_the_gpu_is_described_only_where_the_machine_gives_one() {
+        let corpus = Corpus::parse(&std::fs::read_to_string(crate::default_corpus()).unwrap()).unwrap();
+        let lacking = lacking_the_gpu(&corpus.scenarios, || GpuDevice::request(craftbridge_core::gpu::GpuChoice::CpuOnly)).unwrap();
+        assert!(lacking.starts_with("T8 asks for the GPU, and this machine gives none ("), "{lacking}");
+        let asked = std::cell::Cell::new(false);
+        let gpu_free = corpus.scenarios.iter().filter(|scenario| made_again_in_one_process(scenario));
+        let none = lacking_the_gpu(gpu_free, || {
+            asked.set(true);
+            GpuDevice::request(craftbridge_core::gpu::GpuChoice::CpuOnly)
+        });
+        assert_eq!((none, asked.get()), (None, false));
+    }
+
+    /// The descriptions read back from the file they were written to are the descriptions written, each with
+    /// its read, and the bound.
+    #[test]
+    fn the_descriptions_read_back_from_their_file_are_those_written() {
+        let (descriptions, most) = committed();
+        let text = render(&descriptions, most).unwrap();
+        assert_eq!(text, std::fs::read_to_string(committed_file()).unwrap(), "the repository's file is as it is written");
+        assert_eq!(parsed(&text).unwrap(), (descriptions, most));
+        assert_eq!(parsed("{\"largestEnum\": 3, \"reads\": [{\"name\": \"get_nothing\"}]}").unwrap_err(), "{\"name\":\"get_nothing\"} describes no read");
     }
 
     /// Every reply every read answered over the corpus, of the scenarios one process can make again, fits the

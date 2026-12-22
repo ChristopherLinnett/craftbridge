@@ -83,6 +83,16 @@ pub(crate) fn files_under(folder: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(files)
 }
 
+/// Copy `files`, paths from `from`, into `out_dir`, each by its file name.
+pub(crate) fn copy_into(from: &Path, files: &[PathBuf], out_dir: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(out_dir).map_err(|error| format!("could not create {}: {error}", out_dir.display()))?;
+    for file in files {
+        let name = file.file_name().ok_or_else(|| format!("{} has no file name", file.display()))?;
+        std::fs::copy(from.join(file), out_dir.join(name)).map_err(|error| format!("could not copy {}: {error}", file.display()))?;
+    }
+    Ok(())
+}
+
 /// The bindgen's run for `language` over `library`, into `out_dir`. The bindgen asks cargo about the
 /// library's crates, which it finds from the folder it runs in, through a cargo of its own that inherits
 /// what the bindgen is started with, so it starts through `crate::pin` like every cargo a tool starts.

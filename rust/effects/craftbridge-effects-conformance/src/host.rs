@@ -22,10 +22,11 @@ use std::sync::Arc;
 pub(crate) struct Plan {
     pub(crate) host: Host,
     pub(crate) calls: Vec<Call>,
-    /// Whether the step prints what the reads answer of the document its calls left, in place of its last
-    /// call's answer ([`crate::replies::answered`]): how the corpus is run to describe the reads' replies.
+    /// The file the step adds what the reads answer of the document its calls left to, on a line of its own,
+    /// beside what it prints as on any run ([`crate::replies::record`]): how the corpus is run to describe the
+    /// reads' replies. None on every other run.
     #[serde(default)]
-    pub(crate) reads: bool,
+    pub(crate) reads: Option<PathBuf>,
 }
 
 /// The variant of an error, as the plug-in's callers tell failures apart, by the name the SDKs' error types
@@ -77,9 +78,9 @@ pub(crate) fn folders(container: &Path, config: PathBuf, host: &Host) -> Folders
 }
 
 /// Makes the plan's calls in order on a new app over `container`, whose configuration folder is `config`,
-/// and answers what the step prints: the last call's answer, or the first failure, which ends the step; or,
-/// for a plan that asks for the reads, what they answer of the document the calls left where they ended.
-/// Lines of standard input are what `mcp` answers.
+/// and answers what the step prints: the last call's answer, or the first failure, which ends the step. A plan
+/// that asks for the reads has what they answer of the document the calls left, where they ended, recorded
+/// beside that, and prints the same. Lines of standard input are what `mcp` answers.
 pub(crate) fn run(plan: &str, stdin: &str, container: &Path, config: PathBuf) -> Result<String, String> {
     let plan: Plan = serde_json::from_str(plan).map_err(|error| format!("the step's calls do not parse: {error}"))?;
     let hold = Hold::default();
@@ -88,7 +89,7 @@ pub(crate) fn run(plan: &str, stdin: &str, container: &Path, config: PathBuf) ->
         Err(error) => return Ok(failure(&error).to_string()),
     };
     if plan.host.gpu {
-        let gpu = GpuDevice::request(GpuChoice::Preferred);
+        let gpu = gpu();
         // A machine with no device would run the GPU scenario on the CPU and pass it: the step fails instead.
         if gpu.parts().is_none() {
             return Err(format!("the step needs the GPU and the machine gave none: {}", gpu.summary()));
@@ -104,22 +105,27 @@ pub(crate) fn run(plan: &str, stdin: &str, container: &Path, config: PathBuf) ->
             return Err(format!("the app did not take the GPU: it says it renders on {renders_on:?}, not {}", gpu.summary()));
         }
     }
-    let (mut printed, mut sent, mut refused) = (String::new(), Vec::new(), None);
+    let (mut printed, mut sent) = (String::new(), Vec::new());
     for call in &plan.calls {
         match make(&mut app, call, &printed, stdin, container, &hold, &mut sent) {
             Ok(text) => printed = text,
-            Err(Unanswered::Plugin(error)) if plan.reads => {
-                refused = Some(failure(&error));
+            Err(Unanswered::Plugin(error)) => {
+                printed = failure(&error).to_string();
                 break;
             }
-            Err(Unanswered::Plugin(error)) => return Ok(failure(&error).to_string()),
             Err(Unanswered::Runner(why)) => return Err(why),
         }
     }
-    if plan.reads {
-        return crate::replies::answered(&mut app, &sent, refused).map(|answered| answered.to_string());
+    if let Some(file) = &plan.reads {
+        crate::replies::record(&mut app, &sent, file)?;
     }
     Ok(printed)
+}
+
+/// The GPU a step that asks for one is given: the machine's own, asked for as an app asks for it. A machine
+/// with no adapter answers a device that holds none ([`GpuDevice::parts`]).
+pub(crate) fn gpu() -> GpuDevice {
+    GpuDevice::request(GpuChoice::Preferred)
 }
 
 /// One call's answer as the text its step prints, made after the call that printed `before`; what the call hands
@@ -245,7 +251,7 @@ mod tests {
         let text = format!("[[scenario]]\nid = \"X\"\ntitle = \"x\"\nsides = \"plugin\"\n[[scenario.step]]\n{host}{calls}");
         let corpus = Corpus::parse(&text).expect("parses");
         let step = corpus.scenarios.first().and_then(|scenario| scenario.steps.first()).expect("a step");
-        serde_json::to_string(&Plan { host: step.host.clone(), calls: step.calls.clone(), reads: false }).expect("serialises")
+        serde_json::to_string(&Plan { host: step.host.clone(), calls: step.calls.clone(), reads: None }).expect("serialises")
     }
 
     /// A container with the plan's step run in it: what it printed.

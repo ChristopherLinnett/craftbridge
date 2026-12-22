@@ -61,16 +61,6 @@ fn files_with_extension(written: &Path, extension: &str) -> Result<Vec<PathBuf>,
     Ok(crate::bindings::files_under(written)?.into_iter().filter(|file| file.extension().is_some_and(|found| found == extension)).collect())
 }
 
-/// Copy `files`, paths from `from`, into `out_dir`.
-fn copy_into(from: &Path, files: &[PathBuf], out_dir: &Path) -> Result<(), String> {
-    fs::create_dir_all(out_dir).map_err(|error| format!("could not create {}: {error}", out_dir.display()))?;
-    for file in files {
-        let name = file.file_name().ok_or_else(|| format!("{} has no file name", file.display()))?;
-        fs::copy(from.join(file), out_dir.join(name)).map_err(|error| format!("could not copy {}: {error}", file.display()))?;
-    }
-    Ok(())
-}
-
 /// `text` without the lines that are SwiftLint commands: a line comment holding `swiftlint:`, as SwiftLint
 /// reads one. UniFFI opens and closes each file with one, switching every SwiftLint rule off between them.
 fn without_swiftlint_commands(text: &str) -> String {
@@ -91,7 +81,7 @@ pub(crate) fn generate(out_dir: &Path, _written: &crate::generate::Written) -> R
             fs::write(&path, without_swiftlint_commands(&text)).map_err(|error| format!("{}: {error}", path.display()))?;
         }
         crate::swift_format::format_in_place(&swift.iter().map(|file| written.join(file)).collect::<Vec<_>>())?;
-        copy_into(written, &swift, out_dir)
+        crate::bindings::copy_into(written, &swift, out_dir)
     })
 }
 
@@ -112,7 +102,7 @@ pub(crate) fn write_headers(folders: &[(&Path, &[Linked])]) -> Result<(), String
             maps.push((module, text));
         }
         for (out_dir, linked) in folders {
-            copy_into(written, &headers, out_dir)?;
+            crate::bindings::copy_into(written, &headers, out_dir)?;
             fs::write(out_dir.join(MODULE_MAP), module_map(&maps, linked)).map_err(|error| format!("could not write {MODULE_MAP}: {error}"))?;
         }
         Ok(())

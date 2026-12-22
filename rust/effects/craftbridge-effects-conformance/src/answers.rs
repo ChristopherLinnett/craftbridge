@@ -75,7 +75,7 @@ fn boundary(folders: craftbridge_core::folders::Folders) -> Result<Folders, Stri
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::corpus::{Call, Corpus, Step, in_folder};
+    use crate::corpus::{Call, Corpus, Expect, Step, in_folder};
     use crate::documents::without_folder;
     use crate::host::Plan;
     use std::collections::BTreeMap;
@@ -90,7 +90,7 @@ mod tests {
     /// What the plug-in side prints for `calls` made as one step over `folder`, as the corpus's runner has
     /// one made: the last call's answer, and a refusal as `{error, kind}`.
     fn plugged(host: &Host, calls: &[Call], folder: &Path) -> String {
-        let plan = serde_json::to_string(&Plan { host: host.clone(), calls: calls.to_vec(), reads: false }).expect("the plan is written");
+        let plan = serde_json::to_string(&Plan { host: host.clone(), calls: calls.to_vec(), reads: None }).expect("the plan is written");
         host::run(&in_folder(&plan, folder), "", folder, config_folder(folder)).expect("the plug-in side makes the step")
     }
 
@@ -129,7 +129,11 @@ mod tests {
         let corpus = Corpus::parse(&std::fs::read_to_string(&file).expect("the corpus reads")).expect("the corpus parses");
         let (mut listed, mut refused, mut unmade) = (0, 0, Vec::new());
         for scenario in &corpus.scenarios {
-            let (kinds, sentences) = (scenario.expected(crate::corpus::KIND), scenario.expected("/error"));
+            let wanted = |pointer: &str| -> BTreeMap<usize, Option<String>> {
+                let equals = |expect: &Expect| expect.equals.as_ref().and_then(toml::Value::as_str).map(str::to_string);
+                scenario.expects.iter().filter(|expect| expect.pointer == pointer).map(|expect| (expect.step, equals(expect))).collect()
+            };
+            let (kinds, sentences) = (wanted("/kind"), wanted("/error"));
             listed += kinds.len();
             let scratch = tempfile::tempdir().expect("scratch");
             // Names of one length, as a refusal may name a path.

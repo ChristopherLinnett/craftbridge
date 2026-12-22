@@ -13,7 +13,8 @@ pub(crate) const FLAG: &str = "--plugin-step";
 /// The runner itself, started once per step.
 pub(crate) struct Plugin {
     pub(crate) cli: Cli,
-    /// Whether each step prints what the reads answer of the document it left ([`Plan::reads`]).
+    /// Whether each step records what the reads answer of the document it left, beside its folder
+    /// ([`Plan::reads`], [`crate::replies::beside`]).
     pub(crate) reads: bool,
 }
 
@@ -23,6 +24,7 @@ impl Plugin {
     /// text would reach a name or a pointer a call takes from an answer, and would write a folder's quote or
     /// backslash into JSON unescaped.
     pub(crate) fn plan(folder: &Path, step: &Step, reads: bool) -> Result<String, String> {
+        let reads = reads.then(|| crate::replies::beside(folder));
         let plan = Plan { host: step.host.in_folder(folder), calls: step.calls.iter().map(|call| call.in_folder(folder)).collect(), reads };
         serde_json::to_string(&plan).map_err(|error| format!("cannot write the step's calls: {error}"))
     }
@@ -95,11 +97,11 @@ mod tests {
         );
     }
 
-    /// The side hands every step the plan its maker set the mark into: a step of a description run answers
-    /// the reads of the document it left and a step of a gate answers its last call, and both learn which
-    /// from the plan the side writes, so what reaches the runner is what the side was made to ask for.
+    /// The side hands every step the plan its maker set the mark into: a step of a description run records
+    /// the reads of the document it left beside the step's folder and a step of a gate records none, and both
+    /// learn which from the plan the side writes, so what reaches the runner is what the side was made to ask for.
     #[test]
-    fn the_plan_says_whether_the_steps_answer_the_reads() {
+    fn the_plan_says_whether_the_steps_record_the_reads() {
         let scratch = tempfile::tempdir().expect("scratch");
         let dir = scratch.path().to_path_buf();
         let asked = |reads: bool| {
@@ -107,8 +109,8 @@ mod tests {
             let outcome = plugin.run(&dir, &step(None)).expect("runs");
             serde_json::from_str::<Plan>(&outcome.stdout).expect("the plan is JSON").reads
         };
-        assert!(!asked(false), "a step of a gate answers its last call");
-        assert!(asked(true), "a step of a description run answers the reads");
+        assert_eq!(asked(false), None, "a step of a gate records no reads");
+        assert_eq!(asked(true), Some(crate::replies::beside(&dir)), "a step of a description run records them beside its folder");
     }
 
     /// The folder reaches the runner in the calls' parameters and nowhere else: a call that takes from an answer
