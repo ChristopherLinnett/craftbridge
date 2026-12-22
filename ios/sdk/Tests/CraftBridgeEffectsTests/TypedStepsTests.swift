@@ -96,7 +96,7 @@ private let spellings: [String: Spelling] = [
 private func corpusCommands() throws -> Set<String> {
     var commands: Set<String> = []
     for scenario in try Corpus(file: Corpus.file).scenarios {
-        for case .request(let method, let params, _, _) in scenario.steps.flatMap(\.calls) {
+        for case .request(let method, let params, _, _, _) in scenario.steps.flatMap(\.calls) {
             switch (method, params) {
             case ("exec", .object(let fields)):
                 if case .string(let id)? = fields["command"] { commands.insert(id) }
