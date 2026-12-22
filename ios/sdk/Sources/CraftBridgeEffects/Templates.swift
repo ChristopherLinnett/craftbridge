@@ -12,13 +12,9 @@ extension EffectsEngine.TemplatesCommands {
     /// through the engine's `template.open`. `values` sets controls as the instance is made, the same
     /// values `template.open` takes; ``TemplateInstance/set(_:_:)`` and
     /// ``TemplateInstance/set(_:media:)`` set them after the open. The answer carries the wrapper
-    /// composition the instance plays in, the wrapper's layer that holds the template, which the settings
-    /// after the open name, and the warnings of the fonts the phone lacks. The instance keeps the project's
-    /// identity, read before the open is sent, and a failed read fails the open before it is sent:
-    /// ``TemplateInstance`` says what becomes of an instance when that project is replaced.
+    /// composition the instance plays in, the identity the engine gave the instance, which the settings
+    /// after the open name, and the warnings of the fonts the phone lacks.
     public func open(_ template: URL, values: [String: JSONValue] = [:]) async throws -> TemplateInstance {
-        // Read before the open, so the identity is never a later project's than the ids the open answers.
-        let openedUnder = try await projectEpoch(engine)
         let reply = try await engine.request(
             "template.open",
             given(["template": .string(template.path(percentEncoded: false)), "values": valuesKey(values)])
@@ -28,15 +24,19 @@ extension EffectsEngine.TemplatesCommands {
             throw CraftError.Internal(detail: "`template.open`: the answer named no composition")
         }
         let comp = ItemReference.number(id)
-        guard let instance = answer["instance"], case .number = instance else {
-            throw CraftError.Internal(detail: "`template.open`: the answer named no instance")
+        // A number, or null for a template with no control an instance can set, which the engine gives no
+        // identity.
+        let instance: JSONValue
+        switch answer["instance"] {
+        case .number(let identity)?: instance = .number(identity)
+        case .null?: instance = .null
+        default: throw CraftError.Internal(detail: "`template.open`: the answer named no instance")
         }
         var warnings: [JSONValue] = []
         if case .array(let items)? = answer["warnings"] {
             warnings = items
         }
-        return TemplateInstance(
-            engine: engine, comp: comp, instance: instance, warnings: warnings, openedUnder: openedUnder)
+        return TemplateInstance(engine: engine, comp: comp, instance: instance, warnings: warnings)
     }
 
     /// Opens the template at `template` afresh and exports the instance through the engine's
@@ -94,33 +94,18 @@ extension EffectsEngine.TemplatesCommands {
     }
 }
 
-/// An opened template instance: the composition it plays in and the controls to set on it. The engine
-/// keeps the instance in its session only for the life of that project. The open reads the project's
-/// `projectEpoch` through `info` before it sends `template.open`, and the instance keeps it; every use —
-/// ``set(_:_:)`` and ``set(_:media:)`` alike — reads the epoch again through `info` before it sends the
-/// instance's ids, and once it differs throws a ``CraftError/ProjectReplaced``, which
-/// `catch let error as CraftError.ProjectReplaced` catches, having sent none of them.
-/// That refusal is how an app learns that the project the instance was opened against is gone: after a
-/// replacement its ids can name another project's items, or nothing.
-///
-/// The check is a request of its own, ahead of the use's, so it refuses a use that begins after a
-/// replacement has finished. An open that a replacement overtakes keeps the epoch of the project before
-/// it, so its instance refuses every use. The refusal says the old project is gone; it says nothing of
-/// where the overtaken open's import went: the import, and the wrapper made around it, may stand in the
-/// project that replaced it, and nothing takes them back. Before opening again, an app that cares reads
-/// the compositions of the project now open, for the wrapper an earlier open left there. A replacement
-/// that runs while a use is under way, between its check and its write, is not refused, and the write
-/// reaches the new project: until the engine compares the epoch in the write itself, an app that may
-/// replace the project while it uses an instance keeps the two from running at once.
+/// An opened template instance: the composition it plays in and the controls to set on it. Every use names
+/// the instance by the identity the engine gave it, and only by that: the engine refuses a use of an instance
+/// that has gone — its project replaced, or an undo, a history jump or a delete removed it — as
+/// ``CraftError/NotFound(detail:)``, in its own words, and changes nothing. A template none of whose controls
+/// an instance can set opens with no identity, and every use of it is refused as not found, in the words the
+/// engine refuses a control it lacks with, and sends nothing.
 public final class TemplateInstance: Sendable {
     private let engine: EffectsEngine
 
-    /// The layer of the wrapper that holds the template, as `template.open` answered it.
+    /// The instance's identity, as `template.open` answered it: a number, or null when the template has no
+    /// control an instance can set.
     private let instance: JSONValue
-
-    /// The project's epoch as `info` answered it just before the open was sent: the one value every use
-    /// compares, per this type's doc.
-    private let openedUnder: JSONValue
 
     /// The wrapper composition the instance plays in: what a preview or ``EffectsEngine/export(_:to:format:progress:extra:)``
     /// takes as the composition to show or export.
@@ -130,57 +115,39 @@ public final class TemplateInstance: Sendable {
     /// substituted a fallback face for each and says nothing else.
     public let warnings: [JSONValue]
 
-    init(
-        engine: EffectsEngine,
-        comp: ItemReference,
-        instance: JSONValue,
-        warnings: [JSONValue],
-        openedUnder: JSONValue
-    ) {
+    init(engine: EffectsEngine, comp: ItemReference, instance: JSONValue, warnings: [JSONValue]) {
         self.engine = engine
         self.comp = comp
         self.instance = instance
         self.warnings = warnings
-        self.openedUnder = openedUnder
     }
 
-    /// The guard every use passes first: the engine keeps an opened instance only for the life of its
-    /// project, and after a replacement the ids it holds can name another project's items, so the
-    /// refusal comes before any of them is sent.
-    private func projectStands() async throws {
-        guard try await projectEpoch(engine) == openedUnder else {
-            throw CraftError.ProjectReplaced(detail: replacedProject)
+    /// The identity every use names, or the refusal of a use of `control` on an instance with none.
+    private func identity(using control: String) throws -> JSONValue {
+        guard case .number = instance else {
+            throw CraftError.NotFound(detail: noControl(control))
         }
+        return instance
     }
 
-    /// Sets the control `control` to `value`, the way the engine sets a control on the instance. Where the
-    /// type doc says a replaced project refuses a use, this throws a ``CraftError/ProjectReplaced``, which
-    /// `catch let error as CraftError.ProjectReplaced` catches, and sends nothing.
+    /// Sets the control `control` to `value`, the way the engine sets a control on the instance, and throws
+    /// its refusal as the engine words it.
     public func set(_ control: String, _ value: JSONValue) async throws {
-        try await projectStands()
-        _ = try await engine.essential.set(layer: instance, control: .name(control), value: value, extra: place)
+        let instance = try identity(using: control)
+        _ = try await engine.essential.set(instance: instance, control: .name(control), value: value)
     }
 
     /// Sets the media control `control` to the file at `media` through the engine's `template.setMedia`,
     /// which imports the file and points the control at it as a media value given to `template.open` is
-    /// applied, and throws its refusal as the engine words it. A replaced project refuses the use the
-    /// same way, before the file is ever looked at.
+    /// applied, and throws its refusal as the engine words it.
     public func set(_ control: String, media: URL) async throws {
-        try await projectStands()
+        let instance = try identity(using: control)
         _ = try await engine.request(
             "template.setMedia",
-            given(
-                ["layer": instance, "control": .string(control), "path": .string(media.path(percentEncoded: false))],
-                over: place
-            )
+            given([
+                "instance": instance, "control": .string(control), "path": .string(media.path(percentEncoded: false)),
+            ])
         )
-    }
-
-    /// The composition the instance's layer is named in. A layer is named within a composition, and one
-    /// left out is read in the session's active one, which the next open, or any call that opens another
-    /// composition, changes: an instance named without it would set another card's control, or none.
-    private var place: [String: JSONValue] {
-        ["comp": comp.jsonValue]
     }
 }
 
@@ -199,18 +166,9 @@ private func fields(of reply: JSONValue) -> [String: JSONValue] {
     return [:]
 }
 
-/// The one read of the project's identity: `info` answers the epoch of the project whose state it
-/// reads, and a use of an opened instance compares it with the epoch that instance was opened under.
-/// The engine answers it beside every read of the state; an answer that carries none is the engine
-/// answering badly, read the way the open reads its own answer.
-private func projectEpoch(_ engine: EffectsEngine) async throws -> JSONValue {
-    guard case .number(let epoch)? = fields(of: try await engine.request("info", [:]))["projectEpoch"] else {
-        throw CraftError.Internal(detail: "`info`: the answer named no project epoch")
-    }
-    return .number(epoch)
+/// The words the engine refuses a control an instance lacks with, `essential.set`'s own, for an instance that
+/// has no control to set, so its list of the controls there are is empty: the sentence the Kotlin sibling
+/// gives too, so an app's user hears it alike on either platform.
+private func noControl(_ control: String) -> String {
+    "essential.set: no control named `\(control)` (controls: )"
 }
-
-/// The sentence every use of an instance whose project was replaced answers with, the one the Kotlin
-/// sibling gives too, so an app's user hears it alike on either platform.
-private let replacedProject =
-    "the project this instance was opened in has been replaced: the ids it holds now name another project's items, or nothing"

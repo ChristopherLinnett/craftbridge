@@ -10,45 +10,26 @@ import Testing
 /// What the template fake's media setting answers unless a test says: `essential.set`'s answer.
 private let setMediaAnswer: @Sendable () throws -> String = { #"{"control": 2, "item": 66}"# }
 
-/// What the template fake's open answers unless a test says: the composition 12, its instance layer 3,
+/// What the template fake's open answers unless a test says: the composition 12, its instance's identity 3,
 /// and no font warnings.
 private let cardOpened = #"{"comp": 12, "instance": 3, "warnings": []}"#
 
-/// The project identity the template fake's `info` answers unless a test says: one project that stands.
-private let standingProject = #"{"projectEpoch": 1}"#
-
-/// The template fake: opening answers `opened`, a media setting answers `setMedia`, `info` answers
-/// `epoch`, the identity the open and each use read, and every other request answers `"done"`.
+/// The template fake: opening answers `opened`, a media setting answers `setMedia`, and every other request
+/// answers `"done"`.
 private func templateEngine(
     recording requests: Requests,
     opened: String = cardOpened,
-    setMedia: @escaping @Sendable () throws -> String = setMediaAnswer,
-    epoch: @escaping @Sendable () async -> String = { standingProject }
+    setMedia: @escaping @Sendable () throws -> String = setMediaAnswer
 ) -> EffectsEngine {
     let fake = FakeEngine(recording: requests)
     fake.answer = { method, _ in
         switch method {
         case "template.open": return opened
         case "template.setMedia": return try setMedia()
-        case "info": return await epoch()
         default: return "\"done\""
         }
     }
     return EffectsEngine(engine: fake)
-}
-
-/// An `info` that answers `answer` once `template.open` has been asked, and the standing project before:
-/// the project the open's ids came from is gone by the next request.
-private func afterTheOpen(_ requests: Requests, _ answer: String) -> @Sendable () async -> String {
-    { await requests.all.contains { $0.method == "template.open" } ? answer : standingProject }
-}
-
-extension Requests {
-    /// What the template calls sent, in order, without the epoch reads the open and each use make through
-    /// `info`: what each template test here pins.
-    fileprivate var sent: [(method: String, params: JSONValue)] {
-        all.filter { $0.method != "info" }
-    }
 }
 
 /// The card the template fake opens.
@@ -225,7 +206,7 @@ private func openCard(
             recording: requests,
             opened: #"{"comp": 12, "instance": 3, "warnings": ["font Avenir is missing"]}"#
         ).templates.open(URL(fileURLWithPath: "/t/card.ectemplate"), values: ["Name": "Sam"])
-        let sent = await requests.sent
+        let sent = await requests.all
         #expect(
             sent.first?.params == [
                 "template": "/t/card.ectemplate",
@@ -240,7 +221,7 @@ private func openCard(
     @Test func openingLeavesOutNoValuesKeyWhenNoneAreGiven() async throws {
         let requests = Requests()
         _ = try await openCard(recording: requests)
-        #expect(await requests.sent.first?.params == ["template": "/t/card.ectemplate"])
+        #expect(await requests.all.first?.params == ["template": "/t/card.ectemplate"])
     }
 
     @Test func anOpenAnswerWithoutACompositionIsRefused() async {
@@ -261,54 +242,26 @@ private func openCard(
                 URL(fileURLWithPath: "/t/card.ectemplate")
             )
         }
-    }
-
-    @Test func anOpenTheEngineAnswersNoEpochForIsRefusedBeforeTheTemplateIsSent() async {
-        let requests = Requests()
         await #expect(
-            throws: CraftError.Internal(detail: "`info`: the answer named no project epoch")
+            throws: CraftError.Internal(detail: "`template.open`: the answer named no instance")
         ) {
-            _ = try await templateEngine(recording: requests, epoch: { "{}" }).templates.open(
-                URL(fileURLWithPath: "/t/card.ectemplate")
-            )
-        }
-        // Nothing was imported: the refusal came before the open was sent.
-        #expect(await requests.sent.isEmpty)
-    }
-
-    /// The project is replaced as `template.open` answers, so the instance's ids are the old project's and
-    /// every request after it reads the new one: the instance keeps the epoch its ids came from.
-    @Test func anInstanceWhoseOpenAReplacementOvertookRefusesEveryUse() async throws {
-        let requests = Requests()
-        let card = try await templateEngine(
-            recording: requests, epoch: afterTheOpen(requests, #"{"projectEpoch": 2}"#)
-        ).templates.open(URL(fileURLWithPath: "/t/card.ectemplate"))
-        await #expect(throws: CraftError.ProjectReplaced.self) { try await card.set("Name", "Sam") }
-        await #expect(throws: CraftError.ProjectReplaced.self) {
-            try await card.set("Photo", media: URL(fileURLWithPath: "/t/sam.png"))
-        }
-        #expect(await requests.sent.map(\.method) == ["template.open"])
-    }
-
-    @Test func aUseTheEngineAnswersNoEpochForIsTheEngineAnsweringBadly() async throws {
-        let requests = Requests()
-        let card = try await templateEngine(recording: requests, epoch: afterTheOpen(requests, "{}")).templates.open(
-            URL(fileURLWithPath: "/t/card.ectemplate"))
-        await #expect(throws: CraftError.Internal(detail: "`info`: the answer named no project epoch")) {
-            try await card.set("Name", "Sam")
+            let engine = templateEngine(recording: Requests(), opened: #"{"comp": 12, "instance": "3"}"#)
+            _ = try await engine.templates.open(URL(fileURLWithPath: "/t/card.ectemplate"))
         }
     }
 
-    /// A setting names the instance's own composition with its layer, so it reaches this card whichever
-    /// composition the session has open by then.
-    @Test func aPlainSettingNamesTheInstanceItsCompositionAndTheControl() async throws {
+    /// A setting names the instance by its identity alone, with no composition or layer, and asks nothing
+    /// before it: the open, then the one `essential.set`.
+    @Test func aPlainSettingNamesTheInstanceByItsIdentityAndTheControl() async throws {
         let requests = Requests()
         let card = try await openCard(recording: requests)
         try await card.set("Name", "Sam")
+        let sent = await requests.all
+        #expect(sent.map(\.method) == ["template.open", "exec"])
         #expect(
-            await requests.sent.last?.params == [
+            sent.last?.params == [
                 "command": "essential.set",
-                "params": ["comp": 12, "layer": 3, "control": "Name", "value": "Sam"],
+                "params": ["instance": 3, "control": "Name", "value": "Sam"],
             ])
     }
 
@@ -316,9 +269,26 @@ private func openCard(
         let requests = Requests()
         let card = try await openCard(recording: requests)
         try await card.set("Photo", media: URL(fileURLWithPath: "/t/sam.png"))
-        let sent = await requests.sent
+        let sent = await requests.all
         #expect(sent.map(\.method) == ["template.open", "template.setMedia"])
-        #expect(sent.last?.params == ["comp": 12, "layer": 3, "control": "Photo", "path": "/t/sam.png"])
+        #expect(sent.last?.params == ["instance": 3, "control": "Photo", "path": "/t/sam.png"])
+    }
+
+    /// A template none of whose controls an instance can set opens with no identity: every use is refused as
+    /// not found, in the words the engine refuses a control it lacks with, and sends nothing.
+    @Test func aCardWithNoIdentityRefusesEveryUseAsNotFound() async throws {
+        let requests = Requests()
+        let card = try await templateEngine(
+            recording: requests, opened: #"{"comp": 12, "instance": null, "warnings": []}"#
+        ).templates.open(URL(fileURLWithPath: "/t/note.ectemplate"))
+        let lacked = { (control: String) in
+            CraftError.NotFound(detail: "essential.set: no control named `\(control)` (controls: )")
+        }
+        await #expect(throws: lacked("Name")) { try await card.set("Name", "Sam") }
+        await #expect(throws: lacked("Photo")) {
+            try await card.set("Photo", media: URL(fileURLWithPath: "/t/sam.png"))
+        }
+        #expect(await requests.all.map(\.method) == ["template.open"])
     }
 
     /// The engine's refusal of a media file reaches the caller as the engine made it: the SDK writes no

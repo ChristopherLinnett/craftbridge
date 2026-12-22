@@ -86,8 +86,7 @@ internal const val STAND_IN_BUSY = "the stand-in is running its job, and this ca
 internal fun boundaryEngine(boundary: RecordingBoundary): EffectsEngine = EffectsEngine(Engine.fromBoundary(boundary))
 
 /** What the engine was asked, kept for the test to read; each method answers what the test scripted
- * for it, or, unscripted, the same plain reply, bar `info`, which answers the one project identity
- * [epochAnswer], as the engine answers every `info` with one. */
+ * for it, or the same plain reply when nothing was scripted. */
 internal class Asked(
     private val scripted: Map<String, JSONValue> = emptyMap(),
 ) {
@@ -98,7 +97,7 @@ internal class Asked(
         params: JSONValue,
     ): JSONValue {
         all.add(method to params)
-        return scripted[method] ?: if (method == "info") epochAnswer else JSONValue.Text("done")
+        return scripted[method] ?: JSONValue.Text("done")
     }
 }
 
@@ -116,16 +115,8 @@ internal fun exec(
     ),
 )
 
-/** The reply `info` gives a transport of the tests': one project identity, so an opened instance stands
- * as it does until a test moves the epoch on purpose. */
-internal val epochAnswer: JSONValue = JSONValue.Object(mapOf("projectEpoch" to JSONValue.Number(1.0)))
-
-/** The asks that are not the epoch reads a template's open and its uses make through `info`: what the
- * calls sent, in the order they sent it. */
-internal fun List<Pair<String, JSONValue>>.sends(): List<Pair<String, JSONValue>> = filter { it.first != "info" }
-
-/** The answer a `template.open` of a wrapper around one instance answers: the composition, the layer
- * that holds the instance, and the font warning the open reports beside them. */
+/** The answer a `template.open` of a wrapper around one instance answers: the composition, the identity
+ * the engine gave the instance, and the font warning the open reports beside them. */
 internal val openAnswer: JSONValue =
     JSONValue.Object(
         mapOf(
@@ -135,7 +126,7 @@ internal val openAnswer: JSONValue =
         ),
     )
 
-/** The `essential.set` a control write on that answered instance is: one command naming comp and layer. */
+/** The `essential.set` a control write on that answered instance is: one command naming it by its identity. */
 internal fun essentialSet(
     control: String,
     value: JSONValue,
@@ -143,8 +134,7 @@ internal fun essentialSet(
     "essential.set",
     JSONValue.Object(
         mapOf(
-            "comp" to JSONValue.Number(3.0),
-            "layer" to JSONValue.Number(7.0),
+            "instance" to JSONValue.Number(7.0),
             "control" to JSONValue.Text(control),
             "value" to value,
         ),

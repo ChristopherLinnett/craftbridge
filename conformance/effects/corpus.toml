@@ -1151,12 +1151,13 @@ sides = "plugin"
 # The instance an open answers and the method that sets a media control of it are the plug-in's own, which the
 # command line has no call for. A card with one media control, Photo, over a red picture is made on the first
 # step and opened afresh on every later one, so each id below is the one a fresh open of the card answers: the
-# wrapper 52 and its instance 53, the card's own picture 3, and 80 for the green picture's import. Every media
-# setting names the instance as the open just before it answered it, taken from that answer. The
-# instance is the wrapper's one layer; the green picture set on Photo is one undo step, which one undo takes
-# back; the same picture given to the open itself makes the control show the same item; and a file that does
-# not import (a missing one), one that imports as no footage (a project), one that cannot stand in for a picture
-# (a sound) and a control the card lacks are refused, each in its kind.
+# wrapper 52 and its layer 53 that holds the instance, the card's own picture 3, and 80 for the green picture's
+# import. The instance is named by the identity the engine gives it, drawn from a count its process keeps, which
+# no scenario can write: every media setting takes it from the open just before it. The instance is the
+# wrapper's one layer; the green picture set on Photo is one undo step, which one undo takes back; the same
+# picture given to the open itself makes the control show the same item; and a file that does not import (a
+# missing one), one that imports as no footage (a project), one that cannot stand in for a picture (a sound) and
+# a control the card lacks are refused, each in its kind.
 [[scenario.fixture]]
 from = "fixtures/photo.png"
 to = "photo.png"
@@ -1178,7 +1179,7 @@ params = { steps = [
   { command = "essential.exportTemplate", params = { comp = 1, path = "<container>/card.ectemplate" } },
   { command = "file.saveAs", params = { path = "<container>/other.ecproj" } },
 ] }
-# The open answers the wrapper and its instance.
+# The open answers the wrapper.
 [[scenario.step]]
 [[scenario.step.call]]
 kind = "request"
@@ -1188,10 +1189,6 @@ params = { template = "<container>/card.ectemplate" }
 step = 1
 pointer = "/comp"
 equals = 52
-[[scenario.expect]]
-step = 1
-pointer = "/instance"
-equals = 53
 # The instance is the wrapper's one layer.
 [[scenario.step]]
 [[scenario.step.call]]
@@ -1221,7 +1218,7 @@ params = { template = "<container>/card.ectemplate" }
 kind = "request"
 method = "template.setMedia"
 params = { control = "Photo", path = "<container>/sam.png" }
-from_answer = { comp = "/comp", layer = "/instance" }
+from_answer = { instance = "/instance" }
 [[scenario.expect]]
 step = 3
 pointer = "/item"
@@ -1235,7 +1232,7 @@ params = { template = "<container>/card.ectemplate" }
 kind = "request"
 method = "template.setMedia"
 params = { control = "Photo", path = "<container>/sam.png" }
-from_answer = { comp = "/comp", layer = "/instance" }
+from_answer = { instance = "/instance" }
 [[scenario.step.call]]
 kind = "request"
 method = "exec"
@@ -1268,7 +1265,7 @@ params = { template = "<container>/card.ectemplate" }
 kind = "request"
 method = "template.setMedia"
 params = { control = "Photo", path = "<container>/sam.png" }
-from_answer = { comp = "/comp", layer = "/instance" }
+from_answer = { instance = "/instance" }
 [[scenario.step.call]]
 kind = "request"
 method = "exec"
@@ -1290,7 +1287,7 @@ params = { template = "<container>/card.ectemplate" }
 kind = "request"
 method = "template.setMedia"
 params = { control = "Photo", path = "<container>/sam.png" }
-from_answer = { comp = "/comp", layer = "/instance" }
+from_answer = { instance = "/instance" }
 [[scenario.step.call]]
 kind = "request"
 method = "exec"
@@ -1328,7 +1325,7 @@ params = { template = "<container>/card.ectemplate" }
 kind = "request"
 method = "template.setMedia"
 params = { control = "Photo", path = "<container>/none.png" }
-from_answer = { comp = "/comp", layer = "/instance" }
+from_answer = { instance = "/instance" }
 [[scenario.expect]]
 step = 9
 pointer = "/kind"
@@ -1342,7 +1339,7 @@ params = { template = "<container>/card.ectemplate" }
 kind = "request"
 method = "template.setMedia"
 params = { control = "Photo", path = "<container>/other.ecproj" }
-from_answer = { comp = "/comp", layer = "/instance" }
+from_answer = { instance = "/instance" }
 [[scenario.expect]]
 step = 10
 pointer = "/kind"
@@ -1356,7 +1353,7 @@ params = { template = "<container>/card.ectemplate" }
 kind = "request"
 method = "template.setMedia"
 params = { control = "Photo", path = "<container>/tone.wav" }
-from_answer = { comp = "/comp", layer = "/instance" }
+from_answer = { instance = "/instance" }
 [[scenario.expect]]
 step = 11
 pointer = "/kind"
@@ -1370,7 +1367,7 @@ params = { template = "<container>/card.ectemplate" }
 kind = "request"
 method = "template.setMedia"
 params = { control = "Nope", path = "<container>/sam.png" }
-from_answer = { comp = "/comp", layer = "/instance" }
+from_answer = { instance = "/instance" }
 [[scenario.expect]]
 step = 12
 pointer = "/kind"

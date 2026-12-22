@@ -1,13 +1,12 @@
 // Opening a template, filling its controls and what each call really sends: over a transport that
-// answers the way the engine's `template.open`, `template.setMedia` and `essential.set` do. The epoch
-// reads an open and each use make through `info` are no part of what a call sends, so every list here is
-// read through [sends].
+// answers the way the engine's `template.open`, `template.setMedia` and `essential.set` do.
 
 package io.github.christopherlinnett.craftbridge.effects
 
 import io.github.christopherlinnett.craftbridge.core.CommandFailedException
 import io.github.christopherlinnett.craftbridge.core.InternalErrorException
 import io.github.christopherlinnett.craftbridge.core.JSONValue
+import io.github.christopherlinnett.craftbridge.core.NotFoundException
 import io.github.christopherlinnett.craftbridge.core.jsonValue
 import java.io.File
 import kotlin.test.Test
@@ -32,7 +31,7 @@ class TemplatesCallTest {
     fun openSendsTheTemplateAndItsValuesAndAnswersTheInstance() {
         val asked = Asked(scripted = mapOf("template.open" to openAnswer))
         val card = await { fakeEngine(asked).templates.open("/cards/birthday.ectemplate", mapOf("Name" to "Sam".jsonValue)) }.getOrThrow()
-        val sent = asked.all.sends()
+        val sent = asked.all
         assertEquals(
             JSONValue.Object(
                 mapOf(
@@ -55,6 +54,8 @@ class TemplatesCallTest {
     @Test
     fun anOpenThatAnswersNoInstanceIsTheEngineAnsweringBadly() {
         assertOpenRefused(JSONValue.Object(mapOf("comp" to JSONValue.Number(3.0))), "`template.open` answered no instance")
+        val text = mapOf("comp" to JSONValue.Number(3.0), "instance" to JSONValue.Text("7"))
+        assertOpenRefused(JSONValue.Object(text), "`template.open` answered no instance")
     }
 
     @Test
@@ -63,10 +64,11 @@ class TemplatesCallTest {
         val card = await { fakeEngine(asked).templates.open("/cards/birthday.ectemplate") }.getOrThrow()
         await { card.set("Name", "Sam".jsonValue) }
         await { card.set("Name", "Wilma".jsonValue) }
-        // The open, then one essential.set for each control written: nothing is asked to find the layer.
+        // The open, then one essential.set for each control written, naming the instance by its identity alone:
+        // nothing is asked before a use, no `info` among it.
         val written = listOf(essentialSet("Name", JSONValue.Text("Sam")), essentialSet("Name", JSONValue.Text("Wilma")))
-        val sent = asked.all.sends()
-        assertEquals(written, sent.drop(1).map { it.second })
+        assertEquals(listOf("template.open", "exec", "exec"), asked.all.map { it.first })
+        assertEquals(written, asked.all.drop(1).map { it.second })
     }
 
     @Test
@@ -78,14 +80,43 @@ class TemplatesCallTest {
         val sent =
             JSONValue.Object(
                 mapOf(
-                    "comp" to JSONValue.Number(3.0),
-                    "layer" to JSONValue.Number(7.0),
+                    "instance" to JSONValue.Number(7.0),
                     "control" to JSONValue.Text("Photo"),
                     "path" to JSONValue.Text("/sdcard/Download/dog.mp4"),
                 ),
             )
-        assertEquals(listOf("template.setMedia" to sent), asked.all.sends().drop(1))
+        assertEquals(listOf("template.setMedia" to sent), asked.all.drop(1))
         assertEquals(set, answer)
+    }
+
+    @Test
+    fun aCardWithNoIdentityRefusesEveryUseAsNotFound() {
+        // A template none of whose controls an instance can set opens with no identity: every use is refused
+        // in the words the engine refuses a control it lacks with, and sends nothing.
+        val noIdentity = mapOf("comp" to JSONValue.Number(3.0), "instance" to JSONValue.Null, "warnings" to JSONValue.Array(emptyList()))
+        val asked = Asked(scripted = mapOf("template.open" to JSONValue.Object(noIdentity)))
+        val card = await { fakeEngine(asked).templates.open("/cards/note.ectemplate") }.getOrThrow()
+        val text = assertIs<NotFoundException>(await { card.set("Name", "Sam".jsonValue) }.exceptionOrNull())
+        assertEquals("essential.set: no control named `Name` (controls: )", text.detail)
+        assertEquals(text.detail, text.message)
+        val media = assertIs<NotFoundException>(await { card.set("Photo", File("/sdcard/Download/dog.mp4")) }.exceptionOrNull())
+        assertEquals("essential.set: no control named `Photo` (controls: )", media.message)
+        assertEquals(listOf("template.open"), asked.all.map { it.first })
+    }
+
+    @Test
+    fun anInstanceThatHasGoneIsRefusedInTheEnginesWords() {
+        // The core's answer to a use of an identity the engine says has gone reaches the app as it came.
+        val words = "instance 7 no longer exists: its project was replaced, or an undo, a history jump or a delete removed it"
+        val gone = NotFoundException(words, words)
+        val engine =
+            EffectsEngine(fakeCore()) { method, _ ->
+                if (method != "template.open") throw gone
+                openAnswer
+            }
+        val card = await { engine.templates.open("/cards/birthday.ectemplate") }.getOrThrow()
+        assertEquals(gone, await { card.set("Name", "Sam".jsonValue) }.exceptionOrNull())
+        assertEquals(gone, await { card.set("Photo", File("/sdcard/Download/dog.mp4")) }.exceptionOrNull())
     }
 
     @Test
