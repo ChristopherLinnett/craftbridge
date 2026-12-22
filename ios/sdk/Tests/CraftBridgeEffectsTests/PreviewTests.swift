@@ -176,6 +176,41 @@ private func started(in folders: Folders = .isolated(previewFolders)) async thro
     return engine
 }
 
+/// Starts an export from `raw` of `seconds` of 4K frames over a solid, into its container in `folders`, and answers
+/// it once it reports a frame drawn, with the task that ends when its answer comes: a preview call made then meets a
+/// long job still drawing, as long as the export lasts.
+@MainActor
+private func drawingExport(
+    of raw: Engine, in folders: Folders, seconds: Int
+) async throws -> (job: ExportJob, ended: Task<Void, Never>) {
+    try await raw.exec([
+        ("comp.new", ["name": "Reel", "width": 3840, "height": 2160, "duration": .number(Double(seconds))]),
+        ("layer.newSolid", ["comp": "Reel", "name": "Ground", "color": "#c84d21"]),
+    ])
+    let (drawn, heard) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    let output = URL(filePath: folders.container).appending(path: "busy/reel.png").path(percentEncoded: false)
+    let job = try ExportJob(
+        engine: raw, method: "export", params: ["comp": "Reel", "output": .string(output)],
+        progress: { done, total, _ in if done > 0 && done < total { heard.yield() } })
+    // The wait ends at the first report of a frame drawn, or at the export's answer when none came.
+    let ended = Task {
+        _ = try? await job.result
+        heard.finish()
+    }
+    var drawing = false
+    for await _ in drawn {
+        drawing = true
+        break
+    }
+    #expect(drawing, "the export reported a frame drawn")
+    return (job, ended)
+}
+
+/// What an attach of a layer or buffer `slot` holds is refused with: the core's words, naming the slot.
+private func heldIn(_ slot: PreviewSlot) -> CraftError {
+    CraftError.InvalidParams(detail: "the object is attached already, in handled slot \(slot.handle.slot)")
+}
+
 /// A layer 32 points wide and as high, at twice the scale, as an app's view makes one.
 @MainActor
 private func layer(side points: CGFloat = 32) -> CAMetalLayer {
@@ -203,6 +238,28 @@ private func words(_ call: () async throws -> Void) async -> String {
         return "no error"
     } catch {
         return (error as? CraftError)?.errorDescription ?? "\(error)"
+    }
+}
+
+/// How a test draws a composition into a buffer's slot: the core engine's slot attached and presented into, or the
+/// effects engine's slot drawn into by its preview, the plain one or the one that answers what became of its frame.
+enum SlotPreview: Sendable, CaseIterable {
+    case present, preview, previewShown
+
+    /// Attaches `buffer` into a slot of its own this way: through the core engine `raw`, or the effects engine over it.
+    @MainActor
+    func attach(_ buffer: CVPixelBuffer, through engine: EffectsEngine, _ raw: Engine) async throws -> PreviewSlot {
+        self == .present ? try await raw.attachPixelBufferSlot(buffer) : try await engine.attachPreviewSlot(buffer)
+    }
+
+    /// Draws the composition `comp` into `slot` this way, and answers once the call that draws it has.
+    @MainActor
+    func draw(_ comp: String, into slot: PreviewSlot, through engine: EffectsEngine) async throws {
+        switch self {
+        case .present: try await slot.present(params: #"{"comp":"\#(comp)"}"#)
+        case .preview: try await engine.preview(.name(comp), into: slot)
+        case .previewShown: #expect(try await engine.previewShown(.name(comp), into: slot) == .shown)
+        }
     }
 }
 
@@ -710,27 +767,8 @@ private func words(_ call: () async throws -> Void) async -> String {
         let engine = EffectsEngine(engine: raw, host: FakeHost(), previewTarget: slot)
         let target = layer()
         try await engine.preview(into: target)
-        // Ten minutes of 4K frames over a solid, so the export is still drawing when the refusals come back.
-        try await raw.exec([
-            ("comp.new", ["name": "Reel", "width": 3840, "height": 2160, "duration": 600]),
-            ("layer.newSolid", ["comp": "Reel", "name": "Ground", "color": "#c84d21"]),
-        ])
-        let (drawn, heard) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
-        let output = URL(filePath: folders.container).appending(path: "busy/reel.png").path(percentEncoded: false)
-        let job = try ExportJob(
-            engine: raw, method: "export", params: ["comp": "Reel", "output": .string(output)],
-            progress: { done, total, _ in if done > 0 && done < total { heard.yield() } })
-        // The wait ends at the first report of a frame drawn, or at the export's answer when none came.
-        let ended = Task {
-            _ = try? await job.result
-            heard.finish()
-        }
-        var drawing = false
-        for await _ in drawn {
-            drawing = true
-            break
-        }
-        #expect(drawing, "the export reported a frame drawn")
+        // Ten minutes of 4K frames, so the export is still drawing when the refusals come back.
+        let (job, ended) = try await drawingExport(of: raw, in: folders, seconds: 600)
         // The present that waits goes to the engine itself: through the target it would hold the target's
         // turn, which the calls below take after it.
         let waiting = Task { try await raw.present(params: "{}") }
@@ -839,5 +877,248 @@ private func words(_ call: () async throws -> Void) async -> String {
         #expect(engine.background.lastFailure == nil)
         await #expect(throws: noSurface) { try await raw.present(params: "{}") }
         try await raw.shutDown()
+    }
+
+    /// Two layers attached into slots of their own each draw through their own slot, presents into the two
+    /// alternating with no attach between them: resized in turn, each layer's slot finds the surface its attach
+    /// configured outdated, which no other layer's surface answers and which an attach between would have
+    /// configured afresh, while the present into the other slot, made just before, draws on its own layer. The
+    /// default slot holds nothing all the while.
+    @Test func twoLayersAttachedIntoSlotsEachDrawThroughTheirOwnSlotWithNoAttachBetween() async throws {
+        let engine = try await started()
+        let layers = [layer(), layer(side: 40)]
+        let slots = [
+            try await engine.attachMetalLayerSlot(layers[0]), try await engine.attachMetalLayerSlot(layers[1]),
+        ]
+        #expect(slots[0].handle != slots[1].handle, "each attach answers a slot of its own")
+        for (resized, other) in [(0, 1), (1, 0)] {
+            layers[resized].bounds = CGRect(x: 0, y: 0, width: 24, height: 24)
+            #expect(try await slots[other].presentShown(params: "{}") == .shown, "slot \(other) draws on its own layer")
+            await #expect(throws: outdated) { try await slots[resized].present(params: "{}") }
+            #expect(try await slots[resized].presentShown(params: "{}") == .shown)
+        }
+        #expect(try await engine.hasPreviewSurface() == false, "a slot is no default slot")
+        try await engine.shutDown()
+    }
+
+    /// Two buffers attached into slots of their own each hold their own present's frame, read through their memory
+    /// as soon as the present answers, and nothing of the other's: presents into the two alternate with no attach
+    /// between them, through the slot's own present or through the effects engine's preview into the slot. Once one
+    /// slot is detached the other still draws, while the one detached answers not held, its present no surface,
+    /// and a second detach no error.
+    @Test(arguments: SlotPreview.allCases)
+    func twoBuffersInSlotsHoldTheirOwnFramesAndOneDetachedLeavesTheOther(_ drawing: SlotPreview) async throws {
+        let raw = try startEffectsEngine(folders: .isolated(previewFolders), gpu: .preferred)
+        let comps = [("Wide", 16, 8, "#c84d21"), ("Tall", 8, 12, "#2d6fd0")]
+        var frames: [[UInt8]] = []
+        var buffers: [CVPixelBuffer] = []
+        for (comp, width, height, color) in comps {
+            try await raw.veil(comp, width: width, height: height, color: color, opacity: 50)
+            let frame = try await raw.frame(
+                params: #"{"comp":"\#(comp)","transparent":true}"#, format: .bgra8Premultiplied)
+            frames.append([UInt8](frame.data))
+            buffers.append(try pixelBuffer(width: width, height: height))
+        }
+        let unwritten = buffers.map(bytes(of:))
+        let held = { buffers.map(bytes(of:)) }
+        let unwrite = { for buffer in buffers { fill(buffer, with: 9) } }
+        let engine = EffectsEngine(engine: raw, host: FakeHost())
+        var slots: [PreviewSlot] = []
+        for buffer in buffers { slots.append(try await drawing.attach(buffer, through: engine, raw)) }
+        try await drawing.draw("Wide", into: slots[0], through: engine)
+        #expect(held() == [frames[0], unwritten[1]], "the first slot's present wrote its own buffer alone")
+        try await drawing.draw("Tall", into: slots[1], through: engine)
+        #expect(held() == frames, "the second slot's present wrote its own buffer alone")
+        unwrite()
+        try await drawing.draw("Wide", into: slots[0], through: engine)
+        #expect(held() == [frames[0], unwritten[1]], "the first slot, after the second, drew into its own buffer")
+        try await slots[0].detach()
+        unwrite()
+        try await drawing.draw("Tall", into: slots[1], through: engine)
+        #expect(held() == [unwritten[0], frames[1]], "the slot left drew once the other was detached")
+        #expect(try await [slots[0].holdsSurface(), slots[1].holdsSurface()] == [false, true])
+        let gone = await #expect(throws: noSurface) { try await drawing.draw("Wide", into: slots[0], through: engine) }
+        #expect(gone?.gpuRefusal == .noSurface)
+        try await slots[0].detach()
+        try await raw.shutDown()
+    }
+
+    /// The effects engine draws into a slot through itself, so a slot another engine attached is refused in the
+    /// core's words, by its preview and the one that answers what became of its frame.
+    @Test func aSlotOfAnotherEngineIsRefusedByTheEffectsEnginesPreview() async throws {
+        let (raw, other) = (try await started(), try await started())
+        let slot = try await other.attachMetalLayerSlot(layer())
+        let engine = EffectsEngine(engine: raw, host: FakeHost())
+        let refusal = CraftError.InvalidParams(detail: "the preview handle names a slot of another engine")
+        await #expect(throws: refusal) { try await engine.preview(into: slot) }
+        await #expect(throws: refusal) { _ = try await engine.previewShown(into: slot) }
+        try await raw.shutDown()
+        try await other.shutDown()
+    }
+
+    /// The slot calls take the turn they are given. While a long export draws, each that does not wait is refused as
+    /// busy and attaches, draws or lets go of nothing: the slot attaches of the core engine and of the effects
+    /// engine, a slot's presents, holding check and detach, and the effects engine's previews into a slot. A present
+    /// into the slot that names no turn waits, and is answered once the export has ended, which the cancel after
+    /// the refusals brings; the slot still holds its layer then. Twenty seconds of 4K frames keep the export
+    /// drawing well past the refusals, and bound how long a refused call that waited instead would hold the test.
+    @Test func aSlotCallThatDoesNotWaitIsRefusedBusyDuringAnExportAndOneThatWaitsIsAnsweredAfterIt() async throws {
+        let folders = Folders.isolated(previewFolders)
+        let raw = try await started(in: folders)
+        let engine = EffectsEngine(engine: raw, host: FakeHost())
+        let slot = try await raw.attachMetalLayerSlot(layer())
+        let (job, ended) = try await drawingExport(of: raw, in: folders, seconds: 20)
+        let waiting = Task { try await slot.present(params: "{}") }
+        let buffer = try pixelBuffer(width: 64, height: 36)
+        let refused: [@MainActor () async throws -> Void] = [
+            { _ = try await raw.attachMetalLayerSlot(layer(), turn: .unlessBusy) },
+            { _ = try await raw.attachPixelBufferSlot(buffer, turn: .unlessBusy) },
+            { _ = try await engine.attachPreviewSlot(layer(), turn: .unlessBusy) },
+            { _ = try await engine.attachPreviewSlot(buffer, turn: .unlessBusy) },
+            { try await slot.present(params: "{}", turn: .unlessBusy) },
+            { _ = try await slot.presentShown(params: "{}", turn: .unlessBusy) },
+            { _ = try await slot.holdsSurface(turn: .unlessBusy) },
+            { try await slot.detach(turn: .unlessBusy) },
+            { try await engine.preview(into: slot, turn: .unlessBusy) },
+            { _ = try await engine.previewShown(into: slot, turn: .unlessBusy) },
+        ]
+        for call in refused {
+            await #expect(throws: busyExporting) { try await call() }
+        }
+        job.cancel()
+        await #expect(throws: CraftError.Cancelled) { try await job.result }
+        await ended.value
+        try await waiting.value
+        #expect(try await slot.holdsSurface(), "a refused call let the slot's layer go")
+        try await raw.shutDown()
+    }
+
+    /// A layer the app lets go of while a slot holds it stays held, the engine keeping a retain of its own: the
+    /// slot still answers held and draws, and only its detach lets the layer go, which nothing holds then.
+    @Test func aLayerTheAppLetsGoOfStaysHeldByItsSlotUntilItsDetach() async throws {
+        let engine = try await started()
+        weak var watched: CAMetalLayer?
+        let slot: PreviewSlot
+        do {
+            let target = layer()
+            watched = target
+            slot = try await engine.attachMetalLayerSlot(target)
+        }
+        #expect(try await slot.holdsSurface(), "the slot let the layer go with the app")
+        #expect(try await slot.presentShown(params: "{}") == .shown)
+        try await slot.detach()
+        #expect(try await slot.holdsSurface() == false)
+        #expect(await eventually { watched == nil }, "the layer is still held once its slot let it go")
+        try await engine.shutDown()
+    }
+
+    /// A slot the app lets go of without a detach detaches itself as it is released, its claim handing the engine the
+    /// detach before any later call: the engine answers its handle not held at once, and the layer it held is
+    /// attached into a new slot, rather than refused naming the old one, and draws there.
+    @Test func aSlotLetGoOfWithoutADetachLeavesNoSlotHeld() async throws {
+        let engine = try await started()
+        let target = layer()
+        var slot: PreviewSlot? = try await engine.attachMetalLayerSlot(target)
+        let handle = try #require(slot?.handle)
+        try await slot?.present(params: "{}")
+        slot = nil
+        #expect(try await engine.holdsPreviewSlot(handle: handle, turn: .inOrder) == false, "the slot is still held")
+        let again = try await engine.attachMetalLayerSlot(target)
+        try await again.present(params: "{}")
+        try await drawsOn(target) { try await again.present(params: "{}") }
+        try await engine.shutDown()
+    }
+
+    /// A layer a slot holds is refused by every other slot as `InvalidParams` naming the slot that holds it, the
+    /// default slot both ways round, and the slot that holds it still draws into it.
+    @Test func aLayerAnotherSlotHoldsIsRefusedNamingThatSlot() async throws {
+        let engine = try await started()
+        let (held, shown) = (layer(), layer())
+        let slot = try await engine.attachMetalLayerSlot(held)
+        let inSlot = heldIn(slot)
+        await #expect(throws: inSlot) { _ = try await engine.attachMetalLayerSlot(held) }
+        await #expect(throws: inSlot) { try await engine.attachMetalLayer(held) }
+        try await engine.attachMetalLayer(shown)
+        await #expect(throws: CraftError.InvalidParams(detail: "the object is attached already, in the default slot")) {
+            _ = try await engine.attachMetalLayerSlot(shown)
+        }
+        try await drawsOn(held) { try await slot.present(params: "{}") }
+        try await engine.shutDown()
+    }
+
+    /// A target's attach of a layer a slot holds is refused before the engine lets go of the target's own layer, so
+    /// the target still holds that layer, and knows it does: naming it again attaches nothing, which shows as the
+    /// present after a resize finding the surface the first attach configured outdated, and the next drawing.
+    @Test func aTargetRefusedALayerASlotHoldsKeepsItsOwnLayerAndKnowsIt() async throws {
+        let engine = try await started()
+        let target = PreviewTarget(engine: engine)
+        let (own, slotted) = (layer(), layer())
+        try await target.attach(own)
+        let slot = try await engine.attachMetalLayerSlot(slotted)
+        await #expect(throws: heldIn(slot)) { try await target.attach(slotted) }
+        withExtendedLifetime(slot) {}
+        try await drawsOn(own) {
+            try await target.attach(own)
+            try await engine.present(params: "{}")
+        }
+        try await engine.shutDown()
+    }
+
+    /// The GPU given up and asked for again lets every slot go: a layer's slot and a buffer's both answer not held,
+    /// and their presents no device while the GPU is away, the engine asking for a device before a surface, and no
+    /// surface once it is back; a slot attach while the GPU is away is refused for want of a device; and the layer
+    /// and the buffer attached again into new slots each draw.
+    @Test func afterTheGpuIsGivenUpAndBackBothSlotsAnswerNotHeldAndANewAttachOfEachDraws() async throws {
+        let engine = try await started()
+        let (target, buffer) = (layer(), try pixelBuffer(width: 64, height: 36))
+        let frame = try await engine.frame(params: #"{"transparent":true}"#, format: .bgra8Premultiplied)
+        let slots = [try await engine.attachMetalLayerSlot(target), try await engine.attachPixelBufferSlot(buffer)]
+        for slot in slots { try await slot.present(params: "{}") }
+        try await engine.suspendGpu()
+        let away = await #expect(throws: noDevice) { _ = try await engine.attachMetalLayerSlot(layer()) }
+        #expect(away?.gpuRefusal == .noDevice)
+        for (refusal, back) in [(noDevice, false), (noSurface, true)] {
+            if back { #expect(try await engine.resumeGpu() == nil, "the simulator's device is back") }
+            for slot in slots {
+                #expect(try await slot.holdsSurface() == false)
+                await #expect(throws: refusal) { try await slot.present(params: "{}") }
+            }
+        }
+        let again = (try await engine.attachMetalLayerSlot(target), try await engine.attachPixelBufferSlot(buffer))
+        try await again.0.present(params: "{}")
+        try await drawsOn(target) { try await again.0.present(params: "{}") }
+        fill(buffer, with: 9)
+        try await again.1.present(params: "{}")
+        #expect(bytes(of: buffer) == [UInt8](frame.data), "the buffer attached again holds no new frame")
+        try await engine.shutDown()
+    }
+
+    /// A slot attach whose task is cancelled while it runs leaves no slot without an owner: the claim the attach made
+    /// holds the slot from the moment the engine fills it, whatever the call does, so once the cancelled task and
+    /// what it answered are let go, the layer is free, and attaches into a new slot and draws there.
+    @Test func aCancelledSlotAttachLeavesNoSlotWithoutAnOwner() async throws {
+        let engine = try await started()
+        let target = layer()
+        weak var answered: PreviewSlot?
+        do {
+            let attach = Task { try await engine.attachMetalLayerSlot(target) }
+            attach.cancel()
+            answered = try? await attach.value
+        }
+        #expect(await eventually { answered == nil }, "the cancelled attach's slot is still kept")
+        let again = try await engine.attachMetalLayerSlot(target)
+        try await drawsOn(target) { try await again.present(params: "{}") }
+        try await engine.shutDown()
+    }
+
+    /// The slot attaches trust the class of the object the address names, as the default ones do, so each takes a
+    /// `CAMetalLayer` or a `CVPixelBuffer` and nothing wider, beside its turn, and answers the slot.
+    @Test func theSlotAttachesTakeALayerAndABufferAndNothingWider() {
+        typealias Attach<Object> =
+            @Sendable (Engine) ->
+            @MainActor @Sendable (Object, PreviewTurn) async throws
+            -> PreviewSlot
+        #expect(type(of: Engine.attachMetalLayerSlot) == Attach<CAMetalLayer>.self)
+        #expect(type(of: Engine.attachPixelBufferSlot) == Attach<CVPixelBuffer>.self)
     }
 }
