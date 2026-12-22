@@ -200,7 +200,7 @@ fn build(root: &Path) -> Result<(PathBuf, bool), String> {
     // The turn is taken before the framework is read, so a join a stopped run left half swapped is put back
     // before it is compared.
     let joined = crate::swift_bindings::write_headers(&folders).and_then(|()| {
-        let turn = Turn::take(root, &|line| println!("xcframework: {line}"))?;
+        let turn = Turn::take(root, &|line| crate::say("xcframework", line))?;
         if holds_already(&framework, &libraries) { Ok(false) } else { join(Path::new("xcodebuild"), &turn, &framework_path, &libraries).map(|()| true) }
     });
     let _ = fs::remove_dir_all(&headers);
@@ -445,7 +445,7 @@ mkdir "$out" && cp "$library" "$out/library"
         root.write("next/lib.a", "next");
         let framework = Path::new("ios/sdk/Frameworks/Lib.xcframework");
         let joined = |library: &str| {
-            let turn = Turn::take(&root.0, &|_| {}).unwrap();
+            let turn = Turn::take(&root.0, &|_| Ok(())).unwrap();
             join(&root.0.join("xcodebuild"), &turn, framework, &[(root.0.join(library), root.0.join("headers"))])
         };
         assert!(joined("stopped/lib.a").is_err(), "the stopped run's join fails");

@@ -28,5 +28,5 @@ mod witness;
 pub use command::{guarded_output_of, output_of};
 pub use group::{Group, Killed};
 pub use poll::poll_until;
-pub use rerun::{RerunError, rerun, rerun_refusing};
+pub use rerun::{RerunError, rerun, rerun_command, rerun_refusing};
 pub use witness::Witness;
