@@ -3,9 +3,10 @@
 //! applied, in one undo step, and a file that does not import, a control the instance lacks or one the
 //! file cannot stand in for is refused in the words the open refuses it in, with the project left as it
 //! was. An instance that has gone is refused as not found, in the engine's words, however it went and
-//! whatever file the call names. A control named so that it reads as a batch reference is set as well,
-//! by the number the rehearsal resolved; every set that lands is checked against the replacement file's
-//! own name, so a set that kept the template's footage could not pass.
+//! whatever file the call names, while a `file.open` the engine refuses ends no instance. A control
+//! named so that it reads as a batch reference is set as well, by the number the rehearsal resolved;
+//! every set that lands is checked against the replacement file's own name, so a set that kept the
+//! template's footage could not pass.
 
 use super::{REPLACEMENT, make, make_media, opened, sam, template_params};
 use crate::common::Scratch;
@@ -33,12 +34,16 @@ fn controls(app: &mut EffectCraftApp, opened: &Value) -> Result<Value, CraftErro
     exec(app, "essential.instance", json!({"instance": opened["instance"]})).map(|answer| answer.get("controls").cloned().unwrap_or_default())
 }
 
+/// The value the instance's control `name` holds, as `essential.instance` reads it back.
+fn value(app: &mut EffectCraftApp, opened: &Value, name: &str) -> Result<Option<Value>, CraftError> {
+    let controls = controls(app, opened)?;
+    Ok(controls.as_array().into_iter().flatten().find(|control| control["name"] == name).map(|control| control["value"].clone()))
+}
+
 /// The item the instance's media control `name` shows, which `essential.instance` reads back as the number
 /// the control holds.
 fn shown(app: &mut EffectCraftApp, opened: &Value, name: &str) -> Result<Option<f64>, CraftError> {
-    let controls = controls(app, opened)?;
-    let control = controls.as_array().into_iter().flatten().find(|control| control["name"] == name);
-    Ok(control.and_then(|control| control["value"].as_f64()))
+    Ok(value(app, opened, name)?.and_then(|value| value.as_f64()))
 }
 
 /// The name of the item the instance's media control `name` shows: the number read from the controls
@@ -301,6 +306,43 @@ fn a_set_media_of_an_instance_that_has_gone_is_not_found_in_the_engines_words() 
         }
     }
     assert!(otherwise.is_empty(), "answered otherwise than as the gone instance:\n{}", otherwise.join("\n"));
+}
+
+/// A `file.open` the engine refuses replaces nothing, through the method table's `open` and through `exec`:
+/// a file that is not there, one that holds no text, one whose text is no project, a folder and a file
+/// outside the container. After each refusal the project, its history and the instance's controls are as
+/// they were, and the identity the open answered still names the instance: `essential.set` sets its Name
+/// and `template.setMedia` its Photo. An open the engine takes, of a project file, replaces the project,
+/// and the same identity has then gone, so the checks tell a refused open from a replacement.
+#[test]
+fn a_refused_open_leaves_a_live_instance_live() {
+    let scratch = Scratch::new().expect("a scratch folder");
+    let (template, photo) = make(&scratch, (96, 64), 1.0, "Arial").expect("the template is made");
+    let files = Unshowable::make(&scratch).expect("the files are made");
+    let by_open = |app: &mut EffectCraftApp, path: &Path| app.request("open", json!({"path": path.display().to_string()}));
+    let by_exec = |app: &mut EffectCraftApp, path: &Path| exec(app, "file.open", json!({"path": path.display().to_string()}));
+    let doors: [(&str, &dyn Fn(&mut EffectCraftApp, &Path) -> Result<Value, CraftError>); 2] = [("open", &by_open), ("exec", &by_exec)];
+    for (door, open) in doors {
+        for file in [&files.missing, &files.sound, &files.text, &files.folder, &files.outside] {
+            let case = format!("{door}, {}", file.display());
+            let (mut app, opened) = opened(&scratch, &template).expect("the template opens");
+            let before = state(&mut app, &opened).expect("the state reads");
+            let refused = open(&mut app, file).expect_err(&case);
+            let by_the_engine =
+                matches!(&refused, CraftError::Io { .. }) || matches!(&refused, CraftError::CommandFailed { command, .. } if command == "file.open");
+            assert!(by_the_engine, "{case}: refused as the engine refuses the file: {refused:?}");
+            assert_eq!(state(&mut app, &opened).ok(), Some(before), "{case}: the refused open changed nothing");
+            exec(&mut app, "essential.set", json!({"instance": opened["instance"], "control": "Name", "value": "Sam"})).expect(&case);
+            assert_eq!(value(&mut app, &opened, "Name").expect("the controls read"), Some(json!("Sam")), "{case}: the Name control is set");
+            let answer = set_media(&mut app, &opened, "Photo", &photo).expect(&case);
+            assert_shows_replacement(&mut app, &opened, "Photo", &answer).expect("the controls read");
+        }
+        let (mut app, opened) = opened(&scratch, &template).expect("the template opens");
+        open(&mut app, &files.project).expect("a project file opens");
+        let identity = opened["instance"].as_u64().expect("the open answered an identity");
+        let gone = CraftError::not_found(EngineError::InstanceGone(identity.to_string()).to_string());
+        assert_eq!(set_media(&mut app, &opened, "Photo", &photo), Err(gone), "{door}: an open the engine takes ends the instance");
+    }
 }
 
 /// A template none of whose controls an instance can set, its one control a comment, gets no identity
