@@ -18,6 +18,8 @@ craftbridge-effects.workspace = true
 craftbridge-process.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+# The conformance corpus is TOML: its item references are listed from it (`corpus-references`).
+toml.workspace = true
 
 [lints]
 workspace = true

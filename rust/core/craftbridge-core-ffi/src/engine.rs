@@ -9,7 +9,7 @@ use crate::native_reply::NativeReply;
 use crate::progress::ProgressListener;
 use crate::recovery::Recovery;
 use crate::tasks::TaskListener;
-use craftbridge_core::{Answer, Attaching};
+use craftbridge_core::{Answer, Attaching, Receipt};
 use serde_json::Value;
 use std::sync::Arc;
 
@@ -46,8 +46,8 @@ pub(crate) type AttachInto<T> = fn(&craftbridge_core::Engine, Attaching, Preview
 pub(crate) const DEFAULT_SLOT: AttachInto<()> = craftbridge_core::Engine::send_attach_preview_of;
 
 /// A new slot beside the default slot, which only the calls naming its handle reach: its attach answers the
-/// slot's [`PreviewHandle`].
-pub(crate) const NEW_SLOT: AttachInto<PreviewHandle> = craftbridge_core::Engine::send_attach_preview_slot_of;
+/// slot's [`Receipt`], held, which the caller's [`crate::SlotClaim`] keeps.
+pub(crate) const NEW_SLOT: AttachInto<Receipt> = craftbridge_core::Engine::send_attach_preview_slot_receipt_of;
 
 /// A handle to one engine. Every call but `recovery` is `async`, and every call throws [`CraftError`].
 /// A call reaches the engine as it is first polled, which the foreign caller does as it makes the call,

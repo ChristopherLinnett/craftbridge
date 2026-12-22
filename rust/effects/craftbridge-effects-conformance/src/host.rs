@@ -162,7 +162,7 @@ fn make(app: &mut EffectCraftApp, call: &Call, before: &str, stdin: &str, contai
 /// malformed one before any step runs. What a pointer names is carried only as a [`reference`], sent as an
 /// integer. A failure is the runner's, never the plug-in's: the plug-in answered what it answered, and the corpus
 /// named a value it does not hold, or one that is no reference, which the plug-in is never sent.
-fn taking(method: &str, mut params: Value, from_answer: &BTreeMap<String, String>, before: &str) -> Result<Value, String> {
+pub(crate) fn taking(method: &str, mut params: Value, from_answer: &BTreeMap<String, String>, before: &str) -> Result<Value, String> {
     if from_answer.is_empty() {
         return Ok(params);
     }
