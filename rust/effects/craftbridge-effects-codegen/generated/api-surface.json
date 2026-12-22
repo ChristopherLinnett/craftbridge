@@ -11130,7 +11130,7 @@
           "doc": "layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or toggle appends)",
           "name": "layers",
           "required": true,
-          "type": "json"
+          "type": "refList"
         },
         {
           "doc": "add?",
@@ -11297,7 +11297,7 @@
           "doc": "mask: index|uid|@uid|name",
           "name": "mask",
           "required": true,
-          "type": "json"
+          "type": "ref"
         },
         {
           "doc": "mode?",
@@ -13322,7 +13322,7 @@
           "doc": "effect?: uid|@uid",
           "name": "effect",
           "required": false,
-          "type": "json"
+          "type": "ref"
         }
       ],
       "label": "Clear Liquify Mesh",
@@ -13346,7 +13346,7 @@
           "doc": "effect?: uid|@uid",
           "name": "effect",
           "required": false,
-          "type": "json"
+          "type": "ref"
         },
         {
           "doc": "tool?: warp|turbulence|twirlClockwise|twirlCounterclockwise|pucker|bloat|shiftPixels|reflection|clone|reconstruction|freeze|thaw",
@@ -16115,7 +16115,7 @@
           "doc": "items?: [id|name] (default: selected)",
           "name": "items",
           "required": false,
-          "type": "json"
+          "type": "refList"
         }
       ],
       "label": "Delete Project Items",
@@ -16144,7 +16144,7 @@
           "doc": "items?: [id|name] (default: selected)",
           "name": "items",
           "required": false,
-          "type": "json"
+          "type": "refList"
         }
       ],
       "label": "Duplicate Project Items",
@@ -16162,7 +16162,7 @@
           "doc": "items?: [id|name] (default: selected)",
           "name": "items",
           "required": false,
-          "type": "json"
+          "type": "refList"
         },
         {
           "doc": "folder: id|name|null (root)",
@@ -16198,7 +16198,7 @@
           "doc": "items?: [id|name] (moved into it)",
           "name": "items",
           "required": false,
-          "type": "json"
+          "type": "refList"
         }
       ],
       "label": "New Folder",
@@ -16240,7 +16240,7 @@
           "doc": "items: [id|name]",
           "name": "items",
           "required": true,
-          "type": "json"
+          "type": "refList"
         },
         {
           "doc": "add?",
@@ -16341,7 +16341,7 @@
           "doc": "items?: [id|name] (default: selected)",
           "name": "items",
           "required": false,
-          "type": "json"
+          "type": "refList"
         }
       ],
       "label": "Project Item Usage",

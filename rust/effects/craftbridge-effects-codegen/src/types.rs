@@ -28,6 +28,8 @@ pub(crate) enum KeyType {
     Color,
     /// An item by id, by name or by index.
     Ref,
+    /// A list of items, each named as a [`Self::Ref`] names one: `[id|name|#n]`.
+    RefList,
     /// Anything the rules do not type: the value passes through as it is.
     Json,
 }
@@ -44,14 +46,15 @@ impl KeyType {
             Self::Vec3 => "vec3",
             Self::Color => "color",
             Self::Ref => "ref",
+            Self::RefList => "refList",
             Self::Json => "json",
         }
     }
 
     /// Every type, an `enum` with no words of its own: what [`Self::named`] reads a name back against, so
     /// each name is spelt once, in [`Self::name`], and what the facade model lists the SDK's types over.
-    pub(crate) const EVERY: [KeyType; 9] =
-        [Self::Bool, Self::Number, Self::Str, Self::Enum(Vec::new()), Self::Vec2, Self::Vec3, Self::Color, Self::Ref, Self::Json];
+    pub(crate) const EVERY: [KeyType; 10] =
+        [Self::Bool, Self::Number, Self::Str, Self::Enum(Vec::new()), Self::Vec2, Self::Vec3, Self::Color, Self::Ref, Self::RefList, Self::Json];
 
     /// The type a surface file names `name`, with `values` for its words when it gives any: [`Self::name`]
     /// read back. A name no type bears, words beside any type but an `enum`, or an `enum` without its
@@ -77,8 +80,10 @@ const NUMBER_WORDS: &[&str] = &["number", "integer", "int", "float", "n"];
 /// Units whose mention, bare or in parentheses, says a value is a number.
 const UNITS: &[&str] = &["s", "ms", "px", "fps", "mm", "%", "\u{b0}", "deg"];
 
-/// What a reference to an item is written as; two or more of them, alternatives, make a `Ref`.
-const REF_WORDS: &[&str] = &["id", "uid", "name", "index", "#n"];
+/// What a reference to an item is written as: its id or uid, its name, its index or place (`#n`), or its id
+/// alone, an `@` and the id (`@id`, `@uid`). Two or more of them, alternatives, make a `Ref`, and the same in
+/// brackets a `RefList`.
+const REF_WORDS: &[&str] = &["id", "uid", "name", "index", "#n", "@id", "@uid"];
 
 /// JSON's literals: `bool|null` lists a boolean and a null, not two words.
 const LITERALS: &[&str] = &["null", "true", "false"];
@@ -151,10 +156,15 @@ fn type_value(value: &str) -> KeyType {
         [word] => type_word(word),
         // Two or more words, since `alternation` gives at least one: a reference when each names an item,
         // an enum when each is a value.
-        many if many.iter().all(|item| REF_WORDS.contains(item)) => KeyType::Ref,
+        many if names_an_item(many) => KeyType::Ref,
         many if many.iter().all(|item| is_enum_value(item)) => KeyType::Enum(many.iter().map(|item| (*item).to_string()).collect()),
         _ => KeyType::Json,
     }
+}
+
+/// Whether the words of an alternation are two or more ways to name one item, and nothing else.
+fn names_an_item(items: &[&str]) -> bool {
+    items.len() > 1 && items.iter().all(|item| REF_WORDS.contains(item))
 }
 
 /// The type a value written as one word says: a type's name, a number word or a unit.
@@ -173,7 +183,7 @@ fn type_parenthesis(value: &str) -> KeyType {
     if is_closed(after) && (UNITS.contains(&inner) || is_numeric_range(inner)) { KeyType::Number } else { KeyType::Json }
 }
 
-/// `[x,y]`, `[x,y,z]` and `[r,g,b]|#hex`.
+/// `[x,y]`, `[x,y,z]`, `[r,g,b]|#hex` and a list of references, `[id|name|#n]`.
 fn type_bracket(value: &str) -> KeyType {
     let Some((inner, after)) = group(value, '[', ']') else { return KeyType::Json };
     match letters(inner).as_str() {
@@ -183,6 +193,9 @@ fn type_bracket(value: &str) -> KeyType {
             Some(tail) if is_closed(tail) => KeyType::Color,
             _ => KeyType::Json,
         },
+        // Each item names an item as a key of one reference does, and the brackets hold nothing else: a
+        // list that also takes `null`, or one the prose writes another way (`[id|name, …]`), says more.
+        words if is_closed(after) && alternation(words).is_some_and(|(items, rest)| rest.is_empty() && names_an_item(&items)) => KeyType::RefList,
         _ => KeyType::Json,
     }
 }
@@ -197,8 +210,10 @@ fn after_bar(text: &str) -> Option<&str> {
     text.trim_start().strip_prefix('|').map(str::trim_start)
 }
 
+/// A letter of a word the prose writes: `#` and `@` start the words of a place (`#n`), of an id alone (`@id`)
+/// and of a colour (`#hex`).
 fn is_word_char(letter: char) -> bool {
-    letter.is_ascii_alphanumeric() || letter == '_' || letter == '#'
+    letter.is_ascii_alphanumeric() || matches!(letter, '_' | '#' | '@')
 }
 
 /// A word an enum may list: a name made of letters, digits and underscores that starts with a letter, and
@@ -207,7 +222,7 @@ fn is_word_char(letter: char) -> bool {
 fn is_enum_value(item: &str) -> bool {
     let not_values = [NUMBER_WORDS, UNITS, REF_WORDS, LITERALS, STAND_INS];
     item.starts_with(|letter: char| letter.is_ascii_alphabetic())
-        && !item.contains('#')
+        && item.chars().all(|letter| letter.is_ascii_alphanumeric() || letter == '_')
         && !TYPE_WORDS.iter().any(|(name, _)| *name == item)
         && !not_values.iter().any(|words| words.contains(&item))
 }
@@ -273,9 +288,19 @@ fn split_where(text: &str, keep: fn(char) -> bool) -> (&str, &str) {
     text.split_at_checked(end).unwrap_or(("", text))
 }
 
+/// Test-only: one of the schemas the plan holds (`plan/contracts/<file>`), which the files the codegen writes
+/// are held to.
+#[cfg(test)]
+pub(crate) fn plan_schema(file: &str) -> serde_json::Value {
+    let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../plan/contracts").join(file);
+    serde_json::from_str(&std::fs::read_to_string(&path).unwrap_or_else(|error| panic!("{}: {error}", path.display())))
+        .unwrap_or_else(|error| panic!("{}: {error}", path.display()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::Value;
 
     fn typed(piece: &str) -> KeyType {
         let key: String = piece.chars().take_while(|letter| letter.is_ascii_alphanumeric() || *letter == '_').collect();
@@ -379,10 +404,30 @@ mod tests {
         assert_eq!(typed("effect?: index|uid|name"), KeyType::Ref);
         assert_eq!(typed("pin: uid | name"), KeyType::Ref);
         assert_eq!(typed("layer: id|name|#n"), KeyType::Ref);
+        assert_eq!(typed("layer: id|@id|name|#n"), KeyType::Ref, "an `@` and the id is a way to name an item");
+        assert_eq!(typed("mask: index|uid|@uid|name"), KeyType::Ref);
+        assert_eq!(typed("effect?: uid|@uid"), KeyType::Ref);
         assert_eq!(typed("layer: id"), KeyType::Json);
-        assert_eq!(typed("layers: [id|name|#n]"), KeyType::Json);
+        assert_eq!(typed("layer: @id"), KeyType::Json);
         assert_eq!(typed("parent: layer|null"), KeyType::Json);
         assert_eq!(typed("layer: id|name|null"), KeyType::Json);
+    }
+
+    #[test]
+    fn a_list_of_references_is_two_or_more_ways_to_name_an_item_in_brackets() {
+        assert_eq!(typed("layers: [id|name|#n]"), KeyType::RefList);
+        assert_eq!(typed("layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or toggle appends)"), KeyType::RefList);
+        assert_eq!(typed("items?: [id|name] (default: selected)"), KeyType::RefList);
+        assert_eq!(typed("items: [ id | name ]"), KeyType::RefList);
+        assert_eq!(typed("layers: [id]"), KeyType::Json, "one way to name an item names no reference, in brackets or out");
+        assert_eq!(typed("layers: [id|name|null]"), KeyType::Json, "an item that may be null");
+        assert_eq!(typed("layers: [id|name]|null"), KeyType::Json, "a list that may be null");
+        assert_eq!(typed("layers: [id|name] | id|name"), KeyType::Json, "a list or one reference");
+        assert_eq!(typed("comps?: [id|name, \u{2026}] (one item each)"), KeyType::Json, "a list the prose writes another way");
+        assert_eq!(typed("layers: [id|name] (or a name)"), KeyType::Json, "a note that offers another value");
+        assert_eq!(typed("modes: [on|off]"), KeyType::Json, "a list of values is no list of references");
+        assert_eq!(typed("layers: [[id|name]]"), KeyType::Json);
+        assert_eq!(typed("layers: [id|name"), KeyType::Json, "a bracket never closed");
     }
 
     #[test]
@@ -414,6 +459,8 @@ mod tests {
         assert_eq!(typed("resolution?: full|half|third|quarter|scale"), KeyType::Json);
         assert_eq!(typed("startTimecode?: timecode|frame (Override Start)"), KeyType::Json);
         assert_eq!(typed("mode?: auto|frames"), words(&["auto", "frames"]), "a word is matched whole");
+        assert_eq!(typed("mode?: auto|@id"), KeyType::Json, "the id form names an item");
+        assert_eq!(typed("mode?: on|off@2"), KeyType::Json, "an `@` in a word makes no value, as a `#` does not");
     }
 
     #[test]
@@ -453,10 +500,32 @@ mod tests {
         assert_eq!(KeyType::named("bool", Some(&words)), Err("only an `enum` has words, but its type is `bool`".to_string()));
     }
 
+    /// The `enum` of every property named `type` in `node` and below: in the plan's schemas, the key types a
+    /// key of the surface or a parameter of the model may name.
+    fn type_lists(node: &Value) -> Vec<Vec<&str>> {
+        let own = node.get("properties").and_then(|properties| properties.get("type")).and_then(|kind| kind.get("enum")).and_then(Value::as_array);
+        let mut lists: Vec<Vec<&str>> = own.into_iter().map(|words| words.iter().filter_map(Value::as_str).collect()).collect();
+        let below: Vec<&Value> = match node {
+            Value::Object(object) => object.values().collect(),
+            Value::Array(items) => items.iter().collect(),
+            _ => Vec::new(),
+        };
+        lists.extend(below.into_iter().flat_map(type_lists));
+        lists
+    }
+
     #[test]
-    fn every_type_has_the_name_the_schema_gives_it() {
-        // `EVERY` is what a name is read back against, so it is what must hold every name the schema gives.
+    fn every_type_has_the_name_each_schema_gives_it() {
+        // `EVERY` is what a name is read back against, so it is what must hold every name each schema gives,
+        // in the schema's order, wherever the schema lists the key types.
         let names: Vec<&str> = KeyType::EVERY.iter().map(KeyType::name).collect();
-        assert_eq!(names, ["bool", "number", "string", "enum", "vec2", "vec3", "color", "ref", "json"]);
+        for file in ["api-surface.schema.json", "facade-model.schema.json"] {
+            let schema = plan_schema(file);
+            let lists = type_lists(&schema);
+            assert!(!lists.is_empty(), "{file} lists no key type");
+            for list in lists {
+                assert_eq!(list, names, "{file}");
+            }
+        }
     }
 }

@@ -410,9 +410,10 @@ fn lower_initial(part: &str) -> String {
 /// The type a key of `key_type` is passed as where the SDK defines that type itself, under the one name
 /// every language it ships gives it — `Vec2`, `Vec3`, `CraftColor`, `ItemReference`, `JSONValue`, which
 /// the transport or the bindings already name alike in Swift and in Kotlin — or `None` for a key passed as
-/// a type of the language's own, a boolean, a number or a string, or as the enum type the facade names
-/// for an enum key ([`Param::enum_name`]). The facade model writes these names, so a facade generated in
-/// another language passes each key as the type Swift and Kotlin pass it as, with no table of its own.
+/// a type of the language's own, a boolean, a number or a string, as the language's own list of the type a
+/// `ref` key is passed as, for a `refList`, or as the enum type the facade names for an enum key
+/// ([`Param::enum_name`]). The facade model writes these names, so a facade generated in another language
+/// passes each key as the type Swift and Kotlin pass it as, with no table of its own.
 pub(crate) fn sdk_type(key_type: &KeyType) -> Option<&'static str> {
     match key_type {
         KeyType::Vec2 => Some("Vec2"),
@@ -420,7 +421,7 @@ pub(crate) fn sdk_type(key_type: &KeyType) -> Option<&'static str> {
         KeyType::Color => Some("CraftColor"),
         KeyType::Ref => Some("ItemReference"),
         KeyType::Json => Some("JSONValue"),
-        KeyType::Bool | KeyType::Number | KeyType::Str | KeyType::Enum(_) => None,
+        KeyType::Bool | KeyType::Number | KeyType::Str | KeyType::Enum(_) | KeyType::RefList => None,
     }
 }
 
@@ -652,14 +653,16 @@ pub(crate) const REFERENCE_FORMS: [ReferenceForm; 4] = [
 
 /// The type a key is passed as, in whichever language asks: the SDK's own type where it defines one
 /// ([`sdk_type`]), an enum key's own type, whose name is the same in both, and otherwise the language's
-/// boolean, number or string. Swift and Kotlin spell the number `Double` and the string `String` alike,
-/// so the boolean's word alone is the argument.
-pub(crate) fn type_name(param: &Param, bool_name: &str) -> String {
+/// boolean, number or string, or its list of the SDK's reference type. Swift and Kotlin spell the number
+/// `Double` and the string `String` alike, so the boolean's word and how a list of one type is written
+/// (`list_of`) are the arguments.
+pub(crate) fn type_name(param: &Param, bool_name: &str, list_of: fn(&str) -> String) -> String {
     match &param.key_type {
         KeyType::Bool => bool_name.to_string(),
         KeyType::Number => "Double".to_string(),
         KeyType::Str => "String".to_string(),
         KeyType::Enum(_) => param.enum_name.clone().unwrap_or_else(|| "String".to_string()),
+        KeyType::RefList => list_of(sdk_type(&KeyType::Ref).unwrap_or_default()),
         shared @ (KeyType::Vec2 | KeyType::Vec3 | KeyType::Color | KeyType::Ref | KeyType::Json) => sdk_type(shared).unwrap_or_default().to_string(),
     }
 }
@@ -686,20 +689,24 @@ pub(crate) fn plan_emitted(render: fn(&[Namespace]) -> Vec<(String, String)>, co
 
 /// Test-only: a facade refuses an enum key whose type name would take a name the facade itself writes
 /// by hand, and the names it weighs (`named_types`) hold every type its table (`type_name`) can hand
-/// back. The refused names and the refusals come from this module's planning, so the proof runs once
-/// and each emitter's test calls it through its own checks, then adds the names only its own language
-/// writes.
+/// back, each type a list is written with among them. The refused names and the refusals come from this
+/// module's planning, so the proof runs once and each emitter's test calls it through its own checks,
+/// then adds the names only its own language writes.
 #[cfg(test)]
 pub(crate) fn assert_facade_names_are_refused(check: fn(&[Namespace]) -> Result<(), String>, named_types: &[&str], type_name: fn(&Param) -> String) {
     use crate::model::Key;
-    for key_type in [KeyType::Bool, KeyType::Number, KeyType::Str, KeyType::Vec2, KeyType::Vec3, KeyType::Color, KeyType::Ref, KeyType::Json] {
+    // An enum key's type is the one the facade names for it, which `check` weighs.
+    for key_type in KeyType::EVERY.into_iter().filter(|key_type| !matches!(key_type, KeyType::Enum(_))) {
         let param = plan(&[Command::of("a.b", "B", vec![Key::of("k", false, key_type)])])
             .unwrap()
             .pop()
             .and_then(|namespace| namespace.methods.into_iter().next())
             .and_then(|method| method.params.into_iter().next())
             .unwrap();
-        assert!(named_types.contains(&type_name(&param).as_str()), "{} is named by the facade but not weighed", type_name(&param));
+        let written = type_name(&param);
+        for name in written.split(|letter: char| !letter.is_ascii_alphanumeric()).filter(|name| !name.is_empty()) {
+            assert!(named_types.contains(&name), "{name}, of {written}, is named by the facade but not weighed");
+        }
     }
     let kind = KeyType::Enum(vec!["layer".to_string(), "comp".to_string()]);
     let error = refusal(check, &[Command::of("effect.item", "Item", vec![Key::of("reference", false, kind.clone())])]);

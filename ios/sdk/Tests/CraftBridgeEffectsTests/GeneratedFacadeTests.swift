@@ -63,6 +63,13 @@ import Testing
         #expect(await requests.all.first?.params == expected)
     }
 
+    @Test func aListOfReferencesIsSentAsAJSONArrayInItsOrder() async throws {
+        let requests = Requests()
+        _ = try await engine(recording: requests).layer.select(layers: [.name("Title"), .number(3), "#2"])
+        let expected: JSONValue = ["command": "layer.select", "params": ["layers": ["Title", 3, "#2"]]]
+        #expect(await requests.all.first?.params == expected)
+    }
+
     @Test func aReservedWordIsAKeyAllTheSame() async throws {
         let requests = Requests()
         _ = try await engine(recording: requests).footage.overlayEdit(in: 2)

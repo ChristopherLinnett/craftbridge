@@ -29,7 +29,7 @@
               "properties": {
                 "name": { "type": "string" },
                 "required": { "type": "boolean" },
-                "type": { "enum": ["bool", "number", "string", "enum", "vec2", "vec3", "color", "ref", "json"] },
+                "type": { "enum": ["bool", "number", "string", "enum", "vec2", "vec3", "color", "ref", "refList", "json"] },
                 "values": { "type": "array", "items": { "type": "string" } },
                 "doc": { "type": "string" },
                 "aliases": { "type": "array", "items": { "type": "object", "required": ["name", "of"], "properties": { "name": { "type": "string" }, "of": { "type": "string" } } } }
@@ -70,7 +70,7 @@
               "properties": {
                 "name": { "type": "string" },
                 "required": { "type": "boolean" },
-                "type": { "enum": ["bool", "number", "string", "enum", "vec2", "vec3", "color", "ref", "json"] },
+                "type": { "enum": ["bool", "number", "string", "enum", "vec2", "vec3", "color", "ref", "refList", "json"] },
                 "values": { "type": "array", "items": { "type": "string" } },
                 "doc": { "type": "string" },
                 "aliases": { "type": "array", "items": { "type": "object", "required": ["name", "of"], "properties": { "name": { "type": "string" }, "of": { "type": "string" } } } }

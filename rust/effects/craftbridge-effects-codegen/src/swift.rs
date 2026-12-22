@@ -10,8 +10,10 @@
 //! Grouping, naming, ordering and the documentation's sentences come from [`crate::facade`]; only how
 //! Swift spells and lays them out is here. The emitted code names `EffectsEngine`, `JSONValue`, `Vec2`,
 //! `Vec3`, `CraftColor` and `ItemReference`, which the hand-written Swift sources define, and the internal
-//! `EffectsEngine.command` they call through. It meets every Swift rule written code does, which the gate's
-//! Swift stages read it for: no force unwrap, `try!` or `fatalError`, so a call that fails throws.
+//! `EffectsEngine.command` they call through; a list of references, `[ItemReference]`, is sent through the
+//! `jsonValue` the core gives an array of values it can send. It meets every Swift rule written code does,
+//! which the gate's Swift stages read it for: no force unwrap, `try!` or `fatalError`, so a call that fails
+//! throws.
 
 use crate::facade::{
     Dialect, ENGINE, EXTRA, EXTRA_DOC, EnumType, FROM_WORD_DOC, Method, Namespace, Param, RETURNS_DOC, STEP_TYPE, THROWS_DOC, WORD_DOC, first_clash,
@@ -303,9 +305,11 @@ fn binding(dialect: &dyn Dialect, param: &Param) -> (String, String) {
     if label.starts_with('`') { (label, format!("{}Value", param.name)) } else { (label.clone(), label) }
 }
 
-/// The Swift type a key is passed as: the shared table, with Swift's word for a boolean.
+/// The Swift type a key is passed as: the shared table, with Swift's word for a boolean and its array of a
+/// type. The array's brackets name the standard library's `Array` whatever a nested type is called, so no
+/// name of [`NAMED_TYPES`] stands for it.
 fn type_name(param: &Param) -> String {
-    crate::facade::type_name(param, "Bool")
+    crate::facade::type_name(param, "Bool", |element| format!("[{element}]"))
 }
 
 /// `text` between the quotes of a Swift string literal. Swift spells a control character `\u{...}`;
@@ -381,6 +385,18 @@ mod tests {
     }
 
     #[test]
+    fn a_list_of_references_is_taken_as_an_array_and_sent_through_its_json_value() {
+        let keys = vec![Key::of("layers", true, KeyType::RefList), Key::of("items", false, KeyType::RefList)];
+        let text = text_of(&[Command::of("layer.select", "Select.", keys)], "LayerCommands.swift");
+        assert!(text.contains("        layers: [ItemReference],\n        items: [ItemReference]? = nil,\n"), "{text}");
+        assert_eq!(
+            text.matches("                \"layers\": layers.jsonValue,\n                \"items\": items?.jsonValue,\n").count(),
+            2,
+            "the call and the step: {text}"
+        );
+    }
+
+    #[test]
     fn a_method_without_keys_takes_only_extra() {
         let text = text_of(&[Command::of("time.forward10", "Forward", vec![])], "TimeCommands.swift");
         assert!(text.contains("    /// - Parameter extra: Keys"), "{text}");
@@ -399,6 +415,7 @@ mod tests {
             ("g", KeyType::Ref, "ItemReference"),
             ("h", KeyType::Json, "JSONValue"),
             ("i", KeyType::Enum(vec!["x".to_string(), "y".to_string()]), "RunI"),
+            ("j", KeyType::RefList, "[ItemReference]"),
         ];
         let text =
             text_of(&[Command::of("n.run", "Run", keys.iter().map(|(name, key_type, _)| Key::of(name, false, key_type.clone())).collect())], "NCommands.swift");

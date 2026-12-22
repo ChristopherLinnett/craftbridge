@@ -3791,7 +3791,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | yes | layers: [id\|@id\|name\|#n] (kept in this order: the selection is ordered, and add or toggle appends) |
+| `layers` | `refList` | yes | layers: [id\|@id\|name\|#n] (kept in this order: the selection is ordered, and add or toggle appends) |
 | `add` | `json` | no | add? |
 | `toggle` | `json` | no | toggle? |
 
@@ -3852,7 +3852,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `layer` | `json` | no | layer? |
-| `mask` | `json` | yes | mask: index\|uid\|@uid\|name |
+| `mask` | `ref` | yes | mask: index\|uid\|@uid\|name |
 | `mode` | `json` | no | mode? |
 | `inverted` | `json` | no | inverted? |
 
@@ -4477,7 +4477,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `layer` | `json` | no | layer? |
-| `effect` | `json` | no | effect?: uid\|@uid |
+| `effect` | `ref` | no | effect?: uid\|@uid |
 
 ### `liquify.stroke` — Liquify Stroke
 
@@ -4486,7 +4486,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `layer` | `json` | no | layer? |
-| `effect` | `json` | no | effect?: uid\|@uid |
+| `effect` | `ref` | no | effect?: uid\|@uid |
 | `tool` | `enum`: warp, turbulence, twirlClockwise, twirlCounterclockwise, pucker, bloat, shiftPixels, reflection, clone, reconstruction, freeze, thaw | no | tool?: warp\|turbulence\|twirlClockwise\|twirlCounterclockwise\|pucker\|bloat\|shiftPixels\|reflection\|clone\|reconstruction\|freeze\|thaw |
 | `points` | `json` | yes | points: [[x,y],…] (effect space) |
 | `size` | `json` | no | size? |
@@ -5318,7 +5318,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `items` | `json` | no | items?: [id\|name] (default: selected) |
+| `items` | `refList` | no | items?: [id\|name] (default: selected) |
 
 ### `project.deleteWithoutConfirmation` — Delete Project Items Without Confirmation
 
@@ -5332,7 +5332,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `items` | `json` | no | items?: [id\|name] (default: selected) |
+| `items` | `refList` | no | items?: [id\|name] (default: selected) |
 
 ### `project.move` — Move to Folder
 
@@ -5340,7 +5340,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `items` | `json` | no | items?: [id\|name] (default: selected) |
+| `items` | `refList` | no | items?: [id\|name] (default: selected) |
 | `folder` | `json` | yes | folder: id\|name\|null (root) |
 
 ### `project.newFolder` — New Folder
@@ -5351,7 +5351,7 @@ Takes no keys.
 |---|---|---|---|
 | `name` | `json` | no | name? |
 | `parent` | `json` | no | parent? |
-| `items` | `json` | no | items?: [id\|name] (moved into it) |
+| `items` | `refList` | no | items?: [id\|name] (moved into it) |
 
 ### `project.rename` — Rename Item
 
@@ -5368,7 +5368,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `items` | `json` | yes | items: [id\|name] |
+| `items` | `refList` | yes | items: [id\|name] |
 | `add` | `json` | no | add? |
 
 ### `project.setComment` — Item Comment
@@ -5411,7 +5411,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `items` | `json` | no | items?: [id\|name] (default: selected) |
+| `items` | `refList` | no | items?: [id\|name] (default: selected) |
 
 ### `project.usedIn` — Project Item Used In
 
