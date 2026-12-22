@@ -62,6 +62,11 @@ pub(crate) fn generators() -> Vec<Generator> {
         Generator { name: "effects-kotlin-facade", output_dir: crate::effects_api::KOTLIN_OUTPUT_DIR, generate: crate::effects_api::generate_kotlin },
         Generator { name: "effects-version", output_dir: crate::effects_api::VERSION_OUTPUT_DIR, generate: crate::effects_api::generate_version },
         Generator { name: "docs-commands", output_dir: crate::effects_api::DOCS_OUTPUT_DIR, generate: crate::effects_api::generate_docs },
+        Generator {
+            name: "effects-corpus-references",
+            output_dir: crate::effects_api::REFERENCES_OUTPUT_DIR,
+            generate: crate::effects_api::generate_corpus_references,
+        },
         Generator { name: "swift-bindings", output_dir: crate::swift_bindings::OUTPUT_DIR, generate: crate::swift_bindings::generate },
         Generator { name: "kotlin-bindings-core", output_dir: crate::kotlin_bindings::CORE_OUTPUT_DIR, generate: crate::kotlin_bindings::generate_core },
         Generator {
@@ -874,6 +879,12 @@ mod tests {
         // The surface the device smoke checks call is written from the library's metadata, into the
         // corpus's folder, which is where the instrumented checks already find their assets.
         assert!(registry.iter().any(|generator| generator.name == "boundary-surface" && generator.output_dir == crate::boundary_surface::OUTPUT_DIR));
+        // The corpus's item references are typed by the surface this run writes, so they are written after it,
+        // and live in the corpus's folder, where the instrumented checks find them as they find the corpus.
+        let place = |name: &str| registry.iter().position(|generator| generator.name == name);
+        let (surface, references) = (place("effects-api-surface").unwrap(), place("effects-corpus-references").unwrap());
+        assert!(surface < references, "the references are written at {references}, before the surface at {surface}");
+        assert!(crate::effects_api::REFERENCES_OUTPUT_DIR.starts_with("conformance/effects/"));
         // The bindings' folders sit beside the facade's, never in it: each generator replaces its own folder whole.
         assert!(!crate::kotlin_bindings::EFFECTS_OUTPUT_DIR.starts_with(crate::effects_api::KOTLIN_OUTPUT_DIR));
     }
