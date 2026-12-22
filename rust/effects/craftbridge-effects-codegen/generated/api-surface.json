@@ -2774,7 +2774,7 @@
     },
     {
       "id": "edit.selectAll",
-      "ignoresComp": false,
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Select All",
@@ -2785,7 +2785,7 @@
     },
     {
       "id": "edit.selectLabelGroup",
-      "ignoresComp": false,
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Select Label Group",
@@ -3327,6 +3327,12 @@
           "name": "effect",
           "required": true,
           "type": "ref"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Remove Effect",
@@ -3345,6 +3351,12 @@
           "name": "layers",
           "required": false,
           "type": "refList"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Remove All",
@@ -3375,6 +3387,12 @@
           "name": "index",
           "required": true,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Reorder Effect",
@@ -3429,6 +3447,12 @@
           "name": "label",
           "required": true,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Effect Label",
@@ -3489,6 +3513,12 @@
           "name": "value",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Toggle Effect",
@@ -3519,6 +3549,12 @@
           "name": "time",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Effect Warning",
@@ -7141,7 +7177,7 @@
     },
     {
       "id": "keys.nudge",
-      "ignoresComp": false,
+      "ignoresComp": true,
       "journal": true,
       "keys": [
         {
@@ -7492,6 +7528,12 @@
           "name": "merge",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Edit Keyframe",
@@ -7562,6 +7604,12 @@
           "name": "merge",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Set Keyframe Ease",
@@ -7572,7 +7620,7 @@
     },
     {
       "id": "keys.setLabel",
-      "ignoresComp": false,
+      "ignoresComp": true,
       "journal": true,
       "keys": [
         {
@@ -8148,6 +8196,12 @@
           "name": "name",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Animate Text",
@@ -8337,6 +8391,12 @@
             "jitter",
             "dropInLines"
           ]
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Apply Text Animation Preset",
@@ -8379,6 +8439,12 @@
           "name": "above",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Arrange",
@@ -8759,6 +8825,12 @@
           "name": "toggle",
           "required": false,
           "type": "bool"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Enable Per-character 3D",
@@ -8942,6 +9014,12 @@
           "name": "layers",
           "required": false,
           "type": "refList"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Hide Other Video",
@@ -10900,6 +10978,12 @@
           "name": "name",
           "required": true,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Rename",
@@ -11274,6 +11358,12 @@
           "name": "comment",
           "required": true,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Layer Comment",
@@ -11340,6 +11430,12 @@
           "name": "compensate",
           "required": false,
           "type": "bool"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Parent",
@@ -11897,6 +11993,18 @@
           "name": "vertical",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
+        },
+        {
+          "doc": "a word to fold the step under: consecutive edits made under the same word are one undo step",
+          "name": "merge",
+          "required": false,
+          "type": "string"
         }
       ],
       "label": "Edit Text",
@@ -11940,6 +12048,12 @@
             "lumaInverted",
             "preserve"
           ]
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Track Matte",
@@ -15225,6 +15339,12 @@
           "name": "point",
           "required": true,
           "type": "vec2"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Set Clone Source",
@@ -16313,6 +16433,12 @@
           "name": "comment",
           "required": true,
           "type": "json"
+        },
+        {
+          "doc": "a word to fold the step under: consecutive edits made under the same word are one undo step",
+          "name": "merge",
+          "required": false,
+          "type": "string"
         }
       ],
       "label": "Project Comment",
@@ -16944,6 +17070,12 @@
           "name": "addend",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Set Property Value",

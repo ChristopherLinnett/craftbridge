@@ -1355,6 +1355,7 @@ extension EffectsEngine.KeysCommands {
     ///   - timeBase: The key `timeBase`: timeBase?: layer|comp
     ///   - value: The key `value`: value?
     ///   - merge: The key `merge`: merge?
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
@@ -1367,6 +1368,7 @@ extension EffectsEngine.KeysCommands {
         timeBase: SetTimeBase? = nil,
         value: JSONValue? = nil,
         merge: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -1380,6 +1382,7 @@ extension EffectsEngine.KeysCommands {
                 "timeBase": timeBase?.jsonValue,
                 "value": value?.jsonValue,
                 "merge": merge?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -1398,6 +1401,7 @@ extension EffectsEngine.KeysCommands {
     ///   - timeBase: The key `timeBase`: timeBase?: layer|comp
     ///   - value: The key `value`: value?
     ///   - merge: The key `merge`: merge?
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setStep(
@@ -1409,6 +1413,7 @@ extension EffectsEngine.KeysCommands {
         timeBase: SetTimeBase? = nil,
         value: JSONValue? = nil,
         merge: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -1422,6 +1427,7 @@ extension EffectsEngine.KeysCommands {
                 "timeBase": timeBase?.jsonValue,
                 "value": value?.jsonValue,
                 "merge": merge?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -1441,6 +1447,7 @@ extension EffectsEngine.KeysCommands {
     ///   - speed: The key `speed`: speed?
     ///   - influence: The key `influence`: influence? %
     ///   - merge: The key `merge`: merge?
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
@@ -1454,6 +1461,7 @@ extension EffectsEngine.KeysCommands {
         speed: JSONValue? = nil,
         influence: JSONValue? = nil,
         merge: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -1468,6 +1476,7 @@ extension EffectsEngine.KeysCommands {
                 "speed": speed?.jsonValue,
                 "influence": influence?.jsonValue,
                 "merge": merge?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -1487,6 +1496,7 @@ extension EffectsEngine.KeysCommands {
     ///   - speed: The key `speed`: speed?
     ///   - influence: The key `influence`: influence? %
     ///   - merge: The key `merge`: merge?
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setEaseStep(
@@ -1499,6 +1509,7 @@ extension EffectsEngine.KeysCommands {
         speed: JSONValue? = nil,
         influence: JSONValue? = nil,
         merge: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -1513,6 +1524,7 @@ extension EffectsEngine.KeysCommands {
                 "speed": speed?.jsonValue,
                 "influence": influence?.jsonValue,
                 "merge": merge?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )

@@ -961,6 +961,7 @@ public class KeysCommands internal constructor(
      * @param timeBase The key `timeBase`: timeBase?: layer|comp
      * @param value The key `value`: value?
      * @param merge The key `merge`: merge?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -975,6 +976,7 @@ public class KeysCommands internal constructor(
         timeBase: SetTimeBase? = null,
         value: JSONValue? = null,
         merge: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -988,6 +990,7 @@ public class KeysCommands internal constructor(
             "timeBase" to timeBase?.jsonValue,
             "value" to value?.jsonValue,
             "merge" to merge?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -1005,6 +1008,7 @@ public class KeysCommands internal constructor(
      * @param speed The key `speed`: speed?
      * @param influence The key `influence`: influence? %
      * @param merge The key `merge`: merge?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -1020,6 +1024,7 @@ public class KeysCommands internal constructor(
         speed: JSONValue? = null,
         influence: JSONValue? = null,
         merge: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -1034,6 +1039,7 @@ public class KeysCommands internal constructor(
             "speed" to speed?.jsonValue,
             "influence" to influence?.jsonValue,
             "merge" to merge?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -1969,6 +1975,7 @@ public class KeysCommands internal constructor(
          * @param timeBase The key `timeBase`: timeBase?: layer|comp
          * @param value The key `value`: value?
          * @param merge The key `merge`: merge?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -1982,6 +1989,7 @@ public class KeysCommands internal constructor(
             timeBase: SetTimeBase? = null,
             value: JSONValue? = null,
             merge: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1995,6 +2003,7 @@ public class KeysCommands internal constructor(
                 "timeBase" to timeBase?.jsonValue,
                 "value" to value?.jsonValue,
                 "merge" to merge?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -2013,6 +2022,7 @@ public class KeysCommands internal constructor(
          * @param speed The key `speed`: speed?
          * @param influence The key `influence`: influence? %
          * @param merge The key `merge`: merge?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -2027,6 +2037,7 @@ public class KeysCommands internal constructor(
             speed: JSONValue? = null,
             influence: JSONValue? = null,
             merge: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -2041,6 +2052,7 @@ public class KeysCommands internal constructor(
                 "speed" to speed?.jsonValue,
                 "influence" to influence?.jsonValue,
                 "merge" to merge?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**

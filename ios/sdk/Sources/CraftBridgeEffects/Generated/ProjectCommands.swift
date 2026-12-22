@@ -443,17 +443,20 @@ extension EffectsEngine.ProjectCommands {
     ///
     /// - Parameters:
     ///   - comment: The key `comment`: comment
+    ///   - merge: The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func setProjectComment(
         comment: JSONValue,
+        merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "project.setProjectComment",
             [
-                "comment": comment.jsonValue
+                "comment": comment.jsonValue,
+                "merge": merge?.jsonValue,
             ],
             extra: extra
         )
@@ -465,16 +468,19 @@ extension EffectsEngine.ProjectCommands {
     ///
     /// - Parameters:
     ///   - comment: The key `comment`: comment
+    ///   - merge: The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setProjectCommentStep(
         comment: JSONValue,
+        merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "project.setProjectComment",
             [
-                "comment": comment.jsonValue
+                "comment": comment.jsonValue,
+                "merge": merge?.jsonValue,
             ],
             extra: extra
         )
