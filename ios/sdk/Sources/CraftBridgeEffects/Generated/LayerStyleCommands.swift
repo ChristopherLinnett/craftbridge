@@ -90,7 +90,7 @@ extension EffectsEngine.LayerStyleCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func bevelEmboss(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -114,7 +114,7 @@ extension EffectsEngine.LayerStyleCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func bevelEmbossStep(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -139,7 +139,7 @@ extension EffectsEngine.LayerStyleCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func colorOverlay(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -163,7 +163,7 @@ extension EffectsEngine.LayerStyleCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func colorOverlayStep(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -231,7 +231,7 @@ extension EffectsEngine.LayerStyleCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func dropShadow(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -255,7 +255,7 @@ extension EffectsEngine.LayerStyleCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func dropShadowStep(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -282,7 +282,7 @@ extension EffectsEngine.LayerStyleCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func globalLight(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         angle: Double? = nil,
         altitude: JSONValue? = nil,
         time: Double? = nil,
@@ -312,7 +312,7 @@ extension EffectsEngine.LayerStyleCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func globalLightStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         angle: Double? = nil,
         altitude: JSONValue? = nil,
         time: Double? = nil,
@@ -341,7 +341,7 @@ extension EffectsEngine.LayerStyleCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func gradientOverlay(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -365,7 +365,7 @@ extension EffectsEngine.LayerStyleCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func gradientOverlayStep(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -390,7 +390,7 @@ extension EffectsEngine.LayerStyleCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func innerGlow(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -414,7 +414,7 @@ extension EffectsEngine.LayerStyleCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func innerGlowStep(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -439,7 +439,7 @@ extension EffectsEngine.LayerStyleCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func innerShadow(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -463,7 +463,7 @@ extension EffectsEngine.LayerStyleCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func innerShadowStep(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -487,7 +487,7 @@ extension EffectsEngine.LayerStyleCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func list(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -508,7 +508,7 @@ extension EffectsEngine.LayerStyleCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func listStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -580,7 +580,7 @@ extension EffectsEngine.LayerStyleCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func outerGlow(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -604,7 +604,7 @@ extension EffectsEngine.LayerStyleCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func outerGlowStep(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -629,7 +629,7 @@ extension EffectsEngine.LayerStyleCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func remove(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         style: JSONValue,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -653,7 +653,7 @@ extension EffectsEngine.LayerStyleCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func removeStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         style: JSONValue,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -677,7 +677,7 @@ extension EffectsEngine.LayerStyleCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func removeAll(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -698,7 +698,7 @@ extension EffectsEngine.LayerStyleCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func removeAllStep(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -721,7 +721,7 @@ extension EffectsEngine.LayerStyleCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func satin(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -745,7 +745,7 @@ extension EffectsEngine.LayerStyleCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func satinStep(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -770,7 +770,7 @@ extension EffectsEngine.LayerStyleCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func showAll(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -794,7 +794,7 @@ extension EffectsEngine.LayerStyleCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func showAllStep(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -819,7 +819,7 @@ extension EffectsEngine.LayerStyleCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func stroke(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -843,7 +843,7 @@ extension EffectsEngine.LayerStyleCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func strokeStep(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -869,7 +869,7 @@ extension EffectsEngine.LayerStyleCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func toggle(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         style: JSONValue,
         value: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -896,7 +896,7 @@ extension EffectsEngine.LayerStyleCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func toggleStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         style: JSONValue,
         value: JSONValue? = nil,
         extra: [String: JSONValue] = [:]

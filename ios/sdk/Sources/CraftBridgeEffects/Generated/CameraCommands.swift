@@ -111,7 +111,7 @@ extension EffectsEngine.CameraCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func analyze(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: ItemReference? = nil,
         wait: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -138,7 +138,7 @@ extension EffectsEngine.CameraCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func analyzeStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: ItemReference? = nil,
         wait: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -198,7 +198,7 @@ extension EffectsEngine.CameraCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func create(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -222,7 +222,7 @@ extension EffectsEngine.CameraCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func createStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -255,7 +255,7 @@ extension EffectsEngine.CameraCommands {
         points: JSONValue? = nil,
         target: JSONValue? = nil,
         multiple: JSONValue? = nil,
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -291,7 +291,7 @@ extension EffectsEngine.CameraCommands {
         points: JSONValue? = nil,
         target: JSONValue? = nil,
         multiple: JSONValue? = nil,
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -323,7 +323,7 @@ extension EffectsEngine.CameraCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func deletePoints(
         points: JSONValue? = nil,
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         wait: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -353,7 +353,7 @@ extension EffectsEngine.CameraCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func deletePointsStep(
         points: JSONValue? = nil,
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         wait: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -539,7 +539,7 @@ extension EffectsEngine.CameraCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func fromModel(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         layers: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -563,7 +563,7 @@ extension EffectsEngine.CameraCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func fromModelStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         layers: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -587,7 +587,7 @@ extension EffectsEngine.CameraCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func fromView(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -608,7 +608,7 @@ extension EffectsEngine.CameraCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func fromViewStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -632,8 +632,8 @@ extension EffectsEngine.CameraCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func linkFocusToLayer(
-        comp: JSONValue? = nil,
-        camera: JSONValue? = nil,
+        comp: ItemReference? = nil,
+        camera: ItemReference? = nil,
         layer: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -659,8 +659,8 @@ extension EffectsEngine.CameraCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func linkFocusToLayerStep(
-        comp: JSONValue? = nil,
-        camera: JSONValue? = nil,
+        comp: ItemReference? = nil,
+        camera: ItemReference? = nil,
         layer: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -686,7 +686,7 @@ extension EffectsEngine.CameraCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func linkFocusToPoi(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         camera: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -710,7 +710,7 @@ extension EffectsEngine.CameraCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func linkFocusToPoiStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         camera: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -826,7 +826,7 @@ extension EffectsEngine.CameraCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func orbitNull(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         layer: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -850,7 +850,7 @@ extension EffectsEngine.CameraCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func orbitNullStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         layer: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -955,7 +955,7 @@ extension EffectsEngine.CameraCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func points(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         time: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -982,7 +982,7 @@ extension EffectsEngine.CameraCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func pointsStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         time: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -1065,8 +1065,8 @@ extension EffectsEngine.CameraCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func setFocusToLayer(
-        comp: JSONValue? = nil,
-        camera: JSONValue? = nil,
+        comp: ItemReference? = nil,
+        camera: ItemReference? = nil,
         layer: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -1092,8 +1092,8 @@ extension EffectsEngine.CameraCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setFocusToLayerStep(
-        comp: JSONValue? = nil,
-        camera: JSONValue? = nil,
+        comp: ItemReference? = nil,
+        camera: ItemReference? = nil,
         layer: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -1121,7 +1121,7 @@ extension EffectsEngine.CameraCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func setGroundPlane(
         points: JSONValue? = nil,
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -1148,7 +1148,7 @@ extension EffectsEngine.CameraCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setGroundPlaneStep(
         points: JSONValue? = nil,
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -1228,7 +1228,7 @@ extension EffectsEngine.CameraCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func stereoRig(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         configuration: StereoRigConfiguration? = nil,
         sceneDepth: JSONValue? = nil,
         convergence: Bool? = nil,
@@ -1267,7 +1267,7 @@ extension EffectsEngine.CameraCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func stereoRigStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         configuration: StereoRigConfiguration? = nil,
         sceneDepth: JSONValue? = nil,
         convergence: Bool? = nil,

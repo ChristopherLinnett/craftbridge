@@ -241,7 +241,7 @@ extension EffectsEngine.KeysCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func audioToKeyframes(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -262,7 +262,7 @@ extension EffectsEngine.KeysCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func audioToKeyframesStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -321,7 +321,7 @@ extension EffectsEngine.KeysCommands {
     public func delete(
         keys: JSONValue? = nil,
         timeBase: DeleteTimeBase? = nil,
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -348,7 +348,7 @@ extension EffectsEngine.KeysCommands {
     public static func deleteStep(
         keys: JSONValue? = nil,
         timeBase: DeleteTimeBase? = nil,
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -608,7 +608,7 @@ extension EffectsEngine.KeysCommands {
         roving: JSONValue? = nil,
         keys: JSONValue? = nil,
         timeBase: InterpolationTimeBase? = nil,
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -656,7 +656,7 @@ extension EffectsEngine.KeysCommands {
         roving: JSONValue? = nil,
         keys: JSONValue? = nil,
         timeBase: InterpolationTimeBase? = nil,
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -1092,7 +1092,7 @@ extension EffectsEngine.KeysCommands {
         add: JSONValue? = nil,
         toggle: Bool? = nil,
         selectProperties: Bool? = nil,
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -1128,7 +1128,7 @@ extension EffectsEngine.KeysCommands {
         add: JSONValue? = nil,
         toggle: Bool? = nil,
         selectProperties: Bool? = nil,
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -1156,7 +1156,7 @@ extension EffectsEngine.KeysCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func selectAll(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         visible: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -1180,7 +1180,7 @@ extension EffectsEngine.KeysCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func selectAllStep(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         visible: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -1359,7 +1359,7 @@ extension EffectsEngine.KeysCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func set(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         time: JSONValue,
@@ -1401,7 +1401,7 @@ extension EffectsEngine.KeysCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         time: JSONValue,
@@ -1445,7 +1445,7 @@ extension EffectsEngine.KeysCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func setEase(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         time: JSONValue,
@@ -1490,7 +1490,7 @@ extension EffectsEngine.KeysCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setEaseStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         time: JSONValue,
@@ -1621,7 +1621,7 @@ extension EffectsEngine.KeysCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func setSpatialTangents(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         time: JSONValue,
@@ -1663,7 +1663,7 @@ extension EffectsEngine.KeysCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setSpatialTangentsStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         time: JSONValue,
@@ -1968,7 +1968,7 @@ extension EffectsEngine.KeysCommands {
         continuous: JSONValue? = nil,
         keys: JSONValue? = nil,
         timeBase: VelocityTimeBase? = nil,
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -2010,7 +2010,7 @@ extension EffectsEngine.KeysCommands {
         continuous: JSONValue? = nil,
         keys: JSONValue? = nil,
         timeBase: VelocityTimeBase? = nil,
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(

@@ -350,7 +350,7 @@ extension EffectsEngine.ProjectCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func setComment(
-        items: JSONValue? = nil,
+        items: [ItemReference]? = nil,
         comment: JSONValue,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -374,7 +374,7 @@ extension EffectsEngine.ProjectCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setCommentStep(
-        items: JSONValue? = nil,
+        items: [ItemReference]? = nil,
         comment: JSONValue,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -399,7 +399,7 @@ extension EffectsEngine.ProjectCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func setLabel(
-        items: JSONValue? = nil,
+        items: [ItemReference]? = nil,
         label: ItemReference,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -423,7 +423,7 @@ extension EffectsEngine.ProjectCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setLabelStep(
-        items: JSONValue? = nil,
+        items: [ItemReference]? = nil,
         label: ItemReference,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {

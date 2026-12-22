@@ -32,7 +32,7 @@ public class MarkersCommands internal constructor(
      */
     public suspend fun convert(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         index: JSONValue? = null,
         at: JSONValue? = null,
         toLayer: JSONValue? = null,
@@ -62,7 +62,7 @@ public class MarkersCommands internal constructor(
      */
     public suspend fun delete(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         index: JSONValue? = null,
         at: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -88,7 +88,7 @@ public class MarkersCommands internal constructor(
      */
     public suspend fun list(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -113,7 +113,7 @@ public class MarkersCommands internal constructor(
     public suspend fun nested(
         vararg namedOnly: NamedArguments,
         layer: JSONValue,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -150,7 +150,7 @@ public class MarkersCommands internal constructor(
      */
     public suspend fun set(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         index: JSONValue? = null,
         at: JSONValue? = null,
         new: JSONValue? = null,
@@ -201,7 +201,7 @@ public class MarkersCommands internal constructor(
          */
         public fun convertStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             index: JSONValue? = null,
             at: JSONValue? = null,
             toLayer: JSONValue? = null,
@@ -231,7 +231,7 @@ public class MarkersCommands internal constructor(
          */
         public fun deleteStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             index: JSONValue? = null,
             at: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
@@ -257,7 +257,7 @@ public class MarkersCommands internal constructor(
          */
         public fun listStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -282,7 +282,7 @@ public class MarkersCommands internal constructor(
         public fun nestedStep(
             vararg namedOnly: NamedArguments,
             layer: JSONValue,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -319,7 +319,7 @@ public class MarkersCommands internal constructor(
          */
         public fun setStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             index: JSONValue? = null,
             at: JSONValue? = null,
             new: JSONValue? = null,

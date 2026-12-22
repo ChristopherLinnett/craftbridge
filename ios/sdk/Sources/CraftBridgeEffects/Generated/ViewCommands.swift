@@ -235,7 +235,7 @@ extension EffectsEngine.ViewCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func activatePane(
         position: JSONValue,
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -259,7 +259,7 @@ extension EffectsEngine.ViewCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func activatePaneStep(
         position: JSONValue,
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -400,7 +400,7 @@ extension EffectsEngine.ViewCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func assign3dShortcut(
         slot: Assign3dShortcutSlot,
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -424,7 +424,7 @@ extension EffectsEngine.ViewCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func assign3dShortcutStep(
         slot: Assign3dShortcutSlot,
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -502,7 +502,7 @@ extension EffectsEngine.ViewCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func clearGuides(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -523,7 +523,7 @@ extension EffectsEngine.ViewCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func clearGuidesStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -580,7 +580,7 @@ extension EffectsEngine.ViewCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func convertGuides(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         to: ConvertGuidesTo? = nil,
         index: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -607,7 +607,7 @@ extension EffectsEngine.ViewCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func convertGuidesStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         to: ConvertGuidesTo? = nil,
         index: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -1017,7 +1017,7 @@ extension EffectsEngine.ViewCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func get3D(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -1038,7 +1038,7 @@ extension EffectsEngine.ViewCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func get3DStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -1318,7 +1318,7 @@ extension EffectsEngine.ViewCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func lookAtAll(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -1339,7 +1339,7 @@ extension EffectsEngine.ViewCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func lookAtAllStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -1362,8 +1362,8 @@ extension EffectsEngine.ViewCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func lookAtSelected(
-        comp: JSONValue? = nil,
-        layers: JSONValue? = nil,
+        comp: ItemReference? = nil,
+        layers: [ItemReference]? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -1386,8 +1386,8 @@ extension EffectsEngine.ViewCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func lookAtSelectedStep(
-        comp: JSONValue? = nil,
-        layers: JSONValue? = nil,
+        comp: ItemReference? = nil,
+        layers: [ItemReference]? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -1413,7 +1413,7 @@ extension EffectsEngine.ViewCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func moveGuide(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         index: JSONValue,
         position: JSONValue,
         merge: JSONValue? = nil,
@@ -1443,7 +1443,7 @@ extension EffectsEngine.ViewCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func moveGuideStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         index: JSONValue,
         position: JSONValue,
         merge: JSONValue? = nil,
@@ -1587,7 +1587,7 @@ extension EffectsEngine.ViewCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func removeGuide(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         index: JSONValue,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -1611,7 +1611,7 @@ extension EffectsEngine.ViewCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func removeGuideStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         index: JSONValue,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -1635,7 +1635,7 @@ extension EffectsEngine.ViewCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func reset3DView(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -1656,7 +1656,7 @@ extension EffectsEngine.ViewCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func reset3DViewStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -1756,7 +1756,7 @@ extension EffectsEngine.ViewCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func set3DView(
         view: Set3DViewView,
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -1780,7 +1780,7 @@ extension EffectsEngine.ViewCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func set3DViewStep(
         view: Set3DViewView,
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -1870,7 +1870,7 @@ extension EffectsEngine.ViewCommands {
         pane: JSONValue? = nil,
         position: JSONValue? = nil,
         view: SetPaneViewView,
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -1900,7 +1900,7 @@ extension EffectsEngine.ViewCommands {
         pane: JSONValue? = nil,
         position: JSONValue? = nil,
         view: SetPaneViewView,
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -2294,7 +2294,7 @@ extension EffectsEngine.ViewCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func splitLockedViewer(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         view: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -2318,7 +2318,7 @@ extension EffectsEngine.ViewCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func splitLockedViewerStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         view: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -2343,7 +2343,7 @@ extension EffectsEngine.ViewCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func takeSnapshot(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         scale: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -2367,7 +2367,7 @@ extension EffectsEngine.ViewCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func takeSnapshotStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         scale: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {

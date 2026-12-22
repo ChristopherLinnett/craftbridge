@@ -31,8 +31,8 @@ extension EffectsEngine.PathCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func convertToBezier(
-        layer: JSONValue? = nil,
-        layers: JSONValue? = nil,
+        layer: ItemReference? = nil,
+        layers: [ItemReference]? = nil,
         mask: JSONValue? = nil,
         items: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -61,8 +61,8 @@ extension EffectsEngine.PathCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func convertToBezierStep(
-        layer: JSONValue? = nil,
-        layers: JSONValue? = nil,
+        layer: ItemReference? = nil,
+        layers: [ItemReference]? = nil,
         mask: JSONValue? = nil,
         items: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -219,7 +219,7 @@ extension EffectsEngine.PathCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func rotoBezier(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         mask: JSONValue? = nil,
         value: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -246,7 +246,7 @@ extension EffectsEngine.PathCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func rotoBezierStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         mask: JSONValue? = nil,
         value: JSONValue? = nil,
         extra: [String: JSONValue] = [:]

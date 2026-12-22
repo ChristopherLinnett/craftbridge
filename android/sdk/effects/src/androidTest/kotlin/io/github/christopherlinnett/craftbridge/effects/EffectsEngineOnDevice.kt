@@ -138,10 +138,10 @@ private fun engineChecksOnDevice(): List<Case> =
                             RunStep("layer.newText", mapOf("text" to "Hello".jsonValue)),
                         ),
                     )
-                val comp = stepAnswer(results, 0, "comp").jsonValue
-                val layer = stepAnswer(results, 1, "layer").jsonValue
+                val comp = ItemReference.Number(stepAnswer(results, 0, "comp").toInt())
+                val layer = ItemReference.Number(stepAnswer(results, 1, "layer").toInt())
                 engine.essential.addProperty(comp = comp, layer = layer, path = "text/sourceText".jsonValue, name = "Name".jsonValue)
-                engine.essential.exportTemplate(comp = comp, path = template.path.jsonValue)
+                engine.essential.exportTemplate(comp = comp.jsonValue, path = template.path.jsonValue)
                 require(template.isFile) { "the template file was not written: ${template.path}" }
 
                 val card = engine.templates.open(template.path)

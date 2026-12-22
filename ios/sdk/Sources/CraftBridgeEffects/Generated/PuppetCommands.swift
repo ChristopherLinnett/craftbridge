@@ -59,7 +59,7 @@ extension EffectsEngine.PuppetCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func addPin(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         kind: AddPinKind? = nil,
         position: Vec2,
         time: JSONValue? = nil,
@@ -110,7 +110,7 @@ extension EffectsEngine.PuppetCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func addPinStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         kind: AddPinKind? = nil,
         position: Vec2,
         time: JSONValue? = nil,
@@ -157,7 +157,7 @@ extension EffectsEngine.PuppetCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func follow(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         leader: ItemReference? = nil,
         pins: JSONValue? = nil,
         delay: JSONValue? = nil,
@@ -193,7 +193,7 @@ extension EffectsEngine.PuppetCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func followStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         leader: ItemReference? = nil,
         pins: JSONValue? = nil,
         delay: JSONValue? = nil,
@@ -227,7 +227,7 @@ extension EffectsEngine.PuppetCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func info(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         time: JSONValue? = nil,
         frame: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -254,7 +254,7 @@ extension EffectsEngine.PuppetCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func infoStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         time: JSONValue? = nil,
         frame: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -517,7 +517,7 @@ extension EffectsEngine.PuppetCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func recordPin(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         pin: ItemReference,
         samples: JSONValue,
         pins: JSONValue? = nil,
@@ -556,7 +556,7 @@ extension EffectsEngine.PuppetCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func recordPinStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         pin: ItemReference,
         samples: JSONValue,
         pins: JSONValue? = nil,
@@ -592,7 +592,7 @@ extension EffectsEngine.PuppetCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func removePin(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         pin: ItemReference? = nil,
         pins: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -619,7 +619,7 @@ extension EffectsEngine.PuppetCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func removePinStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         pin: ItemReference? = nil,
         pins: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -648,7 +648,7 @@ extension EffectsEngine.PuppetCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func selectPins(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         pins: JSONValue,
         add: JSONValue? = nil,
         toggle: JSONValue? = nil,
@@ -678,7 +678,7 @@ extension EffectsEngine.PuppetCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func selectPinsStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         pins: JSONValue,
         add: JSONValue? = nil,
         toggle: JSONValue? = nil,

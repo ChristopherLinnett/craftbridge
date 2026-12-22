@@ -10,7 +10,9 @@
 //! type. That holds for the words an enum lists too: the prose writes a value and a stand-in for a kind
 //! of value the same way (`timeBase?: layer|comp` names two values, `output?: path|template` a file path
 //! or a template's name), so a word the rules know as a stand-in keeps the key `Json`, even where another
-//! command lists the same word as a value.
+//! command lists the same word as a value. A piece that says nothing of the value at all
+//! ([`names_no_forms`]) leaves the key to how the command reads it, which the codegen's probe asks the engine
+//! ([`crate::probe`]).
 
 /// The type of one key.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -106,15 +108,29 @@ const HEX: &str = "#hex";
 /// typed: the first key is followed by the `|` that adds the next, which no rule accepts, and the others
 /// are not what the piece starts with.
 pub(crate) fn type_key(key: &str, piece: &str) -> KeyType {
-    let Some(rest) = piece.trim().strip_prefix(key) else { return KeyType::Json };
+    value_of(key, piece).map_or(KeyType::Json, type_value)
+}
+
+/// Whether `piece` says nothing of the value of `key`: it names the key, then nothing but notes in
+/// parentheses that no rule types (`layer?`, `comp? (an environment's output)`). The rules leave such a key
+/// `Json`, and only how the engine reads it can type it ([`crate::probe`]). A unit or a range in the note
+/// types the key already (`duration? (s)`), a note that offers another value names one (`(or display
+/// name)`), and so does a piece that names several keys.
+pub(crate) fn names_no_forms(key: &str, piece: &str) -> bool {
+    value_of(key, piece).is_some_and(is_closed) && type_key(key, piece) == KeyType::Json
+}
+
+/// The text of `piece` that describes the value of `key`, after the key's name, its `?` and its `:`; `None`
+/// when the piece does not start with the key's whole name.
+fn value_of<'a>(key: &str, piece: &'a str) -> Option<&'a str> {
+    let rest = piece.trim().strip_prefix(key)?;
     let rest = rest.strip_prefix('?').unwrap_or(rest);
     if rest.starts_with(is_word_char) {
         // `key` was only the start of a longer name.
-        return KeyType::Json;
+        return None;
     }
     let value = rest.trim_start();
-    let value = value.strip_prefix(':').map_or(value, str::trim_start);
-    type_value(value)
+    Some(value.strip_prefix(':').map_or(value, str::trim_start))
 }
 
 /// The spellings the engine's own text for an enum key gives beside its words, as `(alias x)` after a word:
@@ -471,6 +487,32 @@ mod tests {
         assert_eq!(type_key("layer", ""), KeyType::Json);
         assert_eq!(type_key("lay", "layer?: bool"), KeyType::Json);
         assert_eq!(type_key("a", "abool"), KeyType::Json, "`a` is only the start of the name `abool`");
+    }
+
+    /// A piece that names its key and nothing but notes no rule types names no forms, and leaves the key to
+    /// the probe; one that names a value, offers another, types the key by a unit, or names several keys
+    /// does not.
+    #[test]
+    fn a_piece_that_says_nothing_of_the_value_names_no_forms() {
+        for (key, piece) in
+            [("layer", "layer?"), ("layers", "layers"), ("layers", "layers:"), ("comp", "comp? (an environment's output)"), ("time", "time? (comp s)")]
+        {
+            assert!(names_no_forms(key, piece), "{key} in {piece}");
+        }
+        for (key, piece) in [
+            ("layer", "layer: id|name"),
+            ("parent", "parent: layer|null"),
+            ("layers", "layers?: 3D model layers (default selected)"),
+            ("duration", "duration? (s)"),
+            ("layer", "layer? (or a name)"),
+            ("layer", "layer? (a note) more"),
+            ("layers", "layers? | layer?"),
+            ("layer", "layers? | layer?"),
+            ("lay", "layer?"),
+            ("layer", ""),
+        ] {
+            assert!(!names_no_forms(key, piece), "{key} in {piece}");
+        }
     }
 
     #[test]

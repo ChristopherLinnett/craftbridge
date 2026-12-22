@@ -63,7 +63,7 @@ public class LayerStyleCommands internal constructor(
      */
     public suspend fun bevelEmboss(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         merge: String? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -88,7 +88,7 @@ public class LayerStyleCommands internal constructor(
      */
     public suspend fun colorOverlay(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         merge: String? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -135,7 +135,7 @@ public class LayerStyleCommands internal constructor(
      */
     public suspend fun dropShadow(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         merge: String? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -163,7 +163,7 @@ public class LayerStyleCommands internal constructor(
      */
     public suspend fun globalLight(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         angle: Double? = null,
         altitude: JSONValue? = null,
         time: Double? = null,
@@ -192,7 +192,7 @@ public class LayerStyleCommands internal constructor(
      */
     public suspend fun gradientOverlay(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         merge: String? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -217,7 +217,7 @@ public class LayerStyleCommands internal constructor(
      */
     public suspend fun innerGlow(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         merge: String? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -242,7 +242,7 @@ public class LayerStyleCommands internal constructor(
      */
     public suspend fun innerShadow(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         merge: String? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -266,7 +266,7 @@ public class LayerStyleCommands internal constructor(
      */
     public suspend fun list(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -314,7 +314,7 @@ public class LayerStyleCommands internal constructor(
      */
     public suspend fun outerGlow(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         merge: String? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -339,7 +339,7 @@ public class LayerStyleCommands internal constructor(
      */
     public suspend fun remove(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         style: JSONValue,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -363,7 +363,7 @@ public class LayerStyleCommands internal constructor(
      */
     public suspend fun removeAll(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -386,7 +386,7 @@ public class LayerStyleCommands internal constructor(
      */
     public suspend fun satin(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         merge: String? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -411,7 +411,7 @@ public class LayerStyleCommands internal constructor(
      */
     public suspend fun showAll(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         merge: String? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -436,7 +436,7 @@ public class LayerStyleCommands internal constructor(
      */
     public suspend fun stroke(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         merge: String? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -462,7 +462,7 @@ public class LayerStyleCommands internal constructor(
      */
     public suspend fun toggle(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         style: JSONValue,
         value: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -524,7 +524,7 @@ public class LayerStyleCommands internal constructor(
          */
         public fun bevelEmbossStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             merge: String? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -549,7 +549,7 @@ public class LayerStyleCommands internal constructor(
          */
         public fun colorOverlayStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             merge: String? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -596,7 +596,7 @@ public class LayerStyleCommands internal constructor(
          */
         public fun dropShadowStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             merge: String? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -624,7 +624,7 @@ public class LayerStyleCommands internal constructor(
          */
         public fun globalLightStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             angle: Double? = null,
             altitude: JSONValue? = null,
             time: Double? = null,
@@ -653,7 +653,7 @@ public class LayerStyleCommands internal constructor(
          */
         public fun gradientOverlayStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             merge: String? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -678,7 +678,7 @@ public class LayerStyleCommands internal constructor(
          */
         public fun innerGlowStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             merge: String? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -703,7 +703,7 @@ public class LayerStyleCommands internal constructor(
          */
         public fun innerShadowStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             merge: String? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -727,7 +727,7 @@ public class LayerStyleCommands internal constructor(
          */
         public fun listStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -775,7 +775,7 @@ public class LayerStyleCommands internal constructor(
          */
         public fun outerGlowStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             merge: String? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -800,7 +800,7 @@ public class LayerStyleCommands internal constructor(
          */
         public fun removeStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             style: JSONValue,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -824,7 +824,7 @@ public class LayerStyleCommands internal constructor(
          */
         public fun removeAllStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -846,7 +846,7 @@ public class LayerStyleCommands internal constructor(
          */
         public fun satinStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             merge: String? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -870,7 +870,7 @@ public class LayerStyleCommands internal constructor(
          */
         public fun showAllStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             merge: String? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -894,7 +894,7 @@ public class LayerStyleCommands internal constructor(
          */
         public fun strokeStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             merge: String? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -920,7 +920,7 @@ public class LayerStyleCommands internal constructor(
          */
         public fun toggleStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             style: JSONValue,
             value: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,

@@ -65,7 +65,7 @@ public class ObjectMatteCommands internal constructor(
      */
     public suspend fun apply(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         effect: JSONValue? = null,
         point: Vec2,
         box: JSONValue? = null,
@@ -103,7 +103,7 @@ public class ObjectMatteCommands internal constructor(
      */
     public suspend fun freeze(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         effect: JSONValue? = null,
         wait: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -133,7 +133,7 @@ public class ObjectMatteCommands internal constructor(
      */
     public suspend fun propagate(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         effect: JSONValue? = null,
         direction: PropagateDirection? = null,
         wait: JSONValue? = null,
@@ -188,7 +188,7 @@ public class ObjectMatteCommands internal constructor(
      */
     public suspend fun unfreeze(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         effect: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -223,7 +223,7 @@ public class ObjectMatteCommands internal constructor(
          */
         public fun applyStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             effect: JSONValue? = null,
             point: Vec2,
             box: JSONValue? = null,
@@ -261,7 +261,7 @@ public class ObjectMatteCommands internal constructor(
          */
         public fun freezeStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             effect: JSONValue? = null,
             wait: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
@@ -291,7 +291,7 @@ public class ObjectMatteCommands internal constructor(
          */
         public fun propagateStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             effect: JSONValue? = null,
             direction: PropagateDirection? = null,
             wait: JSONValue? = null,
@@ -346,7 +346,7 @@ public class ObjectMatteCommands internal constructor(
          */
         public fun unfreezeStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             effect: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =

@@ -79,7 +79,7 @@ extension EffectsEngine.ScopesCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func analyze(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         time: JSONValue? = nil,
         frame: JSONValue? = nil,
         scope: AnalyzeScope? = nil,
@@ -121,7 +121,7 @@ extension EffectsEngine.ScopesCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func analyzeStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         time: JSONValue? = nil,
         frame: JSONValue? = nil,
         scope: AnalyzeScope? = nil,

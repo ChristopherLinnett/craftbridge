@@ -176,7 +176,7 @@ private fun alphaAt(
 ): Int = data[(y * width + x) * 4 + 3].toInt() and 0xff
 
 /** The name of the comp `comp.info` answers for [named], the active comp if none, and where its first layer starts. */
-private suspend fun EffectsEngine.nameAndFirstStart(named: JSONValue? = null): Pair<String?, Double?> {
+private suspend fun EffectsEngine.nameAndFirstStart(named: ItemReference? = null): Pair<String?, Double?> {
     val info = comp.info(comp = named)
     return (info.valueAt("/name") as? JSONValue.Text)?.value to (info.valueAt("/layers/0/start") as? JSONValue.Number)?.value
 }
@@ -214,11 +214,11 @@ internal val typedCallChecks: List<Case> =
                 // A call that dropped `comp` would move the active comp's layer: the other one, made last.
                 require(engine.nameAndFirstStart().first == "Other") { "the comp made last is not the active one" }
                 engine.layer.timing(
-                    layers = JSONValue.Array(listOf("#1".jsonValue)),
+                    layers = listOf(ItemReference.Place(1)),
                     delta = 0.5.jsonValue,
                     comp = ItemReference.Name("Target"),
                 )
-                val starts = engine.nameAndFirstStart("Target".jsonValue) to engine.nameAndFirstStart("Other".jsonValue)
+                val starts = engine.nameAndFirstStart(ItemReference.Name("Target")) to engine.nameAndFirstStart(ItemReference.Name("Other"))
                 require(starts == (("Target" to 0.5) to ("Other" to 0.0))) {
                     "the comps' first layers start at $starts, not the named comp's at 0.5 and the active comp's at 0"
                 }
@@ -479,7 +479,11 @@ internal val typedCallChecks: List<Case> =
                         listOf(
                             LayerCommands.newTextStep(text = "Hello".jsonValue, name = "Title".jsonValue),
                             RunStep("layer.newSolid", mapOf("name" to "Second".jsonValue)),
-                            PropCommands.setStep(layer = "Title".jsonValue, path = "transform/opacity".jsonValue, value = 40.0.jsonValue),
+                            PropCommands.setStep(
+                                layer = ItemReference.Name("Title"),
+                                path = "transform/opacity".jsonValue,
+                                value = 40.0.jsonValue,
+                            ),
                         ),
                     )
                 require(runRepliesOf(mixed) == 3) { "a run mixing typed and hand-made steps answered $mixed" }

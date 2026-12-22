@@ -123,7 +123,7 @@ extension EffectsEngine.ShapeCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func fillStroke(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         fillType: FillStrokeFillType? = nil,
         strokeType: JSONValue? = nil,
         fill: JSONValue? = nil,
@@ -162,7 +162,7 @@ extension EffectsEngine.ShapeCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func fillStrokeStep(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         fillType: FillStrokeFillType? = nil,
         strokeType: JSONValue? = nil,
         fill: JSONValue? = nil,
@@ -343,7 +343,7 @@ extension EffectsEngine.ShapeCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func newShape(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         kind: NewShapeKind? = nil,
         size: JSONValue? = nil,
         position: Vec2? = nil,
@@ -406,7 +406,7 @@ extension EffectsEngine.ShapeCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func newShapeStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         kind: NewShapeKind? = nil,
         size: JSONValue? = nil,
         position: Vec2? = nil,

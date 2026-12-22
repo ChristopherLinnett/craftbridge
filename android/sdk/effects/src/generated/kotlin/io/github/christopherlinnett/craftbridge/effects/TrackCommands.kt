@@ -370,7 +370,7 @@ public class TrackCommands internal constructor(
      */
     public suspend fun analyze(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         tracker: JSONValue? = null,
         direction: AnalyzeDirection? = null,
         start: Double? = null,
@@ -404,7 +404,7 @@ public class TrackCommands internal constructor(
      */
     public suspend fun apply(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         tracker: JSONValue? = null,
         dimensions: ApplyDimensions? = null,
         extra: Map<String, JSONValue>? = null,
@@ -438,7 +438,7 @@ public class TrackCommands internal constructor(
      */
     public suspend fun camera(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         shotType: CameraShotType? = null,
         aov: JSONValue? = null,
         solveMethod: CameraSolveMethod? = null,
@@ -475,7 +475,7 @@ public class TrackCommands internal constructor(
      */
     public suspend fun delete(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         tracker: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -519,7 +519,7 @@ public class TrackCommands internal constructor(
      */
     public suspend fun extractFaceMeasurements(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -550,7 +550,7 @@ public class TrackCommands internal constructor(
      */
     public suspend fun mask(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         mask: ItemReference? = null,
         method: MaskMethod? = null,
         direction: MaskDirection? = null,
@@ -608,7 +608,7 @@ public class TrackCommands internal constructor(
      */
     public suspend fun motion(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -636,7 +636,7 @@ public class TrackCommands internal constructor(
      */
     public suspend fun new(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         kind: NewKind? = null,
         position: JSONValue? = null,
         rotation: JSONValue? = null,
@@ -679,7 +679,7 @@ public class TrackCommands internal constructor(
      */
     public suspend fun options(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         tracker: JSONValue? = null,
         name: JSONValue? = null,
         channel: OptionsChannel? = null,
@@ -741,7 +741,7 @@ public class TrackCommands internal constructor(
      */
     public suspend fun property(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         source: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -766,7 +766,7 @@ public class TrackCommands internal constructor(
      */
     public suspend fun reset(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         tracker: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -791,7 +791,7 @@ public class TrackCommands internal constructor(
      */
     public suspend fun select(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         tracker: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -825,7 +825,7 @@ public class TrackCommands internal constructor(
      */
     public suspend fun setPoint(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         tracker: JSONValue? = null,
         point: Double,
         center: Vec2? = null,
@@ -867,7 +867,7 @@ public class TrackCommands internal constructor(
      */
     public suspend fun setTarget(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         tracker: JSONValue? = null,
         target: JSONValue,
         extra: Map<String, JSONValue>? = null,
@@ -899,7 +899,7 @@ public class TrackCommands internal constructor(
      */
     public suspend fun setType(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         tracker: JSONValue? = null,
         kind: SetTypeKind? = null,
         position: JSONValue? = null,
@@ -931,7 +931,7 @@ public class TrackCommands internal constructor(
      */
     public suspend fun stabilize(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -998,7 +998,7 @@ public class TrackCommands internal constructor(
      */
     public suspend fun warpStabilizer(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         wait: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -1028,7 +1028,7 @@ public class TrackCommands internal constructor(
          */
         public fun analyzeStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             tracker: JSONValue? = null,
             direction: AnalyzeDirection? = null,
             start: Double? = null,
@@ -1061,7 +1061,7 @@ public class TrackCommands internal constructor(
          */
         public fun applyStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             tracker: JSONValue? = null,
             dimensions: ApplyDimensions? = null,
             extra: Map<String, JSONValue>? = null,
@@ -1095,7 +1095,7 @@ public class TrackCommands internal constructor(
          */
         public fun cameraStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             shotType: CameraShotType? = null,
             aov: JSONValue? = null,
             solveMethod: CameraSolveMethod? = null,
@@ -1132,7 +1132,7 @@ public class TrackCommands internal constructor(
          */
         public fun deleteStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             tracker: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -1176,7 +1176,7 @@ public class TrackCommands internal constructor(
          */
         public fun extractFaceMeasurementsStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1207,7 +1207,7 @@ public class TrackCommands internal constructor(
          */
         public fun maskStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             mask: ItemReference? = null,
             method: MaskMethod? = null,
             direction: MaskDirection? = null,
@@ -1265,7 +1265,7 @@ public class TrackCommands internal constructor(
          */
         public fun motionStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1293,7 +1293,7 @@ public class TrackCommands internal constructor(
          */
         public fun newStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             kind: NewKind? = null,
             position: JSONValue? = null,
             rotation: JSONValue? = null,
@@ -1336,7 +1336,7 @@ public class TrackCommands internal constructor(
          */
         public fun optionsStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             tracker: JSONValue? = null,
             name: JSONValue? = null,
             channel: OptionsChannel? = null,
@@ -1397,7 +1397,7 @@ public class TrackCommands internal constructor(
          */
         public fun propertyStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             source: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -1421,7 +1421,7 @@ public class TrackCommands internal constructor(
          */
         public fun resetStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             tracker: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -1446,7 +1446,7 @@ public class TrackCommands internal constructor(
          */
         public fun selectStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             tracker: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -1480,7 +1480,7 @@ public class TrackCommands internal constructor(
          */
         public fun setPointStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             tracker: JSONValue? = null,
             point: Double,
             center: Vec2? = null,
@@ -1522,7 +1522,7 @@ public class TrackCommands internal constructor(
          */
         public fun setTargetStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             tracker: JSONValue? = null,
             target: JSONValue,
             extra: Map<String, JSONValue>? = null,
@@ -1554,7 +1554,7 @@ public class TrackCommands internal constructor(
          */
         public fun setTypeStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             tracker: JSONValue? = null,
             kind: SetTypeKind? = null,
             position: JSONValue? = null,
@@ -1586,7 +1586,7 @@ public class TrackCommands internal constructor(
          */
         public fun stabilizeStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1653,7 +1653,7 @@ public class TrackCommands internal constructor(
          */
         public fun warpStabilizerStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             wait: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =

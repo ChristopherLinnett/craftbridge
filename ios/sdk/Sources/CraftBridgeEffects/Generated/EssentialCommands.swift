@@ -30,7 +30,7 @@ extension EffectsEngine.EssentialCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func addComment(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         text: JSONValue? = nil,
         group: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -57,7 +57,7 @@ extension EffectsEngine.EssentialCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func addCommentStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         text: JSONValue? = nil,
         group: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -85,7 +85,7 @@ extension EffectsEngine.EssentialCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func addGroup(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         name: JSONValue? = nil,
         index: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -112,7 +112,7 @@ extension EffectsEngine.EssentialCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func addGroupStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         name: JSONValue? = nil,
         index: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -140,7 +140,7 @@ extension EffectsEngine.EssentialCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func addMedia(
-        layer: JSONValue,
+        layer: ItemReference,
         name: JSONValue? = nil,
         group: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -167,7 +167,7 @@ extension EffectsEngine.EssentialCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func addMediaStep(
-        layer: JSONValue,
+        layer: ItemReference,
         name: JSONValue? = nil,
         group: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -197,7 +197,7 @@ extension EffectsEngine.EssentialCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func addMirror(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         control: JSONValue,
         name: JSONValue? = nil,
         group: JSONValue? = nil,
@@ -230,7 +230,7 @@ extension EffectsEngine.EssentialCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func addMirrorStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         control: JSONValue,
         name: JSONValue? = nil,
         group: JSONValue? = nil,
@@ -268,8 +268,8 @@ extension EffectsEngine.EssentialCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func addProperty(
-        comp: JSONValue? = nil,
-        layer: JSONValue? = nil,
+        comp: ItemReference? = nil,
+        layer: ItemReference? = nil,
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         name: JSONValue? = nil,
@@ -313,8 +313,8 @@ extension EffectsEngine.EssentialCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func addPropertyStep(
-        comp: JSONValue? = nil,
-        layer: JSONValue? = nil,
+        comp: ItemReference? = nil,
+        layer: ItemReference? = nil,
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         name: JSONValue? = nil,
@@ -354,7 +354,7 @@ extension EffectsEngine.EssentialCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func canAdd(
-        layer: JSONValue,
+        layer: ItemReference,
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         `as` asValue: JSONValue? = nil,
@@ -384,7 +384,7 @@ extension EffectsEngine.EssentialCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func canAddStep(
-        layer: JSONValue,
+        layer: ItemReference,
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         `as` asValue: JSONValue? = nil,
@@ -575,7 +575,7 @@ extension EffectsEngine.EssentialCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func linkProperty(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         control: JSONValue,
         layer: JSONValue? = nil,
         path: JSONValue? = nil,
@@ -608,7 +608,7 @@ extension EffectsEngine.EssentialCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func linkPropertyStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         control: JSONValue,
         layer: JSONValue? = nil,
         path: JSONValue? = nil,
@@ -639,7 +639,7 @@ extension EffectsEngine.EssentialCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func list(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         supported: Bool? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -663,7 +663,7 @@ extension EffectsEngine.EssentialCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func listStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         supported: Bool? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -690,7 +690,7 @@ extension EffectsEngine.EssentialCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func move(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         control: JSONValue,
         group: JSONValue? = nil,
         index: JSONValue? = nil,
@@ -720,7 +720,7 @@ extension EffectsEngine.EssentialCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func moveStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         control: JSONValue,
         group: JSONValue? = nil,
         index: JSONValue? = nil,
@@ -804,7 +804,7 @@ extension EffectsEngine.EssentialCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func remove(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         control: JSONValue,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -828,7 +828,7 @@ extension EffectsEngine.EssentialCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func removeStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         control: JSONValue,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -854,7 +854,7 @@ extension EffectsEngine.EssentialCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func rename(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         control: JSONValue,
         name: JSONValue,
         extra: [String: JSONValue] = [:]
@@ -881,7 +881,7 @@ extension EffectsEngine.EssentialCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func renameStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         control: JSONValue,
         name: JSONValue,
         extra: [String: JSONValue] = [:]
@@ -1030,7 +1030,7 @@ extension EffectsEngine.EssentialCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func setName(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         name: JSONValue,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -1054,7 +1054,7 @@ extension EffectsEngine.EssentialCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setNameStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         name: JSONValue,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -1078,7 +1078,7 @@ extension EffectsEngine.EssentialCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func setPrimary(
-        comp: JSONValue,
+        comp: ItemReference,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -1099,7 +1099,7 @@ extension EffectsEngine.EssentialCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setPrimaryStep(
-        comp: JSONValue,
+        comp: ItemReference,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -1211,7 +1211,7 @@ extension EffectsEngine.EssentialCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func unlinkProperty(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         control: JSONValue,
         layer: JSONValue? = nil,
         path: JSONValue? = nil,
@@ -1244,7 +1244,7 @@ extension EffectsEngine.EssentialCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func unlinkPropertyStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         control: JSONValue,
         layer: JSONValue? = nil,
         path: JSONValue? = nil,

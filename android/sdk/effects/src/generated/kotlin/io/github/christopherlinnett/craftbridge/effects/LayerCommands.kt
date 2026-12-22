@@ -1223,7 +1223,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun addMarker(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         time: JSONValue? = null,
         comment: JSONValue? = null,
         comp: ItemReference? = null,
@@ -1259,7 +1259,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun addMask(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         shape: AddMaskShape? = null,
         rect: JSONValue? = null,
         fitToLayer: JSONValue? = null,
@@ -1302,7 +1302,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun addShapeItem(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         kind: JSONValue,
         group: JSONValue? = null,
         paint: Boolean? = null,
@@ -1338,7 +1338,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun addTextAnimator(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         properties: JSONValue,
         name: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -1367,7 +1367,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun addTextAnimatorProperty(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         animator: ItemReference? = null,
         property: JSONValue,
         extra: Map<String, JSONValue>? = null,
@@ -1396,7 +1396,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun addTextSelector(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         animator: ItemReference? = null,
         kind: AddTextSelectorKind,
         extra: Map<String, JSONValue>? = null,
@@ -1428,7 +1428,7 @@ public class LayerCommands internal constructor(
         vararg namedOnly: NamedArguments,
         edge: AlignEdge,
         to: AlignTo? = null,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -1459,7 +1459,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun alignVideoToData(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         data: JSONValue? = null,
         key: JSONValue? = null,
         videoStart: JSONValue? = null,
@@ -1491,7 +1491,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun applyTextPreset(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         preset: ApplyTextPresetPreset,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -1518,7 +1518,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun arrange(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         to: ArrangeTo,
         index: JSONValue? = null,
         above: JSONValue? = null,
@@ -1548,7 +1548,7 @@ public class LayerCommands internal constructor(
     public suspend fun autoOrient(
         vararg namedOnly: NamedArguments,
         mode: AutoOrientMode,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -1582,7 +1582,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun autoTrace(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         timeSpan: AutoTraceTimeSpan? = null,
         channel: AutoTraceChannel? = null,
         invert: JSONValue? = null,
@@ -1636,7 +1636,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun cameraSettings(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         name: JSONValue? = null,
         type: JSONValue? = null,
         preset: JSONValue? = null,
@@ -1685,7 +1685,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun castsShadows(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         value: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -1709,7 +1709,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun centerAnchor(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -1732,7 +1732,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun channels(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -1756,7 +1756,7 @@ public class LayerCommands internal constructor(
     public suspend fun create(
         vararg namedOnly: NamedArguments,
         op: CreateOp,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -1779,7 +1779,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun deleteAllMarkers(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -1803,7 +1803,7 @@ public class LayerCommands internal constructor(
     public suspend fun distribute(
         vararg namedOnly: NamedArguments,
         mode: DistributeMode,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -1828,7 +1828,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun enablePerChar3D(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         enabled: Boolean? = null,
         toggle: Boolean? = null,
         extra: Map<String, JSONValue>? = null,
@@ -1855,7 +1855,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun enableTimeRemap(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         value: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -1881,7 +1881,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun environment(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         on: JSONValue? = null,
         comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
@@ -1908,7 +1908,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun expressions(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         enabled: Boolean,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -1971,7 +1971,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun frameBlending(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         mode: FrameBlendingMode,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -1995,7 +1995,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun freezeFrame(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -2017,7 +2017,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun freezeOnLastFrame(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -2039,7 +2039,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun hideOtherVideo(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -2078,7 +2078,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun lightSettings(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         name: JSONValue? = null,
         kind: LightSettingsKind? = null,
         color: JSONValue? = null,
@@ -2130,7 +2130,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun markersLock(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         value: JSONValue? = null,
         comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
@@ -2158,7 +2158,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun moveEarlier(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         comp: ItemReference? = null,
         merge: String? = null,
         extra: Map<String, JSONValue>? = null,
@@ -2186,7 +2186,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun moveEarlier10(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         comp: ItemReference? = null,
         merge: String? = null,
         extra: Map<String, JSONValue>? = null,
@@ -2212,7 +2212,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun moveInToStart(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -2236,7 +2236,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun moveLater(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         comp: ItemReference? = null,
         merge: String? = null,
         extra: Map<String, JSONValue>? = null,
@@ -2264,7 +2264,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun moveLater10(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         comp: ItemReference? = null,
         merge: String? = null,
         extra: Map<String, JSONValue>? = null,
@@ -2290,7 +2290,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun moveOutToEnd(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -2912,7 +2912,7 @@ public class LayerCommands internal constructor(
         vararg namedOnly: NamedArguments,
         x: JSONValue? = null,
         y: JSONValue? = null,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         merge: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -2964,7 +2964,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun precompose(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         name: JSONValue? = null,
         mode: PrecomposeMode? = null,
         adjustDuration: JSONValue? = null,
@@ -2995,7 +2995,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun quality(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         quality: QualityQuality,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -3024,7 +3024,7 @@ public class LayerCommands internal constructor(
     public suspend fun quickOffset(
         vararg namedOnly: NamedArguments,
         delta: JSONValue,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         merge: JSONValue? = null,
         fromStart: Boolean? = null,
         extra: Map<String, JSONValue>? = null,
@@ -3056,7 +3056,7 @@ public class LayerCommands internal constructor(
     public suspend fun quickSetAnchor(
         vararg namedOnly: NamedArguments,
         point: QuickSetAnchorPoint,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -3083,7 +3083,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun rename(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         name: JSONValue,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -3112,9 +3112,9 @@ public class LayerCommands internal constructor(
      */
     public suspend fun replaceSource(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
-        layers: JSONValue? = null,
-        layer: JSONValue? = null,
+        comp: ItemReference? = null,
+        layers: List<ItemReference>? = null,
+        layer: ItemReference? = null,
         item: ItemReference? = null,
         fixExpressions: Boolean? = null,
         extra: Map<String, JSONValue>? = null,
@@ -3146,8 +3146,8 @@ public class LayerCommands internal constructor(
      */
     public suspend fun resetCameraPose(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
-        comp: JSONValue? = null,
+        layer: ItemReference? = null,
+        comp: ItemReference? = null,
         time: JSONValue? = null,
         frame: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -3174,7 +3174,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun revealExpressionErrors(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -3196,7 +3196,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun revealInFinder(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -3219,7 +3219,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun revealSource(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -3245,7 +3245,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun sampling(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         sampling: SamplingSampling,
         toggle: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -3274,7 +3274,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun sceneEditDetection(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         mode: SceneEditDetectionMode? = null,
         threshold: JSONValue? = null,
         wait: Boolean? = null,
@@ -3379,7 +3379,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun sequence(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         overlap: Boolean? = null,
         duration: Double? = null,
         transition: SequenceTransition? = null,
@@ -3409,7 +3409,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun setBlendMode(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         mode: JSONValue? = null,
         step: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -3436,7 +3436,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun setComment(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         comment: JSONValue,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -3463,7 +3463,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun setMask(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         mask: ItemReference,
         mode: JSONValue? = null,
         inverted: JSONValue? = null,
@@ -3493,7 +3493,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun setParent(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         parent: JSONValue,
         compensate: Boolean? = null,
         extra: Map<String, JSONValue>? = null,
@@ -3527,7 +3527,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun setSwitch(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         switch: SetSwitchSwitch,
         value: JSONValue? = null,
         merge: JSONValue? = null,
@@ -3646,7 +3646,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun setText(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         selected: JSONValue? = null,
         layers: JSONValue? = null,
         range: JSONValue? = null,
@@ -3848,7 +3848,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun setTransform(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         prop: JSONValue,
         value: JSONValue,
         extra: Map<String, JSONValue>? = null,
@@ -3884,7 +3884,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun settings(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         name: JSONValue? = null,
         color: JSONValue? = null,
         width: JSONValue? = null,
@@ -3920,7 +3920,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun showAllVideo(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -3946,7 +3946,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun slip(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         delta: JSONValue? = null,
         frames: JSONValue? = null,
         merge: JSONValue? = null,
@@ -3974,7 +3974,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun slipBack(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -3996,7 +3996,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun slipForward(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -4019,7 +4019,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun stretchInToTime(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -4044,7 +4044,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun stretchOutToTime(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -4069,7 +4069,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun timeReverse(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -4097,7 +4097,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun timeStretch(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         percent: JSONValue? = null,
         duration: JSONValue? = null,
         hold: TimeStretchHold? = null,
@@ -4138,7 +4138,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun timing(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         op: TimingOp? = null,
         delta: JSONValue? = null,
         start: JSONValue? = null,
@@ -4179,7 +4179,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun trackMatte(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         op: TrackMatteOp,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -4209,8 +4209,8 @@ public class LayerCommands internal constructor(
      */
     public suspend fun transform(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
-        layers: JSONValue? = null,
+        layer: ItemReference? = null,
+        layers: List<ItemReference>? = null,
         op: TransformOp,
         delta: Vec3? = null,
         merge: JSONValue? = null,
@@ -4244,8 +4244,8 @@ public class LayerCommands internal constructor(
      */
     public suspend fun tree(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
-        comp: JSONValue? = null,
+        layer: ItemReference? = null,
+        comp: ItemReference? = null,
         depth: JSONValue? = null,
         time: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -4272,7 +4272,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun unlockAll(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -4304,7 +4304,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun unprecompose(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         force: JSONValue? = null,
         dryRun: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -4330,7 +4330,7 @@ public class LayerCommands internal constructor(
      */
     public suspend fun updateMarkersFromSource(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -4402,7 +4402,7 @@ public class LayerCommands internal constructor(
          */
         public fun addMarkerStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             time: JSONValue? = null,
             comment: JSONValue? = null,
             comp: ItemReference? = null,
@@ -4437,7 +4437,7 @@ public class LayerCommands internal constructor(
          */
         public fun addMaskStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             shape: AddMaskShape? = null,
             rect: JSONValue? = null,
             fitToLayer: JSONValue? = null,
@@ -4481,7 +4481,7 @@ public class LayerCommands internal constructor(
          */
         public fun addShapeItemStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             kind: JSONValue,
             group: JSONValue? = null,
             paint: Boolean? = null,
@@ -4517,7 +4517,7 @@ public class LayerCommands internal constructor(
          */
         public fun addTextAnimatorStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             properties: JSONValue,
             name: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
@@ -4546,7 +4546,7 @@ public class LayerCommands internal constructor(
          */
         public fun addTextAnimatorPropertyStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             animator: ItemReference? = null,
             property: JSONValue,
             extra: Map<String, JSONValue>? = null,
@@ -4575,7 +4575,7 @@ public class LayerCommands internal constructor(
          */
         public fun addTextSelectorStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             animator: ItemReference? = null,
             kind: AddTextSelectorKind,
             extra: Map<String, JSONValue>? = null,
@@ -4607,7 +4607,7 @@ public class LayerCommands internal constructor(
             vararg namedOnly: NamedArguments,
             edge: AlignEdge,
             to: AlignTo? = null,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -4638,7 +4638,7 @@ public class LayerCommands internal constructor(
          */
         public fun alignVideoToDataStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             data: JSONValue? = null,
             key: JSONValue? = null,
             videoStart: JSONValue? = null,
@@ -4670,7 +4670,7 @@ public class LayerCommands internal constructor(
          */
         public fun applyTextPresetStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             preset: ApplyTextPresetPreset,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -4696,7 +4696,7 @@ public class LayerCommands internal constructor(
          */
         public fun arrangeStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             to: ArrangeTo,
             index: JSONValue? = null,
             above: JSONValue? = null,
@@ -4726,7 +4726,7 @@ public class LayerCommands internal constructor(
         public fun autoOrientStep(
             vararg namedOnly: NamedArguments,
             mode: AutoOrientMode,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -4760,7 +4760,7 @@ public class LayerCommands internal constructor(
          */
         public fun autoTraceStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             timeSpan: AutoTraceTimeSpan? = null,
             channel: AutoTraceChannel? = null,
             invert: JSONValue? = null,
@@ -4814,7 +4814,7 @@ public class LayerCommands internal constructor(
          */
         public fun cameraSettingsStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             name: JSONValue? = null,
             type: JSONValue? = null,
             preset: JSONValue? = null,
@@ -4863,7 +4863,7 @@ public class LayerCommands internal constructor(
          */
         public fun castsShadowsStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             value: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -4887,7 +4887,7 @@ public class LayerCommands internal constructor(
          */
         public fun centerAnchorStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -4910,7 +4910,7 @@ public class LayerCommands internal constructor(
          */
         public fun channelsStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -4933,7 +4933,7 @@ public class LayerCommands internal constructor(
         public fun createStep(
             vararg namedOnly: NamedArguments,
             op: CreateOp,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -4956,7 +4956,7 @@ public class LayerCommands internal constructor(
          */
         public fun deleteAllMarkersStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -4980,7 +4980,7 @@ public class LayerCommands internal constructor(
         public fun distributeStep(
             vararg namedOnly: NamedArguments,
             mode: DistributeMode,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -5005,7 +5005,7 @@ public class LayerCommands internal constructor(
          */
         public fun enablePerChar3DStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             enabled: Boolean? = null,
             toggle: Boolean? = null,
             extra: Map<String, JSONValue>? = null,
@@ -5032,7 +5032,7 @@ public class LayerCommands internal constructor(
          */
         public fun enableTimeRemapStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             value: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -5058,7 +5058,7 @@ public class LayerCommands internal constructor(
          */
         public fun environmentStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             on: JSONValue? = null,
             comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
@@ -5085,7 +5085,7 @@ public class LayerCommands internal constructor(
          */
         public fun expressionsStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             enabled: Boolean,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -5148,7 +5148,7 @@ public class LayerCommands internal constructor(
          */
         public fun frameBlendingStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             mode: FrameBlendingMode,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -5172,7 +5172,7 @@ public class LayerCommands internal constructor(
          */
         public fun freezeFrameStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -5194,7 +5194,7 @@ public class LayerCommands internal constructor(
          */
         public fun freezeOnLastFrameStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -5216,7 +5216,7 @@ public class LayerCommands internal constructor(
          */
         public fun hideOtherVideoStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -5255,7 +5255,7 @@ public class LayerCommands internal constructor(
          */
         public fun lightSettingsStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             name: JSONValue? = null,
             kind: LightSettingsKind? = null,
             color: JSONValue? = null,
@@ -5307,7 +5307,7 @@ public class LayerCommands internal constructor(
          */
         public fun markersLockStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             value: JSONValue? = null,
             comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
@@ -5335,7 +5335,7 @@ public class LayerCommands internal constructor(
          */
         public fun moveEarlierStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             comp: ItemReference? = null,
             merge: String? = null,
             extra: Map<String, JSONValue>? = null,
@@ -5363,7 +5363,7 @@ public class LayerCommands internal constructor(
          */
         public fun moveEarlier10Step(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             comp: ItemReference? = null,
             merge: String? = null,
             extra: Map<String, JSONValue>? = null,
@@ -5389,7 +5389,7 @@ public class LayerCommands internal constructor(
          */
         public fun moveInToStartStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -5413,7 +5413,7 @@ public class LayerCommands internal constructor(
          */
         public fun moveLaterStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             comp: ItemReference? = null,
             merge: String? = null,
             extra: Map<String, JSONValue>? = null,
@@ -5441,7 +5441,7 @@ public class LayerCommands internal constructor(
          */
         public fun moveLater10Step(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             comp: ItemReference? = null,
             merge: String? = null,
             extra: Map<String, JSONValue>? = null,
@@ -5467,7 +5467,7 @@ public class LayerCommands internal constructor(
          */
         public fun moveOutToEndStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -6086,7 +6086,7 @@ public class LayerCommands internal constructor(
             vararg namedOnly: NamedArguments,
             x: JSONValue? = null,
             y: JSONValue? = null,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             merge: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -6138,7 +6138,7 @@ public class LayerCommands internal constructor(
          */
         public fun precomposeStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             name: JSONValue? = null,
             mode: PrecomposeMode? = null,
             adjustDuration: JSONValue? = null,
@@ -6168,7 +6168,7 @@ public class LayerCommands internal constructor(
          */
         public fun qualityStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             quality: QualityQuality,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -6197,7 +6197,7 @@ public class LayerCommands internal constructor(
         public fun quickOffsetStep(
             vararg namedOnly: NamedArguments,
             delta: JSONValue,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             merge: JSONValue? = null,
             fromStart: Boolean? = null,
             extra: Map<String, JSONValue>? = null,
@@ -6229,7 +6229,7 @@ public class LayerCommands internal constructor(
         public fun quickSetAnchorStep(
             vararg namedOnly: NamedArguments,
             point: QuickSetAnchorPoint,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -6255,7 +6255,7 @@ public class LayerCommands internal constructor(
          */
         public fun renameStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             name: JSONValue,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -6284,9 +6284,9 @@ public class LayerCommands internal constructor(
          */
         public fun replaceSourceStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
-            layers: JSONValue? = null,
-            layer: JSONValue? = null,
+            comp: ItemReference? = null,
+            layers: List<ItemReference>? = null,
+            layer: ItemReference? = null,
             item: ItemReference? = null,
             fixExpressions: Boolean? = null,
             extra: Map<String, JSONValue>? = null,
@@ -6318,8 +6318,8 @@ public class LayerCommands internal constructor(
          */
         public fun resetCameraPoseStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
-            comp: JSONValue? = null,
+            layer: ItemReference? = null,
+            comp: ItemReference? = null,
             time: JSONValue? = null,
             frame: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
@@ -6346,7 +6346,7 @@ public class LayerCommands internal constructor(
          */
         public fun revealExpressionErrorsStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -6368,7 +6368,7 @@ public class LayerCommands internal constructor(
          */
         public fun revealInFinderStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -6391,7 +6391,7 @@ public class LayerCommands internal constructor(
          */
         public fun revealSourceStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -6416,7 +6416,7 @@ public class LayerCommands internal constructor(
          */
         public fun samplingStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             sampling: SamplingSampling,
             toggle: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
@@ -6445,7 +6445,7 @@ public class LayerCommands internal constructor(
          */
         public fun sceneEditDetectionStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             mode: SceneEditDetectionMode? = null,
             threshold: JSONValue? = null,
             wait: Boolean? = null,
@@ -6551,7 +6551,7 @@ public class LayerCommands internal constructor(
          */
         public fun sequenceStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             overlap: Boolean? = null,
             duration: Double? = null,
             transition: SequenceTransition? = null,
@@ -6581,7 +6581,7 @@ public class LayerCommands internal constructor(
          */
         public fun setBlendModeStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             mode: JSONValue? = null,
             step: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
@@ -6608,7 +6608,7 @@ public class LayerCommands internal constructor(
          */
         public fun setCommentStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             comment: JSONValue,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -6634,7 +6634,7 @@ public class LayerCommands internal constructor(
          */
         public fun setMaskStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             mask: ItemReference,
             mode: JSONValue? = null,
             inverted: JSONValue? = null,
@@ -6663,7 +6663,7 @@ public class LayerCommands internal constructor(
          */
         public fun setParentStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             parent: JSONValue,
             compensate: Boolean? = null,
             extra: Map<String, JSONValue>? = null,
@@ -6697,7 +6697,7 @@ public class LayerCommands internal constructor(
          */
         public fun setSwitchStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             switch: SetSwitchSwitch,
             value: JSONValue? = null,
             merge: JSONValue? = null,
@@ -6815,7 +6815,7 @@ public class LayerCommands internal constructor(
          */
         public fun setTextStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             selected: JSONValue? = null,
             layers: JSONValue? = null,
             range: JSONValue? = null,
@@ -7017,7 +7017,7 @@ public class LayerCommands internal constructor(
          */
         public fun setTransformStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             prop: JSONValue,
             value: JSONValue,
             extra: Map<String, JSONValue>? = null,
@@ -7053,7 +7053,7 @@ public class LayerCommands internal constructor(
          */
         public fun settingsStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             name: JSONValue? = null,
             color: JSONValue? = null,
             width: JSONValue? = null,
@@ -7089,7 +7089,7 @@ public class LayerCommands internal constructor(
          */
         public fun showAllVideoStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -7114,7 +7114,7 @@ public class LayerCommands internal constructor(
          */
         public fun slipStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             delta: JSONValue? = null,
             frames: JSONValue? = null,
             merge: JSONValue? = null,
@@ -7142,7 +7142,7 @@ public class LayerCommands internal constructor(
          */
         public fun slipBackStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -7164,7 +7164,7 @@ public class LayerCommands internal constructor(
          */
         public fun slipForwardStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -7187,7 +7187,7 @@ public class LayerCommands internal constructor(
          */
         public fun stretchInToTimeStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -7212,7 +7212,7 @@ public class LayerCommands internal constructor(
          */
         public fun stretchOutToTimeStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -7237,7 +7237,7 @@ public class LayerCommands internal constructor(
          */
         public fun timeReverseStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -7265,7 +7265,7 @@ public class LayerCommands internal constructor(
          */
         public fun timeStretchStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             percent: JSONValue? = null,
             duration: JSONValue? = null,
             hold: TimeStretchHold? = null,
@@ -7306,7 +7306,7 @@ public class LayerCommands internal constructor(
          */
         public fun timingStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             op: TimingOp? = null,
             delta: JSONValue? = null,
             start: JSONValue? = null,
@@ -7347,7 +7347,7 @@ public class LayerCommands internal constructor(
          */
         public fun trackMatteStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             op: TrackMatteOp,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -7376,8 +7376,8 @@ public class LayerCommands internal constructor(
          */
         public fun transformStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
-            layers: JSONValue? = null,
+            layer: ItemReference? = null,
+            layers: List<ItemReference>? = null,
             op: TransformOp,
             delta: Vec3? = null,
             merge: JSONValue? = null,
@@ -7411,8 +7411,8 @@ public class LayerCommands internal constructor(
          */
         public fun treeStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
-            comp: JSONValue? = null,
+            layer: ItemReference? = null,
+            comp: ItemReference? = null,
             depth: JSONValue? = null,
             time: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
@@ -7439,7 +7439,7 @@ public class LayerCommands internal constructor(
          */
         public fun unlockAllStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -7472,7 +7472,7 @@ public class LayerCommands internal constructor(
          */
         public fun unprecomposeStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             force: JSONValue? = null,
             dryRun: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
@@ -7498,7 +7498,7 @@ public class LayerCommands internal constructor(
          */
         public fun updateMarkersFromSourceStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(

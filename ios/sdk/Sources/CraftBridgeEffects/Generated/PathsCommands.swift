@@ -31,7 +31,7 @@ extension EffectsEngine.PathsCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func nullsFollowPoints(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         pins: JSONValue? = nil,
@@ -61,7 +61,7 @@ extension EffectsEngine.PathsCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func nullsFollowPointsStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         pins: JSONValue? = nil,
@@ -92,7 +92,7 @@ extension EffectsEngine.PathsCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func pointsFollowNulls(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         pins: JSONValue? = nil,
@@ -122,7 +122,7 @@ extension EffectsEngine.PathsCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func pointsFollowNullsStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         pins: JSONValue? = nil,
@@ -153,7 +153,7 @@ extension EffectsEngine.PathsCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func tracePath(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         loop: Bool? = nil,
@@ -183,7 +183,7 @@ extension EffectsEngine.PathsCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func tracePathStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         loop: Bool? = nil,

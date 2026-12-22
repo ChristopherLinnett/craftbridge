@@ -29,7 +29,7 @@ extension EffectsEngine.ExprCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func errors(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         time: Double? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -53,7 +53,7 @@ extension EffectsEngine.ExprCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func errorsStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         time: Double? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {

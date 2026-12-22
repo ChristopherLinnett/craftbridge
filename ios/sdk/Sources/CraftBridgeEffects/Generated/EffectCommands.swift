@@ -198,7 +198,7 @@ extension EffectsEngine.EffectCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func cryptomatteAt(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: ItemReference? = nil,
         x: JSONValue,
         y: JSONValue,
@@ -237,7 +237,7 @@ extension EffectsEngine.EffectCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func cryptomatteAtStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: ItemReference? = nil,
         x: JSONValue,
         y: JSONValue,
@@ -272,7 +272,7 @@ extension EffectsEngine.EffectCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func duplicate(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -296,7 +296,7 @@ extension EffectsEngine.EffectCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func duplicateStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -506,7 +506,7 @@ extension EffectsEngine.EffectCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func pickColor(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: ItemReference? = nil,
         param: JSONValue,
         x: JSONValue,
@@ -545,7 +545,7 @@ extension EffectsEngine.EffectCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func pickColorStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: ItemReference? = nil,
         param: JSONValue,
         x: JSONValue,
@@ -586,7 +586,7 @@ extension EffectsEngine.EffectCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func pickCryptomatte(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: ItemReference? = nil,
         x: JSONValue,
         y: JSONValue,
@@ -628,7 +628,7 @@ extension EffectsEngine.EffectCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func pickCryptomatteStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: ItemReference? = nil,
         x: JSONValue,
         y: JSONValue,
@@ -713,7 +713,7 @@ extension EffectsEngine.EffectCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func removeAll(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -734,7 +734,7 @@ extension EffectsEngine.EffectCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func removeAllStep(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -758,7 +758,7 @@ extension EffectsEngine.EffectCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func reorder(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue,
         index: JSONValue,
         extra: [String: JSONValue] = [:]
@@ -785,7 +785,7 @@ extension EffectsEngine.EffectCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func reorderStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue,
         index: JSONValue,
         extra: [String: JSONValue] = [:]
@@ -812,7 +812,7 @@ extension EffectsEngine.EffectCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func reset(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -836,7 +836,7 @@ extension EffectsEngine.EffectCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func resetStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -862,7 +862,7 @@ extension EffectsEngine.EffectCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func setLabel(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue,
         label: JSONValue,
         extra: [String: JSONValue] = [:]
@@ -889,7 +889,7 @@ extension EffectsEngine.EffectCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setLabelStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue,
         label: JSONValue,
         extra: [String: JSONValue] = [:]
@@ -917,8 +917,8 @@ extension EffectsEngine.EffectCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func swapTintColors(
-        comp: JSONValue? = nil,
-        layer: JSONValue? = nil,
+        comp: ItemReference? = nil,
+        layer: ItemReference? = nil,
         effect: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -944,8 +944,8 @@ extension EffectsEngine.EffectCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func swapTintColorsStep(
-        comp: JSONValue? = nil,
-        layer: JSONValue? = nil,
+        comp: ItemReference? = nil,
+        layer: ItemReference? = nil,
         effect: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -972,7 +972,7 @@ extension EffectsEngine.EffectCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func toggle(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue,
         value: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -999,7 +999,7 @@ extension EffectsEngine.EffectCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func toggleStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue,
         value: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -1027,7 +1027,7 @@ extension EffectsEngine.EffectCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func warning(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: ItemReference? = nil,
         time: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -1054,7 +1054,7 @@ extension EffectsEngine.EffectCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func warningStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: ItemReference? = nil,
         time: JSONValue? = nil,
         extra: [String: JSONValue] = [:]

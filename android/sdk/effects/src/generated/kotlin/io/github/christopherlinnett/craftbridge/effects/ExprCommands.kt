@@ -29,7 +29,7 @@ public class ExprCommands internal constructor(
      */
     public suspend fun errors(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         time: Double? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -74,7 +74,7 @@ public class ExprCommands internal constructor(
          */
         public fun errorsStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             time: Double? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =

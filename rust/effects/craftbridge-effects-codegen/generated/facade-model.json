@@ -44,7 +44,7 @@
           "doc": "layer?",
           "name": "layer",
           "required": false,
-          "type": "json"
+          "type": "ref"
         },
         {
           "doc": "method?: object|surface|edgeBlend",
@@ -89,7 +89,7 @@
           "doc": "referenceLayer?",
           "name": "referenceLayer",
           "required": false,
-          "type": "json"
+          "type": "ref"
         },
         {
           "doc": "referenceTime? (s)",
@@ -1248,7 +1248,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `effect`: effect?: uid|name|index",
@@ -1292,7 +1292,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `effect`: effect?",
@@ -1346,7 +1346,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `effect`: effect?",
@@ -1379,7 +1379,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `effect`: effect?",
@@ -1535,7 +1535,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `layers`: layers?: 3D model layers (default selected)",
@@ -1561,7 +1561,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "fromViewStep",
@@ -1580,14 +1580,14 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `camera`: camera?",
               "key": "camera",
               "name": "camera",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `layer`: layer?",
@@ -1613,7 +1613,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `camera`: camera?",
@@ -1715,7 +1715,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `layer`: layer?: camera (default selected/active)",
@@ -1803,7 +1803,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `effect`: effect?",
@@ -1869,14 +1869,14 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `camera`: camera?",
               "key": "camera",
               "name": "camera",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `layer`: layer?",
@@ -1909,7 +1909,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `effect`: effect?",
@@ -1961,7 +1961,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `configuration`: configuration?: stereoPair|centerRight|centerLeft",
@@ -2218,7 +2218,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "activateRecentStep",
@@ -2270,7 +2270,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "closeStep",
@@ -2289,7 +2289,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `time`: time?",
@@ -2322,7 +2322,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
@@ -2348,7 +2348,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "cropToRegionOfInterestStep",
@@ -2367,7 +2367,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "deleteAllMarkersStep",
@@ -2416,7 +2416,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "infoStep",
@@ -2604,7 +2604,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "openInEssentialGraphicsStep",
@@ -2688,7 +2688,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "revealInProjectStep",
@@ -2881,7 +2881,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `factor`: factor? (2 = twice the size) | width? | height? (the other side keeps the aspect ratio)",
@@ -2974,7 +2974,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `name`: name?",
@@ -3113,7 +3113,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "trimToWorkAreaStep",
@@ -3166,14 +3166,14 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `layers`: layers? (default the selected layers; the whole composition with none)",
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "workAreaToSelectionStep",
@@ -3201,7 +3201,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `size`: size?: face pixels (1024)",
@@ -3245,7 +3245,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `faceSize`: faceSize?",
@@ -3464,7 +3464,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "clearStep",
@@ -3483,7 +3483,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "copyStep",
@@ -3513,7 +3513,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "copyWithPropertyLinksStep",
@@ -3532,7 +3532,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "copyWithRelativePropertyLinksStep",
@@ -3551,7 +3551,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "cutStep",
@@ -3581,7 +3581,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `merge`: merge?",
@@ -3607,7 +3607,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "extractWorkAreaStep",
@@ -3666,7 +3666,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `keys`: keys?",
@@ -3699,7 +3699,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "liftWorkAreaStep",
@@ -3918,7 +3918,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "splitLayerStep",
@@ -4155,7 +4155,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `effect`: effect?: index|uid|name",
@@ -4216,7 +4216,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `effect`: effect",
@@ -4331,7 +4331,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `effect`: effect?: index|uid|name",
@@ -4392,7 +4392,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `effect`: effect?: index|uid|name",
@@ -4487,7 +4487,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "removeAllStep",
@@ -4506,7 +4506,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `effect`: effect",
@@ -4539,7 +4539,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `effect`: effect",
@@ -4565,7 +4565,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `effect`: effect",
@@ -4598,14 +4598,14 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `layer`: layer?",
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `effect`: effect?: index|uid|name",
@@ -4631,7 +4631,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `effect`: effect",
@@ -4664,7 +4664,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `effect`: effect?: index|uid|name (default: the selected effect)",
@@ -4836,7 +4836,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `text`: text?",
@@ -4869,7 +4869,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `name`: name?",
@@ -4902,7 +4902,7 @@
               "key": "layer",
               "name": "layer",
               "required": true,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `name`: name?",
@@ -4935,7 +4935,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `control`: control",
@@ -4982,14 +4982,14 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `layer`: layer?",
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `path`: path?|prop?: uid (default: the selected properties)",
@@ -5057,7 +5057,7 @@
               "key": "layer",
               "name": "layer",
               "required": true,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `path`: path|prop",
@@ -5189,7 +5189,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `control`: control",
@@ -5236,7 +5236,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `supported`: supported?: bool",
@@ -5262,7 +5262,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `control`: control",
@@ -5335,7 +5335,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `control`: control",
@@ -5361,7 +5361,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `control`: control",
@@ -5474,7 +5474,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `name`: name",
@@ -5500,7 +5500,7 @@
               "key": "comp",
               "name": "comp",
               "required": true,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "setPrimaryStep",
@@ -5557,7 +5557,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `control`: control",
@@ -5613,7 +5613,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `time`: time? (s)",
@@ -6268,7 +6268,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "closeStep",
@@ -8099,14 +8099,14 @@
               "key": "item",
               "name": "item",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `comp`: comp?",
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `in`: in? (s)",
@@ -8183,14 +8183,14 @@
               "key": "item",
               "name": "item",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `comp`: comp?",
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `in`: in? (s)",
@@ -8995,7 +8995,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "audioToKeyframesStep",
@@ -9040,7 +9040,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "deleteStep",
@@ -9208,7 +9208,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "interpolationStep",
@@ -9458,7 +9458,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "selectStep",
@@ -9477,7 +9477,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `visible`: visible?: [{layer, prop}] (every key of these properties)",
@@ -9563,7 +9563,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `path`: path|prop",
@@ -9632,7 +9632,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `path`: path|prop",
@@ -9746,7 +9746,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `path`: path|prop",
@@ -10013,7 +10013,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "velocityStep",
@@ -11325,7 +11325,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `time`: time?",
@@ -11365,7 +11365,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `shape`: shape?: rect|ellipse|rounded|polygon|star",
@@ -11427,7 +11427,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `kind`: kind: group|rect|ellipse|star|polygon|path|fill|stroke|gfill|gstroke|trim|repeater|round|offset|pucker|twist|zigzag|wiggle|wiggler|merge|frontColor|bevelColor|sideColor|backColor",
@@ -11467,7 +11467,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `properties`: properties: [anchor|position|scale|skew|rotation|opacity|transformAll|lineAnchor|lineSpacing|characterOffset|characterValue|blur|fillColor|fillHue|fillSaturation|fillBrightness|fillOpacity|strokeColor|strokeHue|strokeSaturation|strokeBrightness|strokeOpacity|strokeWidth|tracking|frontColor|bevelColor|sideColor|backColor|perChar3d]",
@@ -11500,7 +11500,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `animator`: animator?: uid|index (1-based; a uid match wins over an index)",
@@ -11533,7 +11533,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `animator`: animator?: uid|index (1-based; a uid match wins over an index)",
@@ -11583,7 +11583,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
@@ -11609,7 +11609,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `data`: data?: data footage id|name",
@@ -11656,7 +11656,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `preset`: preset: typewriter|fadeUpCharacters|bounceInWords|trackingIn|scramble|blurIn|jitter|dropInLines",
@@ -11683,7 +11683,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `to`: to: front|forward|backward|back",
@@ -11732,7 +11732,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "autoOrientStep",
@@ -11751,7 +11751,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `timeSpan`: timeSpan?: currentFrame|workArea",
@@ -11835,7 +11835,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `name`: name?",
@@ -11945,7 +11945,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `value`: value?",
@@ -11971,7 +11971,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "centerAnchorStep",
@@ -11990,7 +11990,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "channelsStep",
@@ -12017,7 +12017,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "createStep",
@@ -12036,7 +12036,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "deleteAllMarkersStep",
@@ -12063,7 +12063,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "distributeStep",
@@ -12082,7 +12082,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `enabled`: enabled?: bool",
@@ -12115,7 +12115,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `value`: value?",
@@ -12141,7 +12141,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `on`: on?",
@@ -12174,7 +12174,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `enabled`: enabled: bool",
@@ -12222,7 +12222,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `mode`: mode: off|frameMix|pixelMotion",
@@ -12249,7 +12249,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "freezeFrameStep",
@@ -12268,7 +12268,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "freezeOnLastFrameStep",
@@ -12287,7 +12287,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "hideOtherVideoStep",
@@ -12306,7 +12306,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `name`: name?",
@@ -12424,7 +12424,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `value`: value?",
@@ -12457,7 +12457,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
@@ -12490,7 +12490,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
@@ -12523,7 +12523,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "moveInToStartStep",
@@ -12542,7 +12542,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
@@ -12575,7 +12575,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
@@ -12608,7 +12608,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "moveOutToEndStep",
@@ -13662,7 +13662,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `merge`: merge?",
@@ -13707,7 +13707,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `name`: name?",
@@ -13755,7 +13755,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `quality`: quality: best|draft|wireframe",
@@ -13789,7 +13789,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `merge`: merge?",
@@ -13830,7 +13830,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
@@ -13856,7 +13856,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `name`: name",
@@ -13882,21 +13882,21 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `layers`: layers?",
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `layer`: layer?",
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `item`: item?: id|name (default the Project panel selection)",
@@ -13929,14 +13929,14 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `comp`: comp?",
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `time`: time?: seconds",
@@ -13969,7 +13969,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "revealExpressionErrorsStep",
@@ -13988,7 +13988,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "revealInFinderStep",
@@ -14007,7 +14007,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
@@ -14033,7 +14033,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `sampling`: sampling: bilinear|bicubic",
@@ -14067,7 +14067,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `mode`: mode?: markers|split|splitPrecompose",
@@ -14179,7 +14179,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `overlap`: overlap?: bool",
@@ -14220,7 +14220,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `mode`: mode?: Normal|Multiply|Screen|…",
@@ -14253,7 +14253,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `comment`: comment",
@@ -14279,7 +14279,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `mask`: mask: index|uid|@uid|name",
@@ -14319,7 +14319,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `parent`: parent: layer|null",
@@ -14352,7 +14352,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `switch`: switch: video|audio|solo|lock|shy|collapse|quality|fx|frameBlend|motionBlur|adjustment|threeD|guide|preserveTransparency",
@@ -14407,7 +14407,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `selected`: selected? (every selected, unlocked text layer, none if no layer qualifies; if `layer` names a layer outside the selection, only that layer; not with a range)",
@@ -14985,7 +14985,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `prop`: prop: anchor|position|scale|orientation|rotation|opacity",
@@ -15018,7 +15018,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `name`: name? (an empty name makes a text layer's name follow its text again)",
@@ -15086,7 +15086,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "showAllVideoStep",
@@ -15105,7 +15105,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `delta`: delta? (seconds) | frames?",
@@ -15145,7 +15145,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "slipBackStep",
@@ -15164,7 +15164,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "slipForwardStep",
@@ -15183,7 +15183,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
@@ -15209,7 +15209,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
@@ -15235,7 +15235,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
@@ -15261,7 +15261,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `percent`: percent?|duration? (s)",
@@ -15309,7 +15309,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `op`: op?: moveInToTime|moveOutToTime|moveInToStart|moveOutToEnd|trimInToTime|trimOutToTime",
@@ -15392,7 +15392,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `op`: op: none|alpha|alphaInverted|luma|lumaInverted|above|below",
@@ -15419,14 +15419,14 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `layers`: layers?",
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `op`: op: reset|center|fit|fitWidth|fitHeight|flipH|flipV|offsetPosition",
@@ -15474,14 +15474,14 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `comp`: comp?",
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `depth`: depth?",
@@ -15514,7 +15514,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "unlockAllStep",
@@ -15533,7 +15533,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `force`: force?",
@@ -15566,7 +15566,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "updateMarkersFromSourceStep",
@@ -15720,7 +15720,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `mask`: mask?",
@@ -15773,7 +15773,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `mask`: mask?",
@@ -15806,7 +15806,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `mask`: mask?",
@@ -15839,7 +15839,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `mask`: mask?",
@@ -15865,7 +15865,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `mask`: mask?",
@@ -15899,7 +15899,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `mask`: mask?",
@@ -15933,7 +15933,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `mask`: mask?",
@@ -15959,7 +15959,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "removeAllStep",
@@ -15978,7 +15978,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `mask`: mask?",
@@ -16004,7 +16004,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "selectNextStep",
@@ -16023,7 +16023,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "selectPreviousStep",
@@ -16124,7 +16124,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "unlockAllStep",
@@ -16193,7 +16193,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step",
@@ -16219,7 +16219,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step",
@@ -16264,7 +16264,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step",
@@ -16290,7 +16290,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `angle`: angle? (deg)",
@@ -16330,7 +16330,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step",
@@ -16356,7 +16356,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step",
@@ -16382,7 +16382,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step",
@@ -16408,7 +16408,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "listStep",
@@ -16453,7 +16453,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step",
@@ -16479,7 +16479,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `style`: style: id|name|uid|layerStyles",
@@ -16505,7 +16505,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "removeAllStep",
@@ -16524,7 +16524,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step",
@@ -16550,7 +16550,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step",
@@ -16576,7 +16576,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step",
@@ -16602,7 +16602,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `style`: style: id|name|uid|layerStyles",
@@ -16815,7 +16815,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `layers`: layers?: lights (default selected)",
@@ -16855,7 +16855,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `layer`: layer?: environment light (default selected / first)",
@@ -16881,7 +16881,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `layers`: layers?: 3D model layers (default selected)",
@@ -16985,7 +16985,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `effect`: effect?: uid|@uid",
@@ -17011,7 +17011,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `effect`: effect?: uid|@uid",
@@ -17103,7 +17103,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `index`: index? | at?",
@@ -17143,7 +17143,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `index`: index? | at? (comp s)",
@@ -17176,7 +17176,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "listStep",
@@ -17202,7 +17202,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "nestedStep",
@@ -17221,7 +17221,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `index`: index? (0-based) | at? (comp s) | new?: true",
@@ -17579,7 +17579,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `mask`: mask?",
@@ -17801,7 +17801,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `vertices`: vertices: [[x,y]…]",
@@ -17855,7 +17855,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `mask`: mask",
@@ -17881,7 +17881,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "removeAllStep",
@@ -17933,7 +17933,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `mask`: mask",
@@ -18069,7 +18069,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `mask`: mask",
@@ -18130,7 +18130,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `mask`: mask",
@@ -18156,7 +18156,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `mask`: mask",
@@ -18196,7 +18196,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `mask`: mask",
@@ -18335,7 +18335,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "duplicateAssignStep",
@@ -18354,7 +18354,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
@@ -18380,7 +18380,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "revealSourceStep",
@@ -18399,7 +18399,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `time`: time?",
@@ -18732,7 +18732,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `points`: points: [[t, x, y]…] (t = capture seconds) | [[x, y]…] (one per frame)",
@@ -18812,7 +18812,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `effect`: effect? (uid: re-prompt this Object Matte instead of adding one)",
@@ -18880,7 +18880,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `effect`: effect?",
@@ -18913,7 +18913,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `effect`: effect?",
@@ -18980,7 +18980,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `effect`: effect?",
@@ -19372,7 +19372,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `stroke`: stroke: uid | name",
@@ -19424,7 +19424,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `kind`: kind?: brush|clone|eraser",
@@ -19645,14 +19645,14 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `layers`: layers?",
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `mask`: mask?",
@@ -19772,7 +19772,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `mask`: mask?",
@@ -19884,7 +19884,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `path`: path?|prop?",
@@ -19924,7 +19924,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `path`: path?|prop?",
@@ -19964,7 +19964,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `path`: path?|prop?",
@@ -20713,7 +20713,7 @@
               "key": "items",
               "name": "items",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `comment`: comment",
@@ -20739,7 +20739,7 @@
               "key": "items",
               "name": "items",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `label`: label: name|index",
@@ -20879,7 +20879,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `path`: path|prop",
@@ -20941,7 +20941,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `path`: path|prop",
@@ -20981,7 +20981,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `path`: path|prop",
@@ -21014,7 +21014,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `prop`: prop: uid",
@@ -21040,7 +21040,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `path`: path|prop",
@@ -21061,7 +21061,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "editGradientStep",
@@ -21080,7 +21080,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `path`: path|prop",
@@ -21127,7 +21127,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `prop`: prop: uid",
@@ -21167,7 +21167,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `path`: path|prop",
@@ -21228,7 +21228,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `prop`: prop: uid",
@@ -21254,7 +21254,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `prop`: prop: uid",
@@ -21287,7 +21287,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `path`: path|prop",
@@ -21334,7 +21334,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `path`: path|prop",
@@ -21381,7 +21381,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `value`: value?",
@@ -21414,7 +21414,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `path`: path|prop",
@@ -21525,7 +21525,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `path`: path|prop?",
@@ -21586,7 +21586,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `prop`: prop: uid",
@@ -21619,7 +21619,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `path`: path|prop",
@@ -21680,7 +21680,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `path`: path|prop",
@@ -21770,7 +21770,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `kind`: kind?: position|advanced|bend|starch|overlap",
@@ -21860,7 +21860,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `leader`: leader?: uid | name (default: the first selected pin)",
@@ -21914,7 +21914,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `time`: time? | frame?",
@@ -22123,7 +22123,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `pin`: pin: uid | name",
@@ -22184,7 +22184,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `pin`: pin?: uid | name",
@@ -22217,7 +22217,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `pins`: pins: [uid | name…] ([] deselects)",
@@ -24737,7 +24737,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `effect`: effect?",
@@ -24784,7 +24784,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `effect`: effect?",
@@ -24897,7 +24897,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `effect`: effect?",
@@ -24945,7 +24945,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `effect`: effect?",
@@ -25039,7 +25039,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `kind`: kind?: fg|bg|refine|refineErase",
@@ -25101,7 +25101,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `effect`: effect?",
@@ -25296,7 +25296,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `time`: time?|frame?",
@@ -25654,7 +25654,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             },
             {
               "doc": "The key `fillType`: fillType?: none|solid|linear|radial",
@@ -25841,7 +25841,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `kind`: kind?: rect|rounded|ellipse|polygon|star",
@@ -26059,7 +26059,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `prop`: prop?: stroke uid",
@@ -26085,7 +26085,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `prop`: prop?: stroke uid",
@@ -26158,7 +26158,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `prop`: prop?: stroke uid",
@@ -26234,7 +26234,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `prop`: prop?: stroke uid",
@@ -26907,7 +26907,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `animator`: animator?: uid|index (1-based; a uid match wins over an index)",
@@ -26941,7 +26941,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `axis`: axis?: tag|name (omit to list the font's axes)",
@@ -26985,7 +26985,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `direction`: direction?: backward|forward",
@@ -27033,7 +27033,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `before`: before?",
@@ -27080,7 +27080,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `select`: select?: [anchor, caret]|\"none\"",
@@ -27131,7 +27131,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `font`: font?",
@@ -27197,7 +27197,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `text`: text",
@@ -27275,7 +27275,7 @@
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "removeAllAnimatorsStep",
@@ -27294,7 +27294,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `start`: start",
@@ -28043,7 +28043,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `tracker`: tracker?",
@@ -28098,7 +28098,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `tracker`: tracker?",
@@ -28132,7 +28132,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `shotType`: shotType?: fixed|variable|specify",
@@ -28202,7 +28202,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `tracker`: tracker?",
@@ -28239,7 +28239,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "extractFaceMeasurementsStep",
@@ -28258,7 +28258,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `mask`: mask?: uid|index|name",
@@ -28341,7 +28341,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "motionStep",
@@ -28360,7 +28360,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `kind`: kind?: transform|stabilize|affine|perspective|raw",
@@ -28415,7 +28415,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `tracker`: tracker?",
@@ -28517,7 +28517,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `source`: source?: layer",
@@ -28543,7 +28543,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `tracker`: tracker?",
@@ -28569,7 +28569,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `tracker`: tracker?: uid|name|#n",
@@ -28595,7 +28595,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `tracker`: tracker?",
@@ -28677,7 +28677,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `tracker`: tracker?",
@@ -28710,7 +28710,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `tracker`: tracker?",
@@ -28765,7 +28765,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "stabilizeStep",
@@ -28821,7 +28821,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `wait`: wait?",
@@ -29201,7 +29201,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "activatePaneStep",
@@ -29303,7 +29303,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "assign3dShortcutStep",
@@ -29356,7 +29356,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "clearGuidesStep",
@@ -29386,7 +29386,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `to`: to?: percent|pixels",
@@ -29627,7 +29627,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "get3DStep",
@@ -29760,7 +29760,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "lookAtAllStep",
@@ -29779,14 +29779,14 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `layers`: layers?",
               "key": "layers",
               "name": "layers",
               "required": false,
-              "type": "json"
+              "type": "refList"
             }
           ],
           "step": "lookAtSelectedStep",
@@ -29805,7 +29805,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `index`: index",
@@ -29893,7 +29893,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `index`: index",
@@ -29919,7 +29919,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "reset3DViewStep",
@@ -29976,7 +29976,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "set3DViewStep",
@@ -30057,7 +30057,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "setPaneViewStep",
@@ -30257,7 +30257,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `view`: view?: 3D view id",
@@ -30283,7 +30283,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `scale`: scale?: 0.05..1",
@@ -30340,7 +30340,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "activeCameraStep",
@@ -30359,7 +30359,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "backStep",
@@ -30378,7 +30378,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "bottomStep",
@@ -30397,7 +30397,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "custom1Step",
@@ -30416,7 +30416,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "custom2Step",
@@ -30435,7 +30435,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "custom3Step",
@@ -30454,7 +30454,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "defaultStep",
@@ -30473,7 +30473,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "frontStep",
@@ -30492,7 +30492,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "lastStep",
@@ -30511,7 +30511,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "leftStep",
@@ -30530,7 +30530,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "rightStep",
@@ -30549,7 +30549,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "topStep",
@@ -30741,7 +30741,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "autoStep",
@@ -30786,7 +30786,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "fullStep",
@@ -30805,7 +30805,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "halfStep",
@@ -30824,7 +30824,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "quarterStep",
@@ -30843,7 +30843,7 @@
               "key": "comp",
               "name": "comp",
               "required": false,
-              "type": "json"
+              "type": "ref"
             }
           ],
           "step": "thirdStep",
@@ -30872,7 +30872,7 @@
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `effect`: effect?: uid|name|index",

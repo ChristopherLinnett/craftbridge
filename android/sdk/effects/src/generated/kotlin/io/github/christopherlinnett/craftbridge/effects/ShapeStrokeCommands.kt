@@ -84,7 +84,7 @@ public class ShapeStrokeCommands internal constructor(
      */
     public suspend fun taper(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         prop: JSONValue? = null,
         units: TaperUnits? = null,
         startLength: JSONValue? = null,
@@ -129,7 +129,7 @@ public class ShapeStrokeCommands internal constructor(
      */
     public suspend fun wave(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         prop: JSONValue? = null,
         amount: Double? = null,
         units: WaveUnits? = null,
@@ -173,7 +173,7 @@ public class ShapeStrokeCommands internal constructor(
          */
         public fun taperStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             prop: JSONValue? = null,
             units: TaperUnits? = null,
             startLength: JSONValue? = null,
@@ -218,7 +218,7 @@ public class ShapeStrokeCommands internal constructor(
          */
         public fun waveStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             prop: JSONValue? = null,
             amount: Double? = null,
             units: WaveUnits? = null,

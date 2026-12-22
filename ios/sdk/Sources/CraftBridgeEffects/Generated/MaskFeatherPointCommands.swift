@@ -34,7 +34,7 @@ extension EffectsEngine.MaskFeatherPointCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func add(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         mask: JSONValue,
         segment: JSONValue? = nil,
         t: JSONValue? = nil,
@@ -73,7 +73,7 @@ extension EffectsEngine.MaskFeatherPointCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func addStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         mask: JSONValue,
         segment: JSONValue? = nil,
         t: JSONValue? = nil,
@@ -108,7 +108,7 @@ extension EffectsEngine.MaskFeatherPointCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func list(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         mask: JSONValue,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -132,7 +132,7 @@ extension EffectsEngine.MaskFeatherPointCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func listStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         mask: JSONValue,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -159,7 +159,7 @@ extension EffectsEngine.MaskFeatherPointCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func remove(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         mask: JSONValue,
         index: JSONValue? = nil,
         all: JSONValue? = nil,
@@ -189,7 +189,7 @@ extension EffectsEngine.MaskFeatherPointCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func removeStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         mask: JSONValue,
         index: JSONValue? = nil,
         all: JSONValue? = nil,
@@ -226,7 +226,7 @@ extension EffectsEngine.MaskFeatherPointCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func set(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         mask: JSONValue,
         index: JSONValue,
         segment: JSONValue? = nil,
@@ -274,7 +274,7 @@ extension EffectsEngine.MaskFeatherPointCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         mask: JSONValue,
         index: JSONValue,
         segment: JSONValue? = nil,

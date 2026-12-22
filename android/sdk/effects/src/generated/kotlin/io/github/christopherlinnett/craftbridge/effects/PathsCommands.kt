@@ -32,7 +32,7 @@ public class PathsCommands internal constructor(
      */
     public suspend fun nullsFollowPoints(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         path: JSONValue? = null,
         prop: JSONValue? = null,
         pins: JSONValue? = null,
@@ -64,7 +64,7 @@ public class PathsCommands internal constructor(
      */
     public suspend fun pointsFollowNulls(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         path: JSONValue? = null,
         prop: JSONValue? = null,
         pins: JSONValue? = null,
@@ -95,7 +95,7 @@ public class PathsCommands internal constructor(
      */
     public suspend fun tracePath(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         path: JSONValue? = null,
         prop: JSONValue? = null,
         loop: Boolean? = null,
@@ -128,7 +128,7 @@ public class PathsCommands internal constructor(
          */
         public fun nullsFollowPointsStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             path: JSONValue? = null,
             prop: JSONValue? = null,
             pins: JSONValue? = null,
@@ -160,7 +160,7 @@ public class PathsCommands internal constructor(
          */
         public fun pointsFollowNullsStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             path: JSONValue? = null,
             prop: JSONValue? = null,
             pins: JSONValue? = null,
@@ -191,7 +191,7 @@ public class PathsCommands internal constructor(
          */
         public fun tracePathStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             path: JSONValue? = null,
             prop: JSONValue? = null,
             loop: Boolean? = null,

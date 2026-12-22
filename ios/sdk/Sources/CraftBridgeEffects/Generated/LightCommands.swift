@@ -31,7 +31,7 @@ extension EffectsEngine.LightCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func controlWithCamera(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         layers: JSONValue? = nil,
         camera: JSONValue? = nil,
         on: Bool? = nil,
@@ -61,7 +61,7 @@ extension EffectsEngine.LightCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func controlWithCameraStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         layers: JSONValue? = nil,
         camera: JSONValue? = nil,
         on: Bool? = nil,
@@ -90,7 +90,7 @@ extension EffectsEngine.LightCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func environmentBackground(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         layer: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -114,7 +114,7 @@ extension EffectsEngine.LightCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func environmentBackgroundStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         layer: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -139,7 +139,7 @@ extension EffectsEngine.LightCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func fromModel(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         layers: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -163,7 +163,7 @@ extension EffectsEngine.LightCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func fromModelStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         layers: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {

@@ -136,7 +136,7 @@ public class RotoCommands internal constructor(
      */
     public suspend fun clearStrokes(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         effect: JSONValue? = null,
         frame: JSONValue? = null,
         kind: JSONValue? = null,
@@ -168,7 +168,7 @@ public class RotoCommands internal constructor(
      */
     public suspend fun freeze(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         effect: JSONValue? = null,
         wait: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -262,7 +262,7 @@ public class RotoCommands internal constructor(
      */
     public suspend fun propagate(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         effect: JSONValue? = null,
         direction: PropagateDirection? = null,
         to: JSONValue? = null,
@@ -295,7 +295,7 @@ public class RotoCommands internal constructor(
      */
     public suspend fun span(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         effect: JSONValue? = null,
         start: JSONValue? = null,
         end: JSONValue? = null,
@@ -370,7 +370,7 @@ public class RotoCommands internal constructor(
      */
     public suspend fun stroke(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         kind: StrokeKind? = null,
         points: JSONValue,
         frame: JSONValue? = null,
@@ -405,7 +405,7 @@ public class RotoCommands internal constructor(
      */
     public suspend fun unfreeze(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         effect: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -454,7 +454,7 @@ public class RotoCommands internal constructor(
          */
         public fun clearStrokesStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             effect: JSONValue? = null,
             frame: JSONValue? = null,
             kind: JSONValue? = null,
@@ -485,7 +485,7 @@ public class RotoCommands internal constructor(
          */
         public fun freezeStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             effect: JSONValue? = null,
             wait: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
@@ -580,7 +580,7 @@ public class RotoCommands internal constructor(
          */
         public fun propagateStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             effect: JSONValue? = null,
             direction: PropagateDirection? = null,
             to: JSONValue? = null,
@@ -613,7 +613,7 @@ public class RotoCommands internal constructor(
          */
         public fun spanStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             effect: JSONValue? = null,
             start: JSONValue? = null,
             end: JSONValue? = null,
@@ -688,7 +688,7 @@ public class RotoCommands internal constructor(
          */
         public fun strokeStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             kind: StrokeKind? = null,
             points: JSONValue,
             frame: JSONValue? = null,
@@ -722,7 +722,7 @@ public class RotoCommands internal constructor(
          */
         public fun unfreezeStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             effect: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =

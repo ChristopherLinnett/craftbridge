@@ -83,7 +83,7 @@ public class LiquifyCommands internal constructor(
      */
     public suspend fun clear(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         effect: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -119,7 +119,7 @@ public class LiquifyCommands internal constructor(
      */
     public suspend fun stroke(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         effect: ItemReference? = null,
         tool: StrokeTool? = null,
         points: JSONValue,
@@ -161,7 +161,7 @@ public class LiquifyCommands internal constructor(
          */
         public fun clearStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             effect: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -197,7 +197,7 @@ public class LiquifyCommands internal constructor(
          */
         public fun strokeStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             effect: ItemReference? = null,
             tool: StrokeTool? = null,
             points: JSONValue,

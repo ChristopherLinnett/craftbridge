@@ -355,7 +355,7 @@ public class KeysCommands internal constructor(
      */
     public suspend fun audioToKeyframes(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -403,7 +403,7 @@ public class KeysCommands internal constructor(
         vararg namedOnly: NamedArguments,
         keys: JSONValue? = null,
         timeBase: DeleteTimeBase? = null,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -569,7 +569,7 @@ public class KeysCommands internal constructor(
         roving: JSONValue? = null,
         keys: JSONValue? = null,
         timeBase: InterpolationTimeBase? = null,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -825,7 +825,7 @@ public class KeysCommands internal constructor(
         add: JSONValue? = null,
         toggle: Boolean? = null,
         selectProperties: Boolean? = null,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -853,7 +853,7 @@ public class KeysCommands internal constructor(
      */
     public suspend fun selectAll(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         visible: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -967,7 +967,7 @@ public class KeysCommands internal constructor(
      */
     public suspend fun set(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         path: JSONValue? = null,
         prop: JSONValue? = null,
         time: JSONValue,
@@ -1011,7 +1011,7 @@ public class KeysCommands internal constructor(
      */
     public suspend fun setEase(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         path: JSONValue? = null,
         prop: JSONValue? = null,
         time: JSONValue,
@@ -1100,7 +1100,7 @@ public class KeysCommands internal constructor(
      */
     public suspend fun setSpatialTangents(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         path: JSONValue? = null,
         prop: JSONValue? = null,
         time: JSONValue,
@@ -1289,7 +1289,7 @@ public class KeysCommands internal constructor(
         continuous: JSONValue? = null,
         keys: JSONValue? = null,
         timeBase: VelocityTimeBase? = null,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -1360,7 +1360,7 @@ public class KeysCommands internal constructor(
          */
         public fun audioToKeyframesStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1409,7 +1409,7 @@ public class KeysCommands internal constructor(
             vararg namedOnly: NamedArguments,
             keys: JSONValue? = null,
             timeBase: DeleteTimeBase? = null,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1575,7 +1575,7 @@ public class KeysCommands internal constructor(
             roving: JSONValue? = null,
             keys: JSONValue? = null,
             timeBase: InterpolationTimeBase? = null,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1832,7 +1832,7 @@ public class KeysCommands internal constructor(
             add: JSONValue? = null,
             toggle: Boolean? = null,
             selectProperties: Boolean? = null,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1860,7 +1860,7 @@ public class KeysCommands internal constructor(
          */
         public fun selectAllStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             visible: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -1974,7 +1974,7 @@ public class KeysCommands internal constructor(
          */
         public fun setStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             path: JSONValue? = null,
             prop: JSONValue? = null,
             time: JSONValue,
@@ -2018,7 +2018,7 @@ public class KeysCommands internal constructor(
          */
         public fun setEaseStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             path: JSONValue? = null,
             prop: JSONValue? = null,
             time: JSONValue,
@@ -2107,7 +2107,7 @@ public class KeysCommands internal constructor(
          */
         public fun setSpatialTangentsStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             path: JSONValue? = null,
             prop: JSONValue? = null,
             time: JSONValue,
@@ -2297,7 +2297,7 @@ public class KeysCommands internal constructor(
             continuous: JSONValue? = null,
             keys: JSONValue? = null,
             timeBase: VelocityTimeBase? = null,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(

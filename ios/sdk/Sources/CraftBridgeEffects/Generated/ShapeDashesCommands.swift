@@ -29,7 +29,7 @@ extension EffectsEngine.ShapeDashesCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func add(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         prop: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -53,7 +53,7 @@ extension EffectsEngine.ShapeDashesCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func addStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         prop: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -78,7 +78,7 @@ extension EffectsEngine.ShapeDashesCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func remove(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         prop: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -102,7 +102,7 @@ extension EffectsEngine.ShapeDashesCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func removeStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         prop: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {

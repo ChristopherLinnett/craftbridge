@@ -32,8 +32,8 @@ public class PathCommands internal constructor(
      */
     public suspend fun convertToBezier(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
-        layers: JSONValue? = null,
+        layer: ItemReference? = null,
+        layers: List<ItemReference>? = null,
         mask: JSONValue? = null,
         items: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -128,7 +128,7 @@ public class PathCommands internal constructor(
      */
     public suspend fun rotoBezier(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         mask: JSONValue? = null,
         value: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -230,8 +230,8 @@ public class PathCommands internal constructor(
          */
         public fun convertToBezierStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
-            layers: JSONValue? = null,
+            layer: ItemReference? = null,
+            layers: List<ItemReference>? = null,
             mask: JSONValue? = null,
             items: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
@@ -326,7 +326,7 @@ public class PathCommands internal constructor(
          */
         public fun rotoBezierStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             mask: JSONValue? = null,
             value: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,

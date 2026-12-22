@@ -12,6 +12,11 @@
     },
     {
       "form": "number",
+      "argument": 52,
+      "text": "52"
+    },
+    {
+      "form": "number",
       "argument": 66,
       "text": "66"
     },
@@ -19,6 +24,11 @@
       "form": "place",
       "argument": 1,
       "text": "\"#1\""
+    },
+    {
+      "form": "name",
+      "argument": "Box",
+      "text": "\"Box\""
     },
     {
       "form": "name",
@@ -34,6 +44,11 @@
       "form": "name",
       "argument": "Gaussian Blur",
       "text": "\"Gaussian Blur\""
+    },
+    {
+      "form": "name",
+      "argument": "Name",
+      "text": "\"Name\""
     },
     {
       "form": "name",

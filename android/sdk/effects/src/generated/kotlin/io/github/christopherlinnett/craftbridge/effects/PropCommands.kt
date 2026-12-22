@@ -81,7 +81,7 @@ public class PropCommands internal constructor(
      */
     public suspend fun addKey(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         path: JSONValue? = null,
         prop: JSONValue? = null,
         time: JSONValue? = null,
@@ -118,7 +118,7 @@ public class PropCommands internal constructor(
      */
     public suspend fun convertExpressionToKeyframes(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         path: JSONValue? = null,
         prop: JSONValue? = null,
         comp: ItemReference? = null,
@@ -148,7 +148,7 @@ public class PropCommands internal constructor(
      */
     public suspend fun deselect(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         path: JSONValue? = null,
         prop: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -175,7 +175,7 @@ public class PropCommands internal constructor(
      */
     public suspend fun duplicateGroup(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         prop: JSONValue,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -203,10 +203,10 @@ public class PropCommands internal constructor(
      */
     public suspend fun editGradient(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         path: JSONValue? = null,
         prop: JSONValue? = null,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -235,7 +235,7 @@ public class PropCommands internal constructor(
      */
     public suspend fun get(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         path: JSONValue? = null,
         prop: JSONValue? = null,
         time: JSONValue? = null,
@@ -269,7 +269,7 @@ public class PropCommands internal constructor(
      */
     public suspend fun moveGroup(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         prop: JSONValue,
         parent: JSONValue? = null,
         index: JSONValue,
@@ -306,7 +306,7 @@ public class PropCommands internal constructor(
      */
     public suspend fun pickWhip(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         path: JSONValue? = null,
         prop: JSONValue? = null,
         target: JSONValue,
@@ -341,7 +341,7 @@ public class PropCommands internal constructor(
      */
     public suspend fun removeGroup(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         prop: JSONValue,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -367,7 +367,7 @@ public class PropCommands internal constructor(
      */
     public suspend fun renameGroup(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         prop: JSONValue,
         name: JSONValue,
         extra: Map<String, JSONValue>? = null,
@@ -399,7 +399,7 @@ public class PropCommands internal constructor(
      */
     public suspend fun reset(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         path: JSONValue? = null,
         prop: JSONValue? = null,
         default: JSONValue? = null,
@@ -433,7 +433,7 @@ public class PropCommands internal constructor(
      */
     public suspend fun select(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         path: JSONValue? = null,
         prop: JSONValue? = null,
         add: JSONValue? = null,
@@ -465,7 +465,7 @@ public class PropCommands internal constructor(
      */
     public suspend fun separateDimensions(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         value: JSONValue? = null,
         comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
@@ -513,7 +513,7 @@ public class PropCommands internal constructor(
      */
     public suspend fun set(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         path: JSONValue? = null,
         prop: JSONValue? = null,
         value: JSONValue,
@@ -567,7 +567,7 @@ public class PropCommands internal constructor(
      */
     public suspend fun setExpression(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         path: JSONValue? = null,
         prop: JSONValue? = null,
         expression: JSONValue? = null,
@@ -603,7 +603,7 @@ public class PropCommands internal constructor(
      */
     public suspend fun setGroupEnabled(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         prop: JSONValue,
         value: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -635,7 +635,7 @@ public class PropCommands internal constructor(
      */
     public suspend fun toggleAnimation(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         path: JSONValue? = null,
         prop: JSONValue? = null,
         value: JSONValue? = null,
@@ -673,7 +673,7 @@ public class PropCommands internal constructor(
      */
     public suspend fun toggleKey(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         path: JSONValue? = null,
         prop: JSONValue? = null,
         selected: JSONValue? = null,
@@ -710,7 +710,7 @@ public class PropCommands internal constructor(
          */
         public fun addKeyStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             path: JSONValue? = null,
             prop: JSONValue? = null,
             time: JSONValue? = null,
@@ -747,7 +747,7 @@ public class PropCommands internal constructor(
          */
         public fun convertExpressionToKeyframesStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             path: JSONValue? = null,
             prop: JSONValue? = null,
             comp: ItemReference? = null,
@@ -777,7 +777,7 @@ public class PropCommands internal constructor(
          */
         public fun deselectStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             path: JSONValue? = null,
             prop: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
@@ -804,7 +804,7 @@ public class PropCommands internal constructor(
          */
         public fun duplicateGroupStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             prop: JSONValue,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -832,10 +832,10 @@ public class PropCommands internal constructor(
          */
         public fun editGradientStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             path: JSONValue? = null,
             prop: JSONValue? = null,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -864,7 +864,7 @@ public class PropCommands internal constructor(
          */
         public fun getStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             path: JSONValue? = null,
             prop: JSONValue? = null,
             time: JSONValue? = null,
@@ -898,7 +898,7 @@ public class PropCommands internal constructor(
          */
         public fun moveGroupStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             prop: JSONValue,
             parent: JSONValue? = null,
             index: JSONValue,
@@ -935,7 +935,7 @@ public class PropCommands internal constructor(
          */
         public fun pickWhipStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             path: JSONValue? = null,
             prop: JSONValue? = null,
             target: JSONValue,
@@ -970,7 +970,7 @@ public class PropCommands internal constructor(
          */
         public fun removeGroupStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             prop: JSONValue,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -996,7 +996,7 @@ public class PropCommands internal constructor(
          */
         public fun renameGroupStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             prop: JSONValue,
             name: JSONValue,
             extra: Map<String, JSONValue>? = null,
@@ -1028,7 +1028,7 @@ public class PropCommands internal constructor(
          */
         public fun resetStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             path: JSONValue? = null,
             prop: JSONValue? = null,
             default: JSONValue? = null,
@@ -1062,7 +1062,7 @@ public class PropCommands internal constructor(
          */
         public fun selectStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             path: JSONValue? = null,
             prop: JSONValue? = null,
             add: JSONValue? = null,
@@ -1094,7 +1094,7 @@ public class PropCommands internal constructor(
          */
         public fun separateDimensionsStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             value: JSONValue? = null,
             comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
@@ -1143,7 +1143,7 @@ public class PropCommands internal constructor(
          */
         public fun setStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             path: JSONValue? = null,
             prop: JSONValue? = null,
             value: JSONValue,
@@ -1197,7 +1197,7 @@ public class PropCommands internal constructor(
          */
         public fun setExpressionStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             path: JSONValue? = null,
             prop: JSONValue? = null,
             expression: JSONValue? = null,
@@ -1233,7 +1233,7 @@ public class PropCommands internal constructor(
          */
         public fun setGroupEnabledStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             prop: JSONValue,
             value: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
@@ -1265,7 +1265,7 @@ public class PropCommands internal constructor(
          */
         public fun toggleAnimationStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             path: JSONValue? = null,
             prop: JSONValue? = null,
             value: JSONValue? = null,
@@ -1303,7 +1303,7 @@ public class PropCommands internal constructor(
          */
         public fun toggleKeyStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             path: JSONValue? = null,
             prop: JSONValue? = null,
             selected: JSONValue? = null,

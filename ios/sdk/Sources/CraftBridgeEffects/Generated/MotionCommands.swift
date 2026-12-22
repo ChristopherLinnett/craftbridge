@@ -32,7 +32,7 @@ extension EffectsEngine.MotionCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func sketch(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         points: JSONValue,
         start: JSONValue? = nil,
         captureSpeed: JSONValue? = nil,
@@ -65,7 +65,7 @@ extension EffectsEngine.MotionCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func sketchStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         points: JSONValue,
         start: JSONValue? = nil,
         captureSpeed: JSONValue? = nil,
