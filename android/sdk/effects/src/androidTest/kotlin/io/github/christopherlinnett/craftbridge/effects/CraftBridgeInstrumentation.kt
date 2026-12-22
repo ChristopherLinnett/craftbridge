@@ -44,7 +44,7 @@ private fun cases(context: Context): List<Case> {
     val checks =
         folderChecks + engineChecks + wordsChecks + hardwareDecodingChecks + fp16FloorChecks + exportPoolChecks + frameChecks +
             previewChecks + previewTurnChecks + apiChecks + typedCallChecks + boundarySmokeChecks + cancelRaceChecks + selectionChecks +
-            corpusModelChecks +
+            corpusModelChecks + itemReferenceChecks +
             scenarioRunnerChecks + conformanceChecks(context) + plugInPolicyChecks + memoryGuardChecks +
             nativeReplyChecks + failedExportChecks + baselineChecks
     return checks + scenarioCountCheck(checks)

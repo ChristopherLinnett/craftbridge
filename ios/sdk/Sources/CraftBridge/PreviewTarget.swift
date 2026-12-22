@@ -83,20 +83,20 @@ public final class PreviewTarget {
         }
 
         /// Attaches this layer or buffer to `engine` into a slot of its own on `turn`, as the engine's own slot
-        /// attach of it does, and answers the slot's handle: what a target does with what it hands over into a slot,
-        /// unless a test stands in for the engine.
+        /// attach of it does, and answers the native claim that holds the slot: what a target does with what it hands
+        /// over into a slot, unless a test stands in for the engine.
         @MainActor
-        package func attachSlot(to engine: Engine, turn: PreviewTurn) async throws -> PreviewHandle {
+        package func attachSlot(to engine: Engine, turn: PreviewTurn) async throws -> SlotClaim {
             switch self {
-            case .layer(let layer): try await engine.slotHandle(of: layer, turn: turn)
-            case .buffer(let buffer): try await engine.slotHandle(of: buffer, turn: turn)
+            case .layer(let layer): try await engine.slotClaim(of: layer, turn: turn)
+            case .buffer(let buffer): try await engine.slotClaim(of: buffer, turn: turn)
             }
         }
     }
 
     private let engine: Engine
     private let attachToEngine: @MainActor (Attachment, PreviewTurn) async throws -> Void
-    private let attachSlotToEngine: @MainActor (Attachment, PreviewTurn) async throws -> PreviewHandle
+    private let attachSlotToEngine: @MainActor (Attachment, PreviewTurn) async throws -> SlotClaim
     private weak var layer: CAMetalLayer?
     private let turns = Turns()
 
@@ -111,7 +111,7 @@ public final class PreviewTarget {
     /// call sends the engine without one, and on which turn.
     package nonisolated init(
         engine: Engine, attaching: @escaping @MainActor (Attachment, PreviewTurn) async throws -> Void,
-        attachingSlot: (@MainActor (Attachment, PreviewTurn) async throws -> PreviewHandle)? = nil
+        attachingSlot: (@MainActor (Attachment, PreviewTurn) async throws -> SlotClaim)? = nil
     ) {
         self.engine = engine
         attachToEngine = attaching
@@ -175,8 +175,8 @@ public final class PreviewTarget {
     package func attachSlot(
         _ attachment: Attachment, turn: PreviewTurn, policy: BackgroundController?
     ) async throws -> PreviewSlot {
-        let handle = try await inTurn(turn) { try await self.attachSlotToEngine(attachment, turn) }
-        return PreviewSlot(engine: engine, handle: handle, target: self, policy: policy)
+        let claim = try await inTurn(turn) { try await self.attachSlotToEngine(attachment, turn) }
+        return try PreviewSlot(engine: engine, claim: claim, target: self, policy: policy)
     }
 
     /// Draws the frame of the engine's `present` request `params` into `slot`, through this target's engine, as a

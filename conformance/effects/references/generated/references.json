@@ -1,0 +1,64 @@
+{
+  "references": [
+    {
+      "form": "number",
+      "argument": 1,
+      "text": "1"
+    },
+    {
+      "form": "number",
+      "argument": 2,
+      "text": "2"
+    },
+    {
+      "form": "number",
+      "argument": 66,
+      "text": "66"
+    },
+    {
+      "form": "place",
+      "argument": 1,
+      "text": "\"#1\""
+    },
+    {
+      "form": "name",
+      "argument": "EFFECTCRAFT",
+      "text": "\"EFFECTCRAFT\""
+    },
+    {
+      "form": "name",
+      "argument": "EffectCraft Intro",
+      "text": "\"EffectCraft Intro\""
+    },
+    {
+      "form": "name",
+      "argument": "Gaussian Blur",
+      "text": "\"Gaussian Blur\""
+    },
+    {
+      "form": "name",
+      "argument": "T27 plate",
+      "text": "\"T27 plate\""
+    },
+    {
+      "form": "name",
+      "argument": "Title",
+      "text": "\"Title\""
+    },
+    {
+      "form": "name",
+      "argument": "nope",
+      "text": "\"nope\""
+    },
+    {
+      "form": "name",
+      "argument": "photo.png",
+      "text": "\"photo.png\""
+    },
+    {
+      "form": "id",
+      "argument": 2,
+      "text": "\"@2\""
+    }
+  ]
+}

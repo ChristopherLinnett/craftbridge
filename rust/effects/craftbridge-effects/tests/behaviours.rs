@@ -638,7 +638,11 @@ fn the_property_and_file_methods_check_their_own_parameters() {
     ] {
         let error = request(&mut app, method, params.clone()).expect_err("the call was meant to fail");
         match error {
-            CraftError::InvalidParams { message } => assert_eq!(message, sentence, "{method} {params}"),
+            CraftError::InvalidParams { message } => {
+                // A refusal of an unknown key goes on to say which keys the method takes ([`reject_unknown`]).
+                let said = message.split_once("; it takes ").map_or(message.as_str(), |(refusal, _)| refusal);
+                assert_eq!(said, sentence, "{method} {params}");
+            }
             other => panic!("`{method}` {params} must be `InvalidParams`, got {other:?}"),
         }
     }
@@ -721,7 +725,9 @@ fn a_frame_request_is_checked_before_anything_renders() {
     ] {
         for format in EVERY_FORMAT {
             match app.frame(params.clone(), format).expect_err("the request is refused") {
-                CraftError::InvalidParams { message } => assert_eq!(message, words, "{params} as {format:?}"),
+                CraftError::InvalidParams { message } => {
+                    assert!(message.starts_with(words) && (message == words || words.contains("unknown parameter(s)")), "{params} as {format:?}: {message}")
+                }
                 other => panic!("{params} as {format:?} is `InvalidParams`, got {other:?}"),
             }
         }
@@ -927,7 +933,9 @@ fn a_preview_request_refuses_a_box_that_is_not_whole_pixels_and_every_other_malf
         (json!([1]), "`previewRequest`: its parameters must be a JSON object".to_string()),
     ] {
         match request(&mut app, "previewRequest", params.clone()).expect_err("the parameters are refused") {
-            CraftError::InvalidParams { message } => assert_eq!(message, words, "{params}"),
+            CraftError::InvalidParams { message } => {
+                assert!(message.starts_with(&words) && (message == words || words.contains("unknown parameter(s)")), "{params}: {message}")
+            }
             other => panic!("{params} is `InvalidParams`, got {other:?}"),
         }
     }

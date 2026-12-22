@@ -9,6 +9,10 @@
 #   tools/ci.sh --hosted            the stages of the hosted job of the runner's system, which RUNNER_OS names
 #                                   as GitHub sets it, Linux or macOS (the split below)
 #   tools/ci.sh --list <selection>  prints the stages a selection above runs, one line, and runs none
+#   tools/ci.sh --results <file> <selection>
+#                                   runs a selection above and appends each stage's verdict to <file> as the
+#                                   stage ends, a line `<stage> passed` or `<stage> failed`; a verdict it cannot
+#                                   append is named at the end and fails the run, and the stages go on
 #
 # Every stage runs even when an earlier one fails, so one run reports everything that is broken. Every
 # name is checked before the first stage runs, so a misspelt one costs nothing. `--except` lets a job run
@@ -775,6 +779,20 @@ if [ ${#split[@]} -gt 0 ]; then
   printf 'ci: %s\n' "${split[@]}" >&2
   exit 2
 fi
+# The verdicts go to a file the caller names, so a tool that runs the gate (the upstream update,
+# rust/xtask/src/update.rs) reads each stage's verdict there, apart from what the stages print: a line as each
+# stage ends, where the file takes it, so a stage with no line may have run or not, and the caller reads none
+# into it. A flag and not a variable of the environment, which every process the stages start would inherit, a
+# gate a test runs among them.
+results=""
+if [ "${1:-}" = --results ]; then
+  if [ -z "${2:-}" ]; then
+    echo "ci: --results names no file to write each stage's verdict in" >&2
+    exit 2
+  fi
+  results="$2"
+  shift 2
+fi
 list=0
 if [ "${1:-}" = --list ]; then
   list=1
@@ -870,16 +888,21 @@ else
 fi
 
 failed=()
+unrecorded=()
 for name in "${selected[@]}"; do
   printf '\n== %s\n' "$name"
-  if "stage_$name"; then echo "ci: $name ok"; else failed+=("$name"); echo "ci: $name FAILED"; fi
+  if "stage_$name"; then verdict=passed; echo "ci: $name ok"; else verdict=failed; failed+=("$name"); echo "ci: $name FAILED"; fi
+  # A verdict the file does not take, as on a full disk, fails the run at its end rather than here, so the
+  # stages after it still run and their verdicts are still written.
+  if [ -n "$results" ] && ! echo "$name $verdict" >>"$results"; then unrecorded+=("$name"); fi
 done
 
 echo
-if [ ${#failed[@]} -eq 0 ]; then
+if [ ${#unrecorded[@]} -gt 0 ]; then echo "ci: could not write the verdict of ${unrecorded[*]} in $results"; fi
+if [ ${#failed[@]} -eq 0 ] && [ ${#unrecorded[@]} -eq 0 ]; then
   echo "ci: ok (${selected[*]})"
   craftbridge_passed=1
 else
-  echo "ci: failed: ${failed[*]}"
+  if [ ${#failed[@]} -gt 0 ]; then echo "ci: failed: ${failed[*]}"; fi
   exit 1
 fi

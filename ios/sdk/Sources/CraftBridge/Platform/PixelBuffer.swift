@@ -50,16 +50,17 @@ extension Engine {
     public func attachPixelBufferSlot(
         _ buffer: CVPixelBuffer, turn: PreviewTurn = .inOrder
     ) async throws -> PreviewSlot {
-        let handle = try await slotHandle(of: buffer, turn: turn)
-        return PreviewSlot(engine: self, handle: handle)
+        try PreviewSlot(engine: self, claim: try await slotClaim(of: buffer, turn: turn))
     }
 
-    /// Attaches `buffer` into a slot of its own and answers the slot's handle, as
-    /// ``slotHandle(of:turn:)-(CAMetalLayer,_)`` does for a layer.
+    /// Attaches `buffer` into a slot of its own and answers the native claim that holds the slot, as
+    /// ``slotClaim(of:turn:)-(CAMetalLayer,_)`` does for a layer.
     @MainActor
-    package func slotHandle(of buffer: CVPixelBuffer, turn: PreviewTurn) async throws -> PreviewHandle {
+    package func slotClaim(of buffer: CVPixelBuffer, turn: PreviewTurn) async throws -> SlotClaim {
+        let claim = SlotClaim()
         try await withUnretainedAddress(of: buffer) {
-            try await CraftBridgeFFI.attachPixelBufferSlot(engine: self, buffer: $0, turn: turn)
+            try await CraftBridgeFFI.attachPixelBufferSlot(engine: self, buffer: $0, turn: turn, into: claim)
         }
+        return claim
     }
 }

@@ -36,7 +36,7 @@ private func previewing(on host: FakeHost = FakeHost()) -> (engine: EffectsEngin
         attachingSlot: { _, _ in
             try fake.previewsOnADevice()
             await fake.asked.record("attachSlot", .null)
-            return PreviewHandle(engine: 1, slot: 1)
+            return FakeClaim(PreviewHandle(engine: 1, slot: 1))
         })
     return (EffectsEngine(engine: fake, host: host, previewTarget: target), host, fake)
 }

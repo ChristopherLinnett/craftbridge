@@ -37,18 +37,19 @@ import CraftBridgeFFI
 /// no background policy of its own.
 ///
 /// The engine keeps a retain of its own on the layer or buffer while the slot holds it, so a layer the app lets go
-/// of is still held, and drawn on unseen, until its slot lets it go. A slot the app lets go of without a detach
-/// detaches itself once it is released, so a slot nobody holds keeps no surface. That detach reaches the engine
-/// after the release, but at a moment of its own, waiting as every call does behind a long job: an attach of the
-/// same layer or buffer made at once may still find it held, and is refused naming this slot, so an app that
-/// attaches it again at once detaches the slot first.
+/// of is still held, and drawn on unseen, until its slot lets it go. The slot is held by the native claim its attach
+/// filled, which this object alone keeps: a slot the app lets go of without a detach detaches itself as it is
+/// released, the claim handing the engine the slot's detach at that moment, before any call made after the release,
+/// so a slot nobody holds keeps no surface, and its layer or buffer can be attached again at once.
 ///
 /// Each slot costs a surface of its own on the engine's device, a layer's two drawables at its size in pixels, so
 /// an app detaches a slot it no longer shows. The presents into every slot run on the engine's one thread in the
 /// order they were made, so a present waits behind another slot's as it waits behind any call of the engine, a
 /// resized layer's configure among them, as the iOS guide's "When a preview call waits" says.
 public final class PreviewSlot: Sendable {
-    /// The slot's handle as the engine answered it, which every call of the slot names.
+    /// The native claim that holds the slot, which this object alone keeps: its release is the slot's detach.
+    private let claim: SlotClaim
+    /// The slot's handle, as its claim names it, which every call of the slot names.
     package let handle: PreviewHandle
     private let engine: Engine
     /// The target whose turn the slot's presents take, the one that attached it, if one did.
@@ -58,13 +59,17 @@ public final class PreviewSlot: Sendable {
     /// outlive it could draw on a GPU about to go. It holds no slot, so the two hold no cycle.
     private let policy: BackgroundController?
 
-    /// The slot `handle` names, of `engine`, which answered it, attached through `target` when one attached it, under
-    /// the background policy of `policy` when one hands that target's GPU over: what an attach into a slot answers.
+    /// The slot `claim` holds, of `engine`, whose attach filled it, attached through `target` when one attached it,
+    /// under the background policy of `policy` when one hands that target's GPU over: what an attach into a slot
+    /// answers.
+    ///
+    /// - Throws: ``CraftError/InvalidParams(detail:)`` for a claim no attach filled, which holds no slot.
     package init(
-        engine: Engine, handle: PreviewHandle, target: PreviewTarget? = nil, policy: BackgroundController? = nil
-    ) {
+        engine: Engine, claim: SlotClaim, target: PreviewTarget? = nil, policy: BackgroundController? = nil
+    ) throws {
         self.engine = engine
-        self.handle = handle
+        self.claim = claim
+        handle = try claim.previewHandle()
         self.target = target
         self.policy = policy
     }
@@ -107,12 +112,5 @@ public final class PreviewSlot: Sendable {
     /// - Throws: what ``detach(turn:)`` throws.
     public func holdsSurface(turn: PreviewTurn = .inOrder) async throws -> Bool {
         try await engine.holdsPreviewSlot(handle: handle, turn: turn)
-    }
-
-    deinit {
-        // In order, so a long job delays the detach rather than have it refused and the slot kept. Its answer
-        // leaves nothing to do: a slot already let go answers no error, an engine that has ended, which let every
-        // slot go, refuses it, and nobody is left to hand any other answer to.
-        Task { [engine, handle] in try? await engine.detachPreviewSlot(handle: handle, turn: .inOrder) }
     }
 }

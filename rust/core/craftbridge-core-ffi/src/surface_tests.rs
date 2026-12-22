@@ -4,7 +4,7 @@
 use crate::crossing::Limits;
 use crate::{
     CancelToken, CraftError, Engine, Folders, FrameBytes, GpuChoice, GpuRefusal, PixelFormat, PreviewHandle, PreviewTurn, ProgressListener, Recovery,
-    RecoveryNote, TaskEvent, TaskListener, craft_error_gpu_refusal,
+    RecoveryNote, SlotClaim, TaskEvent, TaskListener, craft_error_gpu_refusal,
 };
 use craftbridge_core::{CraftApp, Presented, Surface};
 use serde_json::{Value, json};
@@ -350,6 +350,36 @@ pub(crate) fn present_into(engine: &Engine, handle: PreviewHandle, params: &str)
 /// Whether the slot `handle` names holds its surface, through the export, in its turn.
 pub(crate) fn holds(engine: &Engine, handle: PreviewHandle) -> Result<bool, CraftError> {
     pollster::block_on(engine.holds_preview_slot(handle, PreviewTurn::InOrder))
+}
+
+/// A slot a test attached by handle, held by its claim: the slot lives while the test keeps this, and two are
+/// equal when they name one slot.
+pub(crate) struct Claimed(Arc<SlotClaim>);
+
+impl Claimed {
+    /// The handle of the slot.
+    pub(crate) fn handle(&self) -> PreviewHandle {
+        self.0.preview_handle().expect("an attach filled the claim")
+    }
+}
+
+impl PartialEq for Claimed {
+    fn eq(&self, other: &Self) -> bool {
+        self.handle() == other.handle()
+    }
+}
+
+impl std::fmt::Debug for Claimed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.handle().fmt(f)
+    }
+}
+
+/// Attach into a new slot with `attach`, handed a fresh claim of the test's own, and answer the slot with its claim.
+pub(crate) fn claimed(attach: impl FnOnce(Arc<SlotClaim>) -> Result<(), CraftError>) -> Result<Claimed, CraftError> {
+    let claim = SlotClaim::new();
+    attach(Arc::clone(&claim))?;
+    Ok(Claimed(claim))
 }
 
 /// The core's refusal of an attach of an object the slot `handle` names holds already.

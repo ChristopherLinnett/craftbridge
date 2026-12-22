@@ -63,10 +63,18 @@ pub fn rerun_refusing(test: &str, env: &[(&str, &OsStr)], failure: &str, refused
     rerun_unless_said(test, env, failure, Some(refused))
 }
 
-fn rerun_unless_said(test: &str, env: &[(&str, &OsStr)], failure: &str, refused: Option<&str>) -> Result<(), RerunError> {
-    let exe = std::env::current_exe().map_err(|error| RerunError::before_the_child(format!("could not find the current test binary: {error}")))?;
+/// The command that runs the one ignored test `test` of the current test binary again, in a child process: the
+/// one [`rerun`] starts, for a caller that reads the child while it runs, as one that must bound a child which
+/// may wait forever does.
+pub fn rerun_command(test: &str) -> Result<std::process::Command, String> {
+    let exe = std::env::current_exe().map_err(|error| format!("could not find the current test binary: {error}"))?;
     let mut child = std::process::Command::new(exe);
     child.args(["--exact", test, "--ignored", "--nocapture", "--test-threads=1"]);
+    Ok(child)
+}
+
+fn rerun_unless_said(test: &str, env: &[(&str, &OsStr)], failure: &str, refused: Option<&str>) -> Result<(), RerunError> {
+    let mut child = rerun_command(test).map_err(RerunError::before_the_child)?;
     for (name, value) in env {
         child.env(name, value);
     }

@@ -71,14 +71,16 @@ internal enum class FrameFormat {
 /** One call on the plug-in's app. */
 internal sealed class Call {
     /**
-     * A request of the engine's method table, with the files whose text it takes as parameters, and the
-     * way its progress is heard when it reports any.
+     * A request of the engine's method table, with the files whose text it takes as parameters, the way its
+     * progress is heard when it reports any, and the parameters it takes from the answer of the request just
+     * before it in its step, each a reference by its pointer (RFC 6901) in that answer.
      */
     data class Request(
         val method: String,
         val params: JSONValue,
         val files: Map<String, String>,
         val progress: Stop?,
+        val fromAnswer: Map<String, String>,
     ) : Call()
 
     /** A frame, written to [out]. */
@@ -229,6 +231,19 @@ private class Table(
             else -> throw RunnerFailure("the key `$key` holds ${value.shown}, not a table")
         }
 
+    /**
+     * The texts of the table at [key] by their names, none when the key is not there: each the [what] its [entry]
+     * holds, and an entry holding anything else refused as such.
+     */
+    fun textsOf(
+        key: String,
+        entry: String,
+        what: String,
+    ): Map<String, String> =
+        entriesOf(key).mapValues { (name, text) ->
+            (text as? JSONValue.Text)?.value ?: throw RunnerFailure("the $entry `$name` holds ${text.shown}, not $what")
+        }
+
     fun flag(key: String): Boolean? =
         when (val value = entries[key]) {
             null -> null
@@ -290,12 +305,13 @@ private fun decodeHost(value: JSONValue): Host {
 
 private fun decodeStop(value: JSONValue): Stop = Stop(Table(value, setOf("cancel_at")).number("cancel_at"))
 
+/** The call [value] holds, as the model reads it: the scenario that holds it refuses it as [refusal] says. */
 private fun decodeCall(value: JSONValue): Call {
     val (kind, table) =
         tableOf(
             value,
             mapOf(
-                "request" to setOf("kind", "method", "params", "files", "progress"),
+                "request" to setOf("kind", "method", "params", "files", "progress", "from_answer"),
                 "frame" to setOf("kind", "params", "format", "out"),
                 "mcp" to setOf("kind"),
             ),
@@ -306,11 +322,9 @@ private fun decodeCall(value: JSONValue): Call {
             Call.Request(
                 method = table.text("method"),
                 params = params,
-                files =
-                    table.entriesOf("files").mapValues { (name, path) ->
-                        (path as? JSONValue.Text)?.value ?: throw RunnerFailure("the file `$name` holds ${path.shown}, not a path")
-                    },
+                files = table.textsOf("files", "file", "a path"),
                 progress = table.value("progress")?.let(::decodeStop),
+                fromAnswer = table.textsOf("from_answer", "parameter", "a pointer"),
             )
         }
 
@@ -394,25 +408,42 @@ private fun decodeFixture(value: JSONValue): Fixture {
     return Fixture(table.text("from"), table.text("to"), table.flag("names_container") ?: false)
 }
 
+/**
+ * The scenario [value] holds, refused for its first call that [refusal] refuses and for the first pointer an expectation
+ * reads that RFC 6901 does not allow ([pointerTokens]), each refusal naming the scenario and where in it the refused
+ * text stands. So no scenario meets a malformed pointer when it runs.
+ */
 private fun decodeScenario(value: JSONValue): Scenario {
     val table = Table(value, setOf("id", "title", "sides", "fixture", "step", "expect", "same", "compare", "folder"))
-    return Scenario(
-        id = table.text("id"),
-        title = table.text("title"),
-        sides =
-            when (val sides = table.textOrNull("sides") ?: "both") {
-                "both" -> Sides.BOTH
-                "oracle" -> Sides.ORACLE
-                "plugin" -> Sides.PLUGIN
-                else -> throw RunnerFailure("the runner does not read the sides `$sides`")
-            },
-        fixtures = table.tables("fixture", ::decodeFixture),
-        steps = table.tables("step", ::decodeStep),
-        expects = table.tables("expect", ::decodeExpect),
-        sames = table.tables("same", ::decodeSame),
-        compares = table.tables("compare", ::decodeCompare),
-        folders = table.tables("folder", ::decodeFolder),
-    )
+    val scenario =
+        Scenario(
+            id = table.text("id"),
+            title = table.text("title"),
+            sides =
+                when (val sides = table.textOrNull("sides") ?: "both") {
+                    "both" -> Sides.BOTH
+                    "oracle" -> Sides.ORACLE
+                    "plugin" -> Sides.PLUGIN
+                    else -> throw RunnerFailure("the runner does not read the sides `$sides`")
+                },
+            fixtures = table.tables("fixture", ::decodeFixture),
+            steps = table.tables("step", ::decodeStep),
+            expects = table.tables("expect", ::decodeExpect),
+            sames = table.tables("same", ::decodeSame),
+            compares = table.tables("compare", ::decodeCompare),
+            folders = table.tables("folder", ::decodeFolder),
+        )
+    scenario.steps.forEachIndexed { index, step ->
+        step.calls.forEachIndexed { place, call ->
+            refusal(call, afterRequest = step.calls.getOrNull(place - 1) is Call.Request)?.let {
+                throw RunnerFailure("${scenario.id}: step $index, call $place: $it")
+            }
+        }
+    }
+    for (expect in scenario.expects) {
+        pointerRefusal(expect.pointer)?.let { throw RunnerFailure("${scenario.id}: the expectation of step ${expect.step}: $it") }
+    }
+    return scenario
 }
 
 /**
@@ -456,26 +487,153 @@ internal fun corpusOf(text: String): Corpus {
 /** The JSON text of a value, which is how a failure names it. */
 internal val JSONValue.shown: String get() = jsonText(this)
 
-/** The value at [pointer] (RFC 6901), if the document holds one. */
-internal fun JSONValue.valueAt(pointer: String): JSONValue? {
-    if (pointer.isEmpty()) {
-        return this
+/**
+ * The value at [pointer] (RFC 6901), if the document holds one: the one resolver of a pointer the runners here have,
+ * over the tokens [pointerTokens] reads. A member of an object is named by its key, and an item of an array by its
+ * [arrayIndex].
+ *
+ * @throws RunnerFailure for a text that is no pointer, which the corpus's reader refuses before any scenario runs.
+ */
+internal fun JSONValue.valueAt(pointer: String): JSONValue? =
+    pointerTokens(pointer).fold(this as JSONValue?) { found, token ->
+        when (found) {
+            is JSONValue.Object -> found.entries[token]
+            is JSONValue.Array -> arrayIndex(token)?.let { found.values.getOrNull(it) }
+            else -> null
+        }
     }
-    if (!pointer.startsWith("/")) {
-        return null
+
+/**
+ * The reference tokens [pointer] names (RFC 6901), in order, each with its escapes read: the one parser of a pointer the
+ * runners here have. The empty pointer names the whole document and has none; any other starts with a slash, and each
+ * slash begins a token. In a token a `~` stands only in `~0`, a tilde, and `~1`, a slash, so a `~` followed by anything
+ * else or by nothing is refused rather than read as itself, which would let a malformed pointer name a key that holds
+ * that text; `~1` is read before `~0`, as RFC 6901 §4 orders it.
+ *
+ * @throws RunnerFailure naming the pointer and why RFC 6901 refuses it, in the words every runner's reader refuses it with.
+ */
+internal fun pointerTokens(pointer: String): List<String> {
+    if (pointer.isEmpty()) return emptyList()
+
+    fun refused(why: String) = RunnerFailure("${jsonText(JSONValue.Text(pointer))} is no RFC 6901 pointer: $why")
+    if (!pointer.startsWith("/")) throw refused("it neither is empty nor starts with a slash")
+    return pointer.drop(1).split("/").map { token ->
+        if (!token.split("~").drop(1).all { it.startsWith('0') || it.startsWith('1') }) {
+            throw refused("a ~ in it is followed by neither 0 nor 1")
+        }
+        token.replace("~1", "/").replace("~0", "~")
     }
-    var found = this
-    for (token in pointer.drop(1).split("/")) {
-        val key = token.replace("~1", "/").replace("~0", "~")
-        found =
-            when (val here = found) {
-                is JSONValue.Object -> here.entries[key]
-                is JSONValue.Array -> key.toIntOrNull()?.let { here.values.getOrNull(it) }
-                else -> null
-            } ?: return null
-    }
-    return found
 }
+
+/** Why RFC 6901 refuses [pointer], in [pointerTokens]' words, or null when it allows it. */
+private fun pointerRefusal(pointer: String): String? =
+    try {
+        pointerTokens(pointer)
+        null
+    } catch (refused: RunnerFailure) {
+        refused.description
+    }
+
+/**
+ * The index into an array [token] names (RFC 6901): `0`, or ASCII digits with no leading zero, never with a sign;
+ * null for any other token. Kotlin's own reading of a number takes a sign, leading zeros and the digits of every
+ * script, none of which names an item to the desktop runner's `serde_json`.
+ */
+private fun arrayIndex(token: String): Int? =
+    token.takeIf { it.isNotEmpty() && it.all { digit -> digit in '0'..'9' } && (it == "0" || !it.startsWith('0')) }?.toIntOrNull()
+
+/**
+ * Why every runner refuses [call] when it reads the corpus, if it does, where [afterRequest] says whether the call just
+ * before it in its step, as the corpus writes the step, is a request. A call takes from an answer only there, so no
+ * runner tells at run time which call answered last, and one that leaves a frame or a line of MCP out of a step
+ * cannot reach back past it. And an argument's name is ASCII: a top key of its `params`, of its `from_answer` and of
+ * its `files`, whose keys name the parameters the files' texts are given as, the first outside ASCII in the order of
+ * its Unicode scalars named. Two ASCII names are one name only when they are the same text, so no runner's map can
+ * take two of them for one, which a platform that compares text by canonical equivalence does with two spellings of
+ * an accent; a key inside an argument's value is data, and is passed as written. And a pointer it takes from an answer
+ * by is one RFC 6901 allows ([pointerTokens]), the first that is not in the order of the names refused, so no runner
+ * meets a malformed pointer when it runs a step, and none reads one as a key that holds its text. `from-answer.toml`
+ * beside the corpus holds the three refusals word for word, the first first.
+ */
+private fun refusal(
+    call: Call,
+    afterRequest: Boolean,
+): String? {
+    val (said, params, named) =
+        when (call) {
+            is Call.Request -> Triple(call.method, call.params, call.fromAnswer.keys + call.files.keys)
+            is Call.Frame -> Triple("frame", call.params, emptySet())
+            else -> return null
+        }
+    if (call is Call.Request && call.fromAnswer.isNotEmpty() && !afterRequest) {
+        return "`$said`: a call takes from an answer only straight after a request"
+    }
+    val argued = (params as? JSONValue.Object)?.entries?.keys.orEmpty()
+    val name = (named + argued).filter { name -> name.any { it.code > 0x7F } }.minWithOrNull(scalarOrder)
+    if (name != null) {
+        return "`$said`: the parameter name ${jsonText(JSONValue.Text(name))} is not ASCII"
+    }
+    val taking = (call as? Call.Request)?.fromAnswer.orEmpty().toSortedMap(scalarOrder)
+    return taking.firstNotNullOfOrNull { (taken, pointer) ->
+        pointerRefusal(pointer)?.let { "`$said`: the parameter ${jsonText(JSONValue.Text(taken))}: $it" }
+    }
+}
+
+/**
+ * Orders texts by their Unicode scalars, which is the order of their UTF-8 bytes and the order every runner takes
+ * names in. Kotlin's own order compares UTF-16 units, which write a scalar past U+FFFF from U+D800 on, and so put it
+ * before one from U+E000 to U+FFFF.
+ */
+internal val scalarOrder =
+    Comparator<String> { left, right ->
+        val scalars = left.codePoints().toArray() to right.codePoints().toArray()
+        scalars.first
+            .zip(scalars.second)
+            .firstOrNull { (one, other) -> one != other }
+            ?.let { (one, other) -> one.compareTo(other) }
+            ?: scalars.first.size.compareTo(scalars.second.size)
+    }
+
+/**
+ * One case of what a request takes from the answer of the request before it, as `from-answer.toml` beside the
+ * corpus holds it: the request, the runner's refusal of it as it reads the corpus (null when it takes it), that
+ * answer as the case writes it or as its printed text reads (null when no request came before it), and either the
+ * parameters the request is then sent with or the runner's failure, word for word.
+ */
+internal data class AnswerCase(
+    /** What the case shows, which a failure names. */
+    val name: String,
+    val call: Call.Request,
+    val refused: String?,
+    val answer: JSONValue?,
+    val sent: JSONValue?,
+    val fails: String?,
+)
+
+/** The kinds a case names in `before`: the call just before it, when that is no request. */
+private val NOT_A_REQUEST = setOf("frame", "mcp")
+
+/** The cases [text] holds, read as strictly as the corpus is: each names exactly one of `sent` and `fails`. */
+internal fun answerCasesOf(text: String): List<AnswerCase> =
+    Table(tomlDocument(text, "the cases"), setOf("case")).tables("case") { value ->
+        val table = Table(value, setOf("name", "call", "answer", "printed", "before", "sent", "fails"))
+        val name = table.text("name")
+        val call = decodeCall(table.required("call")) as? Call.Request ?: throw RunnerFailure("the case `$name` makes no request")
+        val before = table.textOrNull("before")
+        if (before != null && before !in NOT_A_REQUEST) {
+            throw RunnerFailure("the case `$name` says the call before it is $before, where a frame or an mcp line is meant")
+        }
+        val sent = table.value("sent")
+        val fails = table.textOrNull("fails")
+        if ((sent == null) == (fails == null)) {
+            throw RunnerFailure("the case `$name` names neither or both of `sent` and `fails`")
+        }
+        val printed = table.textOrNull("printed")
+        if (printed != null && table.value("answer") != null) throw RunnerFailure("the case `$name` names both `answer` and `printed`")
+        // An answer TOML cannot write is printed, and read as the SDK reads an answer.
+        val answer = printed?.let(::jsonValueOf) ?: table.value("answer")
+        AnswerCase(name, call, refusal(call, afterRequest = answer != null && before == null), answer, sent, fails)
+    }
 
 /** The corpus's own scenario ids the plug-in runs, counted from the TOML document and not through the model or its filter. */
 internal fun pluginScenarioIds(text: String): List<String> =

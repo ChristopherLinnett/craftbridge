@@ -1012,8 +1012,9 @@ enum SlotPreview: Sendable, CaseIterable {
         try await engine.shutDown()
     }
 
-    /// A slot the app lets go of without a detach detaches itself: the engine answers its handle not held, and the
-    /// layer it held is attached into a new slot, rather than refused naming the old one, and draws there.
+    /// A slot the app lets go of without a detach detaches itself as it is released, its claim handing the engine the
+    /// detach before any later call: the engine answers its handle not held at once, and the layer it held is
+    /// attached into a new slot, rather than refused naming the old one, and draws there.
     @Test func aSlotLetGoOfWithoutADetachLeavesNoSlotHeld() async throws {
         let engine = try await started()
         let target = layer()
@@ -1021,10 +1022,7 @@ enum SlotPreview: Sendable, CaseIterable {
         let handle = try #require(slot?.handle)
         try await slot?.present(params: "{}")
         slot = nil
-        let released = await eventually {
-            (try? await engine.holdsPreviewSlot(handle: handle, turn: .inOrder)) == false
-        }
-        #expect(released, "the slot let go of is still held")
+        #expect(try await engine.holdsPreviewSlot(handle: handle, turn: .inOrder) == false, "the slot is still held")
         let again = try await engine.attachMetalLayerSlot(target)
         try await again.present(params: "{}")
         try await drawsOn(target) { try await again.present(params: "{}") }
@@ -1092,6 +1090,24 @@ enum SlotPreview: Sendable, CaseIterable {
         fill(buffer, with: 9)
         try await again.1.present(params: "{}")
         #expect(bytes(of: buffer) == [UInt8](frame.data), "the buffer attached again holds no new frame")
+        try await engine.shutDown()
+    }
+
+    /// A slot attach whose task is cancelled while it runs leaves no slot without an owner: the claim the attach made
+    /// holds the slot from the moment the engine fills it, whatever the call does, so once the cancelled task and
+    /// what it answered are let go, the layer is free, and attaches into a new slot and draws there.
+    @Test func aCancelledSlotAttachLeavesNoSlotWithoutAnOwner() async throws {
+        let engine = try await started()
+        let target = layer()
+        weak var answered: PreviewSlot?
+        do {
+            let attach = Task { try await engine.attachMetalLayerSlot(target) }
+            attach.cancel()
+            answered = try? await attach.value
+        }
+        #expect(await eventually { answered == nil }, "the cancelled attach's slot is still kept")
+        let again = try await engine.attachMetalLayerSlot(target)
+        try await drawsOn(target) { try await again.present(params: "{}") }
         try await engine.shutDown()
     }
 

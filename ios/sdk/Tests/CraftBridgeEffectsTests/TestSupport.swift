@@ -173,8 +173,8 @@ final class FakeEngine: Engine, @unchecked Sendable {
         return await presentedAnswer()
     }
 
-    /// Records the detach of the slot `handle` names, which a slot a stand-in attach answered sends when it is let
-    /// go, so the stand-in is never asked of the real library.
+    /// Records the detach of the slot `handle` names, so a slot over the stand-in is never detached through the real
+    /// library.
     override func detachPreviewSlot(handle: PreviewHandle, turn: PreviewTurn) async throws {
         await asked.record("detachPreviewSlot", .number(Double(handle.slot)))
     }
@@ -194,6 +194,26 @@ final class FakeEngine: Engine, @unchecked Sendable {
         if let refusal = gpuRefusal { throw refusal }
         hasDevice = resumeNote == nil
         return resumeNote
+    }
+}
+
+/// A slot claim with no native claim behind it, holding the slot `slot` names, as a stand-in attach fills one: its
+/// release sends nothing, as a claim's of no engine does.
+final class FakeClaim: SlotClaim, @unchecked Sendable {
+    private let slot: PreviewHandle
+
+    init(_ slot: PreviewHandle) {
+        self.slot = slot
+        super.init(noHandle: NoHandle())
+    }
+
+    required init(unsafeFromHandle handle: UInt64) {
+        slot = PreviewHandle(engine: 0, slot: 0)
+        super.init(unsafeFromHandle: handle)
+    }
+
+    override func previewHandle() throws -> PreviewHandle {
+        slot
     }
 }
 

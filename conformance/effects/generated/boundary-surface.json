@@ -253,6 +253,18 @@
       "owner": "ProgressListener"
     },
     {
+      "kind": "constructor",
+      "name": "new",
+      "namespace": "craftbridge_core_ffi",
+      "owner": "SlotClaim"
+    },
+    {
+      "kind": "method",
+      "name": "preview_handle",
+      "namespace": "craftbridge_core_ffi",
+      "owner": "SlotClaim"
+    },
+    {
       "kind": "method",
       "name": "told",
       "namespace": "craftbridge_core_ffi",

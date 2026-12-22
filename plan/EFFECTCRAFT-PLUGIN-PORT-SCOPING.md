@@ -456,7 +456,8 @@ A failed step of `run` names its step whichever row it maps onto: `CommandFailed
                 "required": { "type": "boolean" },
                 "type": { "enum": ["bool", "number", "string", "enum", "vec2", "vec3", "color", "ref", "json"] },
                 "values": { "type": "array", "items": { "type": "string" } },
-                "doc": { "type": "string" }
+                "doc": { "type": "string" },
+                "aliases": { "type": "array", "items": { "type": "object", "required": ["name", "of"], "properties": { "name": { "type": "string" }, "of": { "type": "string" } } } }
               }
             }
           }
@@ -472,7 +473,35 @@ A failed step of `run` names its step whichever row it maps onto: `CommandFailed
           "name": { "type": "string" },
           "description": { "type": "string" },
           "bridgeOnly": { "type": "boolean" },
-          "refusedUnderConfinement": { "type": "boolean" }
+          "refusedUnderConfinement": { "type": "boolean" },
+          "changesDocument": { "type": "boolean" }
+        }
+      }
+    },
+    "methods": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "progress", "changesDocument", "keys"],
+        "properties": {
+          "name": { "type": "string" },
+          "progress": { "type": "boolean" },
+          "changesDocument": { "type": "boolean" },
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name", "required", "type"],
+              "properties": {
+                "name": { "type": "string" },
+                "required": { "type": "boolean" },
+                "type": { "enum": ["bool", "number", "string", "enum", "vec2", "vec3", "color", "ref", "json"] },
+                "values": { "type": "array", "items": { "type": "string" } },
+                "doc": { "type": "string" },
+                "aliases": { "type": "array", "items": { "type": "object", "required": ["name", "of"], "properties": { "name": { "type": "string" }, "of": { "type": "string" } } } }
+              }
+            }
+          }
         }
       }
     }
@@ -488,9 +517,9 @@ A failed step of `run` names its step whichever row it maps onto: `CommandFailed
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "CraftBridge facade model",
   "type": "object",
-  "required": ["schemaVersion", "app", "engineVersion", "pin", "engine", "extra", "extraDoc", "returnsDoc", "throwsDoc", "wordDoc", "fromWordDoc", "stepType", "stepDoc", "stepReturnsDoc", "runOnlyStepReturnsDoc", "sdkTypes", "referenceForms", "namespaces"],
+  "required": ["schemaVersion", "app", "engineVersion", "pin", "engine", "extra", "extraDoc", "returnsDoc", "throwsDoc", "wordDoc", "fromWordDoc", "stepType", "stepDoc", "stepReturnsDoc", "runOnlyStepReturnsDoc", "sdkTypes", "referenceForms", "namespaces", "methods", "tools"],
   "properties": {
-    "schemaVersion": { "const": 3 },
+    "schemaVersion": { "const": 4 },
     "app": { "const": "effectcraft" },
     "engineVersion": { "type": "string" },
     "pin": { "type": "string", "pattern": "^[0-9a-f]{8,40}$" },
@@ -506,6 +535,33 @@ A failed step of `run` names its step whichever row it maps onto: `CommandFailed
     "stepReturnsDoc": { "type": "string" },
     "runOnlyStepReturnsDoc": { "type": "string" },
     "sdkTypes": { "type": "object", "additionalProperties": { "type": "string" } },
+    "methods": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "progress", "changesDocument", "keys"],
+        "properties": {
+          "name": { "type": "string" },
+          "progress": { "type": "boolean" },
+          "changesDocument": { "type": "boolean" },
+          "keys": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["name", "required", "type"],
+              "properties": {
+                "name": { "type": "string" },
+                "required": { "type": "boolean" },
+                "type": { "enum": ["bool", "number", "string", "enum", "vec2", "vec3", "color", "ref", "json"] },
+                "values": { "type": "array", "items": { "type": "string" } },
+                "doc": { "type": "string" },
+                "aliases": { "type": "array", "items": { "type": "object", "required": ["name", "of"], "properties": { "name": { "type": "string" }, "of": { "type": "string" } } } }
+              }
+            }
+          }
+        }
+      }
+    },
     "referenceForms": {
       "type": "array",
       "items": {
@@ -538,6 +594,17 @@ A failed step of `run` names its step whichever row it maps onto: `CommandFailed
               }
             }
           }
+        }
+      }
+    },
+    "tools": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "changesDocument"],
+        "properties": {
+          "name": { "type": "string" },
+          "changesDocument": { "type": "boolean" }
         }
       }
     },
@@ -593,6 +660,7 @@ A failed step of `run` names its step whichever row it maps onto: `CommandFailed
                 "command": { "type": "string" },
                 "key": { "type": "string" },
                 "doc": { "type": "string" },
+                "aliases": { "type": "array", "items": { "type": "object", "required": ["name", "of"], "properties": { "name": { "type": "string" }, "of": { "type": "string" } } } },
                 "cases": {
                   "type": "array",
                   "items": {
@@ -954,7 +1022,7 @@ UniFFI 0.32 in proc-macro mode generates the Swift and Kotlin bindings (D-3). It
 **Platform handles.**
 - **iOS:** `attach_metal_layer(engine, layer: u64)`. Swift passes `Unmanaged.passUnretained(layer).toOpaque()` and keeps the layer alive while attached (L6); Rust calls `Instance::create_surface_unsafe(SurfaceTargetUnsafe::CoreAnimationLayer(ptr))` (wgpu v30.0.1 `wgpu/src/api/surface.rs`). `attach_pixel_buffer(engine, buffer: u64)` takes an app's `CVPixelBuffer` the same way, retained, refusing one that is not `kCVPixelFormatType_32BGRA` or has no IOSurface before the engine is asked; on the engine thread it makes a `bgra8Unorm` Metal texture over the IOSurface on the engine's own Metal device (`Device::as_hal`), once the surface's sides and row length are ones Metal draws into, and takes it into wgpu (`wgpu::hal::metal::Device::texture_from_raw`, `Device::create_texture_from_hal`) as the core's texture target, `PreviewTexture`, which keeps the retained buffer until it lets the memory go.
 - **Android:** UniFFI's Kotlin bindings call through JNA, which cannot pass a JNI environment, so one hand-written JNI function, `Java_io_github_christopherlinnett_craftbridge_core_NativeSurfaces_acquire(env, class, surface) -> jlong`, calls `ndk::native_window::NativeWindow::from_surface` and stores the window in a process-wide table. Kotlin then calls the UniFFI method `engine.attachWindowWithAlpha(id, alpha)` with what the attach asked of the composition's alpha (§17), the default when it named none, which is the attach `engine.attachWindow(id)` makes; `NativeSurfaces.release(id)` returns it (L6). `window_address(id)` answers the address of the window an id holds, leaving it there, which the Kotlin SDK compares with the window it attached last to tell whether the engine previews into the window a `Surface` names now (§23).
-- **Both, in every build:** `attach_metal_layer`, `attach_metal_layer_with_turn`, `attach_metal_layer_slot`, `attach_pixel_buffer`, `attach_pixel_buffer_with_turn`, `attach_pixel_buffer_slot`, `attach_window`, `attach_window_with_alpha`, `attach_window_with_turn`, `attach_window_slot` and `window_address` are exported from every target's library, each answering `Unsupported` where its platform's object does not exist, because both bindings are generated from one host build (below) and name every call that build exports, and UniFFI's Kotlin binds every call it names as the library loads. Each `_slot` attach fills a preview slot of its own beside the default one and answers its `PreviewHandle`, the core's record of the engine's number and the slot's, which crosses as a plain value and which `present_into` (answering `Presented`), `detach_preview_slot` and `holds_preview_slot` name. Every attach names its object to the core, which refuses an object a second slot: the layer by its address, the pixel buffer by its IOSurface's, and the window by its address, as `window_address` answers it; the window answers gone once its size query fails, so its handle answers not held.
+- **Both, in every build:** `attach_metal_layer`, `attach_metal_layer_with_turn`, `attach_metal_layer_slot`, `attach_pixel_buffer`, `attach_pixel_buffer_with_turn`, `attach_pixel_buffer_slot`, `attach_window`, `attach_window_with_alpha`, `attach_window_with_turn`, `attach_window_slot` and `window_address` are exported from every target's library, each answering `Unsupported` where its platform's object does not exist, because both bindings are generated from one host build (below) and name every call that build exports, and UniFFI's Kotlin binds every call it names as the library loads. Each `_slot` attach fills a preview slot of its own beside the default one into a `SlotClaim` its caller made and hands it, which holds the slot until the caller frees it, as a `NativeReply` holds its reply, since a UniFFI future freed unread never frees an object it answered; the claim's `preview_handle()` answers the slot's `PreviewHandle`, the core's record of the engine's number and the slot's, which crosses as a plain value and which `present_into` (answering `Presented`), `detach_preview_slot` and `holds_preview_slot` name. Every attach names its object to the core, which refuses an object a second slot: the layer by its address, the pixel buffer by its IOSurface's, and the window by its address, as `window_address` answers it; the window answers gone once its size query fails, so its handle answers not held.
 
 **Async and cancellation.** Every engine call is an `async fn` without a Rust runtime: it resolves when the actor answers (§16). UniFFI futures cannot be cancelled (`evidence/05-mobile-platforms.md` Finding 6), so cancellation is the explicit `CancelToken`; the Swift layer wires it to `Task` cancellation and the Kotlin layer to coroutine cancellation. Both layers answer alike a cancel that meets the end of the work: the engine settles it (§16), and a success it answers all the same, because the cancel came while the answer was on its way, is thrown away: the call ends cancelled, and what the work wrote stays. Only a failure of the engine's own stands.
 
@@ -986,6 +1054,8 @@ UniFFI 0.32 in proc-macro mode generates the Swift and Kotlin bindings (D-3). It
 | `rust/effects/craftbridge-effects/src/generated/version.rs` | NEW, generated | `ENGINE_VERSION` (the surface's `engineVersion`) and `ENGINE_PIN` (the surface's `pin`), the constants `info` reports |
 
 **Reading the registry.** `effectcraft_engine::command_specs()` gives every command's id, label, menu, shortcuts, `params` text and `journal` flag (`crates/engine/src/cmd.rs:106-121`, `:175-181`). `params_schema(spec)` gives the accepted keys and which are required (`crates/engine/src/cmd/schema.rs:77-101`). The tool catalogue comes from `effectcraft_automation::tools::catalogue()` (`crates/automation/src/tools.rs:93-95`). The surface's `pin`, and `info`'s through `ENGINE_PIN`, is the commit Cargo builds for the pin, in full as `rust/Cargo.lock` records it, whatever spelling `rust/Cargo.toml` gives the pin, so a pin respelt in full or abbreviated leaves both as they were; the CLI's `info` reports no pin that could spell it otherwise. The version both carry is the one the linked engine was built with (`effectcraft_engine::project::APP_VERSION`), the version the CLI's `info` reports. The surface also marks what the confined engine refuses: `refusedUnderConfinement` is true of each command and tool the confinement refuses while CraftBridge runs it confined (AD9), and the mark is read at generation through the refusal itself — `Confinement::check_command` answers a refused command in one sentence built from its id before any parameter is looked at (`crates/automation/src/confine.rs:322-324`), and `tools::run` answers a refused tool in the same sentence before the tool runs (`crates/automation/src/tools.rs:116-118`) — never from a list of the refused names, which EffectCraft keeps private (GEN-1e). A tool that is not refused runs, so each is asked on a session confined over no folder with every argument its input schema names set to `/`, a path that confinement refuses: a tool stops at its first command, at an argument it cannot read or on the empty session, before it reads, writes or starts anything (asked with no arguments, `list_fonts` would read every font folder of the machine). A tool that takes no argument leaves the confinement nothing to stop, so it runs only when EffectCraft's own descriptor of it says it only reads (`readOnlyHint`, `crates/automation/src/tools.rs:34-52`), or when it is `bridgeOnly`, which the headless engine refuses before it runs; any other stops the generation, naming it, before it runs. That word promises only that a tool changes nothing, not that it reads nothing beyond the session: `list_fonts` carries it and reads every font folder of the machine. So a tool a later pin adds with no argument and the word runs in that pin's regeneration, and a person reads it when the update loop names the surface's reading of the tools, whose adaptation lists every tool's code (§24). At the pin the tools that take no argument only query the empty session. The surface marks as well what the plugin's own door refuses on every path: `withheldByPlugin` is true of each command the door answers `Unsupported` whatever it is given, before the engine sees the call, on every path an app's call takes — the two model downloads (AD11), the renders nothing has listed but Export Timeline, which a call saying it renders nothing passes (AD19), and the two fills (AD20) — and the mark is the door's own answer, `craftbridge_effects::withheld_outright`, read through the one reader those adaptations share, never a list the generator keeps. The door withholds no tool by name, since it reads the commands a tool call runs. The surface marks too what the engine's batch refuses as a step: `refusedInBatch` is true of each command whose step `engine.batch` refuses whatever the step holds (a batch inside a batch, and the commands that run a script), read through the batch's own refusal, never from its list, which EffectCraft keeps private (`crates/engine/src/cmd/batch.rs:12-14`). The batch reads a step's command before its parameters (`:84-93`), so each command is asked as the batch's one step, on a throwaway session, with parameters that refer to a step that never ran: the batch refuses a command it cannot run by its id, and stops at that reference for every other, before any runs. A tool is marked refused only by the refusal of its own name, never because the commands it runs are refused, as `run_script`'s one command `script.run` is: which commands a tool runs is written only in the tool's own code, which EffectCraft keeps private, and the answer to one call names only the command that call reached (`open_project` runs `file.open` when it is given a path and `file.newProject` when it is told to start a new one), so such a tool is judged as one an app can call.
+
+**The method table and the document marks.** The surface's `methods` section lists every method the plugin's two tables answer, `request`'s then `request_with_progress`'s, each with its `name`, whether it reports `progress`, whether it `changesDocument`, and its `keys` (name, type, `required`). A row of a table carries its keys beside its function, and the parser of that method refuses every other key by that same list and recites it in the refusal (``unknown parameter(s) `x`; it takes `a`, `b` ``), so the description and the refusal cannot differ; a method that hands its call to an engine command (`contentFill.generate`) takes that command's keys from the registry. The generator reads the rows through `craftbridge_effects::methods` and lists none itself. `changesDocument` is `false` only where running the method, or the tool, on any session leaves `edit.history.list` and `get_state` as they were: a tool's mark is EffectCraft's own `readOnlyHint` through `craftbridge_effects::tool_changes_document`, a method's is its row's, and a test of the plugin runs every method and every tool over a document with a composition and two layers and compares both before and after, so a `false` that changes either fails it. Any doubt is `true`, which costs a caller a re-read and nothing worse. A file written before the section reads as no methods and every tool as able to change the document.
 
 **Type rules.** The registry gives types only as prose in each key's piece of the `params` text (`evidence/01-system-inventory.md` Finding 11). The generator maps a piece conservatively, and anything else stays a `JSONValue`, so a wrong guess can only be wider, never narrower:
 
@@ -1080,16 +1150,16 @@ Two Android library modules in the Gradle build at `android/sdk/` (PD16, PD19), 
 1. **Fetch** storytold/effectcraft and read the new revision's `Cargo.toml` and `Cargo.lock`.
 2. **Pins:** write the new `rev` and EffectCraft's FilmCraft revision into `[workspace.dependencies]` of `rust/Cargo.toml`, and move each Craft library pin there to the revision the new EffectCraft's own manifest pins that package at, stopping, naming it, at one that manifest names with no Craft library revision, and leaving one it does not name; regenerate `[patch.crates-io]`, `[profile.dev]` and `[profile.release]` from upstream; start `Cargo.lock` from upstream's and resolve CraftBridge's own crates whenever a pin, a Craft library pin among them, or a `[patch]` table moves, which changes what resolves, and keep the lock when only a profile or a table's layout changed, which Cargo's resolution does not read (D-21).
 3. **Adaptations:** for each live entry of `tools/adaptations.toml`, diff the EffectCraft files and items it lists between the old and the new revision, and name every adaptation whose items changed, with its diff, for a person to recheck against upstream's new code (§15); the run's report lists the list's retired entries apart from the live ones, each with the commit that replaced it.
-4. **Regenerate:** `cargo xtask generate` (the API surface and both facades); `craftbridge-effects-codegen diff` against the previous surface.
-5. **Gate:** `tools/ci.sh rules duplicates conformance rust_mobile`, the stages that read what an update changes, never the whole gate, which is hosted CI's (AGENTS §12): desktop conformance against the new revision's CLI, the mobile type-checks, and `rules`, which holds the duplicate-crate check and the pin's own rules over the new lock, beside `duplicates`, which every local change runs.
+4. **Regenerate:** `cargo xtask generate` (the API surface and both facades), which ends at the first generator that fails and names those that did not run; `craftbridge-effects-codegen diff` against the previous surface.
+5. **Gate:** `tools/ci.sh doctor rules rust_fmt rust_clippy rust_test conformance rust_mobile rust_deny generated plan_views guide_samples swift_format swift_build swift_lint android android_samples shell duplicates`, each stage in turn and every one even after one fails, so the report and the record name each stage that failed: every stage but those that need a device or a Linux runner, since a pin move is rare and what it breaks — the workspace at the new revision, desktop conformance against its CLI, the generated surface, and the facades and samples built over it on both platforms — costs less to catch before its pull request than on it. `rules` holds the duplicate-crate check and the pin's own rules over the new lock, and runs before any stage compiles. Never the whole gate: hosted CI runs it on the update's pull request, and every stage the update leaves to it — the Linux job's own, and the Swift suite on a simulator — has one reason beside the list in `rust/xtask/src/update.rs`, which a test holds to `tools/ci.sh`'s stages.
 6. **Record:** append to `docs/upstream-updates.md`: from and to revisions, the adaptations named and how each was resolved, commands added, changed and removed, the gate result.
 7. **Versions:** name every version in `android/sdk/gradle/libs.versions.toml` and the Gradle wrapper that has a newer release, for a person to take, each in a change of its own. This is where library versions are checked: the gate's Lint leaves `GradleDependency` and `AndroidGradlePluginVersion` off, because a release elsewhere is no fault of the change it gates (AGENTS §10).
 
-**States.** Up to date · updated cleanly (commit ready) · adaptations to recheck (the run completes and lists them; the update merges once each is rechecked) · breaking API change (exit 2; the next release is a major version) · gate failure (stops with the failing scenarios).
+**States.** Up to date · updated cleanly (commit ready) · adaptations to recheck (the run completes and lists them; the update merges once each is rechecked) · breaking API change (exit 2; the next release is a major version) · gate failure (stops with the failing scenarios). A step from 1 to 4 that cannot finish puts back `rust/Cargo.toml`, `rust/Cargo.lock` and every generator's folder as the commit the run started from holds them, and names what it put back: steps 1 and 2 move the pin before step 4 regenerates the surface, `generate` puts its outputs in place one after another once every generator has succeeded, so a publish that stops midway leaves some written, and a run on the revision the tree holds stops as up to date, so a tree left with the new pin beside the old or a partly regenerated surface would never be compared. So the run starts only where those paths stand as `HEAD` holds them, and a run stopped there leaves a marker in the git folder, which the script puts back with git alone before it builds anything. The update owns the checkout until it ends, gate included: every process it starts inherits its one lock and never takes it again, every other writer, `cargo xtask generate` among them, waits for it, and every file it writes is replaced whole. From the gate on, the tree keeps the new pin.
 
 **Edge cases.** Upstream adds a public interface that does what an adaptation does: the adaptation moves onto it in that update (§15). Upstream adds a CLI flag or method: AD3 lists the CLI's flag code, so the script names it, and the corpus gains a scenario. A FilmCraft revision change: taken from EffectCraft's `Cargo.toml`; the duplicate-crate check proves one copy of `filmcraft-codecs` (D-13). Upstream adds a tool that takes no argument and whose descriptor does not say it only reads: regeneration stops before the tool runs, naming it (§21), for a person to read the tool and recheck how the surface asks it. Upstream adds a tool that takes no argument and whose descriptor says it only reads: regeneration runs it on the empty session, since the word promises no change and not that it reads nothing of the machine, and the adaptations step names the surface's reading of the tools for a person to read it.
 
-**Tests.** A dry run against the current pin produces no changes and says that nothing changed, and one on a tree whose `[patch]` table was edited by hand writes the table back and names it; a fixture surface with a removed command makes `diff` exit 2; a fixture revision that changes a file an adaptation lists names that adaptation; a Craft library pin follows the revision upstream's manifest pins its package at, one upstream names with no such revision stops the update by name, and a moved one starts the lock again from upstream's; the gate step runs the stages it names and fewer than the whole gate; a fixture list's retired entry is shown apart, rechecked by nothing; a catalog version behind its latest release is named.
+**Tests.** A dry run against the current pin produces no changes and says that nothing changed, and one on a tree whose `[patch]` table was edited by hand writes the table back and names it; a fixture surface with a removed command makes `diff` exit 2; a fixture revision that changes a file an adaptation lists names that adaptation; a Craft library pin follows the revision upstream's manifest pins its package at, one upstream names with no such revision stops the update by name, and a moved one starts the lock again from upstream's; the gate step runs the stages it names, in the whole gate's order and fewer than the whole gate, every other stage of `tools/ci.sh` has one reason it is left out, and a failing stage is named in the report and the record while the tree keeps the new pin; a step that fails between the pin and the regeneration leaves the tree byte for byte as it was, and so does a run stopped there once the script has run again; a fixture list's retired entry is shown apart, rechecked by nothing; a catalog version behind its latest release is named.
 <!-- @end -->
 
 ## 25. Samples and guides design

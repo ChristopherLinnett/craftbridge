@@ -5,6 +5,646 @@
   "extra": "extra",
   "extraDoc": "Keys the typed parameters do not cover, passed through as they are; the engine checks every key.",
   "fromWordDoc": "The value of a word, one listed here or one the engine added since; the engine checks it.",
+  "methods": [
+    {
+      "changesDocument": false,
+      "keys": [
+        {
+          "doc": "",
+          "name": "filter",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "enabledOnly",
+          "required": false,
+          "type": "bool"
+        },
+        {
+          "doc": "",
+          "name": "schemas",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "name": "commands",
+      "progress": false
+    },
+    {
+      "changesDocument": true,
+      "keys": [
+        {
+          "doc": "The composition, by id or name; left out, the active composition.",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
+        },
+        {
+          "doc": "layer?",
+          "name": "layer",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "method?: object|surface|edgeBlend",
+          "name": "method",
+          "required": false,
+          "type": "enum",
+          "values": [
+            "object",
+            "surface",
+            "edgeBlend"
+          ]
+        },
+        {
+          "doc": "range?: workArea|entire",
+          "name": "range",
+          "required": false,
+          "type": "enum",
+          "values": [
+            "workArea",
+            "entire"
+          ]
+        },
+        {
+          "doc": "alphaExpansion? (px)",
+          "name": "alphaExpansion",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "lightingCorrection?: none|subtle|moderate|strong",
+          "name": "lightingCorrection",
+          "required": false,
+          "type": "enum",
+          "values": [
+            "none",
+            "subtle",
+            "moderate",
+            "strong"
+          ]
+        },
+        {
+          "doc": "referenceLayer?",
+          "name": "referenceLayer",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "referenceTime? (s)",
+          "name": "referenceTime",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "outputDir?",
+          "name": "outputDir",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "wait?: bool",
+          "name": "wait",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "name": "contentFill.generate",
+      "progress": true
+    },
+    {
+      "changesDocument": true,
+      "keys": [
+        {
+          "doc": "",
+          "name": "command",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "params",
+          "required": false,
+          "type": "json"
+        }
+      ],
+      "name": "exec",
+      "progress": false
+    },
+    {
+      "changesDocument": true,
+      "keys": [
+        {
+          "doc": "The composition, by id or name; left out, the active composition.",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
+        },
+        {
+          "doc": "",
+          "name": "output",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "format",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "start",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "end",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "workArea",
+          "required": false,
+          "type": "bool"
+        },
+        {
+          "doc": "",
+          "name": "fps",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "resolution",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "",
+          "name": "scale",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "",
+          "name": "quality",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "channels",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "jpegQuality",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "bitrate",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "prores",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "audio",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "profile",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "level",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "rateControl",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "videoQuality",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "keyint",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "webmCodec",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "audioBitrate",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "opusApp",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "exrCompression",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "exrDepth",
+          "required": false,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "queue",
+          "required": false,
+          "type": "bool"
+        },
+        {
+          "doc": "",
+          "name": "hardware",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "name": "export",
+      "progress": true
+    },
+    {
+      "changesDocument": false,
+      "keys": [
+        {
+          "doc": "The composition, by id or name; left out, the active composition.",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
+        },
+        {
+          "doc": "",
+          "name": "layer",
+          "required": true,
+          "type": "ref"
+        },
+        {
+          "doc": "",
+          "name": "path",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "time",
+          "required": false,
+          "type": "number"
+        }
+      ],
+      "name": "get",
+      "progress": false
+    },
+    {
+      "changesDocument": false,
+      "keys": [],
+      "name": "info",
+      "progress": false
+    },
+    {
+      "changesDocument": true,
+      "keys": [],
+      "name": "new",
+      "progress": false
+    },
+    {
+      "changesDocument": true,
+      "keys": [
+        {
+          "doc": "",
+          "name": "path",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "name": "open",
+      "progress": false
+    },
+    {
+      "changesDocument": false,
+      "keys": [
+        {
+          "doc": "",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
+        },
+        {
+          "doc": "",
+          "name": "time",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "width",
+          "required": true,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "height",
+          "required": true,
+          "type": "number"
+        }
+      ],
+      "name": "previewRequest",
+      "progress": false
+    },
+    {
+      "changesDocument": false,
+      "keys": [
+        {
+          "doc": "The composition, by id or name; left out, the active composition.",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
+        },
+        {
+          "doc": "",
+          "name": "layer",
+          "required": true,
+          "type": "ref"
+        },
+        {
+          "doc": "",
+          "name": "flat",
+          "required": false,
+          "type": "bool"
+        },
+        {
+          "doc": "",
+          "name": "time",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "depth",
+          "required": false,
+          "type": "number"
+        }
+      ],
+      "name": "props",
+      "progress": false
+    },
+    {
+      "changesDocument": true,
+      "keys": [
+        {
+          "doc": "",
+          "name": "script",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "keepGoing",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "name": "replay",
+      "progress": false
+    },
+    {
+      "changesDocument": true,
+      "keys": [
+        {
+          "doc": "",
+          "name": "steps",
+          "required": true,
+          "type": "json"
+        }
+      ],
+      "name": "run",
+      "progress": false
+    },
+    {
+      "changesDocument": true,
+      "keys": [
+        {
+          "doc": "",
+          "name": "path",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "name": "save",
+      "progress": false
+    },
+    {
+      "changesDocument": true,
+      "keys": [
+        {
+          "doc": "",
+          "name": "path",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "name": "saveAs",
+      "progress": false
+    },
+    {
+      "changesDocument": true,
+      "keys": [
+        {
+          "doc": "The composition, by id or name; left out, the active composition.",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
+        },
+        {
+          "doc": "",
+          "name": "layer",
+          "required": true,
+          "type": "ref"
+        },
+        {
+          "doc": "",
+          "name": "path",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "value",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "",
+          "name": "time",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "expression",
+          "required": false,
+          "type": "string"
+        }
+      ],
+      "name": "set",
+      "progress": false
+    },
+    {
+      "changesDocument": true,
+      "keys": [
+        {
+          "doc": "",
+          "name": "template",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "values",
+          "required": false,
+          "type": "json"
+        }
+      ],
+      "name": "template.open",
+      "progress": false
+    },
+    {
+      "changesDocument": true,
+      "keys": [
+        {
+          "doc": "",
+          "name": "template",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "values",
+          "required": false,
+          "type": "json"
+        },
+        {
+          "doc": "",
+          "name": "output",
+          "required": true,
+          "type": "json"
+        }
+      ],
+      "name": "template.render",
+      "progress": true
+    },
+    {
+      "changesDocument": true,
+      "keys": [
+        {
+          "doc": "",
+          "name": "comp",
+          "required": true,
+          "type": "ref"
+        },
+        {
+          "doc": "",
+          "name": "layer",
+          "required": true,
+          "type": "ref"
+        },
+        {
+          "doc": "",
+          "name": "control",
+          "required": true,
+          "type": "string"
+        },
+        {
+          "doc": "",
+          "name": "path",
+          "required": true,
+          "type": "string"
+        }
+      ],
+      "name": "template.setMedia",
+      "progress": false
+    },
+    {
+      "changesDocument": false,
+      "keys": [
+        {
+          "doc": "The composition, by id or name; left out, the active composition.",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
+        },
+        {
+          "doc": "",
+          "name": "time",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "scale",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "runs",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "play",
+          "required": false,
+          "type": "number"
+        },
+        {
+          "doc": "",
+          "name": "gpu",
+          "required": false,
+          "type": "bool"
+        }
+      ],
+      "name": "timings",
+      "progress": false
+    }
+  ],
   "namespaces": [
     {
       "doc": "The `anim` commands.",
@@ -455,6 +1095,12 @@
       "doc": "The `camera` commands.",
       "enums": [
         {
+          "aliases": [
+            {
+              "name": "toCameraTarget",
+              "of": "toCameraPoi"
+            }
+          ],
           "cases": [
             {
               "doc": "The value `towardsCursor`.",
@@ -478,6 +1124,12 @@
           "name": "DollyMode"
         },
         {
+          "aliases": [
+            {
+              "name": "aroundCameraTarget",
+              "of": "aroundCameraPoi"
+            }
+          ],
           "cases": [
             {
               "doc": "The value `aroundCursor`.",
@@ -501,6 +1153,12 @@
           "name": "OrbitMode"
         },
         {
+          "aliases": [
+            {
+              "name": "toCameraTarget",
+              "of": "cameraPoi"
+            }
+          ],
           "cases": [
             {
               "doc": "The value `underCursor`.",
@@ -29689,7 +30347,7 @@
   ],
   "returnsDoc": "The engine's reply.",
   "runOnlyStepReturnsDoc": "The step, to put in the list `run` takes: `engine.batch` refuses this command as a step when it reaches it.",
-  "schemaVersion": 3,
+  "schemaVersion": 4,
   "sdkTypes": {
     "color": "CraftColor",
     "json": "JSONValue",
@@ -29701,5 +30359,115 @@
   "stepReturnsDoc": "The step, to put in the list `run` or `engine.batch` takes.",
   "stepType": "RunStep",
   "throwsDoc": "Whatever the engine refuses the call with.",
+  "tools": [
+    {
+      "changesDocument": true,
+      "name": "add_effect"
+    },
+    {
+      "changesDocument": true,
+      "name": "add_keyframe"
+    },
+    {
+      "changesDocument": false,
+      "name": "agent_folders"
+    },
+    {
+      "changesDocument": true,
+      "name": "batch"
+    },
+    {
+      "changesDocument": true,
+      "name": "command_batch"
+    },
+    {
+      "changesDocument": false,
+      "name": "command_list"
+    },
+    {
+      "changesDocument": true,
+      "name": "command_run"
+    },
+    {
+      "changesDocument": false,
+      "name": "describe_command"
+    },
+    {
+      "changesDocument": false,
+      "name": "doc_inspect"
+    },
+    {
+      "changesDocument": true,
+      "name": "execute_command"
+    },
+    {
+      "changesDocument": false,
+      "name": "get_comp"
+    },
+    {
+      "changesDocument": false,
+      "name": "get_layer"
+    },
+    {
+      "changesDocument": false,
+      "name": "get_project"
+    },
+    {
+      "changesDocument": false,
+      "name": "get_property"
+    },
+    {
+      "changesDocument": false,
+      "name": "get_state"
+    },
+    {
+      "changesDocument": true,
+      "name": "history"
+    },
+    {
+      "changesDocument": false,
+      "name": "list_commands"
+    },
+    {
+      "changesDocument": false,
+      "name": "list_effects"
+    },
+    {
+      "changesDocument": false,
+      "name": "list_fonts"
+    },
+    {
+      "changesDocument": true,
+      "name": "open_project"
+    },
+    {
+      "changesDocument": true,
+      "name": "redo"
+    },
+    {
+      "changesDocument": true,
+      "name": "render_frame"
+    },
+    {
+      "changesDocument": false,
+      "name": "render_preview"
+    },
+    {
+      "changesDocument": true,
+      "name": "run_script"
+    },
+    {
+      "changesDocument": true,
+      "name": "save_project"
+    },
+    {
+      "changesDocument": true,
+      "name": "set_property"
+    },
+    {
+      "changesDocument": true,
+      "name": "undo"
+    }
+  ],
   "wordDoc": "The word the engine takes for this value."
 }

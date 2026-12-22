@@ -3,6 +3,7 @@
 //! calls that make the same step on the plug-in), run in order in one scratch folder per side, and what to
 //! check afterwards.
 
+use crate::pointer;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -138,8 +139,10 @@ pub(crate) enum FrameFormat {
 #[serde(tag = "kind", rename_all = "kebab-case", deny_unknown_fields)]
 pub(crate) enum Call {
     /// `CraftApp::request`: the method and its parameters; each `files` entry puts the text of a file
-    /// in the parameter of that name. With `progress` the call is `CraftApp::request_with_progress`, which
-    /// is how `export` and `template.render` run.
+    /// in the parameter of that name, and each `from_answer` entry the reference at that pointer (RFC
+    /// 6901) of the answer of the request just before it in the step, a whole number sent as an integer,
+    /// so a call names what that request answered with no number copied by hand. With `progress` the
+    /// call is `CraftApp::request_with_progress`, which is how `export` and `template.render` run.
     Request {
         method: String,
         #[serde(default = "no_params")]
@@ -148,6 +151,8 @@ pub(crate) enum Call {
         files: BTreeMap<String, String>,
         #[serde(default)]
         progress: Option<Progress>,
+        #[serde(default)]
+        from_answer: BTreeMap<String, String>,
     },
     /// `CraftApp::frame`: the frame written to `out`.
     Frame {
@@ -188,6 +193,44 @@ pub(crate) const CONTAINER: &str = "<container>";
 /// `text` with the side's folder written where it says [`CONTAINER`].
 pub(crate) fn in_folder(text: &str, folder: &Path) -> String {
     text.replace(CONTAINER, &folder.display().to_string())
+}
+
+/// `value` with the side's folder written where each text it holds says [`CONTAINER`], as every runner writes
+/// it into a call's parameters: in the values, never the keys.
+fn value_in_folder(value: &Value, folder: &Path) -> Value {
+    match value {
+        Value::String(text) => Value::String(in_folder(text, folder)),
+        Value::Array(items) => Value::Array(items.iter().map(|item| value_in_folder(item, folder)).collect()),
+        Value::Object(fields) => Value::Object(fields.iter().map(|(key, item)| (key.clone(), value_in_folder(item, folder))).collect()),
+        other => other.clone(),
+    }
+}
+
+impl Host {
+    /// The host with the side's folder written where its plug-in folder says [`CONTAINER`].
+    pub(crate) fn in_folder(&self, folder: &Path) -> Host {
+        Host { plugins: self.plugins.as_deref().map(|plugins| in_folder(plugins, folder)), gpu: self.gpu }
+    }
+}
+
+impl Call {
+    /// The call with the side's folder written where each of its paths says [`CONTAINER`]: every text of its
+    /// parameters, each file it reads and a frame's `out`. Names are no paths, neither the method's nor a
+    /// parameter's, and neither is what the call takes from an answer: a name and a pointer, which reach the
+    /// plug-in's side as the corpus wrote them.
+    pub(crate) fn in_folder(&self, folder: &Path) -> Call {
+        match self {
+            Call::Request { method, params, files, progress, from_answer } => Call::Request {
+                method: method.clone(),
+                params: value_in_folder(params, folder),
+                files: files.iter().map(|(name, path)| (name.clone(), in_folder(path, folder))).collect(),
+                progress: progress.clone(),
+                from_answer: from_answer.clone(),
+            },
+            Call::Frame { params, format, out } => Call::Frame { params: value_in_folder(params, folder), format: *format, out: in_folder(out, folder) },
+            Call::Mcp {} => Call::Mcp {},
+        }
+    }
 }
 
 fn no_params() -> Value {
@@ -257,6 +300,18 @@ impl Same {
         match self {
             Same::Output { step, .. } | Same::Timings { step } => *step,
         }
+    }
+
+    /// Every pointer the rule names: what it sets aside, and where it looks for entries and for a document a
+    /// string holds.
+    fn pointers(&self) -> impl Iterator<Item = &str> {
+        let (omit, entries, within): (&[String], &[Entries], &[Within]) = match self {
+            Same::Output { omit, entries, within, .. } => (omit, entries, within),
+            Same::Timings { .. } => (&[], &[], &[]),
+        };
+        let entries = entries.iter().flat_map(|rule| std::iter::once(&rule.pointer).chain(&rule.omit));
+        let within = within.iter().flat_map(|rule| std::iter::once(&rule.pointer).chain(&rule.omit));
+        omit.iter().chain(entries).chain(within).map(String::as_str)
     }
 }
 
@@ -360,11 +415,15 @@ fn scenario_errors(scenario: &Scenario) -> Vec<String> {
         if !scenario.sides.runs_oracle() && !step.args.is_empty() {
             errors.push(format!("{id}: step {index} has `args`, but the scenario runs on the plug-in alone"));
         }
-        for call in &step.calls {
+        for (place, call) in step.calls.iter().enumerate() {
             if let Call::Request { progress: Some(Progress { cancel_at: Some(at) }), .. } = call
                 && !(*at > 0.0 && *at <= 1.0)
             {
                 errors.push(format!("{id}: step {index} cancels at {at}, which must be a fraction of the frames above 0 and up to 1"));
+            }
+            let before = place.checked_sub(1).and_then(|before| step.calls.get(before));
+            if let Some(refusal) = refusal(call, matches!(before, Some(Call::Request { .. }))) {
+                errors.push(format!("{id}: step {index}, call {place}: {refusal}"));
             }
         }
         let mut inside = step.host.plugins.iter().map(String::as_str).chain(step.calls.iter().flat_map(call_paths));
@@ -380,10 +439,16 @@ fn scenario_errors(scenario: &Scenario) -> Vec<String> {
         if expect.equals.is_some() == expect.length.is_some() {
             errors.push(format!("{id}: the expectation of step {} {} needs exactly one of `equals` and `length`", expect.step, expect.pointer));
         }
+        if let Err(refused) = pointer::parse(&expect.pointer) {
+            errors.push(format!("{id}: the expectation of step {}: {refused}", expect.step));
+        }
     }
     for same in &scenario.sames {
         if !reads(same.step()) {
             errors.push(format!("{id}: a comparison reads step {}, but the scenario has {} steps", same.step(), scenario.steps.len()));
+        }
+        for refused in same.pointers().filter_map(|named| pointer::parse(named).err()) {
+            errors.push(format!("{id}: the comparison of step {}: {refused}", same.step()));
         }
     }
     if (!scenario.sames.is_empty()) && scenario.sides != Sides::Both {
@@ -402,6 +467,56 @@ fn scenario_errors(scenario: &Scenario) -> Vec<String> {
         }
     }
     errors
+}
+
+/// Why every runner refuses `call` when it reads the corpus, if it does, where `after_request` says whether the
+/// call just before it in its step, as the corpus writes the step, is a request: the first of [`refused_carry`],
+/// [`refused_name`] and [`refused_pointer`], in that order, which `conformance/effects/from-answer.toml` holds
+/// word for word.
+pub(crate) fn refusal(call: &Call, after_request: bool) -> Option<String> {
+    refused_carry(call, after_request).or_else(|| refused_name(call)).or_else(|| refused_pointer(call))
+}
+
+/// Why every runner refuses `call` when it reads the corpus, if it does, where `after_request` says whether the
+/// call just before it in its step, as the corpus writes the step, is a request: a call takes from an answer only
+/// there. So no runner has to tell at run time which call answered last, and a runner that leaves a frame or a
+/// line of MCP out of a step cannot reach back past it to an older answer.
+fn refused_carry(call: &Call, after_request: bool) -> Option<String> {
+    match call {
+        Call::Request { method, from_answer, .. } if !from_answer.is_empty() && !after_request => {
+            Some(format!("`{method}`: a call takes from an answer only straight after a request"))
+        }
+        _ => None,
+    }
+}
+
+/// Why every runner refuses `call` when it reads the corpus, if it does: an argument's name that is not ASCII,
+/// the first in the order of its Unicode scalars, which is a `String`'s own order. The arguments' names are the
+/// top keys of its `params`, of its `from_answer` and of its `files`, whose keys name the parameters the files'
+/// texts are given as. Two ASCII names are one name only when they are the same text, so no runner's map can take
+/// two of them for one, which a platform that compares text by canonical equivalence would do with two spellings
+/// of one accent. A key inside an argument's value is data, such as a template's control names, and is passed as
+/// written.
+fn refused_name(call: &Call) -> Option<String> {
+    let (said, params, named) = match call {
+        Call::Request { method, params, files, from_answer, .. } => (method.as_str(), params, from_answer.keys().chain(files.keys()).collect()),
+        Call::Frame { params, .. } => ("frame", params, Vec::new()),
+        Call::Mcp {} => return None,
+    };
+    let argued = params.as_object().into_iter().flat_map(serde_json::Map::keys);
+    let name = argued.chain::<Vec<&String>>(named).filter(|name| !name.is_ascii()).min()?;
+    Some(format!("`{said}`: the parameter name {} is not ASCII", Value::from(name.as_str())))
+}
+
+/// Why every runner refuses `call` when it reads the corpus, if it does: a pointer it takes from an answer by that
+/// RFC 6901 does not allow, as [`pointer::parse`] refuses it, the first in the order of the parameters' names, which
+/// are ASCII by then. So no runner meets a malformed pointer when it runs a step, and none reads one as a key that
+/// happens to hold its text.
+fn refused_pointer(call: &Call) -> Option<String> {
+    let Call::Request { method, from_answer, .. } = call else { return None };
+    from_answer
+        .iter()
+        .find_map(|(name, taken)| pointer::parse(taken).err().map(|refused| format!("`{method}`: the parameter {}: {refused}", Value::from(name.as_str()))))
 }
 
 /// The paths of a call inside the scenario's folder.
@@ -555,6 +670,70 @@ reference_frame = 0
             assert!(errors(&with(&format!("{{ cancel_at = {outside} }}"))).contains("which must be a fraction of the frames above 0 and up to 1"), "{outside}");
         }
         assert!(errors(&with("{ cancel_after = 0.5 }")).contains("does not parse"));
+    }
+
+    #[test]
+    fn a_call_takes_from_the_answer_of_a_request_just_before_it_and_from_nothing_else() {
+        let taking = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"exec\"\nfrom_answer = { params = \"\" }\n";
+        let after = |before: &str| GOOD.replace("method = \"info\"\n", &format!("method = \"info\"\n{before}{taking}"));
+        let corpus = Corpus::parse(&after("")).expect("a call after a request takes from its answer");
+        let calls = corpus.scenarios.first().and_then(|scenario| scenario.steps.first()).map(|step| step.calls.as_slice());
+        assert!(
+            matches!(calls, Some([Call::Request { from_answer: none, .. }, Call::Request { from_answer: taken, .. }])
+                if none.is_empty() && taken.get("params").map(String::as_str) == Some("")),
+            "{calls:?}"
+        );
+        let refused = "step 0, call 1: `exec`: a call takes from an answer only straight after a request";
+        assert!(errors(&after("[[scenario.step.call]]\nkind = \"mcp\"\n")).contains(&refused.replace("call 1", "call 2")));
+        let frame = "[[scenario.step.call]]\nkind = \"frame\"\nformat = \"png\"\nout = \"a.png\"\n";
+        assert!(errors(&after(frame)).contains(&refused.replace("call 1", "call 2")), "{}", errors(&after(frame)));
+        let first = GOOD.replace("method = \"info\"\n", "method = \"info\"\nfrom_answer = { params = \"\" }\n");
+        assert!(errors(&first).contains(&refused.replace("call 1", "call 0").replace("`exec`", "`info`")), "{}", errors(&first));
+        assert!(errors(&after("").replace("from_answer = { params = \"\" }", "from_answer = { params = 1 }")).contains("does not parse"));
+    }
+
+    /// The corpus is refused when it reads a call whose arguments are named outside ASCII, whether a top key of its
+    /// parameters, of what it takes from an answer or of its files, or a frame's; the line is the table's. A key
+    /// inside an argument's value is data, and is no name.
+    #[test]
+    fn a_parameter_name_outside_ascii_is_refused_when_the_corpus_is_read() {
+        let named = |key: &str| GOOD.replace("method = \"info\"\n", &format!("method = \"info\"\n{key}\n"));
+        let refused = |name: &str| format!("T5: step 0, call 0: `info`: the parameter name \"{name}\" is not ASCII");
+        assert!(errors(&named("params = { \"\\u00E9\" = 1 }")).contains(&refused("\u{e9}")));
+        assert!(!errors(&named("params = { run = { \"\\u00E9\" = 1 } }")).contains("not ASCII"), "a key inside a value is data");
+        // A call takes from an answer only after a request, which is refused first.
+        let taking = named("[[scenario.step.call]]\nkind = \"request\"\nmethod = \"info\"\nfrom_answer = { \"\\u212A\" = \"/k\", Z = \"/z\" }");
+        assert!(errors(&taking).contains(&refused("\u{212a}").replace("call 0", "call 1")), "{}", errors(&taking));
+        assert!(errors(&named("files = { \"\\uE000\" = \"a.jsonl\", \"\\U00010000\" = \"b.jsonl\" }")).contains(&refused("\u{e000}")));
+        let frame =
+            GOOD.replace("kind = \"request\"\nmethod = \"info\"\n", "kind = \"frame\"\nformat = \"png\"\nout = \"a.png\"\nparams = { \"\\u00E9\" = 1 }\n");
+        assert!(errors(&frame).contains("T5: step 0, call 0: `frame`: the parameter name \"\u{e9}\" is not ASCII"), "{}", errors(&frame));
+        assert!(!errors(&named("params = { run = { name = \"\\u00E9\" } }")).contains("not ASCII"), "a value outside ASCII is no name");
+    }
+
+    /// Every pointer the corpus holds is read when the corpus is, and one RFC 6901 does not allow is refused before
+    /// anything runs, naming the scenario and where it stands: what a call takes from an answer by, as the table
+    /// words it, what an expectation reads, and what a comparison sets aside or looks in.
+    #[test]
+    fn a_malformed_pointer_is_refused_when_the_corpus_is_read_naming_the_scenario() {
+        let slash = "is no RFC 6901 pointer: it neither is empty nor starts with a slash";
+        let escape = "is no RFC 6901 pointer: a ~ in it is followed by neither 0 nor 1";
+        let taking = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"exec\"\nfrom_answer = { b = \"/x~2\", a = \"a/b\" }\n";
+        let carried = GOOD.replace("method = \"info\"\n", &format!("method = \"info\"\n{taking}"));
+        assert!(errors(&carried).contains(&format!("T5: step 0, call 1: `exec`: the parameter \"a\": \"a/b\" {slash}")), "{}", errors(&carried));
+        let read = GOOD.replace("pointer = \"/commands\"", "pointer = \"/commands~\"");
+        assert!(errors(&read).contains(&format!("T5: the expectation of step 0: \"/commands~\" {escape}")), "{}", errors(&read));
+        let set_aside = |rule: &str| GOOD.replace("omit = [\"/engine\"]", rule);
+        for (rule, named) in [
+            ("omit = [\"/engine\", \"engine\"]", "\"engine\""),
+            ("entries = [{ pointer = \"list\", key = \"id\", prefix = \"x\", omit = [] }]", "\"list\""),
+            ("entries = [{ pointer = \"\", key = \"id\", prefix = \"x\", omit = [\"on\"] }]", "\"on\""),
+            ("within = [{ pointer = \"text\", omit = [] }]", "\"text\""),
+            ("within = [{ pointer = \"/text\", omit = [\"why\"] }]", "\"why\""),
+        ] {
+            assert!(errors(&set_aside(rule)).contains(&format!("T5: the comparison of step 0: {named} {slash}")), "{rule}: {}", errors(&set_aside(rule)));
+        }
+        assert!(Corpus::parse(&carried.replace("\"/x~2\"", "\"/x~1\"").replace("\"a/b\"", "\"\"")).is_ok(), "well-formed pointers read");
     }
 
     #[test]

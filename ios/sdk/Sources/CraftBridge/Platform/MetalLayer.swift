@@ -40,17 +40,20 @@ extension Engine {
     /// - Throws: what ``attachMetalLayer(_:turn:)`` throws.
     @MainActor
     public func attachMetalLayerSlot(_ layer: CAMetalLayer, turn: PreviewTurn = .inOrder) async throws -> PreviewSlot {
-        let handle = try await slotHandle(of: layer, turn: turn)
-        return PreviewSlot(engine: self, handle: handle)
+        try PreviewSlot(engine: self, claim: try await slotClaim(of: layer, turn: turn))
     }
 
-    /// Attaches `layer` into a slot of its own, as ``attachMetalLayerSlot(_:turn:)`` says, and answers the slot's
-    /// handle: the one attach of a layer into a slot, which the engine's own call and a ``PreviewTarget``'s each make
-    /// a ``PreviewSlot`` of, so one slot is never answered as two objects whose releases would each detach it.
+    /// Attaches `layer` into a slot of its own, as ``attachMetalLayerSlot(_:turn:)`` says, and answers the native
+    /// claim that holds the slot: the one attach of a layer into a slot, which the engine's own call and a
+    /// ``PreviewTarget``'s each make the slot's one ``PreviewSlot`` of. The claim is made here, before the call, and
+    /// held whatever the call does: from the moment the engine fills it, it is the slot's owner, so no way the call
+    /// ends leaves the slot without one, and a refused attach leaves it holding nothing.
     @MainActor
-    package func slotHandle(of layer: CAMetalLayer, turn: PreviewTurn) async throws -> PreviewHandle {
+    package func slotClaim(of layer: CAMetalLayer, turn: PreviewTurn) async throws -> SlotClaim {
+        let claim = SlotClaim()
         try await withUnretainedAddress(of: layer) {
-            try await CraftBridgeFFI.attachMetalLayerSlot(engine: self, layer: $0, turn: turn)
+            try await CraftBridgeFFI.attachMetalLayerSlot(engine: self, layer: $0, turn: turn, into: claim)
         }
+        return claim
     }
 }
