@@ -361,6 +361,17 @@ impl Compare {
     }
 }
 
+/// The pointer a failed plug-in call's kind is printed at: an expectation of it is a refusal the corpus states.
+pub(crate) const KIND: &str = "/kind";
+
+impl Scenario {
+    /// The steps an expectation at `pointer` reads, each with the text it equals, if any.
+    pub(crate) fn expected(&self, pointer: &str) -> BTreeMap<usize, Option<String>> {
+        let equals = |expect: &Expect| expect.equals.as_ref().and_then(toml::Value::as_str).map(str::to_string);
+        self.expects.iter().filter(|expect| expect.pointer == pointer).map(|expect| (expect.step, equals(expect))).collect()
+    }
+}
+
 impl Corpus {
     pub(crate) fn parse(text: &str) -> Result<Corpus, String> {
         let corpus: Corpus = toml::from_str(text).map_err(|error| format!("the corpus does not parse: {error}"))?;

@@ -207,7 +207,7 @@ fn step_host(plan: &str) -> Result<(), String> {
 
 /// The descriptions of the reads' replies over the corpus, written into `out` ([`replies`]).
 fn write_replies(options: &Options, out: &Path, most: usize) -> Result<(), String> {
-    let replies = replies::gathered(&plugin(true)?, &read_corpus(options)?, fixtures(options))?;
+    let replies = replies::gathered(&plugin(true)?, &read_corpus(options)?.scenarios, fixtures(options))?;
     let text = replies::render(&replies::described(&replies, most)?, most)?;
     std::fs::create_dir_all(out).map_err(|error| format!("cannot make {}: {error}", out.display()))?;
     let file = out.join(replies::FILE);

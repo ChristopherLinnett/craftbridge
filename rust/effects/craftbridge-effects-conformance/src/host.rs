@@ -23,7 +23,7 @@ pub(crate) struct Plan {
     pub(crate) host: Host,
     pub(crate) calls: Vec<Call>,
     /// Whether the step prints what the reads answer of the document its calls left, in place of its last
-    /// call's answer ([`crate::replies::asked`]): how the corpus is run to describe the reads' replies.
+    /// call's answer ([`crate::replies::answered`]): how the corpus is run to describe the reads' replies.
     #[serde(default)]
     pub(crate) reads: bool,
 }
@@ -104,23 +104,29 @@ pub(crate) fn run(plan: &str, stdin: &str, container: &Path, config: PathBuf) ->
             return Err(format!("the app did not take the GPU: it says it renders on {renders_on:?}, not {}", gpu.summary()));
         }
     }
-    let mut printed = String::new();
+    let (mut printed, mut sent, mut refused) = (String::new(), Vec::new(), None);
     for call in &plan.calls {
-        match make(&mut app, call, &printed, stdin, container, &hold) {
+        match make(&mut app, call, &printed, stdin, container, &hold, &mut sent) {
             Ok(text) => printed = text,
-            Err(Unanswered::Plugin(_)) if plan.reads => break,
+            Err(Unanswered::Plugin(error)) if plan.reads => {
+                refused = Some(failure(&error));
+                break;
+            }
             Err(Unanswered::Plugin(error)) => return Ok(failure(&error).to_string()),
             Err(Unanswered::Runner(why)) => return Err(why),
         }
     }
     if plan.reads {
-        return Ok(crate::replies::asked(&mut app).to_string());
+        return crate::replies::answered(&mut app, &sent, refused).map(|answered| answered.to_string());
     }
     Ok(printed)
 }
 
-/// One call's answer as the text its step prints, made after the call that printed `before`.
-fn make(app: &mut EffectCraftApp, call: &Call, before: &str, stdin: &str, container: &Path, hold: &Hold) -> Result<String, Unanswered> {
+/// One call's answer as the text its step prints, made after the call that printed `before`; what the call hands
+/// the plug-in is added to `sent`, as structured values, never text to be read again: a request's parameters as the
+/// call sends them, with the commands of a script it hands over as the replay reads them; a frame's parameters; and
+/// what each line of an MCP call sends, as the door reads the line.
+fn make(app: &mut EffectCraftApp, call: &Call, before: &str, stdin: &str, container: &Path, hold: &Hold, sent: &mut Vec<Value>) -> Result<String, Unanswered> {
     match call {
         Call::Request { method, params, files, progress, from_answer } => {
             let mut params = params.clone();
@@ -132,6 +138,8 @@ fn make(app: &mut EffectCraftApp, call: &Call, before: &str, stdin: &str, contai
                 };
             }
             let params = taking(method, params, from_answer, before).map_err(Unanswered::Runner)?;
+            sent.push(params.clone());
+            sent.extend(craftbridge_effects::sent_in_script(method, &params));
             match progress {
                 None => Ok(app.request(method, params)?.to_string()),
                 Some(progress) => with_progress(app, method, params, progress, hold).map(|answer| answer.to_string()),
@@ -142,6 +150,7 @@ fn make(app: &mut EffectCraftApp, call: &Call, before: &str, stdin: &str, contai
                 FrameFormat::Png => PixelFormat::Png,
                 FrameFormat::Rgba8 => PixelFormat::Rgba8Straight,
             };
+            sent.push(params.clone());
             let frame = app.frame(params.clone(), wanted)?;
             let bytes = match format {
                 FrameFormat::Png => frame.data,
@@ -150,7 +159,10 @@ fn make(app: &mut EffectCraftApp, call: &Call, before: &str, stdin: &str, contai
             std::fs::write(container.join(out), bytes).map_err(|error| CraftError::io(format!("cannot write {out}: {error}")))?;
             Ok(document([("width", frame.width.into()), ("height", frame.height.into())]).to_string())
         }
-        Call::Mcp {} => Ok(stdin.lines().filter_map(|line| app.mcp(line)).collect::<Vec<_>>().join("\n")),
+        Call::Mcp {} => {
+            sent.extend(stdin.lines().flat_map(craftbridge_effects::sent_on_line));
+            Ok(stdin.lines().filter_map(|line| app.mcp(line)).collect::<Vec<_>>().join("\n"))
+        }
     }
 }
 

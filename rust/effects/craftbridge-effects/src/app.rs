@@ -148,7 +148,7 @@ const METHODS: [(&str, Method, Shape); 16] = [
     ("save", Method::Own(files::save), Shape::changes(Takes::Own(&files::SAVE_PARAMS)).by(Contract::Command("file.save"))),
     ("saveAs", Method::Own(files::save_as), Shape::changes(Takes::Own(&files::SAVE_AS_PARAMS)).by(Contract::Command("file.saveAs"))),
     ("new", Method::Own(files::new), Shape::changes(Takes::Own(&methods::NONE)).by(Contract::Command("file.newProject"))),
-    ("replay", Method::Commands(replay::replay), Shape::changes(Takes::Own(&replay::REPLAY))),
+    (replay::METHOD, Method::Commands(replay::replay), Shape::changes(Takes::Own(&replay::REPLAY))),
     ("timings", Method::Own(timings::timings), Shape::reads(Takes::Own(&timings::TIMINGS))),
     ("template.open", Method::Own(templates::open), Shape::changes(Takes::Own(&templates::OPEN_PARAMS))),
     ("template.setMedia", Method::Own(templates::set_media), Shape::changes(Takes::Own(&templates::SET_MEDIA_PARAMS))),
