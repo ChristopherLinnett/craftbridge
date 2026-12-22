@@ -6,8 +6,10 @@
 //!
 //! A key names an item where the SDKs take an `ItemReference` for it: in a call of an engine command, a step
 //! of `run` or an `exec`, a key the API surface types as a reference for that command, as both facades type
-//! it; in a request of one of the plug-in's own methods and in a frame, `comp` and `layer`, which those
-//! methods read as references (`craftbridge-effects`' `reference.rs`). A line of MCP is the protocol's own
+//! it, and, for a key it types as a list of references, each item of its array or, where its value is no
+//! array, that value, since the engine reads some such keys as one reference too (`layer.select`'s `layers`); in
+//! a request of one of the plug-in's own methods and in a frame, `comp` and `layer`, which those methods
+//! read as references (`craftbridge-effects`' `reference.rs`). A line of MCP is the protocol's own
 //! text, which no form writes. A value no form writes, such as an object a scenario sends to be refused, is
 //! no reference. The list holds each reference once, in the order of the forms and then of the text, so it
 //! changes only when the corpus gains a reference or loses its last use of one.
@@ -100,16 +102,29 @@ fn items<'a>(parent: &'a Value, key: &str) -> impl Iterator<Item = &'a Value> {
 }
 
 /// The references of one call of an engine command, `{command, params}` as a step of `run` and an `exec`
-/// write it: the value of each key the surface types as a reference for that command. A command the surface
-/// does not list has no key typed, and so no reference.
+/// write it: the value of each key the surface types as a reference for that command, and, for a key it
+/// types as a list of references, each item of its array or, where the value is no array, that value, since
+/// the engine reads some such keys as one reference too. A command the surface does not list has no key
+/// typed, and so no reference.
 fn command_references(surface: &Surface, call: &Value, add: &mut impl FnMut(&Value)) {
     let Some(command) = call.get("command").and_then(Value::as_str).and_then(|id| surface.commands.iter().find(|command| command.id == id)) else {
         return;
     };
-    let reference = KeyType::Ref.name();
-    for key in command.keys.iter().filter(|key| key.key_type == reference) {
-        if let Some(value) = call.get("params").and_then(|params| params.get(&key.name)) {
-            add(value);
+    let (reference, list) = (KeyType::Ref.name(), KeyType::RefList.name());
+    for key in &command.keys {
+        let Some(value) = call.get("params").and_then(|params| params.get(&key.name)) else { continue };
+        match key.key_type.as_str() {
+            typed if typed == reference => add(value),
+            // The engine reads some lists of references as one reference too: `layer.select`'s `select` hands
+            // `layers` whole to `resolve_layers_skipping` (EffectCraft's `cmd/params.rs`), which takes an
+            // array or a single value, while the project commands read `items` as an array alone. So a value
+            // that is no array is listed as the reference it is; `add` lets go of a value no form writes, as
+            // it does under a `ref` key.
+            typed if typed == list => match value.as_array() {
+                Some(items) => items.iter().for_each(&mut *add),
+                None => add(value),
+            },
+            _ => {}
         }
     }
 }
@@ -119,13 +134,14 @@ mod tests {
     use super::*;
     use crate::model::{Command, Key};
 
-    /// A surface of two commands: `a.find`, whose `item` is a reference and whose `size` is not, and `a.make`,
-    /// whose `item` is not one.
+    /// A surface of three commands: `a.find`, whose `item` is a reference and whose `size` is not, `a.make`,
+    /// whose `item` is not one, and `a.pick`, whose `items` is a list of references.
     fn surface() -> Surface {
         Surface::of(
             vec![
                 Command::of("a.find", "Find", vec![Key::of("item", false, KeyType::Ref), Key::of("size", false, KeyType::Json)]),
                 Command::of("a.make", "Make", vec![Key::of("item", false, KeyType::Json)]),
+                Command::of("a.pick", "Pick", vec![Key::of("items", false, KeyType::RefList)]),
             ],
             vec![],
         )
@@ -182,6 +198,37 @@ mod tests {
         let calls: Vec<&str> = EVERY_FORM.iter().chain(&others).copied().collect();
         let (text, count) = render(&surface(), &corpus(&calls)).unwrap();
         assert_eq!((text, count), render(&surface(), &corpus(&EVERY_FORM)).unwrap());
+    }
+
+    /// Each item of a list of references is a reference of its own, listed with its form as a key of one
+    /// reference's value is. The engine reads some such keys as one reference too, so a value that is no array
+    /// is a reference of its own as well; a value no form writes gives none, array or not.
+    #[test]
+    fn each_item_of_a_list_of_references_is_a_reference() {
+        let lists = [
+            "kind = \"request\"\nmethod = \"exec\"\nparams = { command = \"a.pick\", params = { items = [\"#3\", \"Logo\", 11] } }",
+            "kind = \"request\"\nmethod = \"run\"\nparams = { steps = [{ command = \"a.pick\", params = { items = \"#4\" } }] }",
+            "kind = \"request\"\nmethod = \"run\"\nparams = { steps = [{ command = \"a.pick\", params = { items = { name = \"Sub\" } } }] }",
+        ];
+        let calls: Vec<&str> = EVERY_FORM.iter().chain(&lists).copied().collect();
+        let (text, count) = render(&surface(), &corpus(&calls)).unwrap();
+        let file: Value = serde_json::from_str(&text).unwrap();
+        let listed: Vec<(&str, &str)> =
+            file["references"].as_array().unwrap().iter().map(|reference| (reference["form"].as_str().unwrap(), reference["text"].as_str().unwrap())).collect();
+        assert_eq!(
+            listed,
+            [
+                ("number", "11"),
+                ("number", "7"),
+                ("place", "\"#2\""),
+                ("place", "\"#3\""),
+                ("place", "\"#4\""),
+                ("name", "\"Logo\""),
+                ("name", "\"Title\""),
+                ("id", "\"@5\"")
+            ]
+        );
+        assert_eq!(count, 8);
     }
 
     /// A corpus that holds no reference of one form is refused naming the form, whichever form it lacks.

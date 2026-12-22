@@ -27,9 +27,9 @@
 //! letter and then letters and digits, and none of these tells against it: a value a call of the corpus
 //! wrote, which is the app's own name or text; values that differ in every list that holds the field twice
 //! or more, which identify the items of the list (the ids of the history's states); or more words than any
-//! key of the engine's registry offers, which name things (the match names of the properties) rather than
-//! choose among the engine's words. How many words that is the effects codegen reads from the registry as
-//! it types the keys, and `cargo xtask generate` hands it to `--replies` (`--largest-enum`).
+//! key of the engine's commands offers, which name things (the match names of the properties) rather than
+//! choose among the engine's words. How many words that is the effects codegen reads from the API surface,
+//! which types the keys, and `cargo xtask generate` hands it to `--replies` (`--largest-enum`).
 
 use crate::corpus::Scenario;
 use crate::host::document;

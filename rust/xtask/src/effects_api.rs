@@ -48,7 +48,7 @@ pub(crate) const REPLIES_OUTPUT_DIR: &str = "rust/effects/craftbridge-effects-co
 /// The conformance runner's package, and the binary it builds.
 const CONFORMANCE: &str = "craftbridge-effects-conformance";
 
-/// The codegen's command that prints how many words the largest enum key of the engine's registry offers.
+/// The codegen's command that prints how many words the largest enum key of a surface file's commands offers.
 const LARGEST_ENUM: &str = "largest-enum";
 
 /// Write the surface into `out_dir`, and then the facade model planned from it. Both files are this one
@@ -70,37 +70,42 @@ fn pinned_commit(root: &Path) -> Result<String, String> {
     crate::upstream::locked_effectcraft_commit(&crate::scan::read_text(&root.join("rust/Cargo.lock"))?, &pin)
 }
 
-/// Write the Swift facade into `out_dir`.
-pub(crate) fn generate_swift(out_dir: &Path, _written: &crate::generate::Written) -> Result<(), String> {
-    run_codegen(&["swift"], out_dir)
+/// Write the Swift facade into `out_dir`, from the surface file this run wrote ([`written_surface`]).
+pub(crate) fn generate_swift(out_dir: &Path, written: &crate::generate::Written) -> Result<(), String> {
+    run_codegen(&["swift", &written_surface(written)?], out_dir)
 }
 
-/// Write the command reference into `out_dir`, from the surface file this run wrote. The registry runs
-/// this generator after the one that writes that file, so the reference is rendered from the surface the
-/// same run puts in place, or compares under `--check`, never from the copy the tree held before.
+/// Write the command reference into `out_dir`, from the surface file this run wrote ([`written_surface`]).
 pub(crate) fn generate_docs(out_dir: &Path, written: &crate::generate::Written) -> Result<(), String> {
-    let surface = written.output(OUTPUT_DIR)?.join(SURFACE_FILE_NAME);
-    run_codegen(&["docs", &surface.to_string_lossy()], out_dir)
+    run_codegen(&["docs", &written_surface(written)?], out_dir)
 }
 
 /// Write the corpus's item references into `out_dir`, their keys typed by the surface file this run wrote, as
-/// the facades' are: the registry runs this generator after the one that writes that file.
+/// the facades' are ([`written_surface`]).
 pub(crate) fn generate_corpus_references(out_dir: &Path, written: &crate::generate::Written) -> Result<(), String> {
-    let surface = written.output(OUTPUT_DIR)?.join(SURFACE_FILE_NAME);
     let corpus = crate::repository_root()?.join(CORPUS_FILE);
-    run_codegen(&["corpus-references", &surface.to_string_lossy(), &corpus.to_string_lossy()], out_dir)
+    run_codegen(&["corpus-references", &written_surface(written)?, &corpus.to_string_lossy()], out_dir)
 }
 
-/// Write the Kotlin facade into `out_dir`.
-pub(crate) fn generate_kotlin(out_dir: &Path, _written: &crate::generate::Written) -> Result<(), String> {
-    run_codegen(&["kotlin"], out_dir)
+/// Write the Kotlin facade into `out_dir`, from the surface file this run wrote ([`written_surface`]).
+pub(crate) fn generate_kotlin(out_dir: &Path, written: &crate::generate::Written) -> Result<(), String> {
+    run_codegen(&["kotlin", &written_surface(written)?], out_dir)
+}
+
+/// The surface file this run wrote, which both facades, the command reference, the corpus's item references
+/// and the bound of the read replies' words are made from, as the facade model is: the surface holds the keys the codegen's probe found,
+/// which only the run that probed knows. The registry runs their generators after the one that writes the
+/// file, so each reads the surface the same run puts in place, or compares under `--check`, never the copy
+/// the tree held before.
+fn written_surface(written: &crate::generate::Written) -> Result<String, String> {
+    Ok(written.output(OUTPUT_DIR)?.join(SURFACE_FILE_NAME).to_string_lossy().into_owned())
 }
 
 /// Write the descriptions of the read tools' replies into `out_dir`: the conformance runner runs the corpus
 /// on the plug-in to read them, and holds a field of words to the most words an enum key of the engine's
-/// registry offers, which the codegen reads as it types the keys.
-pub(crate) fn generate_replies(out_dir: &Path, _written: &crate::generate::Written) -> Result<(), String> {
-    let largest = String::from_utf8_lossy(&run_built(CODEGEN, &[LARGEST_ENUM], None)?).trim().to_string();
+/// commands offers, which the codegen reads from the surface file this run wrote ([`written_surface`]).
+pub(crate) fn generate_replies(out_dir: &Path, written: &crate::generate::Written) -> Result<(), String> {
+    let largest = String::from_utf8_lossy(&run_built(CODEGEN, &[LARGEST_ENUM, &written_surface(written)?], None)?).trim().to_string();
     run_built(CONFORMANCE, &["--largest-enum", &largest, "--replies"], Some(out_dir)).map(drop)
 }
 

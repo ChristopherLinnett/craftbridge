@@ -5,13 +5,13 @@
 //! ```text
 //! craftbridge-effects-codegen surface --pin <commit> <out-dir>
 //! craftbridge-effects-codegen facade-model <surface-file> <out-dir>
-//! craftbridge-effects-codegen swift <out-dir>
-//! craftbridge-effects-codegen kotlin <out-dir>
+//! craftbridge-effects-codegen swift <surface-file> <out-dir>
+//! craftbridge-effects-codegen kotlin <surface-file> <out-dir>
 //! craftbridge-effects-codegen docs <surface-file> <out-dir>
 //! craftbridge-effects-codegen corpus-references <surface-file> <corpus-file> <out-dir>
 //! craftbridge-effects-codegen version --pin <commit> <out-dir>
 //! craftbridge-effects-codegen diff <old> <new>
-//! craftbridge-effects-codegen largest-enum
+//! craftbridge-effects-codegen largest-enum <surface-file>
 //! ```
 //!
 //! `surface` writes `api-surface.json` into `<out-dir>` and reports, with what the file holds, what the
@@ -19,15 +19,16 @@
 //! internal `probe-worker`, which is no command of this command line and runs only in a run folder its
 //! parent made ([`probe::contained`], [`probe::work`]); `facade-model` the facade model — the
 //! surface as [`facade::plan`] decides its facades, for a generator in a language this crate holds no
-//! emitter of, from a surface file — `swift` one Swift file for each command namespace,
-//! `kotlin` one Kotlin file for each, in the package the `:effects` module declares, `docs` the Markdown
-//! command reference from a surface file — the one reader the file has, so reference and facades cannot
-//! disagree — `corpus-references` the conformance corpus's item references, each with the form of
-//! `ItemReference` that writes it ([`corpus_references`]), from a surface file and the corpus, and `version`
-//! the plugin's Rust file of the engine's version and pin.
-//! `largest-enum` prints how many words the largest enum key of the pinned registry offers, as the type
-//! rules read the keys: the conformance runner holds the descriptions of the read tools' replies to it,
-//! since a field of more words than that names things rather than choosing among the engine's words.
+//! emitter of, from a surface file — `swift` one Swift file for each command namespace and `kotlin` one
+//! Kotlin file for each, in the package the `:effects` module declares, `docs` the Markdown command
+//! reference, and `corpus-references` the conformance corpus's item references, each with the form of
+//! `ItemReference` that writes it ([`corpus_references`]), from the corpus too: each from a surface file,
+//! read by the one reader the file has, so the model, the facades, the reference and the references cannot
+//! disagree and the keys the probe found reach each of them, and `version` the plugin's Rust file of the
+//! engine's version and pin.
+//! `largest-enum` prints how many words the largest enum key of a surface file's commands offers, read by
+//! the same reader: the conformance runner holds the descriptions of the read tools' replies to it, since a
+//! field of more words than that names things rather than choosing among the engine's words.
 //! `diff` reads two surface files and lists, on standard output, the commands, keys and tools that were
 //! added, removed or changed (see [`diff`] for the lines and for what breaks an app). Its exit code is 0
 //! when no change breaks an app, 2 when one does and 1 when a file cannot be read or parsed, or the report
@@ -68,8 +69,8 @@ fn run(args: &[OsString]) -> ExitCode {
         [command, flag, pin, out_dir] if command == "surface" && flag == "--pin" => {
             report(pin_text(pin).and_then(|pin| write_surface(pin, Path::new(out_dir))))
         }
-        [command, out_dir] if command == swift::COMMAND => report(write_facade(&SWIFT, Path::new(out_dir))),
-        [command, out_dir] if command == kotlin::COMMAND => report(write_facade(&KOTLIN, Path::new(out_dir))),
+        [command, surface, out_dir] if command == swift::COMMAND => report(write_facade(&SWIFT, Path::new(surface), Path::new(out_dir))),
+        [command, surface, out_dir] if command == kotlin::COMMAND => report(write_facade(&KOTLIN, Path::new(surface), Path::new(out_dir))),
         [command, surface, out_dir] if command == docs::COMMAND => write_reference(Path::new(surface), Path::new(out_dir)),
         [command, surface, out_dir] if command == facade_model::COMMAND => write_model(Path::new(surface), Path::new(out_dir)),
         [command, surface, corpus, out_dir] if command == corpus_references::COMMAND => {
@@ -80,14 +81,11 @@ fn run(args: &[OsString]) -> ExitCode {
         }
         [command, old, new] if command == "diff" => diff_files(Path::new(old), Path::new(new)),
         [command, given @ ..] if command == probe::WORKER => report(probe::work(given)),
-        [command] if command == LARGEST_ENUM => match write_to(std::io::stdout(), &format!("{}\n", largest_enum())) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(_) => ExitCode::FAILURE,
-        },
+        [command, surface] if command == LARGEST_ENUM => print_largest_enum(Path::new(surface)),
         _ => {
             say(
                 std::io::stderr(),
-                "usage: craftbridge-effects-codegen surface --pin <commit> <out-dir>\n       craftbridge-effects-codegen facade-model <surface-file> <out-dir>\n       craftbridge-effects-codegen swift <out-dir>\n       craftbridge-effects-codegen kotlin <out-dir>\n       craftbridge-effects-codegen docs <surface-file> <out-dir>\n       craftbridge-effects-codegen corpus-references <surface-file> <corpus-file> <out-dir>\n       craftbridge-effects-codegen version --pin <commit> <out-dir>\n       craftbridge-effects-codegen diff <old> <new>\n       craftbridge-effects-codegen largest-enum",
+                "usage: craftbridge-effects-codegen surface --pin <commit> <out-dir>\n       craftbridge-effects-codegen facade-model <surface-file> <out-dir>\n       craftbridge-effects-codegen swift <surface-file> <out-dir>\n       craftbridge-effects-codegen kotlin <surface-file> <out-dir>\n       craftbridge-effects-codegen docs <surface-file> <out-dir>\n       craftbridge-effects-codegen corpus-references <surface-file> <corpus-file> <out-dir>\n       craftbridge-effects-codegen version --pin <commit> <out-dir>\n       craftbridge-effects-codegen diff <old> <new>\n       craftbridge-effects-codegen largest-enum <surface-file>",
             );
             ExitCode::FAILURE
         }
@@ -97,9 +95,21 @@ fn run(args: &[OsString]) -> ExitCode {
 /// The command that prints [`largest_enum`].
 const LARGEST_ENUM: &str = "largest-enum";
 
-/// How many words the largest enum key of the pinned registry offers, as [`surface::keys_of`] types the keys.
-fn largest_enum() -> usize {
-    effectcraft_engine::command_specs().iter().flat_map(surface::keys_of).filter_map(|key| key.values.map(|words| words.len())).max().unwrap_or(0)
+/// How many words the largest enum key of a command of `surface` offers.
+fn largest_enum(surface: &model::Surface) -> usize {
+    surface.commands.iter().flat_map(|command| &command.keys).filter_map(|key| key.values.as_ref().map(Vec::len)).max().unwrap_or(0)
+}
+
+/// Read the surface in `surface` and print its [`largest_enum`] on a line of its own.
+fn print_largest_enum(surface: &Path) -> ExitCode {
+    let most = match read_surface(surface) {
+        Ok(surface) => largest_enum(&surface),
+        Err(error) => return report(Err(error)),
+    };
+    match write_to(std::io::stdout(), &format!("{most}\n")) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => report(Err(format!("cannot write the count: {error}"))),
+    }
 }
 
 /// The pin a command line names, which is text: a commit id is hexadecimal digits.
@@ -187,9 +197,10 @@ struct Emitter {
 const SWIFT: Emitter = Emitter { check: swift::check, files: swift::files };
 const KOTLIN: Emitter = Emitter { check: kotlin::check, files: kotlin::files };
 
-/// Write one facade of every command an app can call into `out_dir`, saying what it holds.
-fn write_facade(emitter: &Emitter, out_dir: &Path) -> Result<String, String> {
-    let namespaces = facade::plan(&surface::commands()?)?;
+/// Read the surface in `surface` and write one facade of every command an app can call into `out_dir`,
+/// saying what it holds.
+fn write_facade(emitter: &Emitter, surface: &Path, out_dir: &Path) -> Result<String, String> {
+    let namespaces = facade::plan(&read_surface(surface)?.commands)?;
     (emitter.check)(&namespaces)?;
     let files = (emitter.files)(&namespaces);
     for (name, text) in &files {
@@ -248,14 +259,20 @@ mod tests {
         std::env::temp_dir().join(format!("craftbridge-codegen-test-{name}-{}", std::process::id()))
     }
 
-    /// The largest enum is the most words a key of the surface offers, and its command prints it.
+    /// The largest enum is the most words a key of a surface file's commands offers: one key offers that many and
+    /// none offers more. Its command reads the file it is handed, and refuses a command line that hands none.
     #[test]
     fn the_largest_enum_is_the_most_words_a_key_of_the_surface_offers() {
-        let surface = surface::build(surface::TEST_PIN).unwrap();
-        let most = surface.commands.iter().flat_map(|command| &command.keys).filter_map(|key| key.values.as_ref().map(Vec::len)).max();
-        assert_eq!(Some(largest_enum()), most);
-        assert!(largest_enum() > 2, "no enum of the registry offers more than two words");
-        assert!(run(&[OsString::from(LARGEST_ENUM)]) == ExitCode::SUCCESS, "the command line's word for it");
+        let from = pinned_surface_file(LARGEST_ENUM);
+        let surface = read_surface(&from).unwrap();
+        let most = largest_enum(&surface);
+        let words = surface.commands.iter().flat_map(|command| &command.keys).filter_map(|key| key.values.as_ref().map(Vec::len));
+        assert!(words.clone().any(|count| count == most) && words.clone().all(|count| count <= most), "{most}");
+        assert!(most > 2, "no enum of the surface offers more than two words");
+        assert!(run(&[OsString::from(LARGEST_ENUM), from.clone().into_os_string()]) == ExitCode::SUCCESS, "the command line's word for it");
+        std::fs::remove_file(&from).unwrap();
+        assert!(run(&[OsString::from(LARGEST_ENUM), from.into_os_string()]) == ExitCode::FAILURE, "a surface file that is not there");
+        assert!(run(&[OsString::from(LARGEST_ENUM)]) == ExitCode::FAILURE, "no surface file");
     }
 
     #[test]
@@ -266,11 +283,18 @@ mod tests {
         assert!(done.contains("commands") && done.contains("tools"), "{done}");
         let text = std::fs::read_to_string(out.join(surface::FILE)).unwrap();
         assert!(text.starts_with("{\n") && text.ends_with("}\n"));
-        let surface = surface::build(surface::TEST_PIN).unwrap();
+        let surface = &surface::pinned().0;
         assert_eq!(text, surface.render().unwrap());
         let probed = format!("\nthe probe read {} commands: ", surface.commands.len());
         assert!(done.contains(&probed), "the run says what the probe read: {done}");
         let _ = std::fs::remove_dir_all(&out);
+    }
+
+    /// The pin's surface written to a file of the test's own, named for `name`, for a command that reads one.
+    fn pinned_surface_file(name: &str) -> PathBuf {
+        let file = temp(&format!("{name}-surface"));
+        std::fs::write(&file, surface::pinned().0.render().unwrap()).unwrap();
+        file
     }
 
     #[test]
@@ -278,7 +302,9 @@ mod tests {
         for (emitter, extension, call) in [(&SWIFT, "swift", "public func setRender("), (&KOTLIN, "kt", "public suspend fun setRender(")] {
             let out = temp(extension);
             let _ = std::fs::remove_dir_all(&out);
-            let done = write_facade(emitter, &out).unwrap();
+            let from = pinned_surface_file(extension);
+            let done = write_facade(emitter, &from, &out).unwrap();
+            std::fs::remove_file(&from).unwrap();
             let names: Vec<String> = std::fs::read_dir(&out).unwrap().map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned()).collect();
             for file in ["LayerCommands", "LayerMaskCommands"] {
                 assert!(names.contains(&format!("{file}.{extension}")), "{names:?}");
@@ -394,10 +420,12 @@ mod tests {
         assert!(run(&line(&[b"surface", b"--pin", pin, folder])) == ExitCode::SUCCESS);
         assert!(out.join(surface::FILE).is_file());
         let _ = std::fs::remove_dir_all(&out);
-        assert!(run(&line(&[b"swift", folder])) == ExitCode::SUCCESS);
+        let from = pinned_surface_file("line");
+        let surface_file = from.as_os_str().as_bytes();
+        assert!(run(&line(&[b"swift", surface_file, folder])) == ExitCode::SUCCESS);
         assert!(out.join("LayerCommands.swift").is_file());
         let _ = std::fs::remove_dir_all(&out);
-        assert!(run(&line(&[b"kotlin", folder])) == ExitCode::SUCCESS);
+        assert!(run(&line(&[b"kotlin", surface_file, folder])) == ExitCode::SUCCESS);
         assert!(out.join("LayerCommands.kt").is_file());
         let _ = std::fs::remove_dir_all(&out);
         assert!(run(&line(&[b"version", b"--pin", pin, folder])) == ExitCode::SUCCESS);
@@ -408,9 +436,11 @@ mod tests {
             &[b"surfaces", b"--pin", pin, folder],
             &[b"surface", b"--pins", pin, folder],
             &[b"swift"],
-            &[b"swift", folder, b"more"],
+            &[b"swift", folder],
+            &[b"swift", surface_file, folder, b"more"],
             &[b"kotlin"],
-            &[b"kotlin", folder, b"more"],
+            &[b"kotlin", folder],
+            &[b"kotlin", surface_file, folder, b"more"],
             &[b"version", b"--pin", pin],
             &[b"version", b"--pins", pin, folder],
             &[b"version", b"--pin", pin, b"--engine-version", b"1.2.3", folder],
@@ -422,6 +452,7 @@ mod tests {
         assert!(run(&line(&[b"surface", b"--pin", b"0123abc\xff", folder])) == ExitCode::FAILURE, "a pin that is not Unicode");
         assert!(run(&line(&[b"version", b"--pin", b"0123abc\xff", folder])) == ExitCode::FAILURE, "a pin that is not Unicode");
         assert!(!out.exists());
+        std::fs::remove_file(&from).unwrap();
         // macOS refuses to create a name that is not UTF-8 and Linux takes it: either way an outcome, no panic.
         let odd = [folder, b"-\xff"].concat();
         let _ = run(&line(&[b"surface", b"--pin", pin, &odd]));

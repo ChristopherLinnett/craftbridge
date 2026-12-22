@@ -50,6 +50,10 @@ public val Double.jsonValue: JSONValue
 public val String.jsonValue: JSONValue
     get() = JSONValue.Text(this)
 
+/** A JSON array of the values in their order, each as the engine takes it. */
+public val List<JSONRepresentable>.jsonValue: JSONValue
+    get() = JSONValue.Array(map { it.jsonValue })
+
 /** A value that is passed to an engine as JSON. */
 public interface JSONRepresentable {
     /** The value as the engine takes it. */

@@ -31,6 +31,9 @@ pub(crate) fn render(surface: &Surface) -> String {
     text.push_str(
         "The Swift and Kotlin facades are generated from the same surface, so each command below is what the facade method of the same name sends. The line after a command's title is the engine's own description of what it takes. A key is required when a call that leaves it out is refused before the command runs; `enum` types list the words they accept after a colon. A command marked *refused* or *withheld* is one no app can call: the confined engine, or the plugin's own door before it, answers every call of it with that refusal, so no facade method sends it.\n\n",
     );
+    text.push_str(
+        "A command's keys are the ones its parameter line names, then `comp` where the codegen's probe, which runs each command on a confined session of two compositions, found that the command acts in the composition `comp` names, and `merge` where it found that the command's steps fold under one `merge` key, each where the line does not name it already: the engine accepts both keys on every command and leaves it to the command to read them. A command marked *acts in the active composition* acts there whatever `comp` names.\n\n",
+    );
     for (namespace, commands) in namespaces(surface) {
         let counted = if commands.len() == 1 { "1 command.".to_string() } else { format!("{} commands.", commands.len()) };
         text.push_str(&format!("## {namespace}\n\n{counted}\n\n"));
@@ -55,7 +58,7 @@ fn namespaces(surface: &Surface) -> Vec<(String, Vec<&Command>)> {
 }
 
 /// One command: its title line, the engine's own parameter line, why an app cannot call it when it
-/// cannot, and one table row per key.
+/// cannot, whether it acts in the active composition whatever `comp` names, and one table row per key.
 fn render_command(text: &mut String, command: &Command) {
     text.push_str(&format!("### `{}` — {}\n\n", command.id, escape(&command.label)));
     if !command.params.is_empty() {
@@ -65,6 +68,9 @@ fn render_command(text: &mut String, command: &Command) {
         text.push_str("*Withheld by the plugin: every call is answered with its refusal.*\n\n");
     } else if command.refused_under_confinement {
         text.push_str("*Refused under confinement: every call is answered with its refusal.*\n\n");
+    }
+    if command.ignores_comp {
+        text.push_str("*Acts in the active composition, whatever `comp` names.*\n\n");
     }
     if command.keys.is_empty() {
         text.push_str("Takes no keys.\n\n");
@@ -119,7 +125,7 @@ mod tests {
                    {"name": "comp", "required": true, "type": "item", "doc": "the comp | receiving the text"},
                    {"name": "align", "required": false, "type": "enum", "values": ["left", "right"], "doc": ""}
                  ]},
-                {"id": "render.add", "label": "Add to queue", "params": "", "journal": true, "withheldByPlugin": true, "keys": []}
+                {"id": "render.add", "label": "Add to queue", "params": "", "journal": true, "withheldByPlugin": true, "ignoresComp": true, "keys": []}
               ],
               "tools": []
             }"#,
@@ -155,6 +161,14 @@ mod tests {
         let text = render(&fixture());
         assert!(text.contains("*Refused under confinement: every call is answered with its refusal.*"), "{text}");
         assert!(text.contains("*Withheld by the plugin: every call is answered with its refusal.*"), "{text}");
+    }
+
+    #[test]
+    fn a_command_that_acts_in_the_active_composition_whatever_comp_names_is_marked() {
+        let text = render(&fixture());
+        let mark = "*Acts in the active composition, whatever `comp` names.*";
+        assert_eq!(text.matches(mark).count(), 1, "{text}");
+        assert!(text.find("### `render.add`") < text.find(mark), "the mark stands under its command: {text}");
     }
 
     /// The engine's parameter line is shown as it reads: its `|` and `\\` never take an escape, which a code

@@ -5,6 +5,7 @@ package io.github.christopherlinnett.craftbridge.effects
 
 import io.github.christopherlinnett.craftbridge.core.JSONValue
 import io.github.christopherlinnett.craftbridge.core.NamedArguments
+import io.github.christopherlinnett.craftbridge.core.jsonValue
 
 /** The `project` commands. */
 public val EffectsEngine.project: ProjectCommands
@@ -28,7 +29,7 @@ public class ProjectCommands internal constructor(
      */
     public suspend fun delete(
         vararg namedOnly: NamedArguments,
-        items: JSONValue? = null,
+        items: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -69,7 +70,7 @@ public class ProjectCommands internal constructor(
      */
     public suspend fun duplicate(
         vararg namedOnly: NamedArguments,
-        items: JSONValue? = null,
+        items: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -92,7 +93,7 @@ public class ProjectCommands internal constructor(
      */
     public suspend fun move(
         vararg namedOnly: NamedArguments,
-        items: JSONValue? = null,
+        items: List<ItemReference>? = null,
         folder: JSONValue,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -120,7 +121,7 @@ public class ProjectCommands internal constructor(
         vararg namedOnly: NamedArguments,
         name: JSONValue? = null,
         parent: JSONValue? = null,
-        items: JSONValue? = null,
+        items: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -170,7 +171,7 @@ public class ProjectCommands internal constructor(
      */
     public suspend fun select(
         vararg namedOnly: NamedArguments,
-        items: JSONValue,
+        items: List<ItemReference>,
         add: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -286,7 +287,7 @@ public class ProjectCommands internal constructor(
      */
     public suspend fun usage(
         vararg namedOnly: NamedArguments,
-        items: JSONValue? = null,
+        items: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -332,7 +333,7 @@ public class ProjectCommands internal constructor(
          */
         public fun deleteStep(
             vararg namedOnly: NamedArguments,
-            items: JSONValue? = null,
+            items: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -373,7 +374,7 @@ public class ProjectCommands internal constructor(
          */
         public fun duplicateStep(
             vararg namedOnly: NamedArguments,
-            items: JSONValue? = null,
+            items: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -396,7 +397,7 @@ public class ProjectCommands internal constructor(
          */
         public fun moveStep(
             vararg namedOnly: NamedArguments,
-            items: JSONValue? = null,
+            items: List<ItemReference>? = null,
             folder: JSONValue,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -424,7 +425,7 @@ public class ProjectCommands internal constructor(
             vararg namedOnly: NamedArguments,
             name: JSONValue? = null,
             parent: JSONValue? = null,
-            items: JSONValue? = null,
+            items: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -474,7 +475,7 @@ public class ProjectCommands internal constructor(
          */
         public fun selectStep(
             vararg namedOnly: NamedArguments,
-            items: JSONValue,
+            items: List<ItemReference>,
             add: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -590,7 +591,7 @@ public class ProjectCommands internal constructor(
          */
         public fun usageStep(
             vararg namedOnly: NamedArguments,
-            items: JSONValue? = null,
+            items: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(

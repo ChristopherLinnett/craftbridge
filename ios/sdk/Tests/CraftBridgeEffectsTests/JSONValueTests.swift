@@ -1,4 +1,5 @@
 import CraftBridge
+import CraftBridgeEffects
 import Foundation
 import Testing
 
@@ -23,6 +24,14 @@ import Testing
         #expect(true.jsonValue == true)
         #expect(2.5.jsonValue == 2.5)
         #expect("a".jsonValue == "a")
+    }
+
+    @Test func aListOfValuesIsAJSONArrayOfEachInItsOrder() {
+        let points = [Vec2(3, 4), Vec2(1, 2)]
+        #expect(points.jsonValue == [[3, 4], [1, 2]])
+        let references: [ItemReference] = [.name("Title"), .number(3)]
+        #expect(references.jsonValue == ["Title", 3])
+        #expect([ItemReference]().jsonValue == [])
     }
 
     @Test func aValueCrossesAsTheJSONTextItHolds() throws {

@@ -65,7 +65,7 @@ extension EffectsEngine.LiquifyCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func clear(
         layer: JSONValue? = nil,
-        effect: JSONValue? = nil,
+        effect: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -89,7 +89,7 @@ extension EffectsEngine.LiquifyCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func clearStep(
         layer: JSONValue? = nil,
-        effect: JSONValue? = nil,
+        effect: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -122,7 +122,7 @@ extension EffectsEngine.LiquifyCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func stroke(
         layer: JSONValue? = nil,
-        effect: JSONValue? = nil,
+        effect: ItemReference? = nil,
         tool: StrokeTool? = nil,
         points: JSONValue,
         size: JSONValue? = nil,
@@ -170,7 +170,7 @@ extension EffectsEngine.LiquifyCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func strokeStep(
         layer: JSONValue? = nil,
-        effect: JSONValue? = nil,
+        effect: ItemReference? = nil,
         tool: StrokeTool? = nil,
         points: JSONValue,
         size: JSONValue? = nil,

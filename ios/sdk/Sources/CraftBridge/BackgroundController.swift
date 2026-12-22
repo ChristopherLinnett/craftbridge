@@ -9,7 +9,7 @@ import os
 /// running when the app leaves the foreground.
 ///
 /// **The GPU.** Under ``BackgroundPolicy/cpuWhenBackgrounded`` the controller has the engine's
-/// ``PreviewTarget``, the owner of its one preview slot, give the GPU up (``Engine/suspendGpu()``) once the app
+/// ``PreviewTarget``, the owner of its default preview slot, give the GPU up (``Engine/suspendGpu()``) once the app
 /// has entered the background, and ask for it again (``Engine/resumeGpu()``) when it returns and attach the
 /// layer it remembers, since the engine's surface went with its device: each a step of the target's turn, so
 /// neither lands between an attach of the target and what the target remembers of it. Each takes its place, in
@@ -93,7 +93,7 @@ public final class BackgroundController {
     }
 
     /// Applies `policy` from now on to the engine `preview` previews: it listens for the app entering the
-    /// background and returning to the foreground. `preview`, the owner of the engine's preview slot, is what
+    /// background and returning to the foreground. `preview`, the owner of the engine's default preview slot, is what
     /// gives the GPU up and asks for it again, and attaches its layer again after the GPU came back.
     package nonisolated init(
         policy: BackgroundPolicy = .default,
