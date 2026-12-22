@@ -823,6 +823,41 @@ mod tests {
             .expect("stated");
     }
 
+    /// A call whose answer reports a failure ends its step there, as a refused call does, so the failure is the step's
+    /// answer and the corpus's to state at that step: a replay whose script fails, and an MCP refusal, each before an
+    /// `info` that would succeed.
+    #[test]
+    fn a_failure_an_earlier_call_answers_ends_its_step_and_is_the_corpus_s_to_state() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("fails.jsonl"), "{\"command\": \"comp.info\", \"params\": {\"comp\": \"nope\"}}\n").unwrap();
+        let info = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"info\"\n";
+        let replay = "[[scenario.step.call]]\nkind = \"request\"\nmethod = \"replay\"\nfiles = { script = \"fails.jsonl\" }\n";
+        let fixture = "[[scenario.fixture]]\nfrom = \"fails.jsonl\"\nto = \"fails.jsonl\"\n";
+        let corpus = |states: &str| {
+            corpus_of(&format!("[[scenario]]\nid = \"R\"\ntitle = \"r\"\nsides = \"plugin\"\n{fixture}[[scenario.step]]\n{replay}{info}{states}"))
+        };
+        let unstated = gathered(&InProcess, &corpus("").scenarios, folder.path()).unwrap_err();
+        assert!(unstated.starts_with("R: step 0: the answer reports a failure the scenario states nothing of: {\"first_failure\":"), "{unstated}");
+        gathered(&InProcess, &corpus(&stated(0, "/first_failure/line", "1")).scenarios, folder.path()).expect("the replay's failure, stated at the step");
+        let line = r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"no.such"}}}"#;
+        let mcp = format!("stdin = ['{line}']\n[[scenario.step.call]]\nkind = \"mcp\"\n{info}");
+        let refused = gathered(&InProcess, &one_step(&mcp, "").scenarios, Path::new(".")).unwrap_err();
+        assert!(refused.starts_with("R: step 0: the answer reports a failure the scenario states nothing of: {\"id\":1,"), "{refused}");
+        gathered(&InProcess, &one_step(&mcp, &stated(0, "/result/isError", "true")).scenarios, Path::new(".")).expect("the refusal, stated at the step");
+    }
+
+    /// A batch line's refused member is the corpus's to state, at the member's own fields: the MCP door answers a batch
+    /// as one list, member by member.
+    #[test]
+    fn a_batch_line_s_refused_member_is_the_corpus_s_to_state_at_its_own_fields() {
+        let batch = r#"[{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"comp.new","params":{"name":"B"}}}},{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"execute_command","arguments":{"command":"no.such"}}}]"#;
+        let mcp = format!("stdin = ['{batch}']\n[[scenario.step.call]]\nkind = \"mcp\"\n");
+        let unstated = gathered(&InProcess, &one_step(&mcp, "").scenarios, Path::new(".")).unwrap_err();
+        assert!(unstated.starts_with("R: step 0: the answer reports a failure the scenario states nothing of: [{"), "{unstated}");
+        let replies = gathered(&InProcess, &one_step(&mcp, &stated(0, "/1/result/isError", "true")).scenarios, Path::new(".")).unwrap();
+        assert_eq!(names(&replies), ["B"], "the batch's first member made its composition");
+    }
+
     /// A step that records the reads prints what it prints on any run, byte for byte, and its reads go beside its
     /// folder, a line for the step.
     #[test]

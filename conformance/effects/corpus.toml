@@ -40,7 +40,10 @@
 #                            successful answer would hold as well never states it. The desktop runner's one
 #                            table of the failures and their fields (FAILURES, in
 #                            rust/effects/craftbridge-effects-conformance/src/check.rs) says which, and it
-#                            fails a side whose step reports a failure nothing states
+#                            fails a side whose step reports a failure nothing states. Each member of a document
+#                            that is a list, as an MCP batch line answers, is an answer of its own, its fields
+#                            under its index, and a plug-in call whose answer reports a failure ends its step
+#                            there, as a refused call does
 #   [[scenario.same]]        kind = "output": the two sides printed the same documents, the scratch folder
 #                            as one marker, apart from omit (pointers), entries (pointers taken out of each
 #                            array entry whose key starts with a prefix) and within (pointers inside a

@@ -78,9 +78,9 @@ pub(crate) fn folders(container: &Path, config: PathBuf, host: &Host) -> Folders
 }
 
 /// Makes the plan's calls in order on a new app over `container`, whose configuration folder is `config`,
-/// and answers what the step prints: the last call's answer, or the first failure, which ends the step. A plan
-/// that asks for the reads has what they answer of the document the calls left, where they ended, recorded
-/// beside that, and prints the same. Lines of standard input are what `mcp` answers.
+/// and answers what the step prints: the last call's answer, or the first that refused or reports a failure, which
+/// ends the step. A plan that asks for the reads has what they answer of the document the calls left, where they
+/// ended, recorded beside that, and prints the same. Lines of standard input are what `mcp` answers.
 pub(crate) fn run(plan: &str, stdin: &str, container: &Path, config: PathBuf) -> Result<String, String> {
     let plan: Plan = serde_json::from_str(plan).map_err(|error| format!("the step's calls do not parse: {error}"))?;
     let hold = Hold::default();
@@ -108,6 +108,12 @@ pub(crate) fn run(plan: &str, stdin: &str, container: &Path, config: PathBuf) ->
     let (mut printed, mut sent) = (String::new(), Vec::new());
     for call in &plan.calls {
         match make(&mut app, call, &printed, stdin, container, &hold, &mut sent) {
+            // A call whose answer reports a failure ends the step there, as a refused call does, so its failure is the
+            // step's answer, which the scenario states at that step ([`crate::check::reports_a_failure`]).
+            Ok(text) if crate::check::reports_a_failure(&text) => {
+                printed = text;
+                break;
+            }
             Ok(text) => printed = text,
             Err(Unanswered::Plugin(error)) => {
                 printed = failure(&error).to_string();

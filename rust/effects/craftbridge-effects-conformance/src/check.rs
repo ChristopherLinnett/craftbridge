@@ -142,10 +142,22 @@ fn failed_replay(document: &Value) -> bool {
     document.get("ok").and_then(Value::as_bool) == Some(false)
 }
 
-/// The failures of [`FAILURES`] `document` reports; none for an answer that reports no failure. Only the corpus
-/// reads these: they are an answer, not a run that ended, so nothing outside this rule holds a step to them.
-fn reported(document: &Value) -> Vec<&'static Failure> {
-    FAILURES.iter().filter(|failure| (failure.reports)(document)).collect()
+/// The failures of [`FAILURES`] `document` reports, each with the pointer of the answer it is in: a document that is
+/// a list, as an MCP batch line answers, is an answer at each index, whose own fields carry that index in front, and
+/// any other document is one answer. None for a document that reports no failure. Only the corpus reads these: they
+/// are an answer, not a run that ended, so nothing outside this rule holds a step to them.
+fn reported(document: &Value) -> Vec<(String, &'static Failure)> {
+    let answers: Vec<(String, &Value)> = match document {
+        Value::Array(members) => members.iter().enumerate().map(|(index, member)| (format!("/{index}"), member)).collect(),
+        answer => vec![(String::new(), answer)],
+    };
+    answers.into_iter().flat_map(|(at, answer)| FAILURES.iter().filter(|failure| (failure.reports)(answer)).map(move |failure| (at.clone(), failure))).collect()
+}
+
+/// Whether a call's answer, as its step prints it, reports a failure of [`FAILURES`] in any of its documents: such a
+/// call ends its step, as a refused call does ([`crate::host::run`]).
+pub(crate) fn reports_a_failure(answer: &str) -> bool {
+    stream(answer).is_ok_and(|documents| documents.iter().any(|document| !reported(document).is_empty()))
 }
 
 /// Whether an expectation of `pointer` is at the failure's own `field`, of [`FAILURES`], or below it: a replay's
@@ -170,7 +182,9 @@ fn unstated(scenario: &Scenario, side: &Ran) -> Vec<String> {
         let Ok(documents) = stream(&output.stdout) else { continue };
         for (index, document) in documents.into_iter().enumerate() {
             let held: Vec<&Expect> = scenario.expects.iter().filter(|expect| expect.step == step && expect.output == index).collect();
-            let stated = |failure: &&Failure| held.iter().any(|expect| failure.fields.iter().any(|field| stated_by(&expect.pointer, field)));
+            let stated = |(at, failure): &(String, &Failure)| {
+                held.iter().any(|expect| failure.fields.iter().any(|field| stated_by(&expect.pointer, &format!("{at}{field}"))))
+            };
             if !reported(&document).iter().all(stated) {
                 failures.push(format!("step {step}: the answer reports a failure the scenario states nothing of: {document}"));
             }
@@ -559,8 +573,8 @@ mod tests {
         ];
         for (row, (answered, own, success)) in rows.into_iter().enumerate() {
             let document: Value = serde_json::from_str(answered).unwrap();
-            let read: Vec<_> = reported(&document).iter().map(|failure| failure.fields).collect();
-            assert_eq!(read, [FAILURES[row].fields], "{answered} is the row's failure alone");
+            let read: Vec<_> = reported(&document).into_iter().map(|(at, failure)| (at, failure.fields)).collect();
+            assert_eq!(read, [(String::new(), FAILURES[row].fields)], "{answered} is the row's failure alone, the whole answer");
             let said = format!("plug-in: step 0: the answer reports a failure the scenario states nothing of: {document}");
             assert_eq!(plugin(answered, ""), [said.as_str()], "{answered} answered where nothing states it");
             for field in own {
@@ -589,6 +603,23 @@ mod tests {
         ] {
             assert!(plugin(answered, "").is_empty(), "{answered} answers no failure");
         }
+    }
+
+    /// A document that is a list, as an MCP batch line answers, is judged member by member: each member's failure is
+    /// stated only at its own fields with the member's index in front, so what the scenario holds of one member says
+    /// nothing of another's failure.
+    #[test]
+    fn a_batch_is_judged_member_by_member() {
+        let reply = |id: u8, refused: bool| {
+            format!("{{\"jsonrpc\":\"2.0\",\"id\":{id},\"result\":{{\"content\":[{{\"type\":\"text\",\"text\":\"x\"}}],\"isError\":{refused}}}}}")
+        };
+        let batch = format!("[{},{}]", reply(1, false), reply(2, true));
+        let plugin = |states: &str| both(&Fake::new(""), &Fake::new(&batch), &scenario("plugin", states));
+        let said = format!("plug-in: step 0: the answer reports a failure the scenario states nothing of: {}", serde_json::from_str::<Value>(&batch).unwrap());
+        let at = |pointer: &str, equals: &str| format!("[[scenario.expect]]\nstep = 0\npointer = \"{pointer}\"\nequals = {equals}\n");
+        assert_eq!(plugin(""), [said.as_str()], "the second member's refusal, stated nowhere");
+        assert!(plugin(&at("/1/result/isError", "true")).is_empty(), "stated at the member's own field");
+        assert_eq!(plugin(&at("/0/result/isError", "false")), [said.as_str()], "what is held of the first member says nothing of the second");
     }
 
     /// A failure is stated only by what its scenario holds of the answer it is in: an expectation of one document of
