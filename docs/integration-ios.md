@@ -411,3 +411,7 @@ A binding's tests, or an app's, can hold their code to what the SDK answers with
 ## When the app leaves the foreground
 
 An export longer than a few seconds needs the platform's background machinery. For iOS — continued processing tasks on iOS 26, the engine's own background task on 17–25, and recovery from a kill — read [background-exports.md](background-exports.md).
+
+## Credits the app carries
+
+The XCFramework carries no notice of its own. Whenever `rust/Cargo.lock` lists `jpeg-encoder`, the native library holds code derived from the Independent JPEG Group's software, and an app that ships it carries that Group's credit in its own documentation: [NOTICE](../NOTICE) gives the sentence to state and what else that licence asks.

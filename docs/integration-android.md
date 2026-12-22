@@ -286,3 +286,7 @@ A binding's tests, or an app's, can hold their code to what the SDK answers with
 ## When the app leaves the foreground
 
 An export longer than a few seconds needs a foreground service on Android — and, beside it, a partial wake lock: a service keeps the process alive but not the CPU awake. [background-exports.md](background-exports.md) holds the recipe.
+
+## Credits the app carries
+
+The AAR carries no notice of its own. Whenever `rust/Cargo.lock` lists `jpeg-encoder`, the native library holds code derived from the Independent JPEG Group's software, and an app that ships it carries that Group's credit in its own documentation: [NOTICE](../NOTICE) gives the sentence to state and what else that licence asks.

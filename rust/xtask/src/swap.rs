@@ -13,12 +13,13 @@
 //! 2. [`Turn::stage`] makes a fresh entry in [`FOLDER`] for one output, and the writer writes the new output
 //!    at [`Staged::tree`], a path no other run is given: a process a stopped run left behind, writing where
 //!    that run told it to, never writes into a later run's entry or into an output.
-//! 3. [`Turn::publish`] moves the output aside into an entry of its own, moves the staged tree into its
-//!    place, and only then removes the old one, or names it where it will not go (below). Each move is one
-//!    rename, so a stop at any moment leaves the new output in place, or the old one, which between the two
-//!    moves stands whole in its entry while the output's own path is empty. A publish whose second move fails
-//!    moves the old output back before it fails; where that move fails too, the old output stays whole in its
-//!    entry for the next turn to put back.
+//! 3. [`Turn::publish`] gives every staged file the present as its time ([`stamped_now`]), so no build made
+//!    from the old output while the new one was staged reads as newer than the new one, then moves the output
+//!    aside into an entry of its own, moves the staged tree into its place, and only then removes the old one,
+//!    or names it where it will not go (below). Each move is one rename, so a stop at any moment leaves the new
+//!    output in place, or the old one, which between the two moves stands whole in its entry while the
+//!    output's own path is empty. A publish whose second move fails moves the old output back before it fails;
+//!    where that move fails too, the old output stays whole in its entry for the next turn to put back.
 //! 4. [`Turn::write`] replaces a file whole: written in an entry of its own, as a staged output is, and renamed
 //!    over the file in one step ([`replaced`]), so the file stands as it was or as written, never cut short.
 //!
@@ -170,6 +171,7 @@ impl<'a> Turn<'a> {
 
     /// Put `staged`'s tree in place of its output, keeping the old output aside until the new one stands.
     pub(crate) fn publish(&self, staged: Staged) -> Result<(), String> {
+        stamped_now(&staged.tree())?;
         let previous = self.aside(&staged.output)?;
         let at = self.root.join(&staged.output);
         if let Err(failed) = moved(&staged.tree(), &at) {
@@ -268,6 +270,23 @@ fn stands(path: &Path) -> Result<bool, String> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
         Err(error) => Err(format!("could not read {}: {error}", path.display())),
     }
+}
+
+/// Give every file of `tree` the present as its time. Cargo judges a build fresh while no source it read is
+/// newer than it, and a staged file keeps the time it was written at, so a build made from the files `tree`
+/// replaces while it was staged would read as newer than the new files, and Cargo would go on using it once
+/// they are in place. A tree the writer never wrote holds nothing to stamp, and its move then fails in its
+/// own words.
+fn stamped_now(tree: &Path) -> Result<(), String> {
+    if !stands(tree)? {
+        return Ok(());
+    }
+    let now = std::time::SystemTime::now();
+    for file in crate::bindings::files_under(tree)? {
+        let path = tree.join(file);
+        File::open(&path).and_then(|opened| opened.set_modified(now)).map_err(|error| format!("could not set the time of {}: {error}", path.display()))?;
+    }
+    Ok(())
 }
 
 /// Leave `output` as a publish stopped between its two moves leaves it: whole in an entry of its own, its path
@@ -409,11 +428,35 @@ mod tests {
         assert_eq!(entries(&root.0), Vec::<String>::new());
     }
 
-    /// Where a publish can be stopped: while the new output is written, once the old one is moved aside,
-    /// and once the new one is in place.
+    /// A published file is newer than any build made while its tree was staged: every file, at any depth,
+    /// goes in with the time of the publish, however long before it was written, so Cargo builds again from it
+    /// rather than reuse a build made from the file it replaced.
+    #[test]
+    fn a_published_file_is_newer_than_a_build_made_while_it_was_staged() {
+        let root = with_old_output("swap-stamped");
+        let (turn, _) = turn_saying(&root.0);
+        let staged = staged_new(&turn);
+        fs::create_dir(staged.tree().join("nested")).unwrap();
+        fs::write(staged.tree().join("nested/d.txt"), "new d\n").unwrap();
+        for file in crate::bindings::files_under(&staged.tree()).unwrap() {
+            File::open(staged.tree().join(file)).unwrap().set_modified(std::time::SystemTime::UNIX_EPOCH).unwrap();
+        }
+        let built = std::time::SystemTime::now();
+        turn.publish(staged).unwrap();
+        let output = root.0.join(OUTPUT);
+        for file in crate::bindings::files_under(&output).unwrap() {
+            let published = fs::metadata(output.join(&file)).unwrap().modified().unwrap();
+            assert!(published >= built, "{} went in with the time it was staged at, {published:?}, before the build at {built:?}", file.display());
+        }
+        assert_eq!(output_files(&root.0), [new_files(), vec![("nested/d.txt".to_string(), "new d\n".to_string())]].concat());
+    }
+
+    /// Where a publish can be stopped: while the new output is written, once its files are stamped, once the
+    /// old one is moved aside, and once the new one is in place.
     #[derive(Clone, Copy, Debug)]
     enum Stop {
         Writing,
+        Stamped,
         Aside,
         InPlace,
     }
@@ -425,6 +468,7 @@ mod tests {
     fn a_publish_stopped_at_any_moment_leaves_the_old_output_or_the_new_one() {
         for (stop, kept, said) in [
             (Stop::Writing, old_files(), vec![]),
+            (Stop::Stamped, old_files(), vec![]),
             (Stop::Aside, old_files(), vec!["put back gen/generated, which a stopped run had moved aside".to_string()]),
             (Stop::InPlace, new_files(), vec![]),
         ] {
@@ -433,6 +477,7 @@ mod tests {
             let staged = staged_new(&turn);
             match stop {
                 Stop::Writing => {}
+                Stop::Stamped => stamped_now(&staged.tree()).unwrap(),
                 Stop::Aside => {
                     turn.aside(Path::new(OUTPUT)).unwrap();
                     assert_eq!(output_files(&root.0), vec![], "{stop:?}: the output's path is empty between the two moves");

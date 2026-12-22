@@ -8,3 +8,21 @@ CraftBridge is based on EffectCraft by the ArtCraft team
 License, Version 2.0. CraftBridge builds EffectCraft's crates unmodified, from a pinned
 official revision, and contains no ArtCraft name, wordmark or logo; the ArtCraft marks are
 trademarks of the ArtCraft Team and are not covered by this licence.
+
+The Independent JPEG Group's software
+The jpeg-encoder crate (https://github.com/vstroebel/jpeg-encoder), which the Craft libraries'
+image codecs write JPEG with, holds code derived from the Independent JPEG Group's software, its
+forward DCT, under the IJG licence. The copyright of that code is:
+
+    (C) 1991-2020, Thomas G. Lane, Guido Vollbeding.
+
+CraftBridge's native library holds that code whenever rust/Cargo.lock lists jpeg-encoder. The
+library ships as binaries alone, the XCFramework and the AAR, and neither carries this file, so
+an app that ships a library holding it:
+- states, in its own documentation, wherever it lists the open-source work it uses (an
+  acknowledgements screen, say, or its published notices), that "this software is based in
+  part on the work of the Independent JPEG Group";
+- uses no IJG author's name or company name in its advertising or publicity, where that code may
+  be called only "the Independent JPEG Group's software";
+- and, if it also ships the source of that code, keeps the IJG licence with it, its copyright
+  and no-warranty notice unaltered.
