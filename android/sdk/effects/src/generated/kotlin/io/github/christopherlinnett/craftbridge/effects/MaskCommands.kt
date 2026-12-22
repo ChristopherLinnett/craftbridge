@@ -269,7 +269,7 @@ public class MaskCommands internal constructor(
      */
     public suspend fun interpolate(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         mask: JSONValue? = null,
         times: JSONValue? = null,
         keyframeRate: JSONValue? = null,
@@ -399,7 +399,7 @@ public class MaskCommands internal constructor(
      */
     public suspend fun new(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         vertices: JSONValue,
         inTangents: JSONValue? = null,
         outTangents: JSONValue? = null,
@@ -432,7 +432,7 @@ public class MaskCommands internal constructor(
      */
     public suspend fun remove(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         mask: JSONValue,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -456,7 +456,7 @@ public class MaskCommands internal constructor(
      */
     public suspend fun removeAll(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -508,7 +508,7 @@ public class MaskCommands internal constructor(
      */
     public suspend fun setClosed(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         mask: JSONValue,
         closed: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -738,7 +738,7 @@ public class MaskCommands internal constructor(
          */
         public fun interpolateStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             mask: JSONValue? = null,
             times: JSONValue? = null,
             keyframeRate: JSONValue? = null,
@@ -868,7 +868,7 @@ public class MaskCommands internal constructor(
          */
         public fun newStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             vertices: JSONValue,
             inTangents: JSONValue? = null,
             outTangents: JSONValue? = null,
@@ -901,7 +901,7 @@ public class MaskCommands internal constructor(
          */
         public fun removeStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             mask: JSONValue,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -925,7 +925,7 @@ public class MaskCommands internal constructor(
          */
         public fun removeAllStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -976,7 +976,7 @@ public class MaskCommands internal constructor(
          */
         public fun setClosedStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             mask: JSONValue,
             closed: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,

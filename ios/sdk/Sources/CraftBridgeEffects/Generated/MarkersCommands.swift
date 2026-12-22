@@ -31,7 +31,7 @@ extension EffectsEngine.MarkersCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func convert(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         index: JSONValue? = nil,
         at: JSONValue? = nil,
         toLayer: JSONValue? = nil,
@@ -61,7 +61,7 @@ extension EffectsEngine.MarkersCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func convertStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         index: JSONValue? = nil,
         at: JSONValue? = nil,
         toLayer: JSONValue? = nil,
@@ -91,7 +91,7 @@ extension EffectsEngine.MarkersCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func delete(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         index: JSONValue? = nil,
         at: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -118,7 +118,7 @@ extension EffectsEngine.MarkersCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func deleteStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         index: JSONValue? = nil,
         at: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -144,7 +144,7 @@ extension EffectsEngine.MarkersCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func list(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -165,7 +165,7 @@ extension EffectsEngine.MarkersCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func listStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -189,7 +189,7 @@ extension EffectsEngine.MarkersCommands {
     /// - Throws: Whatever the engine refuses the call with.
     public func nested(
         layer: JSONValue,
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -213,7 +213,7 @@ extension EffectsEngine.MarkersCommands {
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func nestedStep(
         layer: JSONValue,
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -248,7 +248,7 @@ extension EffectsEngine.MarkersCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func set(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         index: JSONValue? = nil,
         at: JSONValue? = nil,
         new: JSONValue? = nil,
@@ -305,7 +305,7 @@ extension EffectsEngine.MarkersCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         index: JSONValue? = nil,
         at: JSONValue? = nil,
         new: JSONValue? = nil,

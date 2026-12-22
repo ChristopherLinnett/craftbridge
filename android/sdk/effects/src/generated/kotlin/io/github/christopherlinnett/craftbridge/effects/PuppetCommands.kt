@@ -73,7 +73,7 @@ public class PuppetCommands internal constructor(
      */
     public suspend fun addPin(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         kind: AddPinKind? = null,
         position: Vec2,
         time: JSONValue? = null,
@@ -121,7 +121,7 @@ public class PuppetCommands internal constructor(
      */
     public suspend fun follow(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         leader: ItemReference? = null,
         pins: JSONValue? = null,
         delay: JSONValue? = null,
@@ -155,7 +155,7 @@ public class PuppetCommands internal constructor(
      */
     public suspend fun info(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         time: JSONValue? = null,
         frame: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -308,7 +308,7 @@ public class PuppetCommands internal constructor(
      */
     public suspend fun recordPin(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         pin: ItemReference,
         samples: JSONValue,
         pins: JSONValue? = null,
@@ -344,7 +344,7 @@ public class PuppetCommands internal constructor(
      */
     public suspend fun removePin(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         pin: ItemReference? = null,
         pins: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -373,7 +373,7 @@ public class PuppetCommands internal constructor(
      */
     public suspend fun selectPins(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         pins: JSONValue,
         add: JSONValue? = null,
         toggle: JSONValue? = null,
@@ -466,7 +466,7 @@ public class PuppetCommands internal constructor(
          */
         public fun addPinStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             kind: AddPinKind? = null,
             position: Vec2,
             time: JSONValue? = null,
@@ -515,7 +515,7 @@ public class PuppetCommands internal constructor(
          */
         public fun followStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             leader: ItemReference? = null,
             pins: JSONValue? = null,
             delay: JSONValue? = null,
@@ -549,7 +549,7 @@ public class PuppetCommands internal constructor(
          */
         public fun infoStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             time: JSONValue? = null,
             frame: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
@@ -702,7 +702,7 @@ public class PuppetCommands internal constructor(
          */
         public fun recordPinStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             pin: ItemReference,
             samples: JSONValue,
             pins: JSONValue? = null,
@@ -738,7 +738,7 @@ public class PuppetCommands internal constructor(
          */
         public fun removePinStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             pin: ItemReference? = null,
             pins: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
@@ -767,7 +767,7 @@ public class PuppetCommands internal constructor(
          */
         public fun selectPinsStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             pins: JSONValue,
             add: JSONValue? = null,
             toggle: JSONValue? = null,

@@ -32,7 +32,7 @@ public class MotionCommands internal constructor(
      */
     public suspend fun sketch(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         points: JSONValue,
         start: JSONValue? = null,
         captureSpeed: JSONValue? = null,
@@ -68,7 +68,7 @@ public class MotionCommands internal constructor(
          */
         public fun sketchStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             points: JSONValue,
             start: JSONValue? = null,
             captureSpeed: JSONValue? = null,

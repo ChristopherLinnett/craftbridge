@@ -120,7 +120,7 @@ extension EffectsEngine.RotoCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func clearStrokes(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         frame: JSONValue? = nil,
         kind: JSONValue? = nil,
@@ -153,7 +153,7 @@ extension EffectsEngine.RotoCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func clearStrokesStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         frame: JSONValue? = nil,
         kind: JSONValue? = nil,
@@ -185,7 +185,7 @@ extension EffectsEngine.RotoCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func freeze(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         wait: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -212,7 +212,7 @@ extension EffectsEngine.RotoCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func freezeStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         wait: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -360,7 +360,7 @@ extension EffectsEngine.RotoCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func propagate(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         direction: PropagateDirection? = nil,
         to: JSONValue? = nil,
@@ -393,7 +393,7 @@ extension EffectsEngine.RotoCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func propagateStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         direction: PropagateDirection? = nil,
         to: JSONValue? = nil,
@@ -426,7 +426,7 @@ extension EffectsEngine.RotoCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func span(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         start: JSONValue? = nil,
         end: JSONValue? = nil,
@@ -456,7 +456,7 @@ extension EffectsEngine.RotoCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func spanStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         start: JSONValue? = nil,
         end: JSONValue? = nil,
@@ -563,7 +563,7 @@ extension EffectsEngine.RotoCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func stroke(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         kind: StrokeKind? = nil,
         points: JSONValue,
         frame: JSONValue? = nil,
@@ -602,7 +602,7 @@ extension EffectsEngine.RotoCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func strokeStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         kind: StrokeKind? = nil,
         points: JSONValue,
         frame: JSONValue? = nil,
@@ -637,7 +637,7 @@ extension EffectsEngine.RotoCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func unfreeze(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -661,7 +661,7 @@ extension EffectsEngine.RotoCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func unfreezeStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {

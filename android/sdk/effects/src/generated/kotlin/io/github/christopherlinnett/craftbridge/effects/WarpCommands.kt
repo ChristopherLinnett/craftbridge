@@ -29,7 +29,7 @@ public class WarpCommands internal constructor(
      */
     public suspend fun analyze(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         effect: ItemReference? = null,
         wait: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -101,7 +101,7 @@ public class WarpCommands internal constructor(
          */
         public fun analyzeStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             effect: ItemReference? = null,
             wait: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,

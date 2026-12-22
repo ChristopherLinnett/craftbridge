@@ -22,7 +22,7 @@ private struct UnreadAnswer: Error {
 }
 
 /// What `comp.info` answers for `comp`, the active composition when `comp` is nil.
-private func info(_ engine: EffectsEngine, of comp: JSONValue? = nil) async throws -> Composition {
+private func info(_ engine: EffectsEngine, of comp: ItemReference? = nil) async throws -> Composition {
     let answer = try await engine.comp.info(comp: comp)
     guard case .object(let fields) = answer, case .string(let name)? = fields["name"],
         case .array(let layers)? = fields["layers"], case .object(let first)? = layers.first,
@@ -42,7 +42,7 @@ private func info(_ engine: EffectsEngine, of comp: JSONValue? = nil) async thro
             ])
             // A call that dropped `comp` would move the active composition's layer: the other one, made last.
             #expect(try await info(engine).name == "Other")
-            _ = try await engine.layer.timing(layers: ["#1"], delta: 0.5, comp: ItemReference.name("Target"))
+            _ = try await engine.layer.timing(layers: [.place(1)], delta: 0.5, comp: ItemReference.name("Target"))
             #expect(try await info(engine, of: "Target") == Composition(name: "Target", firstLayerStart: 0.5))
             #expect(try await info(engine, of: "Other") == Composition(name: "Other", firstLayerStart: 0))
         }

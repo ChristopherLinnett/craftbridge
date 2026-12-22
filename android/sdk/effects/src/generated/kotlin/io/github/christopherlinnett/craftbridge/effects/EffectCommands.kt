@@ -137,7 +137,7 @@ public class EffectCommands internal constructor(
      */
     public suspend fun cryptomatteAt(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         effect: ItemReference? = null,
         x: JSONValue,
         y: JSONValue,
@@ -172,7 +172,7 @@ public class EffectCommands internal constructor(
      */
     public suspend fun duplicate(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         effect: JSONValue,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -298,7 +298,7 @@ public class EffectCommands internal constructor(
      */
     public suspend fun pickColor(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         effect: ItemReference? = null,
         param: JSONValue,
         x: JSONValue,
@@ -341,7 +341,7 @@ public class EffectCommands internal constructor(
      */
     public suspend fun pickCryptomatte(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         effect: ItemReference? = null,
         x: JSONValue,
         y: JSONValue,
@@ -402,7 +402,7 @@ public class EffectCommands internal constructor(
      */
     public suspend fun removeAll(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -426,7 +426,7 @@ public class EffectCommands internal constructor(
      */
     public suspend fun reorder(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         effect: JSONValue,
         index: JSONValue,
         extra: Map<String, JSONValue>? = null,
@@ -453,7 +453,7 @@ public class EffectCommands internal constructor(
      */
     public suspend fun reset(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         effect: JSONValue,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -479,7 +479,7 @@ public class EffectCommands internal constructor(
      */
     public suspend fun setLabel(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         effect: JSONValue,
         label: JSONValue,
         extra: Map<String, JSONValue>? = null,
@@ -508,8 +508,8 @@ public class EffectCommands internal constructor(
      */
     public suspend fun swapTintColors(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
-        layer: JSONValue? = null,
+        comp: ItemReference? = null,
+        layer: ItemReference? = null,
         effect: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -536,7 +536,7 @@ public class EffectCommands internal constructor(
      */
     public suspend fun toggle(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         effect: JSONValue,
         value: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -565,7 +565,7 @@ public class EffectCommands internal constructor(
      */
     public suspend fun warning(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         effect: ItemReference? = null,
         time: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -674,7 +674,7 @@ public class EffectCommands internal constructor(
          */
         public fun cryptomatteAtStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             effect: ItemReference? = null,
             x: JSONValue,
             y: JSONValue,
@@ -709,7 +709,7 @@ public class EffectCommands internal constructor(
          */
         public fun duplicateStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             effect: JSONValue,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -835,7 +835,7 @@ public class EffectCommands internal constructor(
          */
         public fun pickColorStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             effect: ItemReference? = null,
             param: JSONValue,
             x: JSONValue,
@@ -878,7 +878,7 @@ public class EffectCommands internal constructor(
          */
         public fun pickCryptomatteStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             effect: ItemReference? = null,
             x: JSONValue,
             y: JSONValue,
@@ -939,7 +939,7 @@ public class EffectCommands internal constructor(
          */
         public fun removeAllStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -963,7 +963,7 @@ public class EffectCommands internal constructor(
          */
         public fun reorderStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             effect: JSONValue,
             index: JSONValue,
             extra: Map<String, JSONValue>? = null,
@@ -990,7 +990,7 @@ public class EffectCommands internal constructor(
          */
         public fun resetStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             effect: JSONValue,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -1016,7 +1016,7 @@ public class EffectCommands internal constructor(
          */
         public fun setLabelStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             effect: JSONValue,
             label: JSONValue,
             extra: Map<String, JSONValue>? = null,
@@ -1045,8 +1045,8 @@ public class EffectCommands internal constructor(
          */
         public fun swapTintColorsStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
-            layer: JSONValue? = null,
+            comp: ItemReference? = null,
+            layer: ItemReference? = null,
             effect: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -1073,7 +1073,7 @@ public class EffectCommands internal constructor(
          */
         public fun toggleStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             effect: JSONValue,
             value: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
@@ -1102,7 +1102,7 @@ public class EffectCommands internal constructor(
          */
         public fun warningStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             effect: ItemReference? = null,
             time: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,

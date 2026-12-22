@@ -77,7 +77,7 @@ class GeneratedFacadeTest {
         val asked = Asked()
         await {
             fakeEngine(asked).layer.mask.motionBlur(
-                layer = JSONValue.Number(3.0),
+                layer = ItemReference.Number(3),
                 mask = "Mask 1".jsonValue,
                 mode = LayerMaskCommands.MotionBlurMode.sameAsLayer,
             )
@@ -101,7 +101,7 @@ class GeneratedFacadeTest {
         val asked = Asked()
         await {
             fakeEngine(asked).layer.moveEarlier(
-                layers = JSONValue.Array(listOf("#1".jsonValue)),
+                layers = listOf(ItemReference.Place(1)),
                 comp = ItemReference.Name("Target"),
                 merge = "drag",
             )

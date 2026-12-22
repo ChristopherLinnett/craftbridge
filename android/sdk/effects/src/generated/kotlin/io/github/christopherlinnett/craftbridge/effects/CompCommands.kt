@@ -177,7 +177,7 @@ public class CompCommands internal constructor(
      */
     public suspend fun activateRecent(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -227,7 +227,7 @@ public class CompCommands internal constructor(
      */
     public suspend fun close(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -251,7 +251,7 @@ public class CompCommands internal constructor(
      */
     public suspend fun copyFrame(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         time: JSONValue? = null,
         scale: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -278,7 +278,7 @@ public class CompCommands internal constructor(
      */
     public suspend fun cropToLayerBounds(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -302,7 +302,7 @@ public class CompCommands internal constructor(
      */
     public suspend fun cropToRegionOfInterest(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -324,7 +324,7 @@ public class CompCommands internal constructor(
      */
     public suspend fun deleteAllMarkers(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -387,7 +387,7 @@ public class CompCommands internal constructor(
      */
     public suspend fun info(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -525,7 +525,7 @@ public class CompCommands internal constructor(
      */
     public suspend fun openInEssentialGraphics(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -616,7 +616,7 @@ public class CompCommands internal constructor(
      */
     public suspend fun revealInProject(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -776,7 +776,7 @@ public class CompCommands internal constructor(
      */
     public suspend fun scale(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         factor: JSONValue? = null,
         width: JSONValue? = null,
         height: JSONValue? = null,
@@ -875,7 +875,7 @@ public class CompCommands internal constructor(
      */
     public suspend fun settings(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         name: JSONValue? = null,
         width: JSONValue? = null,
         height: JSONValue? = null,
@@ -931,7 +931,7 @@ public class CompCommands internal constructor(
      */
     public suspend fun trimToWorkArea(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -982,8 +982,8 @@ public class CompCommands internal constructor(
      */
     public suspend fun workAreaToSelection(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
-        layers: JSONValue? = null,
+        comp: ItemReference? = null,
+        layers: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -1007,7 +1007,7 @@ public class CompCommands internal constructor(
          */
         public fun activateRecentStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1057,7 +1057,7 @@ public class CompCommands internal constructor(
          */
         public fun closeStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1081,7 +1081,7 @@ public class CompCommands internal constructor(
          */
         public fun copyFrameStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             time: JSONValue? = null,
             scale: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
@@ -1108,7 +1108,7 @@ public class CompCommands internal constructor(
          */
         public fun cropToLayerBoundsStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -1132,7 +1132,7 @@ public class CompCommands internal constructor(
          */
         public fun cropToRegionOfInterestStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1154,7 +1154,7 @@ public class CompCommands internal constructor(
          */
         public fun deleteAllMarkersStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1217,7 +1217,7 @@ public class CompCommands internal constructor(
          */
         public fun infoStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1356,7 +1356,7 @@ public class CompCommands internal constructor(
          */
         public fun openInEssentialGraphicsStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1446,7 +1446,7 @@ public class CompCommands internal constructor(
          */
         public fun revealInProjectStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1604,7 +1604,7 @@ public class CompCommands internal constructor(
          */
         public fun scaleStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             factor: JSONValue? = null,
             width: JSONValue? = null,
             height: JSONValue? = null,
@@ -1703,7 +1703,7 @@ public class CompCommands internal constructor(
          */
         public fun settingsStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             name: JSONValue? = null,
             width: JSONValue? = null,
             height: JSONValue? = null,
@@ -1759,7 +1759,7 @@ public class CompCommands internal constructor(
          */
         public fun trimToWorkAreaStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1810,8 +1810,8 @@ public class CompCommands internal constructor(
          */
         public fun workAreaToSelectionStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
-            layers: JSONValue? = null,
+            comp: ItemReference? = null,
+            layers: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(

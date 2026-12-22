@@ -32,7 +32,7 @@ private val TWO_KEYS = JSONValue.Array(listOf(n(1), n(2)))
  * a command it gains and this table lacks fails the test that reads both. */
 private val spellings: Map<String, Spelling> =
     mapOf(
-        "comp.info" to Spelling({ it.comp.info(comp = n(1)) }, CompCommands.infoStep(comp = n(1))),
+        "comp.info" to Spelling({ it.comp.info(comp = ItemReference.Number(1)) }, CompCommands.infoStep(comp = ItemReference.Number(1))),
         "comp.new" to
             Spelling(
                 { it.comp.new(name = t("T3"), width = n(640), height = n(360), frameRate = n(30), duration = 3.0) },
@@ -50,13 +50,25 @@ private val spellings: Map<String, Spelling> =
             Spelling({ it.effect.plugins.load(path = t("/p/probe.wasm")) }, EffectPluginsCommands.loadStep(path = t("/p/probe.wasm"))),
         "essential.addMedia" to
             Spelling(
-                { it.essential.addMedia(layer = t("photo.png"), name = t("Photo")) },
-                EssentialCommands.addMediaStep(layer = t("photo.png"), name = t("Photo")),
+                { it.essential.addMedia(layer = ItemReference.Name("photo.png"), name = t("Photo")) },
+                EssentialCommands.addMediaStep(layer = ItemReference.Name("photo.png"), name = t("Photo")),
             ),
         "essential.addProperty" to
             Spelling(
-                { it.essential.addProperty(comp = n(1), layer = t("Name"), path = t("text/sourceText"), name = t("Name")) },
-                EssentialCommands.addPropertyStep(comp = n(1), layer = t("Name"), path = t("text/sourceText"), name = t("Name")),
+                {
+                    it.essential.addProperty(
+                        comp = ItemReference.Number(1),
+                        layer = ItemReference.Name("Name"),
+                        path = t("text/sourceText"),
+                        name = t("Name"),
+                    )
+                },
+                EssentialCommands.addPropertyStep(
+                    comp = ItemReference.Number(1),
+                    layer = ItemReference.Name("Name"),
+                    path = t("text/sourceText"),
+                    name = t("Name"),
+                ),
             ),
         "essential.exportTemplate" to
             Spelling(
@@ -88,8 +100,8 @@ private val spellings: Map<String, Spelling> =
             ),
         "prop.set" to
             Spelling(
-                { it.prop.set(layer = t("Box"), path = t("transform/opacity"), value = n(50)) },
-                PropCommands.setStep(layer = t("Box"), path = t("transform/opacity"), value = n(50)),
+                { it.prop.set(layer = ItemReference.Name("Box"), path = t("transform/opacity"), value = n(50)) },
+                PropCommands.setStep(layer = ItemReference.Name("Box"), path = t("transform/opacity"), value = n(50)),
             ),
         "renderQueue.add" to
             Spelling(
@@ -101,8 +113,12 @@ private val spellings: Map<String, Spelling> =
                 { it.renderQueue.setRender(item = n(1), render = true) },
                 RenderQueueCommands.setRenderStep(item = n(1), render = true),
             ),
-        // The two the issue names beside `comp.open`, one with an enum key and an untyped one.
-        "edit.splitLayer" to Spelling({ it.edit.splitLayer(layers = t("Bg")) }, EditCommands.splitLayerStep(layers = t("Bg"))),
+        // The two the issue names beside `comp.open`, one with an enum key and one with a list of references.
+        "edit.splitLayer" to
+            Spelling(
+                { it.edit.splitLayer(layers = listOf(ItemReference.Name("Bg"))) },
+                EditCommands.splitLayerStep(layers = listOf(ItemReference.Name("Bg"))),
+            ),
         "keys.select" to
             Spelling(
                 { it.keys.select(keys = JSONValue.Array(listOf(n(1), n(2))), timeBase = KeysCommands.SelectTimeBase.layer, extra = STRAY) },

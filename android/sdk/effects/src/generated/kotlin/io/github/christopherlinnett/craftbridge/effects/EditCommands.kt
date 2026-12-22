@@ -28,7 +28,7 @@ public class EditCommands internal constructor(
      */
     public suspend fun clear(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -51,7 +51,7 @@ public class EditCommands internal constructor(
      */
     public suspend fun copy(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -92,7 +92,7 @@ public class EditCommands internal constructor(
      */
     public suspend fun copyWithPropertyLinks(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -114,7 +114,7 @@ public class EditCommands internal constructor(
      */
     public suspend fun copyWithRelativePropertyLinks(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -137,7 +137,7 @@ public class EditCommands internal constructor(
      */
     public suspend fun cut(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -180,7 +180,7 @@ public class EditCommands internal constructor(
      */
     public suspend fun duplicate(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         merge: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -204,7 +204,7 @@ public class EditCommands internal constructor(
      */
     public suspend fun extractWorkArea(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -259,7 +259,7 @@ public class EditCommands internal constructor(
     public suspend fun label(
         vararg namedOnly: NamedArguments,
         label: JSONValue,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         keys: JSONValue? = null,
         target: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -286,7 +286,7 @@ public class EditCommands internal constructor(
      */
     public suspend fun liftWorkArea(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -538,7 +538,7 @@ public class EditCommands internal constructor(
      */
     public suspend fun splitLayer(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -587,7 +587,7 @@ public class EditCommands internal constructor(
          */
         public fun clearStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -609,7 +609,7 @@ public class EditCommands internal constructor(
          */
         public fun copyStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -650,7 +650,7 @@ public class EditCommands internal constructor(
          */
         public fun copyWithPropertyLinksStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -672,7 +672,7 @@ public class EditCommands internal constructor(
          */
         public fun copyWithRelativePropertyLinksStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -694,7 +694,7 @@ public class EditCommands internal constructor(
          */
         public fun cutStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -736,7 +736,7 @@ public class EditCommands internal constructor(
          */
         public fun duplicateStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             merge: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -760,7 +760,7 @@ public class EditCommands internal constructor(
          */
         public fun extractWorkAreaStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -813,7 +813,7 @@ public class EditCommands internal constructor(
         public fun labelStep(
             vararg namedOnly: NamedArguments,
             label: JSONValue,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             keys: JSONValue? = null,
             target: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
@@ -840,7 +840,7 @@ public class EditCommands internal constructor(
          */
         public fun liftWorkAreaStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1088,7 +1088,7 @@ public class EditCommands internal constructor(
          */
         public fun splitLayerStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(

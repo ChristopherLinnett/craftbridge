@@ -18,14 +18,16 @@
 //! The same registry is probed before the surface is built ([`build_and_probe`], [`crate::probe`]): in a
 //! child process of the codegen's own, each command is run on a confined headless session of two
 //! compositions to read whether it acts in the composition `comp` names, in the active one or in
-//! neither, and whether its steps fold under one `merge` key. The surface takes the verdicts: `comp` and
-//! `merge` each join the keys of the commands that read it where their `params` text does not name it
-//! ([`keys_of`]), and `ignoresComp` marks each command that acts in the active composition whatever
-//! `comp` names. The codegen reports the verdicts with the surface.
+//! neither, whether its steps fold under one `merge` key, and how it reads each key its `params` text
+//! names with no forms. The surface takes the verdicts: `comp` and `merge` each join the keys of the
+//! commands that read it where their `params` text does not name it ([`keys_of`]), a key read as a
+//! reference to a layer or a composition, or a list of them, is typed so, and `ignoresComp` marks each
+//! command that acts in the active composition whatever `comp` names. The codegen reports the verdicts
+//! with the surface.
 
 use crate::model::{Command, Key, Method, Surface, Tool};
-use crate::probe::{COMP, Finding, Fold, MERGE, Probe, Verdict};
-use crate::types::{KeyType, type_key};
+use crate::probe::{COMP, Finding, Fold, MERGE, Probe, Taken, Verdict};
+use crate::types::{KeyType, names_no_forms, type_key};
 use effectcraft_automation::confine::Confinement;
 use effectcraft_automation::tools;
 use effectcraft_engine::commands::{accepted_params, params_schema};
@@ -124,18 +126,17 @@ fn command_of(spec: &CommandSpec, finding: &Finding, confinement: &Confinement, 
     })
 }
 
-/// A command's keys: the ones its `params` text names ([`named_keys`]), then each of the two keys the
-/// engine accepts on every command that the probe found the command reads, where its text does not name
-/// it: `comp` where it acts in the composition `comp` names, and `merge` where its steps fold under one
-/// `merge` key, in the order the engine lists the two (`crates/engine/src/cmd/schema.rs`:101-119). A
-/// command the probe could not decide keeps the keys its text names. The probe's keys are optional and come
-/// last, so a call made before they were listed stays one the facade takes. `comp` is a reference, which the
-/// engine's composition resolver reads as an id or a name (`crates/engine/src/cmd/params.rs`:89-106), as
-/// the facade model's reference forms read a composition; `merge` is a string, all the engine reads it as
-/// (`:85-87`). A key the text names keeps the type its piece gives, since a type that moved would break
-/// a call written for the old one.
+/// A command's keys: the ones its `params` text names ([`named_keys`]), each a key its piece names no forms
+/// for typed as the probe read the command reading it ([`read_as`]), then each of the two keys the engine
+/// accepts on every command that the probe found the command reads, where its text does not name it:
+/// `comp` where it acts in the composition `comp` names, and `merge` where its steps fold under one `merge`
+/// key, in the order the engine lists the two (`crates/engine/src/cmd/schema.rs`:101-119). A command the
+/// probe could not decide keeps the keys its text names. The probe's keys are optional and come last, so a
+/// call made before they were listed stays one the facade takes. `comp` is a reference, which the engine's
+/// composition resolver reads as an id or a name (`crates/engine/src/cmd/params.rs`:89-106), as the facade
+/// model's reference forms read a composition; `merge` is a string, all the engine reads it as (`:85-87`).
 pub(crate) fn keys_of(spec: &CommandSpec, finding: &Finding) -> Vec<Key> {
-    let mut keys = named_keys(spec);
+    let mut keys: Vec<Key> = named_keys(spec).into_iter().map(|key| read_as(key, finding)).collect();
     let found = [
         (finding.verdict == Verdict::Named, COMP, KeyType::Ref, "the composition to act in, by id or name; the active composition when it is left out"),
         (finding.fold == Fold::Folds, MERGE, KeyType::Str, "a word to fold the step under: consecutive edits made under the same word are one undo step"),
@@ -146,6 +147,25 @@ pub(crate) fn keys_of(spec: &CommandSpec, finding: &Finding) -> Vec<Key> {
         }
     }
     keys
+}
+
+/// `key`, one its piece names no forms for, typed as `finding` says the command reads it: a reference where
+/// the probe read it as one, a list of references where it read a list, since the command then reads every
+/// form of an `ItemReference` as the facade model says a layer or a composition reads it. Any other key
+/// keeps the type its piece gives, which a key the piece types (`layer: id|name`, `time? (s)`) does
+/// whatever the probe read.
+fn read_as(key: Key, finding: &Finding) -> Key {
+    let list = match finding.key(&key.name) {
+        Some(Taken::Reference { list, .. }) if names_no_forms(&key.name, &key.doc) => *list,
+        _ => return key,
+    };
+    Key::typed(&key.name, key.required, if list { &KeyType::RefList } else { &KeyType::Ref }, &key.doc)
+}
+
+/// The keys a command's `params` text names with no forms in their pieces ([`names_no_forms`]), in its
+/// order: the ones the probe reads how the command takes.
+pub(crate) fn unformed_keys(spec: &CommandSpec) -> Vec<String> {
+    named_keys(spec).into_iter().filter(|key| names_no_forms(&key.name, &key.doc)).map(|key| key.name).collect()
 }
 
 /// The keys a command's `params` text names, in its order, which a typed method keeps for its parameters.
@@ -231,8 +251,10 @@ pub(crate) fn type_counts(surface: &Surface) -> BTreeMap<String, usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::probe::{Fold, Verdict};
+    use crate::facade::ItemKind;
+    use crate::probe::{Fold, KeyFinding, Verdict};
     use serde_json::json;
+    use std::collections::BTreeSet;
 
     fn surface() -> Surface {
         pinned().0.clone()
@@ -669,6 +691,63 @@ mod tests {
         }
         let marked: Vec<&str> = surface.commands.iter().filter(|command| command.ignores_comp).map(|command| command.id.as_str()).collect();
         assert_eq!(marked, ["c.active"]);
+    }
+
+    /// How the probe read a key becomes its type, on a registry of the test's own: a key its piece names no
+    /// forms for, read as a reference, is typed `ref`, and read as a list of them `refList`; one read
+    /// otherwise keeps `json`; and a key whose piece types it keeps that type whatever the probe read. The
+    /// keys the probe is asked of are exactly those whose piece names no forms.
+    #[test]
+    fn a_key_read_as_a_reference_is_typed_so_where_its_piece_names_no_forms() {
+        let spec = query("a.keys", "{layer?, layers?, comp? (a note), time?, item?: id|name, at? (s)}");
+        assert_eq!(unformed_keys(&spec), ["layer", "layers", "comp", "time"]);
+        let mut probe = Probe::undecided([spec.id]);
+        let reference = |list: bool| Taken::Reference { item: ItemKind::Layer, list };
+        let read = [
+            ("layer", reference(false)),
+            ("layers", reference(true)),
+            ("comp", Taken::Reference { item: ItemKind::Composition, list: false }),
+            ("time", Taken::Otherwise("a reason".to_string())),
+            ("item", reference(true)),
+            ("at", reference(false)),
+        ];
+        for finding in &mut probe.findings {
+            finding.keys = read.iter().map(|(name, taken)| KeyFinding { name: name.to_string(), taken: taken.clone() }).collect();
+        }
+        let surface = surface_of(TEST_PIN, "1.2.3", &[spec], &[], &probe).unwrap();
+        let keys: Vec<(&str, &str)> = command(&surface, "a.keys").keys.iter().map(|key| (key.name.as_str(), key.key_type.as_str())).collect();
+        assert_eq!(keys, [("layer", "ref"), ("layers", "refList"), ("comp", "ref"), ("time", "json"), ("item", "ref"), ("at", "number")]);
+    }
+
+    /// The surface diff names every signature the probe's reading of the keys changes: the pin's surface
+    /// against the one built with no key read, each verdict held, differs in exactly the keys the probe read
+    /// as references, each a change of its type from `json`, breaking where an app can call the command, and
+    /// in the same keys of each method that hands its call to such a command, and in nothing else.
+    #[test]
+    fn the_surface_diff_names_every_key_the_probe_reads_as_a_reference() {
+        let (surface, probe) = pinned();
+        let unread = build(TEST_PIN, &probe.keeping(|read, _| Finding { keys: Vec::new(), ..read })).unwrap();
+        let line = |subject: &str, from: &str, to: &str, breaking: bool| format!("Key Changed {subject} type {from} -> {to} {breaking}");
+        let named: BTreeSet<String> = crate::diff::compare(&unread, surface)
+            .into_iter()
+            .map(|change| format!("{:?} {:?} {} {} {}", change.kind, change.verb, change.subject, change.detail, change.breaking))
+            .collect();
+        let mut read = BTreeSet::new();
+        for (command, finding) in surface.commands.iter().zip(&probe.findings) {
+            for key in &finding.keys {
+                if let Taken::Reference { list, .. } = key.taken {
+                    read.insert(line(&format!("{}:{}", finding.id, key.name), "json", if list { "refList" } else { "ref" }, command.callable()));
+                }
+            }
+        }
+        let commands = read.len();
+        for (method, was) in surface.methods.iter().zip(&unread.methods) {
+            for (key, before) in method.keys.iter().zip(&was.keys).filter(|(key, before)| key.key_type != before.key_type) {
+                read.insert(line(&format!("{}:{}", method.name, key.name), &before.key_type, &key.key_type, true));
+            }
+        }
+        assert!(commands >= 4, "the probe reads {commands} keys as references at the pin");
+        assert_eq!(named, read);
     }
 
     #[test]

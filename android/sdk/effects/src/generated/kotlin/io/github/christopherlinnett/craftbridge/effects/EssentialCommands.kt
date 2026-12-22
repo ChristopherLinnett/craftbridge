@@ -30,7 +30,7 @@ public class EssentialCommands internal constructor(
      */
     public suspend fun addComment(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         text: JSONValue? = null,
         group: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -58,7 +58,7 @@ public class EssentialCommands internal constructor(
      */
     public suspend fun addGroup(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         name: JSONValue? = null,
         index: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -86,7 +86,7 @@ public class EssentialCommands internal constructor(
      */
     public suspend fun addMedia(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue,
+        layer: ItemReference,
         name: JSONValue? = null,
         group: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -116,7 +116,7 @@ public class EssentialCommands internal constructor(
      */
     public suspend fun addMirror(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         control: JSONValue,
         name: JSONValue? = null,
         group: JSONValue? = null,
@@ -156,8 +156,8 @@ public class EssentialCommands internal constructor(
      */
     public suspend fun addProperty(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
-        layer: JSONValue? = null,
+        comp: ItemReference? = null,
+        layer: ItemReference? = null,
         path: JSONValue? = null,
         prop: JSONValue? = null,
         name: JSONValue? = null,
@@ -197,7 +197,7 @@ public class EssentialCommands internal constructor(
      */
     public suspend fun canAdd(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue,
+        layer: ItemReference,
         path: JSONValue? = null,
         prop: JSONValue? = null,
         `as`: JSONValue? = null,
@@ -310,7 +310,7 @@ public class EssentialCommands internal constructor(
      */
     public suspend fun linkProperty(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         control: JSONValue,
         layer: JSONValue? = null,
         path: JSONValue? = null,
@@ -341,7 +341,7 @@ public class EssentialCommands internal constructor(
      */
     public suspend fun list(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         supported: Boolean? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -368,7 +368,7 @@ public class EssentialCommands internal constructor(
      */
     public suspend fun move(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         control: JSONValue,
         group: JSONValue? = null,
         index: JSONValue? = null,
@@ -425,7 +425,7 @@ public class EssentialCommands internal constructor(
      */
     public suspend fun remove(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         control: JSONValue,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -451,7 +451,7 @@ public class EssentialCommands internal constructor(
      */
     public suspend fun rename(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         control: JSONValue,
         name: JSONValue,
         extra: Map<String, JSONValue>? = null,
@@ -540,7 +540,7 @@ public class EssentialCommands internal constructor(
      */
     public suspend fun setName(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         name: JSONValue,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -564,7 +564,7 @@ public class EssentialCommands internal constructor(
      */
     public suspend fun setPrimary(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue,
+        comp: ItemReference,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -634,7 +634,7 @@ public class EssentialCommands internal constructor(
      */
     public suspend fun unlinkProperty(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         control: JSONValue,
         layer: JSONValue? = null,
         path: JSONValue? = null,
@@ -667,7 +667,7 @@ public class EssentialCommands internal constructor(
          */
         public fun addCommentStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             text: JSONValue? = null,
             group: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
@@ -694,7 +694,7 @@ public class EssentialCommands internal constructor(
          */
         public fun addGroupStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             name: JSONValue? = null,
             index: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
@@ -722,7 +722,7 @@ public class EssentialCommands internal constructor(
          */
         public fun addMediaStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue,
+            layer: ItemReference,
             name: JSONValue? = null,
             group: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
@@ -752,7 +752,7 @@ public class EssentialCommands internal constructor(
          */
         public fun addMirrorStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             control: JSONValue,
             name: JSONValue? = null,
             group: JSONValue? = null,
@@ -792,8 +792,8 @@ public class EssentialCommands internal constructor(
          */
         public fun addPropertyStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
-            layer: JSONValue? = null,
+            comp: ItemReference? = null,
+            layer: ItemReference? = null,
             path: JSONValue? = null,
             prop: JSONValue? = null,
             name: JSONValue? = null,
@@ -833,7 +833,7 @@ public class EssentialCommands internal constructor(
          */
         public fun canAddStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue,
+            layer: ItemReference,
             path: JSONValue? = null,
             prop: JSONValue? = null,
             `as`: JSONValue? = null,
@@ -946,7 +946,7 @@ public class EssentialCommands internal constructor(
          */
         public fun linkPropertyStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             control: JSONValue,
             layer: JSONValue? = null,
             path: JSONValue? = null,
@@ -977,7 +977,7 @@ public class EssentialCommands internal constructor(
          */
         public fun listStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             supported: Boolean? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -1004,7 +1004,7 @@ public class EssentialCommands internal constructor(
          */
         public fun moveStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             control: JSONValue,
             group: JSONValue? = null,
             index: JSONValue? = null,
@@ -1061,7 +1061,7 @@ public class EssentialCommands internal constructor(
          */
         public fun removeStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             control: JSONValue,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -1087,7 +1087,7 @@ public class EssentialCommands internal constructor(
          */
         public fun renameStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             control: JSONValue,
             name: JSONValue,
             extra: Map<String, JSONValue>? = null,
@@ -1175,7 +1175,7 @@ public class EssentialCommands internal constructor(
          */
         public fun setNameStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             name: JSONValue,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -1199,7 +1199,7 @@ public class EssentialCommands internal constructor(
          */
         public fun setPrimaryStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue,
+            comp: ItemReference,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1269,7 +1269,7 @@ public class EssentialCommands internal constructor(
          */
         public fun unlinkPropertyStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             control: JSONValue,
             layer: JSONValue? = null,
             path: JSONValue? = null,

@@ -104,7 +104,7 @@ public class ScopesCommands internal constructor(
      */
     public suspend fun analyze(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         time: JSONValue? = null,
         frame: JSONValue? = null,
         scope: AnalyzeScope? = null,
@@ -151,7 +151,7 @@ public class ScopesCommands internal constructor(
          */
         public fun analyzeStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             time: JSONValue? = null,
             frame: JSONValue? = null,
             scope: AnalyzeScope? = null,

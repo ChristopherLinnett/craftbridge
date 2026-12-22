@@ -52,7 +52,7 @@ extension EffectsEngine.ObjectMatteCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func apply(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         point: Vec2,
         box: JSONValue? = nil,
@@ -94,7 +94,7 @@ extension EffectsEngine.ObjectMatteCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func applyStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         point: Vec2,
         box: JSONValue? = nil,
@@ -132,7 +132,7 @@ extension EffectsEngine.ObjectMatteCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func freeze(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         wait: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -159,7 +159,7 @@ extension EffectsEngine.ObjectMatteCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func freezeStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         wait: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -188,7 +188,7 @@ extension EffectsEngine.ObjectMatteCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func propagate(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         direction: PropagateDirection? = nil,
         wait: JSONValue? = nil,
@@ -218,7 +218,7 @@ extension EffectsEngine.ObjectMatteCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func propagateStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         direction: PropagateDirection? = nil,
         wait: JSONValue? = nil,
@@ -296,7 +296,7 @@ extension EffectsEngine.ObjectMatteCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func unfreeze(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -320,7 +320,7 @@ extension EffectsEngine.ObjectMatteCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func unfreezeStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {

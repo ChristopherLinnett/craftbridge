@@ -6,6 +6,7 @@ package io.github.christopherlinnett.craftbridge.effects
 import io.github.christopherlinnett.craftbridge.core.JSONRepresentable
 import io.github.christopherlinnett.craftbridge.core.JSONValue
 import io.github.christopherlinnett.craftbridge.core.NamedArguments
+import io.github.christopherlinnett.craftbridge.core.jsonValue
 
 /** The `layer.mask` commands. */
 public val LayerCommands.mask: LayerMaskCommands
@@ -166,7 +167,7 @@ public class LayerMaskCommands internal constructor(
      */
     public suspend fun featherFalloff(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         mask: JSONValue? = null,
         mode: FeatherFalloffMode,
         extra: Map<String, JSONValue>? = null,
@@ -216,7 +217,7 @@ public class LayerMaskCommands internal constructor(
      */
     public suspend fun invert(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         mask: JSONValue? = null,
         value: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -244,7 +245,7 @@ public class LayerMaskCommands internal constructor(
      */
     public suspend fun lock(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         mask: JSONValue? = null,
         value: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -271,7 +272,7 @@ public class LayerMaskCommands internal constructor(
      */
     public suspend fun lockOthers(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         mask: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -297,7 +298,7 @@ public class LayerMaskCommands internal constructor(
      */
     public suspend fun mode(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         mask: JSONValue? = null,
         mode: ModeMode,
         extra: Map<String, JSONValue>? = null,
@@ -325,7 +326,7 @@ public class LayerMaskCommands internal constructor(
      */
     public suspend fun motionBlur(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         mask: JSONValue? = null,
         mode: MotionBlurMode,
         extra: Map<String, JSONValue>? = null,
@@ -352,7 +353,7 @@ public class LayerMaskCommands internal constructor(
      */
     public suspend fun remove(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         mask: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -376,7 +377,7 @@ public class LayerMaskCommands internal constructor(
      */
     public suspend fun removeAll(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -399,7 +400,7 @@ public class LayerMaskCommands internal constructor(
      */
     public suspend fun reset(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         mask: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -423,7 +424,7 @@ public class LayerMaskCommands internal constructor(
      */
     public suspend fun selectNext(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -445,7 +446,7 @@ public class LayerMaskCommands internal constructor(
      */
     public suspend fun selectPrevious(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -529,7 +530,7 @@ public class LayerMaskCommands internal constructor(
      */
     public suspend fun unlockAll(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -554,7 +555,7 @@ public class LayerMaskCommands internal constructor(
          */
         public fun featherFalloffStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             mask: JSONValue? = null,
             mode: FeatherFalloffMode,
             extra: Map<String, JSONValue>? = null,
@@ -603,7 +604,7 @@ public class LayerMaskCommands internal constructor(
          */
         public fun invertStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             mask: JSONValue? = null,
             value: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
@@ -630,7 +631,7 @@ public class LayerMaskCommands internal constructor(
          */
         public fun lockStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             mask: JSONValue? = null,
             value: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
@@ -657,7 +658,7 @@ public class LayerMaskCommands internal constructor(
          */
         public fun lockOthersStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             mask: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -682,7 +683,7 @@ public class LayerMaskCommands internal constructor(
          */
         public fun modeStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             mask: JSONValue? = null,
             mode: ModeMode,
             extra: Map<String, JSONValue>? = null,
@@ -710,7 +711,7 @@ public class LayerMaskCommands internal constructor(
          */
         public fun motionBlurStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             mask: JSONValue? = null,
             mode: MotionBlurMode,
             extra: Map<String, JSONValue>? = null,
@@ -737,7 +738,7 @@ public class LayerMaskCommands internal constructor(
          */
         public fun removeStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             mask: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -761,7 +762,7 @@ public class LayerMaskCommands internal constructor(
          */
         public fun removeAllStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -784,7 +785,7 @@ public class LayerMaskCommands internal constructor(
          */
         public fun resetStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             mask: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -808,7 +809,7 @@ public class LayerMaskCommands internal constructor(
          */
         public fun selectNextStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -830,7 +831,7 @@ public class LayerMaskCommands internal constructor(
          */
         public fun selectPreviousStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -914,7 +915,7 @@ public class LayerMaskCommands internal constructor(
          */
         public fun unlockAllStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(

@@ -294,7 +294,7 @@ public class PaintCommands internal constructor(
      */
     public suspend fun removeStroke(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         stroke: ItemReference,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -374,7 +374,7 @@ public class PaintCommands internal constructor(
      */
     public suspend fun stroke(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         kind: StrokeKind? = null,
         points: JSONValue,
         time: JSONValue? = null,
@@ -608,7 +608,7 @@ public class PaintCommands internal constructor(
          */
         public fun removeStrokeStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             stroke: ItemReference,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -688,7 +688,7 @@ public class PaintCommands internal constructor(
          */
         public fun strokeStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             kind: StrokeKind? = null,
             points: JSONValue,
             time: JSONValue? = null,

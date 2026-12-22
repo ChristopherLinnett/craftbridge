@@ -66,7 +66,7 @@ extension EffectsEngine.ShapeStrokeCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func taper(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         prop: JSONValue? = nil,
         units: TaperUnits? = nil,
         startLength: JSONValue? = nil,
@@ -111,7 +111,7 @@ extension EffectsEngine.ShapeStrokeCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func taperStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         prop: JSONValue? = nil,
         units: TaperUnits? = nil,
         startLength: JSONValue? = nil,
@@ -155,7 +155,7 @@ extension EffectsEngine.ShapeStrokeCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func wave(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         prop: JSONValue? = nil,
         amount: Double? = nil,
         units: WaveUnits? = nil,
@@ -194,7 +194,7 @@ extension EffectsEngine.ShapeStrokeCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func waveStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         prop: JSONValue? = nil,
         amount: Double? = nil,
         units: WaveUnits? = nil,

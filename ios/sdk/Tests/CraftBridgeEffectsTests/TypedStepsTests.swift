@@ -84,8 +84,8 @@ private let spellings: [String: Spelling] = [
         { try await $0.renderQueue.setRender(item: 1, render: true) },
         EffectsEngine.RenderQueueCommands.setRenderStep(item: 1, render: true)
     ),
-    // The two the issue names beside `comp.open`, with an enum key and an untyped one.
-    "edit.splitLayer": ({ try await $0.edit.splitLayer(layers: "Bg") }, Edit.splitLayerStep(layers: "Bg")),
+    // The two the issue names beside `comp.open`, with an enum key and with a list of references.
+    "edit.splitLayer": ({ try await $0.edit.splitLayer(layers: ["Bg"]) }, Edit.splitLayerStep(layers: ["Bg"])),
     "keys.select": (
         { try await $0.keys.select(keys: [1, 2], timeBase: .layer, extra: ["stray": 1]) },
         EffectsEngine.KeysCommands.selectStep(keys: [1, 2], timeBase: .layer, extra: ["stray": 1])

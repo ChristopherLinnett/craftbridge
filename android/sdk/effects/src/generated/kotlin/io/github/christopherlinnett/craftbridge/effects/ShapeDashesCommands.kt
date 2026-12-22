@@ -28,7 +28,7 @@ public class ShapeDashesCommands internal constructor(
      */
     public suspend fun add(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         prop: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -53,7 +53,7 @@ public class ShapeDashesCommands internal constructor(
      */
     public suspend fun remove(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         prop: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -79,7 +79,7 @@ public class ShapeDashesCommands internal constructor(
          */
         public fun addStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             prop: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -104,7 +104,7 @@ public class ShapeDashesCommands internal constructor(
          */
         public fun removeStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             prop: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =

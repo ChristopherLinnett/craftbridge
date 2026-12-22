@@ -357,7 +357,7 @@ impl ModelCase {
 mod tests {
     use super::*;
     use crate::model::{Command, Key, Method, Tool};
-    use crate::probe::{Probe, Verdict};
+    use crate::probe::{Finding, Probe, Verdict};
     use serde_json::{Value, json};
     use std::collections::BTreeSet;
 
@@ -987,16 +987,20 @@ mod tests {
         (command, method.unwrap_or_else(|| panic!("no method `{id}`")))
     }
 
+    /// The type of the key `name` of the command `id` in a surface, and of its method's parameter in a model.
+    fn key_types<'a>(surface: &'a Surface, model: &'a FacadeModel, id: &str, name: &str) -> (Option<&'a str>, Option<&'a str>) {
+        let (command, method) = command_and_method(surface, model, id);
+        let key = command.keys.iter().find(|key| key.name == name).map(|key| key.key_type.as_str());
+        (key, method.params.iter().find(|param| param.key == name).map(|param| param.key_type.as_str()))
+    }
+
     /// `layer.timing` and `prop.get` act in the composition `comp` names, which their `params` texts do not
     /// name, so both models list `comp` for each as a reference.
     #[test]
     fn the_commands_that_act_in_the_composition_comp_names_list_it_as_a_reference_in_both_models() {
         for (surface, model) in both_models() {
             for id in ["layer.timing", "prop.get"] {
-                let (command, method) = command_and_method(&surface, &model, id);
-                let key = command.keys.iter().find(|key| key.name == "comp").map(|key| key.key_type.as_str());
-                let param = method.params.iter().find(|param| param.key == "comp").map(|param| param.key_type.as_str());
-                assert_eq!((key, param), (Some("ref"), Some("ref")), "`comp` of `{id}` in the surface and in the facade model");
+                assert_eq!(key_types(&surface, &model, id, "comp"), (Some("ref"), Some("ref")), "`comp` of `{id}` in the surface and in the facade model");
             }
         }
     }
@@ -1009,18 +1013,26 @@ mod tests {
         }
     }
 
+    /// The pin's probe with every command undecided where it acts and whether it folds, each key read as
+    /// the probe read it: a surface built from it lists the keys each `params` text names, typed as the probe
+    /// read them, and nothing the verdicts add.
+    fn verdicts_undecided(probe: &Probe) -> Probe {
+        probe.keeping(|read, unread| Finding { keys: read.keys, ..unread })
+    }
+
     /// `edit.splitLayer` selects its result in the active composition whichever composition `comp` names,
     /// so the probe reads it undecided at the pin, and an undecided command keeps the keys its `params`
     /// text names: what both models hold of it is what a build with every command undecided holds, no
-    /// `comp` among its keys and no mark. At a pin where the split selects the result in the composition it
-    /// acts in, the probe reads it named and `comp` joins its keys with no change here.
+    /// `comp` among its keys and no mark, its `layers` typed as the probe read the command reading it. At a
+    /// pin where the split selects the result in the composition it acts in, the probe reads it named and
+    /// `comp` joins its keys with no change here.
     #[test]
     fn a_command_undecided_at_the_pin_keeps_just_the_keys_its_text_names_in_both_models() {
         const UNDECIDED: &str = "edit.splitLayer";
         let (_, probe) = crate::surface::pinned();
         let finding = probe.findings.iter().find(|finding| finding.id == UNDECIDED).unwrap();
         assert!(matches!(finding.verdict, Verdict::Undecided(_)), "the probe reads `{UNDECIDED}` undecided, not {:?}", finding.verdict);
-        let undecided = crate::surface::build(crate::surface::TEST_PIN, &Probe::undecided(probe.findings.iter().map(|finding| finding.id.as_str()))).unwrap();
+        let undecided = crate::surface::build(crate::surface::TEST_PIN, &verdicts_undecided(probe)).unwrap();
         let text = undecided.commands.iter().find(|command| command.id == UNDECIDED).unwrap();
         for (surface, model) in both_models() {
             let (command, method) = command_and_method(&surface, &model, UNDECIDED);
@@ -1030,6 +1042,35 @@ mod tests {
                 "`{UNDECIDED}`'s method holds no mark and no `comp` parameter"
             );
         }
+    }
+
+    /// The keys the issue names, each of which its `params` text names with no forms, are read by the probe
+    /// as the engine resolves them, a layer or a list of layers through its layer resolver and a composition
+    /// through its composition resolver, and typed so in both models: a reference, or a list of references.
+    #[test]
+    fn the_keys_the_engine_resolves_as_references_are_typed_so_in_both_models() {
+        let read =
+            [("layer.tree", "layer", "ref"), ("layer.tree", "comp", "ref"), ("edit.splitLayer", "layers", "refList"), ("layer.timing", "layers", "refList")];
+        for (surface, model) in both_models() {
+            for (id, name, typed) in read {
+                assert_eq!(key_types(&surface, &model, id, name), (Some(typed), Some(typed)), "`{name}` of `{id}` in the surface and in the facade model");
+            }
+        }
+    }
+
+    /// `comp.vr.setView` reads `comp` as an environment's composition, by its id alone, and the probe's
+    /// session holds no environment, so every send fails alike: the key stays JSON in both models, and the
+    /// report names it with that reason.
+    #[test]
+    fn a_key_the_probe_reads_otherwise_stays_json_in_both_models_and_the_report_names_it() {
+        const ID_ONLY: &str = "comp.vr.setView";
+        for (surface, model) in both_models() {
+            let types = key_types(&surface, &model, ID_ONLY, "comp");
+            assert_eq!(types, (Some("json"), Some("json")), "`comp` of `{ID_ONLY}` in the surface and in the facade model");
+        }
+        let report = crate::surface::pinned().1.report();
+        let named = format!("  {ID_ONLY} `comp`: it fails alike whatever the key names: ");
+        assert!(report.lines().any(|line| line.starts_with(&named)), "the report names `{ID_ONLY}`'s `comp` with its reason:\n{report}");
     }
 
     /// `keys.select` refuses a `comp` naming a composition that is not the active one, so it neither accepts
@@ -1056,14 +1097,15 @@ mod tests {
 
     /// The probe's verdicts only add to both models. The pin's surface and model are built with them and
     /// with every command undecided, which lists the keys each `params` text names and marks nothing, as
-    /// both models did before they took the verdicts; with the first's added keys and marks taken out, the
-    /// two are equal, so every key, parameter and field the second holds stands in the first unchanged and
-    /// in its place, the text's `merge` keys among them. What was taken out is `comp` and `merge` keys after
-    /// the text's and `ignoresComp` marks set, each somewhere at the pin, or this test weighs nothing.
+    /// both models did before they took the verdicts, each key typed as the probe read it in both; with the
+    /// first's added keys and marks taken out, the two are equal, so every key, parameter and field the
+    /// second holds stands in the first unchanged and in its place, the text's `merge` keys among them. What
+    /// was taken out is `comp` and `merge` keys after the text's and `ignoresComp` marks set, each somewhere
+    /// at the pin, or this test weighs nothing.
     #[test]
     fn the_probes_verdicts_only_add_keys_and_marks_to_both_models() {
         let (surface, probe) = crate::surface::pinned();
-        let undecided = crate::surface::build(crate::surface::TEST_PIN, &Probe::undecided(probe.findings.iter().map(|finding| finding.id.as_str()))).unwrap();
+        let undecided = crate::surface::build(crate::surface::TEST_PIN, &verdicts_undecided(probe)).unwrap();
         assert!(undecided.commands.iter().any(|command| command.keys.iter().any(|key| key.name == "merge")), "no `params` text names `merge`");
         let every = BTreeSet::from(["comp", "ignoresComp", "merge"].map(String::from));
         let mut stripped = surface.clone();

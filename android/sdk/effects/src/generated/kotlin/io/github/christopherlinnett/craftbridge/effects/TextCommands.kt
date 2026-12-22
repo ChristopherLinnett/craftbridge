@@ -6,6 +6,7 @@ package io.github.christopherlinnett.craftbridge.effects
 import io.github.christopherlinnett.craftbridge.core.JSONRepresentable
 import io.github.christopherlinnett.craftbridge.core.JSONValue
 import io.github.christopherlinnett.craftbridge.core.NamedArguments
+import io.github.christopherlinnett.craftbridge.core.jsonValue
 
 /** The `text` commands. */
 public val EffectsEngine.text: TextCommands
@@ -133,7 +134,7 @@ public class TextCommands internal constructor(
      */
     public suspend fun addSelector(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         animator: ItemReference? = null,
         kind: AddSelectorKind,
         extra: Map<String, JSONValue>? = null,
@@ -162,7 +163,7 @@ public class TextCommands internal constructor(
      */
     public suspend fun animatorFontAxes(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         axis: JSONValue? = null,
         animator: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
@@ -211,7 +212,7 @@ public class TextCommands internal constructor(
      */
     public suspend fun delete(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         direction: DeleteDirection? = null,
         word: JSONValue? = null,
         range: JSONValue? = null,
@@ -246,7 +247,7 @@ public class TextCommands internal constructor(
      */
     public suspend fun deleteSurrounding(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         before: JSONValue? = null,
         after: JSONValue? = null,
         bytes: JSONValue? = null,
@@ -279,7 +280,7 @@ public class TextCommands internal constructor(
      */
     public suspend fun edit(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         select: JSONValue? = null,
         caret: JSONValue? = null,
         created: JSONValue? = null,
@@ -329,7 +330,7 @@ public class TextCommands internal constructor(
      */
     public suspend fun fontFeatures(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         font: JSONValue? = null,
         style: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -388,7 +389,7 @@ public class TextCommands internal constructor(
      */
     public suspend fun insert(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         text: JSONValue,
         range: JSONValue? = null,
         merge: JSONValue? = null,
@@ -461,7 +462,7 @@ public class TextCommands internal constructor(
      */
     public suspend fun removeAllAnimators(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -485,7 +486,7 @@ public class TextCommands internal constructor(
      */
     public suspend fun setSelection(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         start: JSONValue,
         end: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -515,7 +516,7 @@ public class TextCommands internal constructor(
          */
         public fun addSelectorStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             animator: ItemReference? = null,
             kind: AddSelectorKind,
             extra: Map<String, JSONValue>? = null,
@@ -544,7 +545,7 @@ public class TextCommands internal constructor(
          */
         public fun animatorFontAxesStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             axis: JSONValue? = null,
             animator: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
@@ -593,7 +594,7 @@ public class TextCommands internal constructor(
          */
         public fun deleteStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             direction: DeleteDirection? = null,
             word: JSONValue? = null,
             range: JSONValue? = null,
@@ -628,7 +629,7 @@ public class TextCommands internal constructor(
          */
         public fun deleteSurroundingStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             before: JSONValue? = null,
             after: JSONValue? = null,
             bytes: JSONValue? = null,
@@ -660,7 +661,7 @@ public class TextCommands internal constructor(
          */
         public fun editStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             select: JSONValue? = null,
             caret: JSONValue? = null,
             created: JSONValue? = null,
@@ -710,7 +711,7 @@ public class TextCommands internal constructor(
          */
         public fun fontFeaturesStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             font: JSONValue? = null,
             style: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
@@ -768,7 +769,7 @@ public class TextCommands internal constructor(
          */
         public fun insertStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             text: JSONValue,
             range: JSONValue? = null,
             merge: JSONValue? = null,
@@ -841,7 +842,7 @@ public class TextCommands internal constructor(
          */
         public fun removeAllAnimatorsStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -865,7 +866,7 @@ public class TextCommands internal constructor(
          */
         public fun setSelectionStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             start: JSONValue,
             end: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,

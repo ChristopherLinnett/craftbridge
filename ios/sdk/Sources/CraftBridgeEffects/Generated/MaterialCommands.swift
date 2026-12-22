@@ -62,7 +62,7 @@ extension EffectsEngine.MaterialCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func duplicateAssign(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -83,7 +83,7 @@ extension EffectsEngine.MaterialCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func duplicateAssignStep(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -106,7 +106,7 @@ extension EffectsEngine.MaterialCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func reset(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -130,7 +130,7 @@ extension EffectsEngine.MaterialCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func resetStep(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -154,7 +154,7 @@ extension EffectsEngine.MaterialCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func revealSource(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -175,7 +175,7 @@ extension EffectsEngine.MaterialCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func revealSourceStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -212,7 +212,7 @@ extension EffectsEngine.MaterialCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func set(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         time: JSONValue? = nil,
         castsShadows: SetCastsShadows? = nil,
         acceptsShadows: SetAcceptsShadows? = nil,
@@ -278,7 +278,7 @@ extension EffectsEngine.MaterialCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setStep(
-        layers: JSONValue? = nil,
+        layers: [ItemReference]? = nil,
         time: JSONValue? = nil,
         castsShadows: SetCastsShadows? = nil,
         acceptsShadows: SetAcceptsShadows? = nil,

@@ -6,6 +6,7 @@ package io.github.christopherlinnett.craftbridge.effects
 import io.github.christopherlinnett.craftbridge.core.JSONRepresentable
 import io.github.christopherlinnett.craftbridge.core.JSONValue
 import io.github.christopherlinnett.craftbridge.core.NamedArguments
+import io.github.christopherlinnett.craftbridge.core.jsonValue
 
 /** The `material` commands. */
 public val EffectsEngine.material: MaterialCommands
@@ -80,7 +81,7 @@ public class MaterialCommands internal constructor(
      */
     public suspend fun duplicateAssign(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -103,7 +104,7 @@ public class MaterialCommands internal constructor(
      */
     public suspend fun reset(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -127,7 +128,7 @@ public class MaterialCommands internal constructor(
      */
     public suspend fun revealSource(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -167,7 +168,7 @@ public class MaterialCommands internal constructor(
      */
     public suspend fun set(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         time: JSONValue? = null,
         castsShadows: SetCastsShadows? = null,
         acceptsShadows: SetAcceptsShadows? = null,
@@ -220,7 +221,7 @@ public class MaterialCommands internal constructor(
          */
         public fun duplicateAssignStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -243,7 +244,7 @@ public class MaterialCommands internal constructor(
          */
         public fun resetStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -267,7 +268,7 @@ public class MaterialCommands internal constructor(
          */
         public fun revealSourceStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -307,7 +308,7 @@ public class MaterialCommands internal constructor(
          */
         public fun setStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             time: JSONValue? = null,
             castsShadows: SetCastsShadows? = null,
             acceptsShadows: SetAcceptsShadows? = null,

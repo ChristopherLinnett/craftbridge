@@ -223,8 +223,8 @@ extension EffectsEngine.FootageCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func overlayEdit(
-        item: JSONValue? = nil,
-        comp: JSONValue? = nil,
+        item: ItemReference? = nil,
+        comp: ItemReference? = nil,
         `in` inValue: Double? = nil,
         out: Double? = nil,
         at: JSONValue? = nil,
@@ -256,8 +256,8 @@ extension EffectsEngine.FootageCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func overlayEditStep(
-        item: JSONValue? = nil,
-        comp: JSONValue? = nil,
+        item: ItemReference? = nil,
+        comp: ItemReference? = nil,
         `in` inValue: Double? = nil,
         out: Double? = nil,
         at: JSONValue? = nil,
@@ -372,8 +372,8 @@ extension EffectsEngine.FootageCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func rippleInsertEdit(
-        item: JSONValue? = nil,
-        comp: JSONValue? = nil,
+        item: ItemReference? = nil,
+        comp: ItemReference? = nil,
         `in` inValue: Double? = nil,
         out: Double? = nil,
         at: JSONValue? = nil,
@@ -405,8 +405,8 @@ extension EffectsEngine.FootageCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func rippleInsertEditStep(
-        item: JSONValue? = nil,
-        comp: JSONValue? = nil,
+        item: ItemReference? = nil,
+        comp: ItemReference? = nil,
         `in` inValue: Double? = nil,
         out: Double? = nil,
         at: JSONValue? = nil,

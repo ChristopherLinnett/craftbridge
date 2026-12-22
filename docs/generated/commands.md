@@ -6,7 +6,7 @@ Every command of the EffectCraft engine at the pinned revision — 769 of them �
 
 The Swift and Kotlin facades are generated from the same surface, so each command below is what the facade method of the same name sends. The line after a command's title is the engine's own description of what it takes. A key is required when a call that leaves it out is refused before the command runs; `enum` types list the words they accept after a colon. A command marked *refused* or *withheld* is one no app can call: the confined engine, or the plugin's own door before it, answers every call of it with that refusal, so no facade method sends it.
 
-A command's keys are the ones its parameter line names, then `comp` where the codegen's probe, which runs each command on a confined session of two compositions, found that the command acts in the composition `comp` names, and `merge` where it found that the command's steps fold under one `merge` key, each where the line does not name it already: the engine accepts both keys on every command and leaves it to the command to read them. A command marked *acts in the active composition* acts there whatever `comp` names.
+A command's keys are the ones its parameter line names, then `comp` where the codegen's probe, which runs each command on a confined session of two compositions, found that the command acts in the composition `comp` names, and `merge` where it found that the command's steps fold under one `merge` key, each where the line does not name it already: the engine accepts both keys on every command and leaves it to the command to read them. A key the line names with nothing of its type is a `ref`, or a `refList`, where the probe found that the command reads it as a reference to a layer or a composition, or a list of them: every form of a reference naming one item reads alike, and a name no item has reads otherwise. A command marked *acts in the active composition* acts there whatever `comp` names.
 
 ## anim
 
@@ -189,7 +189,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `effect` | `ref` | no | effect?: uid\|name\|index |
 | `wait` | `json` | no | wait?: block until done |
 
@@ -205,7 +205,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `effect` | `json` | no | effect? |
 
 ### `camera.createFromSolve` — Create from Camera Solve
@@ -218,7 +218,7 @@ Takes no keys.
 | `points` | `json` | no | points?: [id] (default: selected) |
 | `target` | `json` | no | target?: {center, normal, size?} (comp world) |
 | `multiple` | `json` | no | multiple? |
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `effect` | `json` | no | effect? |
 
 ### `camera.deletePoints` — Delete Selected Points
@@ -228,7 +228,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `points` | `json` | no | points?: [id] (default: selected) |
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `effect` | `json` | no | effect? |
 | `wait` | `json` | no | wait? |
 
@@ -266,7 +266,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `layers` | `json` | no | layers?: 3D model layers (default selected) |
 
 ### `camera.fromView` — Create Camera from 3D View
@@ -275,7 +275,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `camera.linkFocusToLayer` — Link Focus Distance to Layer
 
@@ -283,8 +283,8 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
-| `camera` | `json` | no | camera? |
+| `comp` | `ref` | no | comp? |
+| `camera` | `ref` | no | camera? |
 | `layer` | `json` | no | layer? |
 
 ### `camera.linkFocusToPoi` — Link Focus Distance to Point of Interest
@@ -293,7 +293,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `camera` | `json` | no | camera? |
 
 ### `camera.orbit` — Orbit Camera
@@ -318,7 +318,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `layer` | `json` | no | layer?: camera (default selected/active) |
 
 ### `camera.pan` — Pan Camera
@@ -341,7 +341,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `effect` | `json` | no | effect? |
 | `time` | `json` | no | time?: comp seconds |
 
@@ -361,8 +361,8 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
-| `camera` | `json` | no | camera? |
+| `comp` | `ref` | no | comp? |
+| `camera` | `ref` | no | camera? |
 | `layer` | `json` | no | layer? |
 
 ### `camera.setGroundPlane` — Set Ground Plane and Origin
@@ -372,7 +372,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `points` | `json` | no | points?: [id] (default: selected) |
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `effect` | `json` | no | effect? |
 
 ### `camera.solveStatus` — 3D Camera Tracker Status
@@ -390,7 +390,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `configuration` | `enum`: stereoPair, centerRight, centerLeft | no | configuration?: stereoPair\|centerRight\|centerLeft |
 | `sceneDepth` | `json` | no | sceneDepth? (% of comp width, default 3) |
 | `convergence` | `bool` | no | convergence?: bool |
@@ -432,7 +432,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `comp.addMarker` — Add Marker
 
@@ -450,7 +450,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `comp.copyFrame` — Copy Frame to Clipboard
 
@@ -458,7 +458,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `time` | `json` | no | time? |
 | `scale` | `json` | no | scale? |
 
@@ -468,7 +468,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `comp.cropToRegionOfInterest` — Crop Comp to Region of Interest
@@ -477,7 +477,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `comp.deleteAllMarkers` — Delete All Markers
 
@@ -485,7 +485,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `comp.deletePreset` — Delete Composition Preset
 
@@ -507,7 +507,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `comp.miniFlowchart` — Composition Mini-Flowchart
 
@@ -556,7 +556,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `comp.presets` — Composition Presets
 
@@ -588,7 +588,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `comp.saveFrameAs` — File...
 
@@ -642,7 +642,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `factor` | `json` | no | factor? (2 = twice the size) \| width? \| height? (the other side keeps the aspect ratio) |
 | `width` | `json` | no | factor? (2 = twice the size) \| width? \| height? (the other side keeps the aspect ratio) |
 | `height` | `json` | no | factor? (2 = twice the size) \| width? \| height? (the other side keeps the aspect ratio) |
@@ -671,7 +671,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `name` | `json` | no | name? |
 | `width` | `json` | no | width? |
 | `height` | `json` | no | height? |
@@ -696,7 +696,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `comp.vr.createEnvironment` — Create VR Environment...
 
@@ -704,7 +704,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `size` | `json` | no | size?: face pixels (1024) |
 | `position` | `vec3` | no | position?: [x,y,z] |
 
@@ -720,7 +720,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `faceSize` | `json` | no | faceSize? |
 
 ### `comp.vr.setView` — VR View Orientation
@@ -751,8 +751,8 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
-| `layers` | `json` | no | layers? (default the selected layers; the whole composition with none) |
+| `comp` | `ref` | no | comp? |
+| `layers` | `refList` | no | layers? (default the selected layers; the whole composition with none) |
 
 ## contentFill
 
@@ -766,12 +766,12 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `method` | `enum`: object, surface, edgeBlend | no | method?: object\|surface\|edgeBlend |
 | `range` | `enum`: workArea, entire | no | range?: workArea\|entire |
 | `alphaExpansion` | `number` | no | alphaExpansion? (px) |
 | `lightingCorrection` | `enum`: none, subtle, moderate, strong | no | lightingCorrection?: none\|subtle\|moderate\|strong |
-| `referenceLayer` | `json` | no | referenceLayer? |
+| `referenceLayer` | `ref` | no | referenceLayer? |
 | `referenceTime` | `number` | no | referenceTime? (s) |
 | `outputDir` | `json` | no | outputDir? |
 | `wait` | `bool` | no | wait?: bool |
@@ -799,7 +799,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 
 ### `edit.copy` — Copy
 
@@ -807,7 +807,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 
 ### `edit.copyExpressionOnly` — Copy Expression Only
 
@@ -821,7 +821,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 
 ### `edit.copyWithRelativePropertyLinks` — Copy with Relative Property Links
 
@@ -829,7 +829,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 
 ### `edit.cut` — Cut
 
@@ -837,7 +837,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 
 ### `edit.deselectAll` — Deselect All
 
@@ -853,7 +853,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `merge` | `json` | no | merge? |
 
 ### `edit.editOriginal` — Edit Original...
@@ -870,7 +870,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 
 ### `edit.history` — History
 
@@ -906,7 +906,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `label` | `json` | yes | label: Red\|Yellow\|Aqua\|… |
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `keys` | `json` | no | keys? |
 | `target` | `json` | no | target?: layers |
 
@@ -916,7 +916,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 
 ### `edit.paste` — Paste
 
@@ -1002,7 +1002,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 
 ### `edit.undo` — Undo
 
@@ -1062,7 +1062,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `effect` | `ref` | no | effect?: index\|uid\|name |
 | `x` | `json` | yes | x |
 | `y` | `json` | yes | y (effect space) |
@@ -1076,7 +1076,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `effect` | `json` | yes | effect |
 
 ### `effect.editDropdown` — Edit Dropdown Menu
@@ -1144,7 +1144,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `effect` | `ref` | no | effect?: index\|uid\|name |
 | `param` | `json` | yes | param: id (e.g. screenColour) \| prop: uid |
 | `x` | `json` | yes | x |
@@ -1158,7 +1158,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `effect` | `ref` | no | effect?: index\|uid\|name |
 | `x` | `json` | yes | x |
 | `y` | `json` | yes | y (effect space) |
@@ -1209,7 +1209,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 
 ### `effect.reorder` — Reorder Effect
 
@@ -1217,7 +1217,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `effect` | `json` | yes | effect |
 | `index` | `json` | yes | index |
 
@@ -1227,7 +1227,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `effect` | `json` | yes | effect |
 
 ### `effect.setLabel` — Effect Label
@@ -1236,7 +1236,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `effect` | `json` | yes | effect |
 | `label` | `json` | yes | label: name\|index 0-16 (None clears) |
 
@@ -1246,8 +1246,8 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
-| `layer` | `json` | no | layer? |
+| `comp` | `ref` | no | comp? |
+| `layer` | `ref` | no | layer? |
 | `effect` | `ref` | no | effect?: index\|uid\|name |
 
 ### `effect.toggle` — Toggle Effect
@@ -1256,7 +1256,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `effect` | `json` | yes | effect |
 | `value` | `json` | no | value? |
 
@@ -1266,7 +1266,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `effect` | `ref` | no | effect?: index\|uid\|name (default: the selected effect) |
 | `time` | `json` | no | time? |
 
@@ -1304,7 +1304,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `text` | `json` | no | text? |
 | `group` | `json` | no | group? |
 
@@ -1314,7 +1314,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `name` | `json` | no | name? |
 | `index` | `json` | no | index? |
 
@@ -1324,7 +1324,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | yes | layer |
+| `layer` | `ref` | yes | layer |
 | `name` | `json` | no | name? |
 | `group` | `json` | no | group? |
 
@@ -1334,7 +1334,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `control` | `json` | yes | control |
 | `name` | `json` | no | name? |
 | `group` | `json` | no | group? |
@@ -1346,8 +1346,8 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
-| `layer` | `json` | no | layer? |
+| `comp` | `ref` | no | comp? |
+| `layer` | `ref` | no | layer? |
 | `path` | `json` | no | path?\|prop?: uid (default: the selected properties) |
 | `prop` | `json` | no | path?\|prop?: uid (default: the selected properties) |
 | `name` | `json` | no | name? |
@@ -1362,7 +1362,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | yes | layer |
+| `layer` | `ref` | yes | layer |
 | `path` | `json` | no | path\|prop |
 | `prop` | `json` | no | path\|prop |
 | `as` | `json` | no | as? |
@@ -1402,7 +1402,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `control` | `json` | yes | control |
 | `layer` | `json` | no | layer? |
 | `path` | `json` | no | path?\|prop? (default: the selected property) |
@@ -1414,7 +1414,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `supported` | `bool` | no | supported?: bool |
 
 ### `essential.move` — Move Control
@@ -1423,7 +1423,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `control` | `json` | yes | control |
 | `group` | `json` | no | group?: id (null = top level) |
 | `index` | `json` | no | index? |
@@ -1444,7 +1444,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `control` | `json` | yes | control |
 
 ### `essential.rename` — Rename Control
@@ -1453,7 +1453,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `control` | `json` | yes | control |
 | `name` | `json` | yes | name |
 
@@ -1485,7 +1485,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `name` | `json` | yes | name |
 
 ### `essential.setPrimary` — Primary Composition
@@ -1494,7 +1494,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | yes | comp |
+| `comp` | `ref` | yes | comp |
 
 ### `essential.soloSupported` — Solo Supported Properties
 
@@ -1518,7 +1518,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `control` | `json` | yes | control |
 | `layer` | `json` | no | layer? |
 | `path` | `json` | no | path?\|prop? (default: the selected property) |
@@ -1534,7 +1534,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `time` | `number` | no | time? (s) |
 
 ### `expr.languageMenu` — Expression Language menu
@@ -1638,7 +1638,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `file.closeProject` — Close Project
 
@@ -2286,8 +2286,8 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `item` | `json` | no | item? |
-| `comp` | `json` | no | comp? |
+| `item` | `ref` | no | item? |
+| `comp` | `ref` | no | comp? |
 | `in` | `number` | no | in? (s) |
 | `out` | `number` | no | out? (s) |
 | `at` | `json` | no | at? (comp s; default the current time) |
@@ -2313,8 +2313,8 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `item` | `json` | no | item? |
-| `comp` | `json` | no | comp? |
+| `item` | `ref` | no | item? |
+| `comp` | `ref` | no | comp? |
 | `in` | `number` | no | in? (s) |
 | `out` | `number` | no | out? (s) |
 | `at` | `json` | no | at? (comp s; default the current time) |
@@ -2505,7 +2505,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `keys.copy` — Copy Keyframes
 
@@ -2523,7 +2523,7 @@ Takes no keys.
 |---|---|---|---|
 | `keys` | `json` | no | keys?: [{layer, prop: uid \| path (or `path`), time \| index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are) |
 | `timeBase` | `enum`: layer, comp | no | timeBase?: layer\|comp |
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `keys.deselectAll` — Deselect All Keyframes and Properties
 
@@ -2590,7 +2590,7 @@ Takes no keys.
 | `roving` | `json` | no | roving? |
 | `keys` | `json` | no | keys?: [{layer, prop: uid \| path (or `path`), time \| index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are) |
 | `timeBase` | `enum`: layer, comp | no | timeBase?: layer\|comp |
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `keys.move` — Move Keyframes
 
@@ -2685,7 +2685,7 @@ Takes no keys.
 | `add` | `json` | no | add? |
 | `toggle` | `bool` | no | toggle?: bool (Shift+click: in or out of the selection) |
 | `selectProperties` | `bool` | no | selectProperties?: bool (their properties and layers too, as a Timeline click does) |
-| `comp` | `json` | no | comp? (only the active composition) |
+| `comp` | `ref` | no | comp? (only the active composition) |
 
 ### `keys.selectAll` — Select All Keyframes
 
@@ -2693,7 +2693,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `visible` | `json` | no | visible?: [{layer, prop}] (every key of these properties) |
 
 ### `keys.selectEqual` — Select Equal Keyframes
@@ -2737,7 +2737,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `path` | `json` | no | path\|prop |
 | `prop` | `json` | no | path\|prop |
 | `time` | `json` | yes | time (layer s by default) |
@@ -2752,7 +2752,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `path` | `json` | no | path\|prop |
 | `prop` | `json` | no | path\|prop |
 | `time` | `json` | yes | time (layer s) |
@@ -2786,7 +2786,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `path` | `json` | no | path\|prop |
 | `prop` | `json` | no | path\|prop |
 | `time` | `json` | yes | time (layer s) |
@@ -2862,7 +2862,7 @@ Takes no keys.
 | `continuous` | `json` | no | continuous? |
 | `keys` | `json` | no | keys?: [{layer, prop: uid \| path (or `path`), time \| index (0-based stored key, instead of time)}] (these keys of `comp` (default the active one) instead of the selection; the selection and the active composition stay as they are) |
 | `timeBase` | `enum`: layer, comp | no | timeBase?: layer\|comp |
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `keys.wiggle` — Wiggler
 
@@ -2905,7 +2905,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `time` | `json` | no | time? |
 | `comment` | `json` | no | comment? |
 | `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
@@ -2916,7 +2916,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `shape` | `enum`: rect, ellipse, rounded, polygon, star | no | shape?: rect\|ellipse\|rounded\|polygon\|star |
 | `rect` | `json` | no | rect? [x,y,w,h] (layer space; a polygon or star fits its width) |
 | `fitToLayer` | `json` | no | fitToLayer? (use the full image or video layer bounds instead of rect) |
@@ -2930,7 +2930,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `kind` | `json` | yes | kind: group\|rect\|ellipse\|star\|polygon\|path\|fill\|stroke\|gfill\|gstroke\|trim\|repeater\|round\|offset\|pucker\|twist\|zigzag\|wiggle\|wiggler\|merge\|frontColor\|bevelColor\|sideColor\|backColor |
 | `group` | `json` | no | group?: uid\|path |
 | `paint` | `bool` | no | paint?: bool |
@@ -2941,7 +2941,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `properties` | `json` | yes | properties: [anchor\|position\|scale\|skew\|rotation\|opacity\|transformAll\|lineAnchor\|lineSpacing\|characterOffset\|characterValue\|blur\|fillColor\|fillHue\|fillSaturation\|fillBrightness\|fillOpacity\|strokeColor\|strokeHue\|strokeSaturation\|strokeBrightness\|strokeOpacity\|strokeWidth\|tracking\|frontColor\|bevelColor\|sideColor\|backColor\|perChar3d] |
 | `name` | `json` | no | name? |
 
@@ -2951,7 +2951,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `animator` | `ref` | no | animator?: uid\|index (1-based; a uid match wins over an index) |
 | `property` | `json` | yes | property: (see layer.addTextAnimator) |
 
@@ -2961,7 +2961,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `animator` | `ref` | no | animator?: uid\|index (1-based; a uid match wins over an index) |
 | `kind` | `enum`: range, wiggly, expression | yes | kind: range\|wiggly\|expression |
 
@@ -2973,7 +2973,7 @@ Takes no keys.
 |---|---|---|---|
 | `edge` | `enum`: left, hcenter, right, top, vcenter, bottom | yes | edge: left\|hcenter\|right\|top\|vcenter\|bottom |
 | `to` | `enum`: composition, selection | no | to?: composition\|selection (default composition) |
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `layer.alignVideoToData` — Align Video to Data
@@ -2982,7 +2982,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `data` | `json` | no | data?: data footage id\|name |
 | `key` | `json` | no | key?: time field |
 | `videoStart` | `json` | no | videoStart?: ISO date-time \| hh:mm:ss \| timecode \| seconds (default: file creation time) |
@@ -2994,7 +2994,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `preset` | `enum`: typewriter, fadeUpCharacters, bounceInWords, trackingIn, scramble, blurIn, jitter, dropInLines | yes | preset: typewriter\|fadeUpCharacters\|bounceInWords\|trackingIn\|scramble\|blurIn\|jitter\|dropInLines |
 
 ### `layer.arrange` — Arrange
@@ -3003,7 +3003,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `to` | `enum`: front, forward, backward, back | yes | to: front\|forward\|backward\|back |
 | `index` | `json` | no | index? |
 | `above` | `json` | no | above?: layer |
@@ -3015,7 +3015,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `mode` | `enum`: off, alongPath, towardsCamera, towardsPointOfInterest | yes | mode: off\|alongPath\|towardsCamera\|towardsPointOfInterest |
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 
 ### `layer.autoTrace` — Auto-trace...
 
@@ -3023,7 +3023,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `timeSpan` | `enum`: currentFrame, workArea | no | timeSpan?: currentFrame\|workArea |
 | `channel` | `enum`: alpha, red, green, blue, luminance | no | channel?: alpha\|red\|green\|blue\|luminance |
 | `invert` | `json` | no | invert? |
@@ -3040,7 +3040,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `name` | `json` | no | name? |
 | `type` | `json` | no | type? |
 | `preset` | `json` | no | preset? |
@@ -3061,7 +3061,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `value` | `json` | no | value? |
 
 ### `layer.centerAnchor` — Center Anchor Point in Layer Content
@@ -3070,7 +3070,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 
 ### `layer.channels` — Layer Channels
 
@@ -3078,7 +3078,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 
 ### `layer.create` — Create
 
@@ -3087,7 +3087,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `op` | `enum`: editableText, shapesFromText, masksFromText, shapesFromVector, instance3d | yes | op: editableText\|shapesFromText\|masksFromText\|shapesFromVector\|instance3d |
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 
 ### `layer.deleteAllMarkers` — Delete All Markers
 
@@ -3095,7 +3095,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 
 ### `layer.distribute` — Distribute Layers
 
@@ -3104,7 +3104,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `mode` | `enum`: left, hcenter, right, top, vcenter, bottom | yes | mode: left\|hcenter\|right\|top\|vcenter\|bottom (edges or centres) |
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 
 ### `layer.enablePerChar3D` — Enable Per-character 3D
 
@@ -3112,7 +3112,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `enabled` | `bool` | no | enabled?: bool |
 | `toggle` | `bool` | no | toggle?: bool |
 
@@ -3122,7 +3122,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `value` | `json` | no | value? |
 
 ### `layer.environment` — Environment Layer
@@ -3131,7 +3131,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `on` | `json` | no | on? |
 | `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
@@ -3141,7 +3141,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `enabled` | `bool` | yes | enabled: bool |
 
 ### `layer.extendSelectionNext` — Extend Selection to Next Layer
@@ -3166,7 +3166,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `mode` | `enum`: off, frameMix, pixelMotion | yes | mode: off\|frameMix\|pixelMotion |
 
 ### `layer.freezeFrame` — Freeze Frame
@@ -3175,7 +3175,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 
 ### `layer.freezeOnLastFrame` — Freeze On Last Frame
 
@@ -3183,7 +3183,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 
 ### `layer.hideOtherVideo` — Hide Other Video
 
@@ -3191,7 +3191,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 
 ### `layer.lightSettings` — Light Settings...
 
@@ -3199,7 +3199,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `name` | `json` | no | name? |
 | `kind` | `enum`: Parallel, Spot, Point, Ambient, Environment | no | kind?: Parallel\|Spot\|Point\|Ambient\|Environment (changing to Environment switches a Classic 3D comp to Advanced 3D) |
 | `color` | `json` | no | color? |
@@ -3221,7 +3221,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `value` | `json` | no | value? |
 | `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
@@ -3231,7 +3231,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `mask` | `json` | no | mask? |
 | `mode` | `enum`: smooth, linear | yes | mode: smooth\|linear |
 
@@ -3249,7 +3249,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `mask` | `json` | no | mask? |
 | `value` | `json` | no | value? |
 
@@ -3259,7 +3259,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `mask` | `json` | no | mask? |
 | `value` | `json` | no | value? |
 
@@ -3269,7 +3269,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `mask` | `json` | no | mask? |
 
 ### `layer.mask.mode` — Mask Mode
@@ -3278,7 +3278,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `mask` | `json` | no | mask? |
 | `mode` | `enum`: None, Add, Subtract, Intersect, Lighten, Darken, Difference | yes | mode: None\|Add\|Subtract\|Intersect\|Lighten\|Darken\|Difference |
 
@@ -3288,7 +3288,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `mask` | `json` | no | mask? |
 | `mode` | `enum`: sameAsLayer, on, off | yes | mode: sameAsLayer\|on\|off |
 
@@ -3298,7 +3298,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `mask` | `json` | no | mask? |
 
 ### `layer.mask.removeAll` — Remove All Masks
@@ -3307,7 +3307,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 
 ### `layer.mask.reset` — Reset Mask
 
@@ -3315,7 +3315,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `mask` | `json` | no | mask? |
 
 ### `layer.mask.selectNext` — Select Next Mask
@@ -3324,7 +3324,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 
 ### `layer.mask.selectPrevious` — Select Previous Mask
 
@@ -3332,7 +3332,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 
 ### `layer.mask.set` — Mask Settings
 
@@ -3362,7 +3362,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 
 ### `layer.moveEarlier` — Move Layers 1 Frame Earlier
 
@@ -3370,7 +3370,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 | `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
@@ -3380,7 +3380,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 | `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
@@ -3390,7 +3390,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 
 ### `layer.moveLater` — Move Layers 1 Frame Later
 
@@ -3398,7 +3398,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 | `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
@@ -3408,7 +3408,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 | `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
@@ -3418,7 +3418,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 
 ### `layer.new3dPrimitive` — 3D Primitive
 
@@ -3481,12 +3481,12 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `method` | `enum`: object, surface, edgeBlend | no | method?: object\|surface\|edgeBlend |
 | `range` | `enum`: workArea, entire | no | range?: workArea\|entire |
 | `alphaExpansion` | `number` | no | alphaExpansion? (px) |
 | `lightingCorrection` | `enum`: none, subtle, moderate, strong | no | lightingCorrection?: none\|subtle\|moderate\|strong |
-| `referenceLayer` | `json` | no | referenceLayer? |
+| `referenceLayer` | `ref` | no | referenceLayer? |
 | `referenceTime` | `number` | no | referenceTime? (s) |
 | `outputDir` | `json` | no | outputDir? |
 | `wait` | `bool` | no | wait?: bool |
@@ -3644,7 +3644,7 @@ Takes no keys.
 |---|---|---|---|
 | `x` | `json` | no | x? |
 | `y` | `json` | no | y? (comp pixels) |
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `merge` | `json` | no | merge? |
 
 ### `layer.openLayer` — Open Layer
@@ -3671,7 +3671,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `name` | `json` | no | name? |
 | `mode` | `enum`: move, leave | no | mode?: move\|leave |
 | `adjustDuration` | `json` | no | adjustDuration? |
@@ -3683,7 +3683,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `quality` | `enum`: best, draft, wireframe | yes | quality: best\|draft\|wireframe |
 
 ### `layer.quickOffset` — Quick Offset
@@ -3693,7 +3693,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `delta` | `json` | yes | delta (comp s: the last layer's move) |
-| `layers` | `json` | no | layers? (in order; default the selection) |
+| `layers` | `refList` | no | layers? (in order; default the selection) |
 | `merge` | `json` | no | merge? |
 | `fromStart` | `bool` | no | fromStart?: bool (with merge: delta is the whole drag) |
 
@@ -3704,7 +3704,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `point` | `enum`: topLeft, top, topRight, left, center, right, bottomLeft, bottom, bottomRight | yes | point: topLeft\|top\|topRight\|left\|center\|right\|bottomLeft\|bottom\|bottomRight |
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `layer.rename` — Rename
@@ -3713,7 +3713,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `name` | `json` | yes | name |
 
 ### `layer.replaceSource` — Replace Layer Source
@@ -3722,9 +3722,9 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
-| `layers` | `json` | no | layers? |
-| `layer` | `json` | no | layer? |
+| `comp` | `ref` | no | comp? |
+| `layers` | `refList` | no | layers? |
+| `layer` | `ref` | no | layer? |
 | `item` | `ref` | no | item?: id\|name (default the Project panel selection) |
 | `fixExpressions` | `bool` | no | fixExpressions?: bool (accepted for After Effects compatibility) |
 
@@ -3734,8 +3734,8 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
-| `comp` | `json` | no | comp? |
+| `layer` | `ref` | no | layer? |
+| `comp` | `ref` | no | comp? |
 | `time` | `json` | no | time?: seconds |
 | `frame` | `json` | no | frame? |
 
@@ -3745,7 +3745,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `layer.revealInFinder` — Reveal in Finder
 
@@ -3753,7 +3753,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 
 ### `layer.revealSource` — Reveal Layer Source in Project
 
@@ -3761,7 +3761,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `layer.sampling` — Sampling
@@ -3770,7 +3770,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `sampling` | `enum`: bilinear, bicubic | yes | sampling: bilinear\|bicubic |
 | `toggle` | `json` | no | toggle? |
 
@@ -3780,7 +3780,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `mode` | `enum`: markers, split, splitPrecompose | no | mode?: markers\|split\|splitPrecompose |
 | `threshold` | `json` | no | threshold? (0…1, 0.25) |
 | `wait` | `bool` | no | wait?: bool |
@@ -3821,7 +3821,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? (in order) |
+| `layers` | `refList` | no | layers? (in order) |
 | `overlap` | `bool` | no | overlap?: bool |
 | `duration` | `number` | no | duration? (s) |
 | `transition` | `enum`: off, dissolveFront, crossDissolve | no | transition?: off\|dissolveFront\|crossDissolve |
@@ -3832,7 +3832,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `mode` | `json` | no | mode?: Normal\|Multiply\|Screen\|… |
 | `step` | `json` | no | step?: ±1 |
 
@@ -3842,7 +3842,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `comment` | `json` | yes | comment |
 
 ### `layer.setMask` — Mask Mode
@@ -3851,7 +3851,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `mask` | `ref` | yes | mask: index\|uid\|@uid\|name |
 | `mode` | `json` | no | mode? |
 | `inverted` | `json` | no | inverted? |
@@ -3862,7 +3862,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `parent` | `json` | yes | parent: layer\|null |
 | `compensate` | `bool` | no | compensate?: bool |
 
@@ -3872,7 +3872,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `switch` | `enum`: video, audio, solo, lock, shy, collapse, quality, fx, frameBlend, motionBlur, adjustment, threeD, guide, preserveTransparency | yes | switch: video\|audio\|solo\|lock\|shy\|collapse\|quality\|fx\|frameBlend\|motionBlur\|adjustment\|threeD\|guide\|preserveTransparency |
 | `value` | `json` | no | value? |
 | `merge` | `json` | no | merge? |
@@ -3885,7 +3885,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `selected` | `json` | no | selected? (every selected, unlocked text layer, none if no layer qualifies; if `layer` names a layer outside the selection, only that layer; not with a range) |
 | `layers` | `json` | no | layers?: [layer] (those of them that are unlocked text layers, whatever is selected; not with a range) |
 | `range` | `json` | no | range?: [start, end] (characters of one layer; default all) |
@@ -3977,7 +3977,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `prop` | `json` | yes | prop: anchor\|position\|scale\|orientation\|rotation\|opacity |
 | `value` | `json` | yes | value |
 
@@ -3987,7 +3987,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `name` | `json` | no | name? (an empty name makes a text layer's name follow its text again) |
 | `color` | `json` | no | color? |
 | `width` | `json` | no | width? |
@@ -4002,7 +4002,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `layer.slip` — Slip Edit
 
@@ -4010,7 +4010,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `delta` | `json` | no | delta? (seconds) \| frames? |
 | `frames` | `json` | no | delta? (seconds) \| frames? |
 | `merge` | `json` | no | merge? |
@@ -4021,7 +4021,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 
 ### `layer.slipForward` — Slip Edit 1 Frame Later
 
@@ -4029,7 +4029,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 
 ### `layer.stretchInToTime` — Stretch Layer In Point to Current Time
 
@@ -4037,7 +4037,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `layer.stretchOutToTime` — Stretch Layer Out Point to Current Time
@@ -4046,7 +4046,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `layer.style.add` — Add Layer Style
@@ -4066,7 +4066,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
 ### `layer.style.colorOverlay` — Color Overlay
@@ -4075,7 +4075,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
 ### `layer.style.convertToEditable` — Convert to Editable Styles
@@ -4092,7 +4092,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
 ### `layer.style.globalLight` — Global Light
@@ -4101,7 +4101,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `angle` | `number` | no | angle? (deg) |
 | `altitude` | `json` | no | altitude? (deg, 0..90) |
 | `time` | `number` | no | time? (s) |
@@ -4112,7 +4112,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
 ### `layer.style.innerGlow` — Inner Glow
@@ -4121,7 +4121,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
 ### `layer.style.innerShadow` — Inner Shadow
@@ -4130,7 +4130,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
 ### `layer.style.list` — List Layer Styles
@@ -4139,7 +4139,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 
 ### `layer.style.options` — Layer Style Options...
 
@@ -4156,7 +4156,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
 ### `layer.style.remove` — Remove Layer Style
@@ -4165,7 +4165,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `style` | `json` | yes | style: id\|name\|uid\|layerStyles |
 
 ### `layer.style.removeAll` — Remove All
@@ -4174,7 +4174,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 
 ### `layer.style.satin` — Satin
 
@@ -4182,7 +4182,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
 ### `layer.style.showAll` — Show All
@@ -4191,7 +4191,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
 ### `layer.style.stroke` — Stroke
@@ -4200,7 +4200,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
 ### `layer.style.toggle` — Toggle Layer Style
@@ -4209,7 +4209,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `style` | `json` | yes | style: id\|name\|uid\|layerStyles |
 | `value` | `json` | no | value? |
 
@@ -4219,7 +4219,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `layer.timeStretch` — Time Stretch...
@@ -4228,7 +4228,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `percent` | `json` | no | percent?\|duration? (s) |
 | `duration` | `json` | no | percent?\|duration? (s) |
 | `hold` | `enum`: in, current, out | no | hold?: in\|current\|out |
@@ -4240,7 +4240,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `op` | `enum`: moveInToTime, moveOutToTime, moveInToStart, moveOutToEnd, trimInToTime, trimOutToTime | no | op?: moveInToTime\|moveOutToTime\|moveInToStart\|moveOutToEnd\|trimInToTime\|trimOutToTime |
 | `delta` | `json` | no | delta? |
 | `start` | `json` | no | start? |
@@ -4257,7 +4257,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `op` | `enum`: none, alpha, alphaInverted, luma, lumaInverted, above, below | yes | op: none\|alpha\|alphaInverted\|luma\|lumaInverted\|above\|below |
 
 ### `layer.transform` — Transform
@@ -4266,8 +4266,8 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
-| `layers` | `json` | no | layers? |
+| `layer` | `ref` | no | layer? |
+| `layers` | `refList` | no | layers? |
 | `op` | `enum`: reset, center, fit, fitWidth, fitHeight, flipH, flipV, offsetPosition | yes | op: reset\|center\|fit\|fitWidth\|fitHeight\|flipH\|flipV\|offsetPosition |
 | `delta` | `vec3` | no | delta? [x,y,z] (offsetPosition translates Position and every key in parent space) |
 | `merge` | `json` | no | merge? |
@@ -4279,8 +4279,8 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
-| `comp` | `json` | no | comp? |
+| `layer` | `ref` | no | layer? |
+| `comp` | `ref` | no | comp? |
 | `depth` | `json` | no | depth? |
 | `time` | `json` | no | time? (comp s) |
 
@@ -4290,7 +4290,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `layer.unprecompose` — Un-precompose
 
@@ -4298,7 +4298,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `force` | `json` | no | force? |
 | `dryRun` | `json` | no | dryRun? |
 
@@ -4308,7 +4308,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 
 ## learn
 
@@ -4443,7 +4443,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `layers` | `json` | no | layers?: lights (default selected) |
 | `camera` | `json` | no | camera? (default active) |
 | `on` | `bool` | no | on?: bool (default toggle) |
@@ -4454,7 +4454,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `layer` | `json` | no | layer?: environment light (default selected / first) |
 
 ### `light.fromModel` — Create Lights from 3D Model
@@ -4463,7 +4463,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `layers` | `json` | no | layers?: 3D model layers (default selected) |
 
 ## liquify
@@ -4476,7 +4476,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `effect` | `ref` | no | effect?: uid\|@uid |
 
 ### `liquify.stroke` — Liquify Stroke
@@ -4485,7 +4485,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `effect` | `ref` | no | effect?: uid\|@uid |
 | `tool` | `enum`: warp, turbulence, twirlClockwise, twirlCounterclockwise, pucker, bloat, shiftPixels, reflection, clone, reconstruction, freeze, thaw | no | tool?: warp\|turbulence\|twirlClockwise\|twirlCounterclockwise\|pucker\|bloat\|shiftPixels\|reflection\|clone\|reconstruction\|freeze\|thaw |
 | `points` | `json` | yes | points: [[x,y],…] (effect space) |
@@ -4506,7 +4506,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? (layer marker → comp marker) |
+| `layer` | `ref` | no | layer? (layer marker → comp marker) |
 | `index` | `json` | no | index? \| at? |
 | `at` | `json` | no | index? \| at? |
 | `toLayer` | `json` | no | toLayer? (comp marker → layer marker) |
@@ -4517,7 +4517,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `index` | `json` | no | index? \| at? (comp s) |
 | `at` | `json` | no | index? \| at? (comp s) |
 
@@ -4527,7 +4527,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? (omit for composition markers) |
+| `layer` | `ref` | no | layer? (omit for composition markers) |
 
 ### `markers.nested` — Nested Comp Markers
 
@@ -4536,7 +4536,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `layer` | `json` | yes | layer: a precomp layer |
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `markers.set` — Marker Settings
 
@@ -4544,7 +4544,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? (omit: comp marker) |
+| `layer` | `ref` | no | layer? (omit: comp marker) |
 | `index` | `json` | no | index? (0-based) \| at? (comp s) \| new?: true |
 | `at` | `json` | no | index? (0-based) \| at? (comp s) \| new?: true |
 | `new` | `json` | no | index? (0-based) \| at? (comp s) \| new?: true |
@@ -4600,7 +4600,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `mask` | `json` | yes | mask |
 | `segment` | `json` | no | segment? |
 | `t` | `json` | no | t?: 0..1 |
@@ -4614,7 +4614,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `mask` | `json` | yes | mask |
 
 ### `mask.featherPoint.remove` — Delete Mask Feather Point
@@ -4623,7 +4623,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `mask` | `json` | yes | mask |
 | `index` | `json` | no | index? \| all? |
 | `all` | `json` | no | index? \| all? |
@@ -4634,7 +4634,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `mask` | `json` | yes | mask |
 | `index` | `json` | yes | index |
 | `segment` | `json` | no | segment? |
@@ -4662,7 +4662,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `mask` | `json` | no | mask? |
 | `times` | `json` | no | times?: [from, to] (s; default the selected Mask Path keys) |
 | `keyframeRate` | `json` | no | keyframeRate?: n\|auto |
@@ -4709,7 +4709,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `vertices` | `json` | yes | vertices: [[x,y]…] |
 | `inTangents` | `json` | no | inTangents? |
 | `outTangents` | `json` | no | outTangents? |
@@ -4722,7 +4722,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `mask` | `json` | yes | mask |
 
 ### `mask.removeAll` — Remove All Masks
@@ -4731,7 +4731,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 
 ### `mask.selectVertices` — Select Mask Vertices
 
@@ -4749,7 +4749,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `mask` | `json` | yes | mask |
 | `closed` | `json` | no | closed? |
 
@@ -4787,7 +4787,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? (first = source) |
+| `layers` | `refList` | no | layers? (first = source) |
 
 ### `material.reset` — Reset Material
 
@@ -4795,7 +4795,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `material.revealSource` — Reveal Material Source in Project
@@ -4804,7 +4804,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 
 ### `material.set` — Material Options
 
@@ -4812,7 +4812,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `time` | `json` | no | time? |
 | `castsShadows` | `enum`: off, on, only | no | castsShadows?: off\|on\|only |
 | `acceptsShadows` | `enum`: off, on, only | no | acceptsShadows?: off\|on\|only |
@@ -4907,7 +4907,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `points` | `json` | yes | points: [[t, x, y]…] (t = capture seconds) \| [[x, y]…] (one per frame) |
 | `start` | `json` | no | start? (s, default current time) |
 | `captureSpeed` | `json` | no | captureSpeed? (%, 100) |
@@ -4923,7 +4923,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `effect` | `json` | no | effect? (uid: re-prompt this Object Matte instead of adding one) |
 | `point` | `vec2` | yes | point: [x, y] (layer pixels: the object) |
 | `box` | `json` | no | box?: [x0, y0, x1, y1] (layer pixels, around the object) |
@@ -4938,7 +4938,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `effect` | `json` | no | effect? |
 | `wait` | `json` | no | wait? |
 
@@ -4948,7 +4948,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `effect` | `json` | no | effect? |
 | `direction` | `enum`: forward, backward, both | no | direction?: forward\|backward\|both |
 | `wait` | `json` | no | wait?: block until done |
@@ -4968,7 +4968,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `effect` | `json` | no | effect? |
 
 ## paint
@@ -5033,7 +5033,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `stroke` | `ref` | yes | stroke: uid \| name |
 
 ### `paint.setCloneSource` — Set Clone Source
@@ -5051,7 +5051,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `kind` | `enum`: brush, clone, eraser | no | kind?: brush\|clone\|eraser |
 | `points` | `json` | yes | points: [[x,y,pressure?],…] (effect space) |
 | `time` | `json` | no | time? (s) \| frame? |
@@ -5090,8 +5090,8 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
-| `layers` | `json` | no | layers? |
+| `layer` | `ref` | no | layer? |
+| `layers` | `refList` | no | layers? |
 | `mask` | `json` | no | mask? |
 | `items` | `json` | no | items?: [uid] |
 
@@ -5124,7 +5124,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `mask` | `json` | no | mask? |
 | `value` | `json` | no | value? |
 
@@ -5163,7 +5163,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `path` | `json` | no | path?\|prop? |
 | `prop` | `json` | no | path?\|prop? |
 | `pins` | `json` | no | pins?: [uid \| name…] |
@@ -5174,7 +5174,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `path` | `json` | no | path?\|prop? |
 | `prop` | `json` | no | path?\|prop? |
 | `pins` | `json` | no | pins?: [uid \| name…] |
@@ -5185,7 +5185,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `path` | `json` | no | path?\|prop? |
 | `prop` | `json` | no | path?\|prop? |
 | `loop` | `bool` | no | loop?: bool |
@@ -5377,7 +5377,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `items` | `json` | no | items? |
+| `items` | `refList` | no | items? |
 | `comment` | `json` | yes | comment |
 
 ### `project.setLabel` — Item Label
@@ -5386,7 +5386,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `items` | `json` | no | items? |
+| `items` | `refList` | no | items? |
 | `label` | `ref` | yes | label: name\|index |
 
 ### `project.setProjectComment` — Project Comment
@@ -5431,7 +5431,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `path` | `json` | no | path\|prop |
 | `prop` | `json` | no | path\|prop |
 | `time` | `json` | no | time? (layer s by default) |
@@ -5445,7 +5445,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `path` | `json` | no | path\|prop |
 | `prop` | `json` | no | path\|prop |
 | `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
@@ -5456,7 +5456,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `path` | `json` | no | path\|prop |
 | `prop` | `json` | no | path\|prop |
 
@@ -5466,7 +5466,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `prop` | `json` | yes | prop: uid |
 
 ### `prop.editGradient` — Edit Gradient...
@@ -5475,10 +5475,10 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `path` | `json` | no | path\|prop |
 | `prop` | `json` | no | path\|prop |
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `prop.get` — Get Property
 
@@ -5486,7 +5486,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `path` | `json` | no | path\|prop |
 | `prop` | `json` | no | path\|prop |
 | `time` | `json` | no | time? (comp s) |
@@ -5498,7 +5498,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `prop` | `json` | yes | prop: uid |
 | `parent` | `json` | no | parent?: destination shape Contents uid |
 | `index` | `json` | yes | index (1-based in destination; siblings when parent omitted) |
@@ -5509,7 +5509,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `path` | `json` | no | path\|prop |
 | `prop` | `json` | no | path\|prop |
 | `target` | `json` | yes | target: {layer, path\|prop, dimension?} |
@@ -5523,7 +5523,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `prop` | `json` | yes | prop: uid |
 
 ### `prop.renameGroup` — Rename Property Group
@@ -5532,7 +5532,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `prop` | `json` | yes | prop: uid |
 | `name` | `json` | yes | name |
 
@@ -5542,7 +5542,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `path` | `json` | no | path\|prop |
 | `prop` | `json` | no | path\|prop |
 | `default` | `json` | no | default? |
@@ -5554,7 +5554,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `path` | `json` | no | path\|prop |
 | `prop` | `json` | no | path\|prop |
 | `add` | `json` | no | add? |
@@ -5566,7 +5566,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `value` | `json` | no | value? |
 | `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
@@ -5576,7 +5576,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `path` | `json` | no | path\|prop |
 | `prop` | `json` | no | path\|prop |
 | `value` | `json` | yes | value |
@@ -5597,7 +5597,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `path` | `json` | no | path\|prop? |
 | `prop` | `json` | no | path\|prop? |
 | `expression` | `json` | no | expression? |
@@ -5611,7 +5611,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `prop` | `json` | yes | prop: uid |
 | `value` | `json` | no | value? |
 
@@ -5621,7 +5621,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `path` | `json` | no | path\|prop |
 | `prop` | `json` | no | path\|prop |
 | `value` | `json` | no | value? |
@@ -5635,7 +5635,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `path` | `json` | no | path\|prop |
 | `prop` | `json` | no | path\|prop |
 | `selected` | `json` | no | selected? |
@@ -5651,7 +5651,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `kind` | `enum`: position, advanced, bend, starch, overlap | no | kind?: position\|advanced\|bend\|starch\|overlap |
 | `position` | `vec2` | yes | position: [x,y] (effect space) |
 | `time` | `json` | no | time? (s) \| frame? |
@@ -5669,7 +5669,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `leader` | `ref` | no | leader?: uid \| name (default: the first selected pin) |
 | `pins` | `json` | no | pins?: [uid \| name…] (default: the other selected pins) |
 | `delay` | `json` | no | delay? (s, 0.1) |
@@ -5682,7 +5682,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `time` | `json` | no | time? \| frame? |
 | `frame` | `json` | no | time? \| frame? |
 
@@ -5733,7 +5733,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `pin` | `ref` | yes | pin: uid \| name |
 | `samples` | `json` | yes | samples: [[t, x, y]…] (t = seconds since the drag began, effect space) |
 | `pins` | `json` | no | pins?: [uid \| name…] (more pins that move by the same displacement) |
@@ -5747,7 +5747,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `pin` | `ref` | no | pin?: uid \| name |
 | `pins` | `json` | no | pins?: [uid \| name…] |
 
@@ -5757,7 +5757,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `pins` | `json` | yes | pins: [uid \| name…] ([] deselects) |
 | `add` | `json` | no | add? |
 | `toggle` | `json` | no | toggle? |
@@ -6145,7 +6145,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `effect` | `json` | no | effect? |
 | `frame` | `json` | no | frame? (only this layer frame) |
 | `kind` | `json` | no | kind? |
@@ -6157,7 +6157,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `effect` | `json` | no | effect? |
 | `wait` | `json` | no | wait? |
 
@@ -6226,7 +6226,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `effect` | `json` | no | effect? |
 | `direction` | `enum`: forward, backward, both | no | direction?: forward\|backward\|both |
 | `to` | `json` | no | to? (layer frame: extend the span) |
@@ -6238,7 +6238,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `effect` | `json` | no | effect? |
 | `start` | `json` | no | start? |
 | `end` | `json` | no | end? (layer frames) |
@@ -6262,7 +6262,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `kind` | `enum`: fg, bg, refine, refineErase | no | kind?: fg\|bg\|refine\|refineErase |
 | `points` | `json` | yes | points: [[x, y], …] (layer pixels) |
 | `frame` | `json` | no | frame? (layer frame; default current) |
@@ -6276,7 +6276,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `effect` | `json` | no | effect? |
 
 ## scopes
@@ -6289,7 +6289,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `time` | `json` | no | time?\|frame? |
 | `frame` | `json` | no | time?\|frame? |
 | `scope` | `enum`: waveformRgb, waveformLuma, waveformYc, vectorscopeYuv, vectorscopeHls, histogram, paradeRgb, paradeYuv | no | scope?: waveformRgb\|waveformLuma\|waveformYc\|vectorscopeYuv\|vectorscopeHls\|histogram\|paradeRgb\|paradeYuv |
@@ -6454,7 +6454,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `prop` | `json` | no | prop?: stroke uid |
 
 ### `shape.dashes.remove` — Remove Dash or Gap
@@ -6463,7 +6463,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `prop` | `json` | no | prop?: stroke uid |
 
 ### `shape.fillStroke` — Fill and Stroke
@@ -6472,7 +6472,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 | `fillType` | `enum`: none, solid, linear, radial | no | fillType?: none\|solid\|linear\|radial |
 | `strokeType` | `json` | no | strokeType? |
 | `fill` | `json` | no | fill?: color |
@@ -6509,7 +6509,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `kind` | `enum`: rect, rounded, ellipse, polygon, star | no | kind?: rect\|rounded\|ellipse\|polygon\|star |
 | `size` | `json` | no | size? [w,h] |
 | `position` | `vec2` | no | position? [x,y] (the centre) |
@@ -6531,7 +6531,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `prop` | `json` | no | prop?: stroke uid |
 | `units` | `enum`: pixels, percent | no | units?: pixels\|percent |
 | `startLength` | `json` | no | startLength? |
@@ -6547,7 +6547,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `prop` | `json` | no | prop?: stroke uid |
 | `amount` | `number` | no | amount? (%) |
 | `units` | `enum`: pixels, cycles | no | units?: pixels\|cycles |
@@ -6728,7 +6728,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `animator` | `ref` | no | animator?: uid\|index (1-based; a uid match wins over an index) |
 | `kind` | `enum`: range, wiggly, expression | yes | kind: range\|wiggly\|expression |
 
@@ -6738,7 +6738,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `axis` | `json` | no | axis?: tag\|name (omit to list the font's axes) |
 | `animator` | `ref` | no | animator?: uid\|index (1-based; a uid match wins over an index) |
 
@@ -6754,7 +6754,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `direction` | `enum`: backward, forward | no | direction?: backward\|forward |
 | `word` | `json` | no | word? |
 | `range` | `json` | no | range?: [start, end] |
@@ -6766,7 +6766,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `before` | `json` | no | before? |
 | `after` | `json` | no | after? |
 | `bytes` | `json` | no | bytes? |
@@ -6778,7 +6778,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `select` | `json` | no | select?: [anchor, caret]\|"none" |
 | `caret` | `json` | no | caret? |
 | `created` | `json` | no | created? |
@@ -6795,7 +6795,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `font` | `json` | no | font? |
 | `style` | `json` | no | style? |
 
@@ -6815,7 +6815,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `text` | `json` | yes | text |
 | `range` | `json` | no | range?: [start, end] |
 | `merge` | `json` | no | merge? |
@@ -6841,7 +6841,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layers` | `json` | no | layers? |
+| `layers` | `refList` | no | layers? |
 
 ### `text.setSelection` — Set Text Selection
 
@@ -6849,7 +6849,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `start` | `json` | yes | start |
 | `end` | `json` | no | end? |
 
@@ -7030,7 +7030,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `tracker` | `json` | no | tracker? |
 | `direction` | `enum`: forward, backward, frameForward, frameBackward | no | direction?: forward\|backward\|frameForward\|frameBackward |
 | `start` | `number` | no | start? (s) |
@@ -7043,7 +7043,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `tracker` | `json` | no | tracker? |
 | `dimensions` | `enum`: xy, x, y | no | dimensions?: xy\|x\|y |
 
@@ -7053,7 +7053,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `shotType` | `enum`: fixed, variable, specify | no | shotType?: fixed\|variable\|specify |
 | `aov` | `json` | no | aov?: degrees |
 | `solveMethod` | `enum`: auto, typical, flat, tripod | no | solveMethod?: auto\|typical\|flat\|tripod |
@@ -7068,7 +7068,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `tracker` | `json` | no | tracker? |
 
 ### `track.editTargetDialog` — Edit Target...
@@ -7083,7 +7083,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 
 ### `track.mask` — Track Mask
 
@@ -7091,7 +7091,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `mask` | `ref` | no | mask?: uid\|index\|name |
 | `method` | `enum`: position, positionScale, positionScaleRotation, positionScaleRotationSkew, perspective, faceOutline, faceDetailed | no | method?: position\|positionScale\|positionScaleRotation\|positionScaleRotationSkew\|perspective\|faceOutline\|faceDetailed |
 | `direction` | `enum`: forward, backward, frameForward, frameBackward | no | direction?: forward\|backward\|frameForward\|frameBackward |
@@ -7113,7 +7113,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 
 ### `track.new` — New Tracker
 
@@ -7121,7 +7121,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `kind` | `enum`: transform, stabilize, affine, perspective, raw | no | kind?: transform\|stabilize\|affine\|perspective\|raw |
 | `position` | `json` | no | position? |
 | `rotation` | `json` | no | rotation? |
@@ -7134,7 +7134,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `tracker` | `json` | no | tracker? |
 | `name` | `json` | no | name? |
 | `channel` | `enum`: rgb, luminance, saturation | no | channel?: rgb\|luminance\|saturation |
@@ -7158,7 +7158,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `source` | `json` | no | source?: layer |
 
 ### `track.reset` — Reset
@@ -7167,7 +7167,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `tracker` | `json` | no | tracker? |
 
 ### `track.select` — Current Track
@@ -7176,7 +7176,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `tracker` | `ref` | no | tracker?: uid\|name\|#n |
 
 ### `track.setPoint` — Move Track Point
@@ -7185,7 +7185,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `tracker` | `json` | no | tracker? |
 | `point` | `number` | yes | point: n (1-based) |
 | `center` | `vec2` | no | center?: [x,y] |
@@ -7202,7 +7202,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `tracker` | `json` | no | tracker? |
 | `target` | `json` | yes | target: layer\|null |
 
@@ -7212,7 +7212,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `tracker` | `json` | no | tracker? |
 | `kind` | `enum`: transform, stabilize, affine, perspective, raw | no | kind?: transform\|stabilize\|affine\|perspective\|raw |
 | `position` | `json` | no | position? |
@@ -7225,7 +7225,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 
 ### `track.status` — Tracker Status
 
@@ -7248,7 +7248,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `wait` | `json` | no | wait? |
 
 ## view
@@ -7261,7 +7261,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `view.3d.back` — Back
 
@@ -7269,7 +7269,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `view.3d.bottom` — Bottom
 
@@ -7277,7 +7277,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `view.3d.custom1` — Custom View 1
 
@@ -7285,7 +7285,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `view.3d.custom2` — Custom View 2
 
@@ -7293,7 +7293,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `view.3d.custom3` — Custom View 3
 
@@ -7301,7 +7301,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `view.3d.default` — Default
 
@@ -7309,7 +7309,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `view.3d.front` — Front
 
@@ -7317,7 +7317,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `view.3d.last` — Switch to Last 3D View
 
@@ -7325,7 +7325,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `view.3d.left` — Left
 
@@ -7333,7 +7333,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `view.3d.right` — Right
 
@@ -7341,7 +7341,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `view.3d.top` — Top
 
@@ -7349,7 +7349,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `view.activatePane` — Activate Pane
 
@@ -7358,7 +7358,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `position` | `json` | yes | position: 0..3 (a pane the view layout shows: top-left, top-right, bottom-left, bottom-right) |
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `view.addGuide` — Add Guide...
 
@@ -7388,7 +7388,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `slot` | `enum`: F10, F11, F12 | yes | slot: F10\|F11\|F12 |
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `view.channel` — Show Channel
 
@@ -7454,7 +7454,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `view.closeLockedViewer` — Close Locked Viewer
 
@@ -7468,7 +7468,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `to` | `enum`: percent, pixels | no | to?: percent\|pixels |
 | `index` | `json` | no | index? |
 
@@ -7578,7 +7578,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `view.grid` — Show Grid
 
@@ -7634,7 +7634,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `view.lookAtSelected` — Look at Selected Layers
 
@@ -7642,8 +7642,8 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
-| `layers` | `json` | no | layers? |
+| `comp` | `ref` | no | comp? |
+| `layers` | `refList` | no | layers? |
 
 ### `view.moveGuide` — Move Guide
 
@@ -7651,7 +7651,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `index` | `json` | yes | index |
 | `position` | `json` | yes | position (comp px) |
 | `merge` | `json` | no | merge? |
@@ -7683,7 +7683,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `index` | `json` | yes | index |
 
 ### `view.res.auto` — Resolution: Auto
@@ -7692,7 +7692,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `view.res.custom` — Custom...
 
@@ -7709,7 +7709,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `view.res.half` — Half
 
@@ -7717,7 +7717,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `view.res.quarter` — Quarter
 
@@ -7725,7 +7725,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `view.res.third` — Third
 
@@ -7733,7 +7733,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `view.reset3DView` — Reset 3D View
 
@@ -7741,7 +7741,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `view.resetExposure` — Reset Exposure
 
@@ -7764,7 +7764,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `view` | `enum`: activeCamera, default, front, left, top, back, right, bottom, custom1, custom2, custom3 | yes | view: activeCamera\|default\|front\|left\|top\|back\|right\|bottom\|custom1\|custom2\|custom3 |
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `view.set3DViewCamera` — Set 3D View Camera
 
@@ -7786,7 +7786,7 @@ Takes no keys.
 | `pane` | `json` | no | pane?: 0 (the active pane) \| 1 \| 2 \| 3 (= position pane - 1) |
 | `position` | `json` | no | position?: 0..3 (top-left, top-right, bottom-left, bottom-right; instead of pane) |
 | `view` | `enum`: activeCamera, default, front, left, top, back, right, bottom, custom1, custom2, custom3 | yes | view: activeCamera\|default\|front\|left\|top\|back\|right\|bottom\|custom1\|custom2\|custom3 |
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 
 ### `view.setRegionOfInterest` — Region of Interest
 
@@ -7862,7 +7862,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `view` | `json` | no | view?: 3D view id |
 
 ### `view.takeSnapshot` — Take Snapshot
@@ -7871,7 +7871,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `comp` | `json` | no | comp? |
+| `comp` | `ref` | no | comp? |
 | `scale` | `json` | no | scale?: 0.05..1 |
 
 ### `view.zoomIn` — Zoom In
@@ -7896,7 +7896,7 @@ Takes no keys.
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `layer` | `ref` | no | layer? |
 | `effect` | `ref` | no | effect?: uid\|name\|index |
 | `wait` | `json` | no | wait?: block until done |
 

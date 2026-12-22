@@ -55,7 +55,7 @@ import Testing
         let requests = Requests()
         let word: String = "drag"
         _ = try await engine(recording: requests).layer.moveEarlier(
-            layers: ["#1"], comp: ItemReference.name("Target"), merge: word)
+            layers: [.place(1)], comp: ItemReference.name("Target"), merge: word)
         let expected: JSONValue = [
             "command": "layer.moveEarlier",
             "params": ["layers": ["#1"], "comp": "Target", "merge": "drag"],

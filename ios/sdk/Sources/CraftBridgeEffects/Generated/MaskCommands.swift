@@ -346,7 +346,7 @@ extension EffectsEngine.MaskCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func interpolate(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         mask: JSONValue? = nil,
         times: JSONValue? = nil,
         keyframeRate: JSONValue? = nil,
@@ -403,7 +403,7 @@ extension EffectsEngine.MaskCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func interpolateStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         mask: JSONValue? = nil,
         times: JSONValue? = nil,
         keyframeRate: JSONValue? = nil,
@@ -606,7 +606,7 @@ extension EffectsEngine.MaskCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func new(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         vertices: JSONValue,
         inTangents: JSONValue? = nil,
         outTangents: JSONValue? = nil,
@@ -642,7 +642,7 @@ extension EffectsEngine.MaskCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func newStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         vertices: JSONValue,
         inTangents: JSONValue? = nil,
         outTangents: JSONValue? = nil,
@@ -675,7 +675,7 @@ extension EffectsEngine.MaskCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func remove(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         mask: JSONValue,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -699,7 +699,7 @@ extension EffectsEngine.MaskCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func removeStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         mask: JSONValue,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -723,7 +723,7 @@ extension EffectsEngine.MaskCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func removeAll(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -744,7 +744,7 @@ extension EffectsEngine.MaskCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func removeAllStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -823,7 +823,7 @@ extension EffectsEngine.MaskCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func setClosed(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         mask: JSONValue,
         closed: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -850,7 +850,7 @@ extension EffectsEngine.MaskCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setClosedStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         mask: JSONValue,
         closed: JSONValue? = nil,
         extra: [String: JSONValue] = [:]

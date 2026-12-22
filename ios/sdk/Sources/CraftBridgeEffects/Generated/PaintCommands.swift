@@ -398,7 +398,7 @@ extension EffectsEngine.PaintCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func removeStroke(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         stroke: ItemReference,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -422,7 +422,7 @@ extension EffectsEngine.PaintCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func removeStrokeStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         stroke: ItemReference,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -522,7 +522,7 @@ extension EffectsEngine.PaintCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func stroke(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         kind: StrokeKind? = nil,
         points: JSONValue,
         time: JSONValue? = nil,
@@ -624,7 +624,7 @@ extension EffectsEngine.PaintCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func strokeStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         kind: StrokeKind? = nil,
         points: JSONValue,
         time: JSONValue? = nil,

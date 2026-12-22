@@ -36,7 +36,7 @@ public class MaskFeatherPointCommands internal constructor(
      */
     public suspend fun add(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         mask: JSONValue,
         segment: JSONValue? = null,
         t: JSONValue? = null,
@@ -71,7 +71,7 @@ public class MaskFeatherPointCommands internal constructor(
      */
     public suspend fun list(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         mask: JSONValue,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -98,7 +98,7 @@ public class MaskFeatherPointCommands internal constructor(
      */
     public suspend fun remove(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         mask: JSONValue,
         index: JSONValue? = null,
         all: JSONValue? = null,
@@ -136,7 +136,7 @@ public class MaskFeatherPointCommands internal constructor(
      */
     public suspend fun set(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         mask: JSONValue,
         index: JSONValue,
         segment: JSONValue? = null,
@@ -184,7 +184,7 @@ public class MaskFeatherPointCommands internal constructor(
          */
         public fun addStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             mask: JSONValue,
             segment: JSONValue? = null,
             t: JSONValue? = null,
@@ -219,7 +219,7 @@ public class MaskFeatherPointCommands internal constructor(
          */
         public fun listStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             mask: JSONValue,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -246,7 +246,7 @@ public class MaskFeatherPointCommands internal constructor(
          */
         public fun removeStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             mask: JSONValue,
             index: JSONValue? = null,
             all: JSONValue? = null,
@@ -284,7 +284,7 @@ public class MaskFeatherPointCommands internal constructor(
          */
         public fun setStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             mask: JSONValue,
             index: JSONValue,
             segment: JSONValue? = null,

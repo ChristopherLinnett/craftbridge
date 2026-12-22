@@ -137,8 +137,8 @@ public class FootageCommands internal constructor(
      */
     public suspend fun overlayEdit(
         vararg namedOnly: NamedArguments,
-        item: JSONValue? = null,
-        comp: JSONValue? = null,
+        item: ItemReference? = null,
+        comp: ItemReference? = null,
         `in`: Double? = null,
         out: Double? = null,
         at: JSONValue? = null,
@@ -218,8 +218,8 @@ public class FootageCommands internal constructor(
      */
     public suspend fun rippleInsertEdit(
         vararg namedOnly: NamedArguments,
-        item: JSONValue? = null,
-        comp: JSONValue? = null,
+        item: ItemReference? = null,
+        comp: ItemReference? = null,
         `in`: Double? = null,
         out: Double? = null,
         at: JSONValue? = null,
@@ -433,8 +433,8 @@ public class FootageCommands internal constructor(
          */
         public fun overlayEditStep(
             vararg namedOnly: NamedArguments,
-            item: JSONValue? = null,
-            comp: JSONValue? = null,
+            item: ItemReference? = null,
+            comp: ItemReference? = null,
             `in`: Double? = null,
             out: Double? = null,
             at: JSONValue? = null,
@@ -514,8 +514,8 @@ public class FootageCommands internal constructor(
          */
         public fun rippleInsertEditStep(
             vararg namedOnly: NamedArguments,
-            item: JSONValue? = null,
-            comp: JSONValue? = null,
+            item: ItemReference? = null,
+            comp: ItemReference? = null,
             `in`: Double? = null,
             out: Double? = null,
             at: JSONValue? = null,

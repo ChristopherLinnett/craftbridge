@@ -345,7 +345,7 @@ public class ViewCommands internal constructor(
     public suspend fun activatePane(
         vararg namedOnly: NamedArguments,
         position: JSONValue,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -430,7 +430,7 @@ public class ViewCommands internal constructor(
     public suspend fun assign3dShortcut(
         vararg namedOnly: NamedArguments,
         slot: Assign3dShortcutSlot,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -481,7 +481,7 @@ public class ViewCommands internal constructor(
      */
     public suspend fun clearGuides(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -524,7 +524,7 @@ public class ViewCommands internal constructor(
      */
     public suspend fun convertGuides(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         to: ConvertGuidesTo? = null,
         index: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -755,7 +755,7 @@ public class ViewCommands internal constructor(
      */
     public suspend fun get3D(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -910,7 +910,7 @@ public class ViewCommands internal constructor(
      */
     public suspend fun lookAtAll(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -933,8 +933,8 @@ public class ViewCommands internal constructor(
      */
     public suspend fun lookAtSelected(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
-        layers: JSONValue? = null,
+        comp: ItemReference? = null,
+        layers: List<ItemReference>? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -960,7 +960,7 @@ public class ViewCommands internal constructor(
      */
     public suspend fun moveGuide(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         index: JSONValue,
         position: JSONValue,
         merge: JSONValue? = null,
@@ -1052,7 +1052,7 @@ public class ViewCommands internal constructor(
      */
     public suspend fun removeGuide(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         index: JSONValue,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -1076,7 +1076,7 @@ public class ViewCommands internal constructor(
      */
     public suspend fun reset3DView(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -1142,7 +1142,7 @@ public class ViewCommands internal constructor(
     public suspend fun set3DView(
         vararg namedOnly: NamedArguments,
         view: Set3DViewView,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -1205,7 +1205,7 @@ public class ViewCommands internal constructor(
         pane: JSONValue? = null,
         position: JSONValue? = null,
         view: SetPaneViewView,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -1422,7 +1422,7 @@ public class ViewCommands internal constructor(
      */
     public suspend fun splitLockedViewer(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         view: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -1447,7 +1447,7 @@ public class ViewCommands internal constructor(
      */
     public suspend fun takeSnapshot(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         scale: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -1513,7 +1513,7 @@ public class ViewCommands internal constructor(
         public fun activatePaneStep(
             vararg namedOnly: NamedArguments,
             position: JSONValue,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1597,7 +1597,7 @@ public class ViewCommands internal constructor(
         public fun assign3dShortcutStep(
             vararg namedOnly: NamedArguments,
             slot: Assign3dShortcutSlot,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1648,7 +1648,7 @@ public class ViewCommands internal constructor(
          */
         public fun clearGuidesStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1691,7 +1691,7 @@ public class ViewCommands internal constructor(
          */
         public fun convertGuidesStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             to: ConvertGuidesTo? = null,
             index: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
@@ -1922,7 +1922,7 @@ public class ViewCommands internal constructor(
          */
         public fun get3DStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -2076,7 +2076,7 @@ public class ViewCommands internal constructor(
          */
         public fun lookAtAllStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -2099,8 +2099,8 @@ public class ViewCommands internal constructor(
          */
         public fun lookAtSelectedStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
-            layers: JSONValue? = null,
+            comp: ItemReference? = null,
+            layers: List<ItemReference>? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -2126,7 +2126,7 @@ public class ViewCommands internal constructor(
          */
         public fun moveGuideStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             index: JSONValue,
             position: JSONValue,
             merge: JSONValue? = null,
@@ -2218,7 +2218,7 @@ public class ViewCommands internal constructor(
          */
         public fun removeGuideStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             index: JSONValue,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -2242,7 +2242,7 @@ public class ViewCommands internal constructor(
          */
         public fun reset3DViewStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -2308,7 +2308,7 @@ public class ViewCommands internal constructor(
         public fun set3DViewStep(
             vararg namedOnly: NamedArguments,
             view: Set3DViewView,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -2371,7 +2371,7 @@ public class ViewCommands internal constructor(
             pane: JSONValue? = null,
             position: JSONValue? = null,
             view: SetPaneViewView,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -2587,7 +2587,7 @@ public class ViewCommands internal constructor(
          */
         public fun splitLockedViewerStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             view: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -2612,7 +2612,7 @@ public class ViewCommands internal constructor(
          */
         public fun takeSnapshotStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             scale: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =

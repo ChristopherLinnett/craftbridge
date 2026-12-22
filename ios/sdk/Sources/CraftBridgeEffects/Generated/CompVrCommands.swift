@@ -30,7 +30,7 @@ extension EffectsEngine.CompVrCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func createEnvironment(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         size: JSONValue? = nil,
         position: Vec3? = nil,
         extra: [String: JSONValue] = [:]
@@ -57,7 +57,7 @@ extension EffectsEngine.CompVrCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func createEnvironmentStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         size: JSONValue? = nil,
         position: Vec3? = nil,
         extra: [String: JSONValue] = [:]
@@ -117,7 +117,7 @@ extension EffectsEngine.CompVrCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func extractCubemap(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         faceSize: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -141,7 +141,7 @@ extension EffectsEngine.CompVrCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func extractCubemapStep(
-        comp: JSONValue? = nil,
+        comp: ItemReference? = nil,
         faceSize: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {

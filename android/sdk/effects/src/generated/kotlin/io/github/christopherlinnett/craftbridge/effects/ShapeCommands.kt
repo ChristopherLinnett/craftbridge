@@ -173,7 +173,7 @@ public class ShapeCommands internal constructor(
      */
     public suspend fun fillStroke(
         vararg namedOnly: NamedArguments,
-        layers: JSONValue? = null,
+        layers: List<ItemReference>? = null,
         fillType: FillStrokeFillType? = null,
         strokeType: JSONValue? = null,
         fill: JSONValue? = null,
@@ -292,7 +292,7 @@ public class ShapeCommands internal constructor(
      */
     public suspend fun newShape(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         kind: NewShapeKind? = null,
         size: JSONValue? = null,
         position: Vec2? = null,
@@ -404,7 +404,7 @@ public class ShapeCommands internal constructor(
          */
         public fun fillStrokeStep(
             vararg namedOnly: NamedArguments,
-            layers: JSONValue? = null,
+            layers: List<ItemReference>? = null,
             fillType: FillStrokeFillType? = null,
             strokeType: JSONValue? = null,
             fill: JSONValue? = null,
@@ -523,7 +523,7 @@ public class ShapeCommands internal constructor(
          */
         public fun newShapeStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             kind: NewShapeKind? = null,
             size: JSONValue? = null,
             position: Vec2? = null,

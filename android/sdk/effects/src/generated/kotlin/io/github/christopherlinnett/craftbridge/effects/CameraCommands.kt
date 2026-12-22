@@ -157,7 +157,7 @@ public class CameraCommands internal constructor(
      */
     public suspend fun analyze(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         effect: ItemReference? = null,
         wait: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -203,7 +203,7 @@ public class CameraCommands internal constructor(
      */
     public suspend fun create(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         effect: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -237,7 +237,7 @@ public class CameraCommands internal constructor(
         points: JSONValue? = null,
         target: JSONValue? = null,
         multiple: JSONValue? = null,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         effect: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -269,7 +269,7 @@ public class CameraCommands internal constructor(
     public suspend fun deletePoints(
         vararg namedOnly: NamedArguments,
         points: JSONValue? = null,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         effect: JSONValue? = null,
         wait: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -380,7 +380,7 @@ public class CameraCommands internal constructor(
      */
     public suspend fun fromModel(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         layers: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -404,7 +404,7 @@ public class CameraCommands internal constructor(
      */
     public suspend fun fromView(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -428,8 +428,8 @@ public class CameraCommands internal constructor(
      */
     public suspend fun linkFocusToLayer(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
-        camera: JSONValue? = null,
+        comp: ItemReference? = null,
+        camera: ItemReference? = null,
         layer: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -455,7 +455,7 @@ public class CameraCommands internal constructor(
      */
     public suspend fun linkFocusToPoi(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         camera: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -528,7 +528,7 @@ public class CameraCommands internal constructor(
      */
     public suspend fun orbitNull(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         layer: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -595,7 +595,7 @@ public class CameraCommands internal constructor(
      */
     public suspend fun points(
         vararg namedOnly: NamedArguments,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         effect: JSONValue? = null,
         time: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
@@ -651,8 +651,8 @@ public class CameraCommands internal constructor(
      */
     public suspend fun setFocusToLayer(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
-        camera: JSONValue? = null,
+        comp: ItemReference? = null,
+        camera: ItemReference? = null,
         layer: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -680,7 +680,7 @@ public class CameraCommands internal constructor(
     public suspend fun setGroundPlane(
         vararg namedOnly: NamedArguments,
         points: JSONValue? = null,
-        layer: JSONValue? = null,
+        layer: ItemReference? = null,
         effect: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -738,7 +738,7 @@ public class CameraCommands internal constructor(
      */
     public suspend fun stereoRig(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         configuration: StereoRigConfiguration? = null,
         sceneDepth: JSONValue? = null,
         convergence: Boolean? = null,
@@ -774,7 +774,7 @@ public class CameraCommands internal constructor(
          */
         public fun analyzeStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             effect: ItemReference? = null,
             wait: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
@@ -819,7 +819,7 @@ public class CameraCommands internal constructor(
          */
         public fun createStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             effect: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -853,7 +853,7 @@ public class CameraCommands internal constructor(
             points: JSONValue? = null,
             target: JSONValue? = null,
             multiple: JSONValue? = null,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             effect: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -885,7 +885,7 @@ public class CameraCommands internal constructor(
         public fun deletePointsStep(
             vararg namedOnly: NamedArguments,
             points: JSONValue? = null,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             effect: JSONValue? = null,
             wait: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
@@ -996,7 +996,7 @@ public class CameraCommands internal constructor(
          */
         public fun fromModelStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             layers: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -1020,7 +1020,7 @@ public class CameraCommands internal constructor(
          */
         public fun fromViewStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1044,8 +1044,8 @@ public class CameraCommands internal constructor(
          */
         public fun linkFocusToLayerStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
-            camera: JSONValue? = null,
+            comp: ItemReference? = null,
+            camera: ItemReference? = null,
             layer: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -1071,7 +1071,7 @@ public class CameraCommands internal constructor(
          */
         public fun linkFocusToPoiStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             camera: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -1144,7 +1144,7 @@ public class CameraCommands internal constructor(
          */
         public fun orbitNullStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             layer: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -1211,7 +1211,7 @@ public class CameraCommands internal constructor(
          */
         public fun pointsStep(
             vararg namedOnly: NamedArguments,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             effect: JSONValue? = null,
             time: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
@@ -1267,8 +1267,8 @@ public class CameraCommands internal constructor(
          */
         public fun setFocusToLayerStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
-            camera: JSONValue? = null,
+            comp: ItemReference? = null,
+            camera: ItemReference? = null,
             layer: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -1296,7 +1296,7 @@ public class CameraCommands internal constructor(
         public fun setGroundPlaneStep(
             vararg namedOnly: NamedArguments,
             points: JSONValue? = null,
-            layer: JSONValue? = null,
+            layer: ItemReference? = null,
             effect: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -1354,7 +1354,7 @@ public class CameraCommands internal constructor(
          */
         public fun stereoRigStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             configuration: StereoRigConfiguration? = null,
             sceneDepth: JSONValue? = null,
             convergence: Boolean? = null,

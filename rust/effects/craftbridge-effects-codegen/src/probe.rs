@@ -1,8 +1,9 @@
-//! Which composition each command of the pinned registry acts in, and which commands fold their steps
-//! under one `merge` key, read by running each command on a confined headless session. EffectCraft
-//! accepts `comp` and `merge` on every command whose params text is a key list
-//! (`crates/engine/src/cmd/schema.rs`:101-119), and whether a command reads them is decided inside the
-//! command's own code, so the probe asks the command, as [`crate::refused`] asks the confinement.
+//! Which composition each command of the pinned registry acts in, which commands fold their steps under
+//! one `merge` key, and which keys a command reads as references, read by running each command on a
+//! confined headless session. EffectCraft accepts `comp` and `merge` on every command whose params text is
+//! a key list (`crates/engine/src/cmd/schema.rs`:101-119), and whether a command reads them, and how it
+//! reads a key its params text says nothing of the type of, is decided inside the command's own code, so
+//! the probe asks the command, as [`crate::refused`] asks the confinement.
 //!
 //! - **The session.** Two compositions made through the engine's own commands, each with a solid layer
 //!   whose opacity is keyed, that layer and its keys selected, and the playhead inside the layer. They
@@ -32,6 +33,18 @@
 //! - **`merge`** ([`Fold`]): after the active send, one undo takes back that send's own step. Sent again
 //!   with `merge` naming the key the setup's last step was made under, a command that folds its steps
 //!   by the key folds its step into that one, and the same undo takes back the setup's step too.
+//! - **The keys** ([`Taken`]): each key whose piece of the `params` text names no forms
+//!   ([`crate::types::names_no_forms`]) is sent, on the snapshot with the other composition active, as a
+//!   name no item has and as every form of a reference the facade model lists
+//!   ([`crate::facade::REFERENCE_FORMS`]), each written as that model says a layer reads it, naming the
+//!   other's layer, then as a composition reads it, naming the target; first as a list of one reference,
+//!   then as one. The command reads the key as a reference to a layer, or to a composition, when every
+//!   form naming that item reads alike and the name no item has reads otherwise: a key the command reads
+//!   some other way (an id alone, a name alone, a number) reads one form otherwise than another, and a key
+//!   it does not read reads every form as it reads nothing. Every other key is read otherwise, with the
+//!   reason, and so is every key of a command whose sends do not repeat. The key's sends are made
+//!   [`ROUNDS`] times too, and a key whose readings differ in any round is undecided. The key's name
+//!   decides nothing.
 //! - **The arguments.** A command is given only what [`arguments`] names for the keys it lists, so one
 //!   that needs more fails in every send and is undecided, with the engine's own words for what it
 //!   lacks.
@@ -48,6 +61,7 @@
 //!   temporary folder but its own folder, and nothing is written beside the codegen. The temporary
 //!   folder is the one place outside its roots a run of the probe was measured to write to.
 
+use crate::facade::{ItemKind, REFERENCE_FORMS, Reads, ReferenceForm, Written};
 use effectcraft_automation::Backend;
 use effectcraft_engine::project::{ItemId, Project};
 use effectcraft_engine::{CommandSpec, EditorState, History, Session, command_specs};
@@ -76,9 +90,9 @@ const MERGE_KEY: &str = "probe";
 /// active send in both. Each round more must fall the same way again.
 const ROUNDS: usize = 4;
 
-/// The reason given for a command whose sends read differently when sent again, of where it acts and of
-/// whether it folds.
-const UNREPEATED: &str = "its sends read differently when sent again, so its readings show nothing of what `comp` or `merge` does";
+/// The reason given for a command whose sends read differently when sent again, of where it acts, of
+/// whether it folds and of how it reads each key, and for a key whose own sends do.
+const UNREPEATED: &str = "its sends read differently when sent again, so its readings show nothing of what `comp`, `merge` or any other key does";
 
 /// The reason given for a command the confinement refuses outright.
 pub(crate) const REFUSED: &str = "refused under confinement";
@@ -107,12 +121,45 @@ pub(crate) enum Fold {
     Undecided(String),
 }
 
+/// How a command reads one key whose piece of its `params` text names no forms, as the probe reads it
+/// (module docs).
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum Taken {
+    /// As a reference to an item of this kind, or, `list`, as a list of them: every form of a reference
+    /// that names one item reads alike, and a name no item has reads otherwise.
+    Reference { item: ItemKind, list: bool },
+    /// Otherwise, or the probe cannot tell, for this reason.
+    Otherwise(String),
+}
+
+/// What the probe read of one key of a command.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) struct KeyFinding {
+    pub(crate) name: String,
+    pub(crate) taken: Taken,
+}
+
 /// What the probe read of one command.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Finding {
     pub(crate) id: String,
     pub(crate) verdict: Verdict,
     pub(crate) fold: Fold,
+    /// How it reads each key its `params` text names with no forms, in the text's order.
+    pub(crate) keys: Vec<KeyFinding>,
+}
+
+impl Finding {
+    /// How the command reads its key `name`, if the probe read that key.
+    pub(crate) fn key(&self, name: &str) -> Option<&Taken> {
+        self.keys.iter().find(|key| key.name == name).map(|key| &key.taken)
+    }
+}
+
+/// Every key `spec`'s text names with no forms, each read otherwise for `why`: what the probe reads of the
+/// keys of a command it does not send, or whose sends do not repeat.
+fn unread_keys(spec: &CommandSpec, why: &str) -> Vec<KeyFinding> {
+    crate::surface::unformed_keys(spec).into_iter().map(|name| KeyFinding { name, taken: Taken::Otherwise(why.to_string()) }).collect()
 }
 
 /// What the probe read of a registry, one finding for each command, by id.
@@ -172,17 +219,64 @@ impl Probe {
         lines.push(format!("folds its steps under one `merge` key: {}", folds.join(", ")));
         lines.push("undecided whether it folds:".to_string());
         lines.extend(unfolded);
+        let keys = self.findings.iter().flat_map(|finding| finding.keys.iter().map(move |key| (finding.id.as_str(), key)));
+        let (references, otherwise): (Vec<_>, Vec<_>) = keys.partition(|(_, key)| matches!(key.taken, Taken::Reference { .. }));
+        lines.push(format!(
+            "the probe read {} keys whose piece names no forms: {} read as references, {} stay JSON",
+            references.len() + otherwise.len(),
+            references.len(),
+            otherwise.len()
+        ));
+        let read: Vec<String> = references
+            .iter()
+            .filter_map(|(id, key)| match &key.taken {
+                Taken::Reference { item, list } => Some(format!("{id} `{}` ({})", key.name, referred(*item, *list))),
+                Taken::Otherwise(_) => None,
+            })
+            .collect();
+        lines.push(format!("read as a reference: {}", read.join(", ")));
+        lines.push("stays JSON:".to_string());
+        lines.extend(otherwise.iter().filter_map(|(id, key)| match &key.taken {
+            Taken::Otherwise(why) => Some(format!("  {id} `{}`: {why}", key.name)),
+            Taken::Reference { .. } => None,
+        }));
         lines.join("\n")
     }
+}
+
+/// How the report says what a key read as a reference names: `a layer`, `a list of compositions`.
+fn referred(item: ItemKind, list: bool) -> String {
+    match list {
+        true => format!("a list of {}s", word_of(item)),
+        false => format!("a {}", word_of(item)),
+    }
+}
+
+/// The word the facade model writes `item` with, which the probe's reasons name it by.
+fn word_of(item: ItemKind) -> String {
+    serde_json::to_value(item).ok().and_then(|word| word.as_str().map(str::to_string)).unwrap_or_default()
 }
 
 #[cfg(test)]
 impl Probe {
     /// What a probe that decided nothing reads of the commands `ids`: each undecided where it acts and
-    /// whether it folds, so a surface built from it lists the keys each `params` text names and no mark.
+    /// whether it folds, and none of its keys read, so a surface built from it lists the keys each
+    /// `params` text names, typed as the text types them, and no mark.
     pub(crate) fn undecided<'a>(ids: impl IntoIterator<Item = &'a str>) -> Self {
         let why = || "the probe decided nothing".to_string();
-        Probe { findings: ids.into_iter().map(|id| Finding { id: id.to_string(), verdict: Verdict::Undecided(why()), fold: Fold::Undecided(why()) }).collect() }
+        Probe {
+            findings: ids
+                .into_iter()
+                .map(|id| Finding { id: id.to_string(), verdict: Verdict::Undecided(why()), fold: Fold::Undecided(why()), keys: Vec::new() })
+                .collect(),
+        }
+    }
+
+    /// This probe with `keep` of each finding kept and the rest as [`Self::undecided`] reads it: what a test
+    /// weighs one dimension of the probe's readings by, the others held.
+    pub(crate) fn keeping(&self, keep: fn(Finding, Finding) -> Finding) -> Self {
+        let none = Self::undecided(self.findings.iter().map(|finding| finding.id.as_str()));
+        Probe { findings: self.findings.iter().cloned().zip(none.findings).map(|(read, unread)| keep(read, unread)).collect() }
     }
 }
 
@@ -325,7 +419,8 @@ pub(crate) fn read(specs: &[CommandSpec], door: Door) -> Result<Probe, String> {
     let mut findings = Vec::new();
     for spec in specs {
         let finding = if crate::refused::command_refused(&confinement, spec.id) {
-            Finding { id: spec.id.to_string(), verdict: Verdict::Undecided(REFUSED.to_string()), fold: Fold::Undecided(REFUSED.to_string()) }
+            let (verdict, fold) = (Verdict::Undecided(REFUSED.to_string()), Fold::Undecided(REFUSED.to_string()));
+            Finding { id: spec.id.to_string(), verdict, fold, keys: unread_keys(spec, REFUSED) }
         } else {
             snapshot.finding(door, spec, &idle).map_err(|error| format!("the probe could not read `{}`: {error}", spec.id))?
         };
@@ -413,6 +508,37 @@ impl Reading {
     }
 }
 
+/// One item a key's sends name, as each form of a reference names it.
+struct Named {
+    id: u64,
+    /// Its place, counted from 1; a composition has none.
+    place: Option<u64>,
+    name: String,
+}
+
+impl Named {
+    /// What `form` writes to name this item where the engine reads that form as `kind` reads it, as the
+    /// facade model says: `None` where the form cannot name it, since a form `kind` reads as a name names
+    /// an item only when it is written as text, and an item with no place is named by no place.
+    fn written(&self, form: &ReferenceForm, kind: ItemKind) -> Option<Value> {
+        let number = match form.readings.iter().find(|reading| reading.item == kind)?.reads {
+            Reads::Id => self.id,
+            Reads::Place => self.place?,
+            Reads::Name | Reads::NameOrMatchName => return matches!(form.written, Written::Text).then(|| Value::from(self.name.as_str())),
+        };
+        match form.written {
+            Written::Number => Some(Value::from(number)),
+            Written::Signed(sign) => Some(Value::from(format!("{sign}{number}"))),
+            Written::Text => None,
+        }
+    }
+}
+
+/// The name of the target composition, which a key's sends name it by.
+const TARGET: &str = "Target";
+/// The name of the other composition, whose layer's name a key's sends name that layer by.
+const OTHER: &str = "Other";
+
 /// The shared setup every send starts from.
 struct Snapshot {
     project: Arc<Project>,
@@ -425,13 +551,19 @@ struct Snapshot {
     other: ItemId,
     /// The serialized project of the snapshot.
     before: Value,
+    /// The layer a key's sends name as a layer: the other's one layer, in the composition active as they
+    /// are made.
+    layer: Named,
+    /// The composition a key's sends name as a composition: the target, which is not active as they are
+    /// made, so a command that reads the key some other way acts in the active one instead.
+    comp: Named,
 }
 
 impl Snapshot {
     fn make() -> Result<Self, String> {
         let mut backend = confined(Session::default())?;
-        let target = composition(&mut backend, "Target", [32, 18], &[(0.0, 25), (1.0, 40)])?;
-        let other = composition(&mut backend, "Other", [48, 27], &[(0.0, 75), (0.25, 60), (1.0, 90)])?;
+        let (target, _) = composition(&mut backend, TARGET, [32, 18], &[(0.0, 25), (1.0, 40)])?;
+        let (other, layer) = composition(&mut backend, OTHER, [48, 27], &[(0.0, 75), (0.25, 60), (1.0, 90)])?;
         let rotated = [("layer", "#1".into()), ("path", "transform/rotation".into()), ("value", 15.into()), (MERGE, MERGE_KEY.into())];
         step(&mut backend, "prop.set", params(rotated))?;
         let session = backend.session().ok_or(NO_SESSION)?;
@@ -444,6 +576,8 @@ impl Snapshot {
             target,
             other,
             before,
+            layer: Named { id: layer, place: Some(1), name: layer_name(OTHER) },
+            comp: Named { id: target.0, place: None, name: TARGET.to_string() },
         })
     }
 
@@ -505,14 +639,53 @@ impl Snapshot {
     fn finding(&self, door: Door, spec: &CommandSpec, idle: &Reading) -> Result<Finding, String> {
         let sends = self.sends(door, spec)?;
         let verdict = classify(idle, &sends);
-        // Readings that do not repeat show nothing of `merge` either: a fold read from them could list a
-        // command that only seemed to fold.
+        // Readings that do not repeat show nothing of `merge` or of a key either: a fold or a reference read
+        // from them could list a command that only seemed to fold, or a key that only seemed to be read.
         let Sends { active, backend, repeated, .. } = sends;
-        let fold = match repeated {
-            true => self.fold(door, spec, &active, backend)?,
-            false => Fold::Undecided(UNREPEATED.to_string()),
+        let (fold, keys) = match repeated {
+            true => (self.fold(door, spec, &active, backend)?, self.keys(door, spec)?),
+            false => (Fold::Undecided(UNREPEATED.to_string()), unread_keys(spec, UNREPEATED)),
         };
-        Ok(Finding { id: spec.id.to_string(), verdict, fold })
+        Ok(Finding { id: spec.id.to_string(), verdict, fold, keys })
+    }
+
+    /// How `spec` reads each key its text names with no forms (module docs): each key's sends are made
+    /// [`ROUNDS`] times, and a key whose readings differ in any round from the first is undecided.
+    fn keys(&self, door: Door, spec: &CommandSpec) -> Result<Vec<KeyFinding>, String> {
+        let mut keys = Vec::new();
+        for name in crate::surface::unformed_keys(spec) {
+            let (mut taken, first) = self.key_round(door, spec, &name)?;
+            for _ in 1..ROUNDS {
+                if self.key_round(door, spec, &name)?.1 != first {
+                    taken = Taken::Otherwise(UNREPEATED.to_string());
+                    break;
+                }
+            }
+            keys.push(KeyFinding { name, taken });
+        }
+        Ok(keys)
+    }
+
+    /// One round of the sends of `spec`'s key `key` (module docs): as a list of one reference, then as one,
+    /// a name no item has ([`NOWHERE`]), then each form naming the snapshot's layer, then each naming its
+    /// composition, until one kind reads every form alike and otherwise than that name. What it read, and
+    /// every reading, in the order made, so a round made again is compared whole.
+    fn key_round(&self, door: Door, spec: &CommandSpec, key: &str) -> Result<(Taken, Vec<Reading>), String> {
+        let mut sends = KeySends { snapshot: self, door, spec, key, readings: Vec::new() };
+        let (mut one, mut failure) = (Vec::new(), None);
+        for list in [true, false] {
+            let shaped = move |value: Value| if list { Value::Array(vec![value]) } else { value };
+            let nothing = sends.send(shaped(Value::from(NOWHERE)))?;
+            for (item, named) in [(ItemKind::Layer, &self.layer), (ItemKind::Composition, &self.comp)] {
+                match sends.forms(item, named, shaped, &nothing)? {
+                    None => return Ok((Taken::Reference { item, list }, sends.readings)),
+                    Some(unlike) if !list => one.push((item, unlike)),
+                    Some(_) => {}
+                }
+            }
+            failure = nothing.answer.err();
+        }
+        Ok((Taken::Otherwise(otherwise(&one, failure)), sends.readings))
     }
 
     /// Whether `spec`'s step folds under the setup's key (module docs), given its active send's reading
@@ -552,6 +725,89 @@ struct Sends {
     backend: Backend,
 }
 
+/// A name no item of the snapshot has: a key read as a reference reads it otherwise than a form that names
+/// an item. It spells none of the forms whose text the engine reads before a name, `#` or `@` and digits,
+/// and is not all digits, which the engine reads as the number they spell.
+const NOWHERE: &str = "no item has this name";
+
+/// The sends of one key of one command, from the snapshot with the other composition active, and every
+/// reading they made, in order.
+struct KeySends<'a> {
+    snapshot: &'a Snapshot,
+    door: Door,
+    spec: &'a CommandSpec,
+    key: &'a str,
+    readings: Vec<Reading>,
+}
+
+impl KeySends<'_> {
+    /// Send the command with the probe's own arguments and its key given as `value`, and read what it left.
+    /// A key that is one of the two the probe's own arguments name a layer under is sent without the other:
+    /// a command that takes both reads one before the other (`layers` before `layer`), whose argument would
+    /// stand in for the key sent.
+    fn send(&mut self, value: Value) -> Result<Reading, String> {
+        let mut args = arguments(self.spec);
+        if [LAYER, LAYERS].contains(&self.key) {
+            args.retain(|name, _| name == self.key || ![LAYER, LAYERS].contains(&name.as_str()));
+        }
+        args.insert(self.key.to_string(), value);
+        let (_, reading) = self.snapshot.send(self.door, self.spec, self.snapshot.other, Value::Object(args))?;
+        self.readings.push(reading.clone());
+        Ok(reading)
+    }
+
+    /// How the forms of a reference naming `named`, written as `item` reads each and `shaped` into the
+    /// shape sent, read against `nothing`, the reading of the name no item has: `None` when every one reads
+    /// alike and otherwise than that name. The first that tells otherwise ends the sends.
+    fn forms(&mut self, item: ItemKind, named: &Named, shaped: impl Fn(Value) -> Value, nothing: &Reading) -> Result<Option<Unlike>, String> {
+        let mut forms = REFERENCE_FORMS.iter().filter_map(|form| named.written(form, item).map(|value| (form.word, shaped(value))));
+        let Some((first, value)) = forms.next() else { return Ok(Some(Unlike::Unnamed)) };
+        let read = self.send(value)?;
+        if read == *nothing {
+            return Ok(Some(Unlike::AsNothing(first)));
+        }
+        for (word, value) in forms {
+            if self.send(value)? != read {
+                return Ok(Some(Unlike::Apart(first, word)));
+            }
+        }
+        Ok(None)
+    }
+}
+
+/// How the forms of a reference naming one item fail to read as one reference does, each form by the word
+/// the facade model names it with.
+enum Unlike {
+    /// The first form reads as the name no item has: the command reads nothing of the key that tells them
+    /// apart.
+    AsNothing(&'static str),
+    /// The second form reads otherwise than the first, which names the same item.
+    Apart(&'static str, &'static str),
+    /// No form names the item.
+    Unnamed,
+}
+
+/// Why a key is read otherwise, from how the forms of one reference to each kind read, and `failure`, the
+/// error the name no item has met, if it met one: a command that fails alike whatever the key names says
+/// nothing of the key, which its own error tells.
+fn otherwise(outcomes: &[(ItemKind, Unlike)], failure: Option<String>) -> String {
+    if let Some(error) = failure.filter(|_| outcomes.iter().all(|(_, unlike)| matches!(unlike, Unlike::AsNothing(_)))) {
+        return format!("it fails alike whatever the key names: {error}");
+    }
+    let reasons: Vec<String> = outcomes
+        .iter()
+        .map(|(item, unlike)| {
+            let kind = word_of(*item);
+            match unlike {
+                Unlike::AsNothing(word) => format!("naming a {kind} by its `{word}` form reads as naming nothing"),
+                Unlike::Apart(first, word) => format!("naming a {kind} by its `{word}` form reads otherwise than by its `{first}` form"),
+                Unlike::Unnamed => format!("no form names a {kind}"),
+            }
+        })
+        .collect();
+    reasons.join("; ")
+}
+
 /// What a backend says when it has no session of its own, which a headless one always has.
 const NO_SESSION: &str = "the probe's headless backend has no session";
 
@@ -572,10 +828,10 @@ fn step(backend: &mut Backend, id: &str, params: Value) -> Result<Value, String>
 /// composition's playhead for the one `comp` names acts alike in either.
 const PLAYHEAD: f64 = 0.5;
 
-/// Make a composition of `size` with a solid layer whose opacity has a key at each of `keys` (time,
-/// value), select that layer and those keys, and stand its playhead at [`PLAYHEAD`]; it is active once
-/// made.
-fn composition(backend: &mut Backend, name: &str, size: [u32; 2], keys: &[(f64, u32)]) -> Result<ItemId, String> {
+/// Make a composition of `size` with a solid layer named as [`layer_name`] names it, whose opacity has a key
+/// at each of `keys` (time, value), select that layer and those keys, and stand its playhead at
+/// [`PLAYHEAD`]; it is active once made. Its id, and its layer's.
+fn composition(backend: &mut Backend, name: &str, size: [u32; 2], keys: &[(f64, u32)]) -> Result<(ItemId, u64), String> {
     let [width, height] = size;
     let made = step(
         backend,
@@ -583,7 +839,8 @@ fn composition(backend: &mut Backend, name: &str, size: [u32; 2], keys: &[(f64, 
         params([("name", name.into()), ("width", width.into()), ("height", height.into()), ("frameRate", 10.into()), ("duration", 1.into())]),
     )?;
     let id = made.get("comp").and_then(Value::as_u64).map(ItemId).ok_or_else(|| format!("`comp.new` answered {made}, with no `comp`"))?;
-    step(backend, "layer.newSolid", params([("name", format!("{name} layer").into())]))?;
+    let solid = step(backend, "layer.newSolid", params([("name", layer_name(name).into())]))?;
+    let layer = solid.get("layer").and_then(Value::as_u64).ok_or_else(|| format!("`layer.newSolid` answered {solid}, with no `layer`"))?;
     let key = |time: f64| [("layer", "#1".into()), ("path", OPACITY.into()), ("time", time.into())];
     for (time, value) in keys {
         let [layer, path, time] = key(*time);
@@ -593,7 +850,12 @@ fn composition(backend: &mut Backend, name: &str, size: [u32; 2], keys: &[(f64, 
     let selected: Vec<Value> = keys.iter().map(|(time, _)| params(key(*time))).collect();
     step(backend, "keys.select", params([("keys", selected.into())]))?;
     step(backend, "time.set", params([("time", PLAYHEAD.into())]))?;
-    Ok(id)
+    Ok((id, layer))
+}
+
+/// The name of the one layer of the composition named `comp`.
+fn layer_name(comp: &str) -> String {
+    format!("{comp} layer")
 }
 
 /// The property every layer has whose keys the session holds.
@@ -616,6 +878,11 @@ fn undone(backend: &mut Backend) -> Result<Value, String> {
     serialized(&backend.session().ok_or(NO_SESSION)?.project)
 }
 
+/// The key the probe's own arguments name one layer under ([`arguments`]).
+const LAYER: &str = "layer";
+/// The key the probe's own arguments name a list of layers under ([`arguments`]).
+const LAYERS: &str = "layers";
+
 /// The probe's own arguments for the keys `spec`'s `params` text names, as the surface types them, never
 /// for the keys the surface adds from what the probe reads, which are what the sends read: the first
 /// layer, by its place, which names a layer in either composition where an id names one in one only; the
@@ -627,8 +894,8 @@ fn arguments(spec: &CommandSpec) -> Map<String, Value> {
         .into_iter()
         .filter_map(|key| {
             let value = match (key.name.as_str(), &key.values) {
-                ("layer", _) => "#1".into(),
-                ("layers", _) => vec!["#1"].into(),
+                (LAYER, _) => "#1".into(),
+                (LAYERS, _) => vec!["#1"].into(),
                 ("path", _) => OPACITY.into(),
                 ("delta", _) => 0.1.into(),
                 (_, Some(words)) if key.required => Value::from(words.first()?.as_str()),
@@ -653,17 +920,34 @@ mod tests {
 
     /// A command of the test registry running `run`.
     fn command(id: &'static str, run: effectcraft_engine::commands::Run) -> CommandSpec {
+        keyed(id, "{}", run)
+    }
+
+    /// A command of the test registry running `run`, whose `params` text is `params`.
+    fn keyed(id: &'static str, params: &'static str, run: effectcraft_engine::commands::Run) -> CommandSpec {
         CommandSpec {
             id,
             label: "A probe test command",
             menu: &[],
             shortcut: None,
             alt_shortcuts: &[],
-            params: "{}",
+            params,
             enabled: effectcraft_engine::commands::always,
             run,
             journal: true,
         }
+    }
+
+    /// The value `params` gives `key`, `null` when it gives none, to hand on to a command of the engine.
+    fn given(params: &Value, key: &str) -> Value {
+        params.get(key).cloned().unwrap_or(Value::Null)
+    }
+
+    /// The property tree of the layer `layer` names, in the composition `comp` names, through the engine's
+    /// own `layer.tree`, which reads `layer` through its layer resolver and `comp` through its composition
+    /// resolver.
+    fn layer_tree(session: &mut Session, comp: Value, layer: Value) -> effectcraft_engine::Result<Value> {
+        session.execute("layer.tree", json!({"comp": comp, "layer": layer, "depth": 0}))
     }
 
     /// Set the first layer's rotation, handing on from `given` the keys `kept` names: with `comp`, in the
@@ -707,10 +991,15 @@ mod tests {
         static DRIFTED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     }
 
+    thread_local! {
+        /// How many times `probe.keyDrifting` read its key as the name of a layer in this test's thread.
+        static KEY_DRIFTED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    }
+
     /// One command of each kind the rule must tell apart; one of each kind it leaves undecided, for its
-    /// reason; and one with the id of a command the confinement refuses outright, which must never be
-    /// sent.
-    fn registry() -> [CommandSpec; 16] {
+    /// reason; one with the id of a command the confinement refuses outright, which must never be sent;
+    /// and one for each way a command reads a key its text names with no forms.
+    fn registry() -> [CommandSpec; 24] {
         [
             command("probe.named", |session, params| rotate(session, params, &["comp", "merge"])),
             command("probe.active", |session, params| rotate(session, params, &[])),
@@ -718,7 +1007,7 @@ mod tests {
             command("probe.selection", rotate_selected),
             command("probe.undo", |session, _| session.execute("edit.undo", json!({}))),
             command("probe.failing", |_, _| Err(EngineError::Other("needs a footage layer".to_string()))),
-            command("probe.unrepeatable", |_, _| Ok(Value::from(SENT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)))),
+            keyed("probe.unrepeatable", "{layer?}", |_, _| Ok(Value::from(SENT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)))),
             // Reads alike in its first two rounds of sends and differently in the third.
             command("probe.drifting", |_, _| Ok(Value::from(DRIFTED.replace(DRIFTED.get() + 1) / 6))),
             command("probe.restless", |session, params| {
@@ -742,7 +1031,25 @@ mod tests {
                 session.history = History::default();
                 Ok(answer)
             }),
-            command("script.run", |_, _| panic!("a command the confinement refuses was sent")),
+            keyed("script.run", "{layer?}", |_, _| panic!("a command the confinement refuses was sent")),
+            keyed("probe.layer", "{layer?}", |session, params| layer_tree(session, Value::Null, given(params, "layer"))),
+            keyed("probe.layers", "{layers?}", |session, params| session.execute("edit.splitLayer", json!({"layers": given(params, "layers")}))),
+            // Reads `layers` before `layer`, as the engine's `layers_or` does.
+            keyed("probe.layersFirst", "{layer?, layers?}", |session, params| {
+                session.execute("edit.splitLayer", json!({"layer": given(params, "layer"), "layers": given(params, "layers")}))
+            }),
+            keyed("probe.comp", "{comp?}", |session, params| layer_tree(session, given(params, "comp"), Value::from("#1"))),
+            keyed("probe.idOnly", "{layer?}", |session, params| {
+                let id = params.get("layer").and_then(Value::as_u64).ok_or_else(|| EngineError::Other("`layer` must be an id".to_string()))?;
+                layer_tree(session, Value::Null, Value::from(format!("@{id}")))
+            }),
+            keyed("probe.unread", "{layer?}", |session, params| rotate(session, params, &[])),
+            keyed("probe.failingKey", "{layer?}", |_, _| Err(EngineError::Other("needs a camera layer".to_string()))),
+            // Reads its key through the layer resolver, but answers a count that moves for one form.
+            keyed("probe.keyDrifting", "{layer?}", |session, params| match params.get("layer").and_then(Value::as_str) {
+                Some(name) if name == layer_name(OTHER) => Ok(Value::from(KEY_DRIFTED.replace(KEY_DRIFTED.get() + 1))),
+                _ => layer_tree(session, Value::Null, given(params, "layer")),
+            }),
         ]
     }
 
@@ -1101,18 +1408,26 @@ mod tests {
     }
 
     /// The report says what the probe read in these words: the counts, the two lists of where commands
-    /// act, every undecided command with its reason, and what folds and what is undecided of that.
+    /// act, every undecided command with its reason, what folds and what is undecided of that, and every key
+    /// read with no forms in its piece, those read as references with what they name and the rest with
+    /// why each stays JSON.
     #[test]
     fn the_report_lists_each_verdict_and_every_undecided_command_with_its_reason() {
-        let finding = |id: &str, verdict: Verdict, fold: Fold| Finding { id: id.to_string(), verdict, fold };
+        let key = |name: &str, taken: Taken| KeyFinding { name: name.to_string(), taken };
+        let finding = |id: &str, verdict: Verdict, fold: Fold, keys: Vec<KeyFinding>| Finding { id: id.to_string(), verdict, fold, keys };
         let unknown = || Fold::Undecided("its send failed".to_string());
         let probe = Probe {
             findings: vec![
-                finding("a.named", Verdict::Named, Fold::Folds),
-                finding("b.active", Verdict::Active, unknown()),
-                finding("c.neither", Verdict::Neither, Fold::Folds),
-                finding("d.undecided", Verdict::Undecided("every send failed".to_string()), unknown()),
-                finding("e.named", Verdict::Named, unknown()),
+                finding("a.named", Verdict::Named, Fold::Folds, vec![key("layers", Taken::Reference { item: ItemKind::Layer, list: true })]),
+                finding("b.active", Verdict::Active, unknown(), vec![]),
+                finding("c.neither", Verdict::Neither, Fold::Folds, vec![key("time", Taken::Otherwise("it reads no reference".to_string()))]),
+                finding("d.undecided", Verdict::Undecided("every send failed".to_string()), unknown(), vec![]),
+                finding(
+                    "e.named",
+                    Verdict::Named,
+                    unknown(),
+                    vec![key("comp", Taken::Reference { item: ItemKind::Composition, list: false }), key("merge", Taken::Otherwise("not read".to_string()))],
+                ),
             ],
         };
         let lines = [
@@ -1126,7 +1441,59 @@ mod tests {
             "  b.active: its send failed",
             "  d.undecided: its send failed",
             "  e.named: its send failed",
+            "the probe read 4 keys whose piece names no forms: 2 read as references, 2 stay JSON",
+            "read as a reference: a.named `layers` (a list of layers), e.named `comp` (a composition)",
+            "stays JSON:",
+            "  c.neither `time`: it reads no reference",
+            "  e.named `merge`: not read",
         ];
         assert_eq!(probe.report(), lines.join("\n"));
+    }
+
+    /// A key the command reads through the engine's layer resolver, as one reference or as a list of them,
+    /// or through its composition resolver, reads every form naming the snapshot's layer, or its target
+    /// composition, alike and the name no item has otherwise, and is read as that kind of reference.
+    #[test]
+    fn a_key_the_engine_resolves_as_a_layer_or_a_composition_is_read_as_that_reference() {
+        let taken = |id: &str, key: &str| finding_of(id).key(key).cloned();
+        assert_eq!(taken("probe.layer", "layer"), Some(Taken::Reference { item: ItemKind::Layer, list: false }));
+        assert_eq!(taken("probe.layers", "layers"), Some(Taken::Reference { item: ItemKind::Layer, list: true }));
+        assert_eq!(taken("probe.comp", "comp"), Some(Taken::Reference { item: ItemKind::Composition, list: false }));
+    }
+
+    /// A command that takes a layer under `layer` and a list under `layers` reads the list first, so each
+    /// key is sent without the probe's own argument for the other, which would stand in for it, and both
+    /// are read as the references they are.
+    #[test]
+    fn each_of_the_two_layer_keys_is_sent_without_the_other() {
+        let finding = finding_of("probe.layersFirst");
+        assert_eq!(finding.key("layer"), Some(&Taken::Reference { item: ItemKind::Layer, list: false }));
+        assert_eq!(finding.key("layers"), Some(&Taken::Reference { item: ItemKind::Layer, list: true }));
+    }
+
+    /// A key read as an id alone reads one form otherwise than another; a key the command does not read
+    /// reads every form as it reads a name no item has; a command that fails alike whatever the key names
+    /// says nothing of it. Each is read otherwise, with that reason.
+    #[test]
+    fn a_key_read_otherwise_is_read_otherwise_with_the_reason() {
+        let why = |id: &str| finding_of(id).key("layer").cloned();
+        let id_only = "naming a layer by its `place` form reads otherwise than by its `number` form; naming a composition by its `name` form reads otherwise than by its `number` form";
+        assert_eq!(why("probe.idOnly"), Some(Taken::Otherwise(id_only.to_string())));
+        let unread = "naming a layer by its `number` form reads as naming nothing; naming a composition by its `number` form reads as naming nothing";
+        assert_eq!(why("probe.unread"), Some(Taken::Otherwise(unread.to_string())));
+        assert_eq!(why("probe.failingKey"), Some(Taken::Otherwise("it fails alike whatever the key names: needs a camera layer".to_string())));
+    }
+
+    /// The keys of a command whose sends do not repeat, or which the confinement refuses and so is never
+    /// sent, are read otherwise for that reason, and so is a key whose own sends read otherwise when made
+    /// again. A command whose text names no key with no forms has no key read.
+    #[test]
+    fn a_key_whose_sends_do_not_repeat_or_are_never_made_is_read_otherwise_for_that_reason() {
+        let taken = |id: &str| finding_of(id).keys;
+        let only = |why: &str| vec![KeyFinding { name: "layer".to_string(), taken: Taken::Otherwise(why.to_string()) }];
+        assert_eq!(taken("probe.unrepeatable"), only(UNREPEATED));
+        assert_eq!(taken("probe.keyDrifting"), only(UNREPEATED));
+        assert_eq!(taken("script.run"), only(REFUSED));
+        assert_eq!(taken("probe.named"), Vec::new());
     }
 }

@@ -32,7 +32,7 @@ public class LightCommands internal constructor(
      */
     public suspend fun controlWithCamera(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         layers: JSONValue? = null,
         camera: JSONValue? = null,
         on: Boolean? = null,
@@ -61,7 +61,7 @@ public class LightCommands internal constructor(
      */
     public suspend fun environmentBackground(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         layer: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -86,7 +86,7 @@ public class LightCommands internal constructor(
      */
     public suspend fun fromModel(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         layers: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -115,7 +115,7 @@ public class LightCommands internal constructor(
          */
         public fun controlWithCameraStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             layers: JSONValue? = null,
             camera: JSONValue? = null,
             on: Boolean? = null,
@@ -144,7 +144,7 @@ public class LightCommands internal constructor(
          */
         public fun environmentBackgroundStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             layer: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -169,7 +169,7 @@ public class LightCommands internal constructor(
          */
         public fun fromModelStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             layers: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =

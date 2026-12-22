@@ -30,7 +30,7 @@ extension EffectsEngine.WarpCommands {
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func analyze(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: ItemReference? = nil,
         wait: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
@@ -57,7 +57,7 @@ extension EffectsEngine.WarpCommands {
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func analyzeStep(
-        layer: JSONValue? = nil,
+        layer: ItemReference? = nil,
         effect: ItemReference? = nil,
         wait: JSONValue? = nil,
         extra: [String: JSONValue] = [:]

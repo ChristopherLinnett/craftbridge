@@ -30,7 +30,7 @@ public class CompVrCommands internal constructor(
      */
     public suspend fun createEnvironment(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         size: JSONValue? = null,
         position: Vec3? = null,
         extra: Map<String, JSONValue>? = null,
@@ -76,7 +76,7 @@ public class CompVrCommands internal constructor(
      */
     public suspend fun extractCubemap(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         faceSize: JSONValue? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -138,7 +138,7 @@ public class CompVrCommands internal constructor(
          */
         public fun createEnvironmentStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             size: JSONValue? = null,
             position: Vec3? = null,
             extra: Map<String, JSONValue>? = null,
@@ -184,7 +184,7 @@ public class CompVrCommands internal constructor(
          */
         public fun extractCubemapStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             faceSize: JSONValue? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =

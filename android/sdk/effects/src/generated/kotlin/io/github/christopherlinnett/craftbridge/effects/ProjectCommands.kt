@@ -196,7 +196,7 @@ public class ProjectCommands internal constructor(
      */
     public suspend fun setComment(
         vararg namedOnly: NamedArguments,
-        items: JSONValue? = null,
+        items: List<ItemReference>? = null,
         comment: JSONValue,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -221,7 +221,7 @@ public class ProjectCommands internal constructor(
      */
     public suspend fun setLabel(
         vararg namedOnly: NamedArguments,
-        items: JSONValue? = null,
+        items: List<ItemReference>? = null,
         label: ItemReference,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -500,7 +500,7 @@ public class ProjectCommands internal constructor(
          */
         public fun setCommentStep(
             vararg namedOnly: NamedArguments,
-            items: JSONValue? = null,
+            items: List<ItemReference>? = null,
             comment: JSONValue,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -525,7 +525,7 @@ public class ProjectCommands internal constructor(
          */
         public fun setLabelStep(
             vararg namedOnly: NamedArguments,
-            items: JSONValue? = null,
+            items: List<ItemReference>? = null,
             label: ItemReference,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =

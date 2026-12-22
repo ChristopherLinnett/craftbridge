@@ -570,7 +570,7 @@ public class FileCommands internal constructor(
      */
     public suspend fun close(
         vararg namedOnly: NamedArguments,
-        comp: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -2134,7 +2134,7 @@ public class FileCommands internal constructor(
          */
         public fun closeStep(
             vararg namedOnly: NamedArguments,
-            comp: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
