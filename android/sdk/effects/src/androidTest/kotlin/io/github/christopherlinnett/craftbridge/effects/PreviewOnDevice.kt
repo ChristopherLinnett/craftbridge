@@ -21,12 +21,14 @@ import android.view.Surface
 import io.github.christopherlinnett.craftbridge.core.Engine
 import io.github.christopherlinnett.craftbridge.core.GpuException
 import io.github.christopherlinnett.craftbridge.core.InvalidParamsException
+import io.github.christopherlinnett.craftbridge.core.PreviewSlot
 import io.github.christopherlinnett.craftbridge.ffi.core.CraftException
 import io.github.christopherlinnett.craftbridge.ffi.core.GpuChoice
 import io.github.christopherlinnett.craftbridge.ffi.core.GpuRefusal
 import io.github.christopherlinnett.craftbridge.ffi.core.Presented
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewAlpha
 import io.github.christopherlinnett.craftbridge.ffi.core.windowAddress
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
@@ -61,15 +63,38 @@ private const val PRESENT_LIMIT_MILLIS = 2_000L
 /** The presents of a resize check's round, in order: the one that finds the new size, then the one that draws at it. */
 private val ROUND_PRESENTS = listOf("finds the new size", "draws at it")
 
-/** A comp that is one flat red, so the pixel in the middle of any drawing of it is known. */
-private const val RED_COMP =
-    """{"steps":[
-        {"command":"comp.new","params":{"name":"Red","width":$SURFACE_SIDE,"height":$SURFACE_SIDE,"duration":1,"frameRate":30}},
-        {"command":"layer.newSolid","params":{"comp":1,"name":"Bg","color":"#ff0000"}}
+/** The steps that make a comp [name] of one flat [color], so the pixel in the middle of any drawing of it is known: the
+ * solid lands in the comp the step before made, which a new comp is. */
+private fun solidComp(
+    name: String,
+    color: String,
+) = """{"steps":[
+        {"command":"comp.new","params":{"name":"$name","width":$SURFACE_SIDE,"height":$SURFACE_SIDE,"duration":1,"frameRate":30}},
+        {"command":"layer.newSolid","params":{"name":"Bg","color":"$color"}}
     ]}"""
+
+/** A comp that is one flat red. */
+private val RED_COMP = solidComp("Red", "#ff0000")
+
+/** A second comp, one flat blue, so a frame of either comp says which of the two a present drew. */
+private val BLUE_COMP = solidComp("Blue", "#0000ff")
+
+/** The frame request of each flat comp, by its name. */
+private const val RED_FRAME = """{"comp":"Red"}"""
+private const val BLUE_FRAME = """{"comp":"Blue"}"""
 
 /** The pixel red and opaque makes, as an `RGBA_8888` buffer holds it. */
 private val OPAQUE_RED = listOf(255, 0, 0, 255)
+
+/** The pixel blue and opaque makes. */
+private val OPAQUE_BLUE = listOf(0, 0, 255, 255)
+
+/** How the core's refusal of an attach of a surface another slot holds begins; the slot that holds it follows. */
+private const val ATTACHED_ALREADY = "the object is attached already, in "
+
+/** How many attaches a check makes, [RELEASE_PAUSE_MILLIS] apart, while a dropped handle's slot still holds its surface. */
+private const val ATTACHES_TO_FIND_A_RELEASE = 50
+private const val RELEASE_PAUSE_MILLIS = 100L
 
 /** A comp half red over nothing, twice as wide as it is tall: into a square surface it is letterboxed,
  * its middle the half red and its corners the bars — every pixel an ask about alpha tells apart. */
@@ -225,6 +250,15 @@ private suspend fun previewing(
     check: suspend (Engine) -> Unit,
 ) = onEngine(context, GpuChoice.PREFERRED) { engine ->
     engine.request("run", RED_COMP)
+    check(engine)
+}
+
+/** The engine of [previewing] with the blue comp made beside the red one, for the checks of several surfaces. */
+private suspend fun previewingTwo(
+    context: Context,
+    check: suspend (Engine) -> Unit,
+) = previewing(context) { engine ->
+    engine.request("run", BLUE_COMP)
     check(engine)
 }
 
@@ -567,6 +601,96 @@ internal val previewChecks: List<Case> =
                 engine.shutDown()
             }
         },
+        Case(
+            "two surfaces attached by handle are each drawn through their own handle; a detach of one, or its reader closed, " +
+                "leaves the other drawing",
+        ) { context ->
+            previewingTwo(context) { engine ->
+                val red = reader()
+                val blue = reader()
+                val redSlot = engine.attachPreviewSlot(red.surface)
+                val blueSlot = engine.attachPreviewSlot(blue.surface)
+                // The presents alternate between the handles with no attach between them, each reader showing its own comp.
+                repeat(2) { round ->
+                    engine.draws(red, OPAQUE_RED, "round $round's present through the first handle", redSlot, RED_FRAME)
+                    require(engine.presentShown(blueSlot, BLUE_FRAME) == Presented.SHOWN) { "round $round's second handle showed no frame" }
+                    blue.shows(OPAQUE_BLUE, "round $round's present through the second handle")
+                }
+                require(!engine.hasPreviewSurface()) { "an attach by handle filled the default slot" }
+                engine.detachPreview(redSlot)
+                require(!engine.holdsPreview(redSlot) && engine.holdsPreview(blueSlot)) { "a handle's detach let the wrong slot go" }
+                engine.draws(blue, OPAQUE_BLUE, "the handle left after the other's detach", blueSlot, BLUE_FRAME)
+                val empty = answeredGpu { engine.present(redSlot, RED_FRAME) }
+                require(empty?.reason == GpuRefusal.NO_SURFACE) { "a present through the detached handle was answered ${empty?.reason}" }
+                engine.detachPreview(redSlot)
+                // A reader the app closes leaves its handle not held, answered with no throw, and the other slot drawing.
+                val again = engine.attachPreviewSlot(red.surface)
+                blue.close()
+                require(!engine.holdsPreview(blueSlot) && engine.holdsPreview(again)) { "a closed reader's handle answers held" }
+                engine.draws(red, OPAQUE_RED, "the reader attached again by handle after its detach", again, RED_FRAME)
+                engine.detachPreview(blueSlot)
+                engine.detachPreview(again)
+                red.close()
+            }
+        },
+        Case("after the GPU is given up and taken again, both handles answer not held, and a new attach of each draws") { context ->
+            previewingTwo(context) { engine ->
+                val red = reader()
+                val blue = reader()
+                val given = listOf(engine.attachPreviewSlot(red.surface), engine.attachPreviewSlot(blue.surface))
+                require(given.all { engine.holdsPreview(it) }) { "the handles do not hold their readers before the GPU goes" }
+                engine.suspendGpu()
+                val note = engine.resumeGpu()
+                require(note == null) { "the device was not taken again: $note" }
+                val held = given.map { engine.holdsPreview(it) }
+                require(held == listOf(false, false)) { "with the GPU back the handles answer held $held" }
+                val redSlot = engine.attachPreviewSlot(red.surface)
+                val blueSlot = engine.attachPreviewSlot(blue.surface)
+                engine.draws(red, OPAQUE_RED, "the first reader attached again by handle", redSlot, RED_FRAME)
+                engine.draws(blue, OPAQUE_BLUE, "the second reader attached again by handle", blueSlot, BLUE_FRAME)
+                engine.detachPreview(redSlot)
+                engine.detachPreview(blueSlot)
+                red.close()
+                blue.close()
+            }
+        },
+        Case(
+            "the same Surface attached through a second handle is refused naming the first, the default slot counted as a slot",
+        ) { context ->
+            previewingTwo(context) { engine ->
+                val handled = reader()
+                val plain = reader()
+                engine.attachPreview(plain.surface)
+                val first = engine.attachPreviewSlot(handled.surface)
+                refusesHeld("handled slot 0", "a second handle") { engine.attachPreviewSlot(handled.surface) }
+                refusesHeld("handled slot 0", "the default slot") { engine.attachPreview(handled.surface) }
+                // The default slot's refused attach left the slot as it was: its window is still held, and drawn.
+                require(engine.holdsPreview(plain.surface)) { "the default slot's window answers not held after its refused attach" }
+                engine.draws(plain, OPAQUE_BLUE, "the default slot after its refused attach", params = BLUE_FRAME)
+                refusesHeld("the default slot", "a handle") { engine.attachPreviewSlot(plain.surface) }
+                engine.draws(handled, OPAQUE_RED, "the first handle after the refusals", first, RED_FRAME)
+                engine.detachPreview(first)
+                engine.detachPreview()
+                handled.close()
+                plain.close()
+            }
+        },
+        Case("a handle closed lets its slot go before the next call, and a handle the app drops lets it go once collected") { context ->
+            previewingTwo(context) { engine ->
+                val surface = reader()
+                val closed = engine.attachPreviewSlot(surface.surface)
+                closed.close()
+                require(!engine.holdsPreview(closed)) { "a closed handle's slot answers held" }
+                closed.close()
+                // The surface attaches again only because the close let slot 0 go; the handle this attach answers, slot 1, is
+                // dropped at once.
+                engine.dropASlotOn(surface.surface)
+                val again = engine.attachOnceCollected(surface.surface, "handled slot 1")
+                engine.draws(surface, OPAQUE_RED, "the surface attached again after its handle was collected", again, RED_FRAME)
+                engine.detachPreview(again)
+                surface.close()
+            }
+        },
     )
 
 /**
@@ -646,12 +770,53 @@ private fun ImageReader.shows(
     require(middle == pixel) { "$what left $middle in the middle, not $pixel" }
 }
 
-/** Presents one frame and confirms it reached [reader]'s surface with [pixel] in its middle. */
+/** Presents one frame of [params], through [handle] or into the default slot when it names none, and confirms it reached
+ * [reader]'s surface with [pixel] in its middle. */
 private suspend fun Engine.draws(
     reader: ImageReader,
     pixel: List<Int>,
     what: String,
+    handle: PreviewSlot? = null,
+    params: String = "{}",
 ) {
-    present()
+    if (handle == null) present(params) else present(handle, params)
     reader.shows(pixel, what)
+}
+
+/** Confirms [attach] is refused because the slot [holder] names holds its surface, in the core's words. */
+private suspend fun refusesHeld(
+    holder: String,
+    what: String,
+    attach: suspend () -> Unit,
+) {
+    val refused = runCatching { attach() }.exceptionOrNull()
+    require(refused is InvalidParamsException && refused.detail == "$ATTACHED_ALREADY$holder") { "$what's attach was answered $refused" }
+}
+
+/** Attaches [surface] by handle and lets the handle go at once, unread: nothing of this check holds it after. */
+private suspend fun Engine.dropASlotOn(surface: Surface) {
+    attachPreviewSlot(surface)
+}
+
+/**
+ * Attaches [surface] by handle once a handle the app dropped has let it go. Each try first asks the collector for the
+ * dropped handle, whose slot the cleaner then lets go on a thread of its own, so an attach that still finds the surface
+ * held in [holder] is refused in the core's words and made again after a pause, up to [ATTACHES_TO_FIND_A_RELEASE] times;
+ * any other answer ends the check.
+ */
+private suspend fun Engine.attachOnceCollected(
+    surface: Surface,
+    holder: String,
+): PreviewSlot {
+    repeat(ATTACHES_TO_FIND_A_RELEASE) {
+        Runtime.getRuntime().gc()
+        System.runFinalization()
+        try {
+            return attachPreviewSlot(surface)
+        } catch (held: InvalidParamsException) {
+            require(held.detail == "$ATTACHED_ALREADY$holder") { "an attach of the dropped handle's surface was refused: ${held.detail}" }
+        }
+        delay(RELEASE_PAUSE_MILLIS)
+    }
+    error("the surface was still held in $holder after $ATTACHES_TO_FIND_A_RELEASE attaches")
 }

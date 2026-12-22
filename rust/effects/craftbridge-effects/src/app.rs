@@ -16,6 +16,7 @@ use std::path::{Path, PathBuf};
 use crate::hardware::HardwareChoice;
 use crate::requests::{self, RenderRequest};
 use crate::runner::{self, ListOutputs, Progress};
+use crate::shape::{Contract, Described, Shape, Takes};
 use crate::{files, fill, info, mcp, methods, orphans, plugins, properties, replay, session, templates, timings};
 
 /// How many records the session's job log keeps: `finish_task` drops the oldest past this many
@@ -135,23 +136,23 @@ enum Method {
 /// The methods of the plan's §14 table `request` answers, by name. It is the one list of them: the
 /// dispatch reads it, and the refusal of every other name recites it, so the refusal names what
 /// `request` answers truly whatever a build adds to it.
-const METHODS: [(&str, Method); 16] = [
-    ("info", Method::Own(info::info)),
-    ("commands", Method::Own(methods::commands)),
-    ("exec", Method::Commands(methods::exec)),
-    ("run", Method::Commands(methods::run)),
-    ("props", Method::Own(properties::props)),
-    ("get", Method::Own(properties::get)),
-    ("set", Method::Own(properties::set)),
-    ("open", Method::Own(files::open)),
-    ("save", Method::Own(files::save)),
-    ("saveAs", Method::Own(files::save_as)),
-    ("new", Method::Own(files::new)),
-    ("replay", Method::Commands(replay::replay)),
-    ("timings", Method::Own(timings::timings)),
-    ("template.open", Method::Own(templates::open)),
-    ("template.setMedia", Method::Own(templates::set_media)),
-    ("previewRequest", Method::Own(requests::preview_request)),
+const METHODS: [(&str, Method, Shape); 16] = [
+    ("info", Method::Own(info::info), Shape::reads(Takes::Own(&methods::NONE))),
+    ("commands", Method::Own(methods::commands), Shape::reads(Takes::Own(&methods::COMMANDS))),
+    ("exec", Method::Commands(methods::exec), Shape::changes(Takes::Own(&methods::STEP))),
+    ("run", Method::Commands(methods::run), Shape::changes(Takes::Own(&methods::RUN))),
+    ("props", Method::Own(properties::props), Shape::reads(Takes::Own(&properties::PROPS)).by(Contract::Tool("get_layer"))),
+    ("get", Method::Own(properties::get), Shape::reads(Takes::Own(&properties::GET)).by(Contract::Tool("get_property"))),
+    ("set", Method::Own(properties::set), Shape::changes(Takes::Own(&properties::SET)).by(Contract::Tool("set_property"))),
+    ("open", Method::Own(files::open), Shape::changes(Takes::Own(&files::OPEN_PARAMS)).by(Contract::Command("file.open"))),
+    ("save", Method::Own(files::save), Shape::changes(Takes::Own(&files::SAVE_PARAMS)).by(Contract::Command("file.save"))),
+    ("saveAs", Method::Own(files::save_as), Shape::changes(Takes::Own(&files::SAVE_AS_PARAMS)).by(Contract::Command("file.saveAs"))),
+    ("new", Method::Own(files::new), Shape::changes(Takes::Own(&methods::NONE)).by(Contract::Command("file.newProject"))),
+    ("replay", Method::Commands(replay::replay), Shape::changes(Takes::Own(&replay::REPLAY))),
+    ("timings", Method::Own(timings::timings), Shape::reads(Takes::Own(&timings::TIMINGS))),
+    ("template.open", Method::Own(templates::open), Shape::changes(Takes::Own(&templates::OPEN_PARAMS))),
+    ("template.setMedia", Method::Own(templates::set_media), Shape::changes(Takes::Own(&templates::SET_MEDIA_PARAMS))),
+    ("previewRequest", Method::Own(requests::preview_request), Shape::reads(Takes::Own(&requests::PREVIEW_REQUEST_FIELDS))),
 ];
 
 /// One method that runs long enough to report progress: the backend, the parameters, the listener
@@ -165,11 +166,25 @@ type RequestOf = fn(&Value) -> Option<&Value>;
 /// The methods `request_with_progress` answers, by name, the one list of them as [`METHODS`] is of
 /// `request`'s: the dispatch reads it and so does its refusal. Each names where its render request sits,
 /// so a method added here cannot render without its hardware choice being read.
-const PROGRESS_METHODS: [(&str, ProgressMethod, RequestOf); 3] = [
-    ("export", runner::export, runner::export_request),
-    ("template.render", templates::render, templates::render_request),
-    (methods::FILL, fill::generate, fill::render_request),
+const PROGRESS_METHODS: [(&str, ProgressMethod, RequestOf, Shape); 3] = [
+    ("export", runner::export, runner::export_request, Shape::changes(Takes::Own(&requests::FIELDS))),
+    ("template.render", templates::render, templates::render_request, Shape::changes(Takes::Own(&templates::RENDER_PARAMS))),
+    (
+        methods::FILL,
+        fill::generate,
+        fill::render_request,
+        Shape::changes(Takes::Command(methods::FILL, &fill::EXTRA_PARAMS)).by(Contract::Command(methods::FILL)),
+    ),
 ];
+
+/// Every row of the two tables as the API surface describes it, `request`'s first.
+pub(crate) fn described() -> Vec<Described> {
+    let own = METHODS.iter().map(|(name, _, shape)| (name, false, shape));
+    let reporting = PROGRESS_METHODS.iter().map(|(name, .., shape)| (name, true, shape));
+    own.chain(reporting)
+        .map(|(name, progress, shape)| Described { name, progress, changes_document: shape.changes_document, takes: shape.takes, contract: shape.contract })
+        .collect()
+}
 
 impl CraftApp for EffectCraftApp {
     /// Answer one method of the plan's §14 table through the function [`METHODS`] names for it.
@@ -180,15 +195,15 @@ impl CraftApp for EffectCraftApp {
     /// through calls of its own for the binary `frame`, the line `mcp` and a call with progress
     /// (plan §16), so a name refused here can be one the app answers through another call.
     fn request(&mut self, method: &str, params: Value) -> Result<Value> {
-        match METHODS.iter().find(|(name, _)| *name == method) {
-            Some((_, answer)) => {
+        match METHODS.iter().find(|(name, ..)| *name == method) {
+            Some((_, answer, _)) => {
                 let params = self.staged(method, params)?;
                 match answer {
                     Method::Own(answer) => answer(self.server.backend(), &params),
                     Method::Commands(answer) => answer(self.server.backend(), &self.staged, &params),
                 }
             }
-            None => Err(CraftError::unsupported(not_answered(method, "request", METHODS.iter().map(|(name, _)| *name)))),
+            None => Err(CraftError::unsupported(not_answered(method, "request", METHODS.iter().map(|(name, ..)| *name)))),
         }
     }
 
@@ -204,7 +219,7 @@ impl CraftApp for EffectCraftApp {
         list_outputs: &mut dyn FnMut(&[PathBuf]) -> Result<()>,
     ) -> Result<Value> {
         match PROGRESS_METHODS.iter().find(|(name, ..)| *name == method) {
-            Some((_, answer, request_of)) => {
+            Some((_, answer, request_of, _)) => {
                 let params = self.staged(method, params)?;
                 let _chosen = self.hardware.scope(request_of(&params).is_some_and(RenderRequest::chooses_hardware));
                 answer(self.server.backend(), &params, on_progress, list_outputs)
@@ -350,6 +365,7 @@ mod tests {
     use craftbridge_core::{Engine, GpuChoice};
     use serde_json::json;
     use std::collections::BTreeMap;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
@@ -364,12 +380,12 @@ mod tests {
         let request = json!({"output": "/c/x.mp4", "hardware": true});
         let calls = [("export", request.clone()), ("template.render", json!({"template": "/c/t.ectemplate", "output": request.clone(), "hardware": false}))];
         for (method, params) in calls {
-            let (_, _, request_of) = PROGRESS_METHODS.iter().find(|(name, ..)| *name == method).expect("a progress method");
+            let (_, _, request_of, _) = PROGRESS_METHODS.iter().find(|(name, ..)| *name == method).expect("a progress method");
             assert_eq!(request_of(&params), Some(&request), "{method}");
         }
-        let (_, _, request_of) = PROGRESS_METHODS.iter().find(|(name, ..)| *name == "template.render").expect("a progress method");
+        let (_, _, request_of, _) = PROGRESS_METHODS.iter().find(|(name, ..)| *name == "template.render").expect("a progress method");
         assert_eq!(request_of(&json!({"template": "/c/t.ectemplate"})), None, "a render without its request chooses nothing");
-        let (_, _, request_of) = PROGRESS_METHODS.iter().find(|(name, ..)| *name == methods::FILL).expect("a progress method");
+        let (_, _, request_of, _) = PROGRESS_METHODS.iter().find(|(name, ..)| *name == methods::FILL).expect("a progress method");
         assert_eq!(request_of(&json!({"layer": 1, "outputDir": "/c/fill"})), None, "a fill renders no movie, so it holds no render request");
     }
 
@@ -484,13 +500,79 @@ mod tests {
         assert!(refused.to_string().contains("the wrapper answers"), "{refused}");
     }
 
-    /// An engine over `app`, and the channel its listener hands each event it is told to, with the moment it
-    /// was told.
-    fn telling(app: EffectCraftApp) -> (Engine, mpsc::Receiver<(Instant, TaskEvent)>) {
+    /// An engine over `app`, and the channel its listener hands each event it is told to, with what `stamp`
+    /// answers as it is told.
+    fn telling<S: Send + 'static>(app: impl CraftApp + 'static, stamp: impl Fn() -> S + Send + 'static) -> (Engine, mpsc::Receiver<(S, TaskEvent)>) {
         let engine = Engine::start(app, GpuChoice::CpuOnly).expect("the engine starts");
         let (told, heard) = mpsc::channel();
-        engine.listen_for_tasks(Some(Box::new(move |event| drop(told.send((Instant::now(), event)))))).expect("the listener is set");
+        engine.listen_for_tasks(Some(Box::new(move |event| drop(told.send((stamp(), event)))))).expect("the listener is set");
         (engine, heard)
+    }
+
+    /// What the ticks of a [`Counted`] app leave for the test to read, in the order the engine ran them: how
+    /// many have begun, whether the last is still running, and the first to begin with the task the app watches
+    /// finished, 0 while none has.
+    #[derive(Default)]
+    struct Beats {
+        begun: AtomicUsize,
+        running: AtomicBool,
+        first_finished: AtomicUsize,
+    }
+
+    impl Beats {
+        /// The tick begun by now, and whether it is still running.
+        fn now(&self) -> (usize, bool) {
+            (self.begun.load(Ordering::SeqCst), self.running.load(Ordering::SeqCst))
+        }
+    }
+
+    /// The effects app with its ticks counted as they begin, as the core's own test of a landing counts its
+    /// app's (`tasks.rs`): each tick counts itself, and notes whether the session lists the task `task` as
+    /// finished by then (`Session::jobs`, which lists a task as running until its work has returned), before the
+    /// app's own tick polls the session and tells what landed. It also holds the way to end the task's work, and
+    /// ends it after the first tick has looked for finished work and waited for the end: the work therefore ends
+    /// between one tick's look and the next, never inside a tick, where the counting and the app's own look
+    /// could disagree about when it ended. It takes a request as the app does, and no other call of the app's,
+    /// which the test makes none of.
+    struct Counted {
+        app: EffectCraftApp,
+        task: String,
+        beats: Arc<Beats>,
+        end_work: Option<mpsc::Sender<()>>,
+    }
+
+    impl Counted {
+        /// Whether the session lists the task as no longer running: its work has returned, whether or not a
+        /// tick has landed it yet.
+        fn work_ended(&mut self) -> bool {
+            let session = self.app.server.backend().session();
+            session.is_some_and(|session| session.jobs().iter().any(|job| job.id == self.task && !job.running))
+        }
+    }
+
+    impl CraftApp for Counted {
+        fn request(&mut self, method: &str, params: Value) -> Result<Value> {
+            self.app.request(method, params)
+        }
+
+        fn tick(&mut self, told: &mut dyn FnMut(TaskEvent)) -> bool {
+            let tick = self.beats.begun.fetch_add(1, Ordering::SeqCst) + 1;
+            if self.work_ended() {
+                let _ = self.beats.first_finished.compare_exchange(0, tick, Ordering::SeqCst, Ordering::SeqCst);
+            }
+            self.beats.running.store(true, Ordering::SeqCst);
+            let more = self.app.tick(told);
+            self.beats.running.store(false, Ordering::SeqCst);
+            if let Some(end) = self.end_work.take() {
+                let _ = end.send(());
+                let ended = Instant::now();
+                while !self.work_ended() {
+                    assert!(ended.elapsed() < DEADLINE, "the task's work never ended once the test ended it");
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            }
+            more
+        }
     }
 
     /// The record of the task `event` tells of; any other event fails the test.
@@ -514,14 +596,14 @@ mod tests {
     }
 
     /// A background import followed by no call lands by itself: the listener hears its one `done` record,
-    /// `get_project` lists the file, and `jobs.list` lists the record told under `finished`. How soon after the
-    /// task finishes is the next test's to pin, since the engine records no moment an import's work ended.
+    /// `get_project` lists the file, and `jobs.list` lists the record told under `finished`. Which tick tells a
+    /// task is the next test's to pin, with a task whose work the test ends.
     #[test]
     fn a_background_import_lands_with_no_call_and_is_told_once() {
         let scratch = Scratch::new(false, None);
         let app = scratch.app(Platform::Host);
         let photo = photo(&scratch, "photo.png");
-        let (engine, heard) = telling(app);
+        let (engine, heard) = telling(app, || ());
         let started = engine.request("exec", import_in_the_background(&photo)).expect("the import starts");
         let record = record_of(heard.recv_timeout(DEADLINE).expect("the import was never told").1);
         assert_eq!((record.get("id"), record.get("status")), (started.get("job"), Some(&json!("done"))), "{record}");
@@ -533,30 +615,33 @@ mod tests {
         assert!(heard.try_recv().is_err(), "the import was told twice");
     }
 
-    /// A task is told within 200 ms of its work ending, with no call. The task is the session's own, run as an
-    /// import's is, and its work notes the moment it ends, just before the session marks it finished: the
-    /// engine records no such moment itself (a task's state keeps only whether it finished,
-    /// `crates/engine/src/background/jobs.rs`:30-38 at the pin, and a record's `seconds` is read as the task is
-    /// applied, `:196`), so the time is measured from the work's end, which comes first.
+    /// A task is told by the first tick to begin after its work ended, while that tick runs, with no call. The
+    /// beat is read in the order of the app's ticks, never timed, as the core's test of a landing reads it: the
+    /// app is [`Counted`], which ends the work itself after the first tick has looked for finished work and
+    /// waited for the end, so the work ends between one tick's look and the next and never in a gap where the
+    /// count and the app's own look could read it differently; the listener notes the tick begun when it is
+    /// told and whether that tick still runs. A machine that stretches every beat slows the test and cannot
+    /// fail it; an app that lands a task only at a later tick, or at a later call, is caught.
     #[test]
-    fn a_task_is_told_within_200_ms_of_its_work_ending() {
+    fn a_task_is_told_by_the_first_tick_to_begin_after_its_work_ended() {
         let scratch = Scratch::new(false, None);
         let mut app = scratch.app(Platform::Host);
         let session = app.server.backend().session().expect("a headless session");
-        let (go, waiting) = mpsc::channel::<()>();
-        let (ending, ended) = mpsc::channel();
+        let (end_work, waiting) = mpsc::channel::<()>();
         let work = move |_: &effectcraft_engine::jobs::TaskCtl| {
             waiting.recv().map_err(|_| "the test went away".to_string())?;
-            let _ = ending.send(Instant::now());
             let apply: effectcraft_engine::jobs::Apply = Box::new(|_| Ok(json!({})));
             Ok(apply)
         };
         let started = session.spawn_task("probe", "Lands", false, work).expect("a task starts");
-        let (_engine, heard) = telling(app);
-        go.send(()).expect("the task waits for the test");
-        let ended = ended.recv_timeout(DEADLINE).expect("the work never ended");
-        let (told, event) = heard.recv_timeout(DEADLINE).expect("the task was never told");
-        assert!(told - ended <= Duration::from_millis(200), "the task was told {:?} after its work ended", told - ended);
+        let task = started["job"].as_str().expect("the task is named").to_string();
+        let beats = Arc::new(Beats::default());
+        let read = beats.clone();
+        let (_engine, heard) = telling(Counted { app, task, beats: beats.clone(), end_work: Some(end_work) }, move || read.now());
+        let ((tick, while_it_ran), event) = heard.recv_timeout(DEADLINE).expect("the task was never told");
+        let first = beats.first_finished.load(Ordering::SeqCst);
+        assert!(tick <= first, "the task had finished when tick {first} began and was told at tick {tick}");
+        assert!(while_it_ran, "the task was told once tick {tick}, which landed it, had ended");
         let record = record_of(event);
         assert_eq!((record.get("id"), record.get("status")), (started.get("job"), Some(&json!("done"))), "{record}");
     }
@@ -577,7 +662,7 @@ mod tests {
             Err("stopped".to_string())
         };
         let cancelled = session.spawn_task("probe", "Waits", false, waits).expect("a task starts");
-        let (engine, heard) = telling(app);
+        let (engine, heard) = telling(app, || ());
         engine.request("exec", json!({"command": "jobs.cancel", "params": {"job": cancelled["job"]}})).expect("jobs.cancel answers");
         let ends: BTreeMap<String, (Value, Value)> = (0..2)
             .map(|_| {
@@ -603,7 +688,7 @@ mod tests {
     fn a_burst_past_the_job_log_is_told_as_missed_once_before_the_records_it_kept() {
         let scratch = Scratch::new(false, None);
         let app = scratch.app(Platform::Host);
-        let (engine, heard) = telling(app);
+        let (engine, heard) = telling(app, || ());
         let mut named = 0..;
         let mut burst = |imports: usize| {
             let imports = named.by_ref().take(imports).map(|n| import_in_the_background(&photo(&scratch, &format!("photo-{n}.png"))));
@@ -632,7 +717,7 @@ mod tests {
     fn a_first_read_of_a_full_log_is_told_as_missed_once_before_the_records_it_kept() {
         let scratch = Scratch::new(false, None);
         let app = scratch.app(Platform::Host);
-        let (engine, heard) = telling(app);
+        let (engine, heard) = telling(app, || ());
         let steps: Vec<Value> = (0..JOB_LOG_KEEPS)
             .map(|n| import_in_the_background(&photo(&scratch, &format!("photo-first-{n}.png"))))
             .chain([json!({"command": "jobs.wait"})])

@@ -1,13 +1,14 @@
 //! The `info` method: the engine's state as one document, in the command line's shape (plan §14).
 
-use craftbridge_core::{CraftError, Result};
+use craftbridge_core::Result;
 use craftbridge_media::{Availability, DecodingStats, EncodingStats};
 use effectcraft_automation::Backend;
 use serde_json::Value;
 
 use crate::generated::version::{ENGINE_PIN, ENGINE_VERSION};
-use crate::methods::{empty_params, object, tool_json};
+use crate::methods::{empty_params, object, object_params, reject_unknown, tool_json};
 use crate::session::with_project_identity;
+use crate::shape::names;
 
 /// The engine this plugin answers for, named as plan §21 spells it.
 const ENGINE: &str = "effectcraft";
@@ -27,9 +28,7 @@ const ENGINE: &str = "effectcraft";
 /// started (see [`decoding`]), so an app can tell that one failed and the stream went on in software, and
 /// `encoding` counts which encoder made the pictures of the hardware exports (see [`encoding`]).
 pub(crate) fn info(backend: &mut Backend, params: &Value) -> Result<Value> {
-    if !(params.is_null() || params.as_object().is_some_and(serde_json::map::Map::is_empty)) {
-        return Err(CraftError::invalid_params("`info`: takes no parameters"));
-    }
+    reject_unknown(&*object_params(params, "info")?, "info", &names(&crate::methods::NONE))?;
     let project = tool_json(backend, "get_project", &empty_params())?;
     // The command line's info keeps an absent active comp as null: a session with no comp open is a
     // state, not a failure, and the app reads it off the same key.

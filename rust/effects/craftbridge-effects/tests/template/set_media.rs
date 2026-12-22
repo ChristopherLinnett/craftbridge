@@ -303,11 +303,12 @@ fn a_set_media_call_the_method_cannot_read_is_refused_before_anything_runs() {
     };
     let cases = [
         (json!(5), "`template.setMedia`: its parameters must be a JSON object"),
-        (changed("nope", Some(json!(1))), "`template.setMedia`: unknown parameter(s) `nope`"),
-        (changed("comp", Some(opened["comp"].clone())), "`template.setMedia`: unknown parameter(s) `comp`"),
-        (changed("layer", Some(json!(1))), "`template.setMedia`: unknown parameter(s) `layer`"),
+        (changed("nope", Some(json!(1))), "`template.setMedia`: unknown parameter(s) `nope`; it takes `instance`, `control`, `path`"),
+        (changed("comp", Some(opened["comp"].clone())), "`template.setMedia`: unknown parameter(s) `comp`; it takes `instance`, `control`, `path`"),
+        (changed("layer", Some(json!(1))), "`template.setMedia`: unknown parameter(s) `layer`; it takes `instance`, `control`, `path`"),
         (changed("instance", None), "`template.setMedia`: needs an `instance`"),
         (changed("instance", Some(Value::Null)), "`template.setMedia`: needs an `instance`"),
+        (changed("instance", Some(json!("7"))), "`template.setMedia`: `instance` must be a number"),
         (changed("control", None), "`template.setMedia`: needs a `control`"),
         (changed("path", None), "`template.setMedia`: needs a `path`"),
         (changed("control", Some(json!(5))), "`template.setMedia`: `control` must be a string"),

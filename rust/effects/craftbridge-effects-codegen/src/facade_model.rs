@@ -27,7 +27,7 @@ use crate::facade::{
     ENGINE, EXTRA, EXTRA_DOC, EnumCase, EnumType, FROM_WORD_DOC, Method, Namespace, Param, REFERENCE_FORMS, REFERENCE_FORMS_PIN, RETURNS_DOC,
     RUN_ONLY_STEP_RETURNS_DOC, Reading, ReferenceForm, STEP_DOC, STEP_RETURNS_DOC, STEP_TYPE, Shadow, Shape, THROWS_DOC, WORD_DOC, sdk_type, shadows_of_name,
 };
-use crate::model::Surface;
+use crate::model::{Alias, Key, Surface};
 use crate::types::KeyType;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -42,7 +42,7 @@ pub(crate) const FILE: &str = "facade-model.json";
 /// The shape the file is written in, which the schema fixes. A change a reader of the file would read
 /// otherwise — a key added, renamed or dropped, or one coming to mean something else — raises it, here
 /// and in the schema, so a reader built for an earlier shape refuses the file by this number.
-pub(crate) const SCHEMA_VERSION: u32 = 3;
+pub(crate) const SCHEMA_VERSION: u32 = 4;
 
 /// Whether `surface` is of the pin the reference forms were read at ([`REFERENCE_FORMS_PIN`]), refused naming
 /// both when it is not: the model would otherwise say how an engine reads a reference that the engine it names
@@ -102,6 +102,30 @@ struct FacadeModel {
     /// ([`REFERENCE_FORMS`]).
     reference_forms: Vec<ModelReferenceForm>,
     namespaces: Vec<ModelNamespace>,
+    /// The methods of the plugin's table, which the generic doors (`request`, `request_with_progress`)
+    /// answer, for a caller that writes its calls to them from the model.
+    methods: Vec<TableMethod>,
+    /// The MCP tools an app can call, each with whether a call can change the document, so a caller
+    /// lists the reads and re-reads the document after any other.
+    tools: Vec<ModelTool>,
+}
+
+/// One method of the plugin's table, as the surface describes it.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct TableMethod {
+    name: String,
+    progress: bool,
+    changes_document: bool,
+    keys: Vec<Key>,
+}
+
+/// One MCP tool an app can call.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ModelTool {
+    name: String,
+    changes_document: bool,
 }
 
 /// One form of an item reference, as [`ReferenceForm`] decides it: `readings` hold one entry for each kind
@@ -188,6 +212,10 @@ struct ModelEnum {
     key: String,
     doc: String,
     cases: Vec<ModelCase>,
+    /// The spellings the engine's text states beside the words, each with the word it stands for: a
+    /// generator offers the words and passes an alias on as written.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    aliases: Vec<Alias>,
 }
 
 /// One value of an enum key, as [`EnumCase`] decides it.
@@ -221,6 +249,22 @@ impl FacadeModel {
             sdk_types: KeyType::EVERY.iter().filter_map(|key_type| sdk_type(key_type).map(|name| (key_type.name().to_string(), name.to_string()))).collect(),
             reference_forms: REFERENCE_FORMS.iter().map(ModelReferenceForm::of).collect(),
             namespaces: namespaces.iter().map(ModelNamespace::of).collect(),
+            methods: surface
+                .methods
+                .iter()
+                .map(|method| TableMethod {
+                    name: method.name.clone(),
+                    progress: method.progress,
+                    changes_document: method.changes_document,
+                    keys: method.keys.clone(),
+                })
+                .collect(),
+            tools: surface
+                .tools
+                .iter()
+                .filter(|tool| tool.callable())
+                .map(|tool| ModelTool { name: tool.name.clone(), changes_document: tool.changes_document })
+                .collect(),
         }
     }
 }
@@ -290,6 +334,7 @@ impl ModelEnum {
             key: each.key.clone(),
             doc: each.doc.clone(),
             cases: each.cases.iter().map(ModelCase::of).collect(),
+            aliases: each.aliases.clone(),
         }
     }
 }
@@ -303,8 +348,8 @@ impl ModelCase {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Command, Key};
-    use serde_json::Value;
+    use crate::model::{Command, Key, Method, Tool};
+    use serde_json::{Value, json};
     use std::collections::BTreeSet;
 
     /// A surface with one enum key, one reference, a namespace below another, and both marks of
@@ -313,7 +358,7 @@ mod tests {
         let motion_blur = Command::of(
             "layer.mask.motionBlur",
             "Motion Blur.",
-            vec![Key::typed("mode", false, &KeyType::Enum(vec!["sameAsLayer".to_string(), "None".to_string()]), "The mode.")],
+            vec![Key::typed("mode", false, &KeyType::Enum(vec!["sameAsLayer".to_string(), "None".to_string()]), "mode?: sameAsLayer (alias asLayer)|None")],
         );
         Surface::of(
             vec![
@@ -324,8 +369,14 @@ mod tests {
                 ),
                 Command { journal: false, ..motion_blur },
             ],
-            vec![],
+            vec![Tool::of("get_state", json!({"type": "object"}))],
         )
+        .with_methods(vec![Method {
+            name: "props".to_string(),
+            progress: false,
+            changes_document: false,
+            keys: vec![Key::typed("layer", false, &KeyType::Ref, ""), Key::typed("mode", false, &KeyType::Enum(vec!["a".to_string()]), "mode?: a (alias b)")],
+        }])
     }
 
     fn model_of(surface: &Surface) -> FacadeModel {
@@ -340,7 +391,7 @@ mod tests {
     /// where the first object of that level stands in a model's text, the keys the schema requires there and
     /// the ones it lets a file leave out. A change to any of these lists is a change of shape, which raises
     /// the version, in the schema as here.
-    const SHAPE: [(&[&str], &[&str], &[&str]); 9] = [
+    const SHAPE: [(&[&str], &[&str], &[&str]); 13] = [
         (
             &[],
             &[
@@ -362,16 +413,22 @@ mod tests {
                 "sdkTypes",
                 "referenceForms",
                 "namespaces",
+                "methods",
+                "tools",
             ],
             &[],
         ),
+        (&["methods", "0"], &["name", "progress", "changesDocument", "keys"], &[]),
+        (&["methods", "0", "keys", "0"], &["name", "required", "type"], &["values", "doc", "aliases"]),
+        (&["tools", "0"], &["name", "changesDocument"], &[]),
         (&["referenceForms", "0"], &["form", "doc", "writings", "readings"], &[]),
         (&["referenceForms", "0", "writings", "0"], &["shape", "text"], &[]),
         (&["referenceForms", "0", "readings", "0"], &["item", "reads"], &["otherwise", "shadowedBy"]),
         (&["namespaces", "0"], &["path", "typeName", "name", "doc", "methods", "enums"], &["parent"]),
         (&["namespaces", "0", "methods", "0"], &["id", "name", "step", "inBatch", "summary", "detail", "journal", "params"], &[]),
         (&["namespaces", "0", "methods", "0", "params", "0"], &["key", "name", "required", "type", "doc"], &["enumName"]),
-        (&["namespaces", "0", "enums", "0"], &["name", "command", "key", "doc", "cases"], &[]),
+        (&["namespaces", "0", "enums", "0"], &["name", "command", "key", "doc", "cases"], &["aliases"]),
+        (&["namespaces", "0", "enums", "0", "aliases", "0"], &["name", "of"], &[]),
         (&["namespaces", "0", "enums", "0", "cases", "0"], &["name", "value", "doc"], &[]),
     ];
 
@@ -394,7 +451,7 @@ mod tests {
     /// version such a change raises.
     #[test]
     fn the_file_holds_exactly_the_shape_its_schema_version_names() {
-        assert_eq!(SCHEMA_VERSION, 3, "SHAPE is the shape of version 3: a change of shape raises the version, here and in the schema");
+        assert_eq!(SCHEMA_VERSION, 4, "SHAPE is the shape of version 4: a change of shape raises the version, here and in the schema");
         let surface = fixture();
         let value: Value = serde_json::from_str(&render(&surface, &crate::facade::plan(&surface.commands).unwrap()).unwrap()).unwrap();
         for (path, required, optional) in SHAPE {
@@ -554,11 +611,12 @@ mod tests {
     /// without it.
     #[test]
     fn what_the_schema_requires_is_required_and_what_it_leaves_optional_defaults() {
-        let minimal = r#"{"schemaVersion":3,"app":"effectcraft","engineVersion":"1","pin":"0123abcd","engine":"engine","extra":"extra","extraDoc":"d","returnsDoc":"d","throwsDoc":"d","wordDoc":"d","fromWordDoc":"d","stepType":"S","stepDoc":"d","stepReturnsDoc":"d","runOnlyStepReturnsDoc":"d","sdkTypes":{},
+        let minimal = r#"{"schemaVersion":4,"app":"effectcraft","engineVersion":"1","pin":"0123abcd","engine":"engine","extra":"extra","extraDoc":"d","returnsDoc":"d","throwsDoc":"d","wordDoc":"d","fromWordDoc":"d","stepType":"S","stepDoc":"d","stepReturnsDoc":"d","runOnlyStepReturnsDoc":"d","sdkTypes":{},
+"methods":[{"name":"props","progress":false,"changesDocument":false,"keys":[{"name":"layer","required":false,"type":"ref"}]}],"tools":[{"name":"get_state","changesDocument":false}],
 "referenceForms":[{"form":"number","doc":"d","writings":[{"shape":"number","text":"t"}],"readings":[{"item":"layer","reads":"id"}]}],
 "namespaces":[{"path":"layer","typeName":"LayerCommands","name":"layer","doc":"d","methods":[{"id":"l.n","name":"newText","step":"newTextStep","inBatch":true,"summary":"s","detail":"d","journal":true,
 "params":[{"key":"k","name":"k","required":false,"type":"bool","doc":""}]}],
-"enums":[{"name":"E","command":"l.n","key":"k","doc":"d","cases":[{"name":"on","value":"on","doc":""}]}]}]}"#;
+"enums":[{"name":"E","command":"l.n","key":"k","doc":"d","cases":[{"name":"on","value":"on","doc":""}],"aliases":[{"name":"yes","of":"on"}]}]}]}"#;
         let read: FacadeModel = serde_json::from_str(minimal).unwrap();
         assert_eq!(read.namespaces.first().unwrap().parent, None, "a namespace the engine holds has no parent");
         assert_eq!(
@@ -762,6 +820,52 @@ mod tests {
         assert!(
             in_batch > 0 && in_batch < methods,
             "the batch at the pin takes some steps and refuses some, or this test weighs nothing: {in_batch} of {methods}"
+        );
+    }
+
+    /// The model carries the methods and the marks the surface holds, so a caller generates its calls to
+    /// the generic doors and its list of reads from the model alone: every method with its keys and
+    /// marks, and every tool an app can call with its mark.
+    #[test]
+    fn the_model_carries_the_surfaces_methods_and_marks() {
+        let surface = crate::surface::build(crate::surface::TEST_PIN).unwrap();
+        let model = read(&render(&surface, &crate::facade::plan(&surface.commands).unwrap()).unwrap());
+        assert_eq!(model.methods.len(), 19);
+        for (written, method) in model.methods.iter().zip(&surface.methods) {
+            assert_eq!(
+                (written.name.as_str(), written.progress, written.changes_document, &written.keys),
+                (method.name.as_str(), method.progress, method.changes_document, &method.keys)
+            );
+        }
+        let callable: Vec<&str> = surface.tools.iter().filter(|tool| tool.callable()).map(|tool| tool.name.as_str()).collect();
+        assert_eq!(model.tools.iter().map(|tool| tool.name.as_str()).collect::<Vec<_>>(), callable, "the tools an app can call, none it cannot");
+        for (written, tool) in model.tools.iter().zip(surface.tools.iter().filter(|tool| tool.callable())) {
+            assert_eq!(written.changes_document, tool.changes_document, "`{}`", tool.name);
+        }
+        let reads: Vec<&str> = model.tools.iter().filter(|tool| !tool.changes_document).map(|tool| tool.name.as_str()).collect();
+        for name in ["get_state", "get_project", "get_comp", "get_layer", "get_property"] {
+            assert!(reads.contains(&name), "`{name}` is in the model's reads: {reads:?}");
+        }
+    }
+
+    /// An enum the engine's text states aliases for carries them, each with its canonical word, and one whose
+    /// text states none carries none: a generator offers the words and passes an alias on as written.
+    #[test]
+    fn an_enum_carries_the_aliases_the_engines_text_states() {
+        let surface = crate::surface::build(crate::surface::TEST_PIN).unwrap();
+        let model = read(&render(&surface, &crate::facade::plan(&surface.commands).unwrap()).unwrap());
+        let enums: Vec<(&str, &str, &[Alias])> = model
+            .namespaces
+            .iter()
+            .flat_map(|namespace| namespace.enums.iter())
+            .filter(|each| !each.aliases.is_empty())
+            .map(|each| (each.command.as_str(), each.key.as_str(), each.aliases.as_slice()))
+            .collect();
+        let commands: Vec<(&str, &str)> = enums.iter().map(|(command, key, _)| (*command, *key)).collect();
+        assert_eq!(commands, [("camera.dolly", "mode"), ("camera.orbit", "mode"), ("camera.pan", "mode")]);
+        assert_eq!(
+            enums.first().map(|(.., aliases)| aliases.to_vec()),
+            Some(vec![Alias { name: "toCameraTarget".to_string(), of: "toCameraPoi".to_string() }])
         );
     }
 

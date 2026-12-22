@@ -112,6 +112,22 @@ pub(crate) fn type_key(key: &str, piece: &str) -> KeyType {
     type_value(value)
 }
 
+/// The spellings the engine's own text for an enum key gives beside its words, as `(alias x)` after a word:
+/// each as the alias and the word it stands for, in the order the text gives them. The text is the
+/// engine's registry, so an alias it states is the engine's, and a key whose text states none has none;
+/// what the engine takes beyond what its text says is not here to read.
+pub(crate) fn enum_aliases(piece: &str, words: &[String]) -> Vec<(String, String)> {
+    let Some((_, list)) = piece.split_once(':') else { return Vec::new() };
+    list.split('|')
+        .filter_map(|item| {
+            let (word, note) = item.split_once(" (")?;
+            let word = word.trim();
+            let alias = note.split_once("alias ")?.1.split([';', ')', ',']).next()?.trim();
+            (!alias.is_empty() && words.iter().any(|each| each == word)).then(|| (alias.to_string(), word.to_string()))
+        })
+        .collect()
+}
+
 /// Type the value text that starts a key's description.
 fn type_value(value: &str) -> KeyType {
     if value.starts_with('[') {
@@ -268,6 +284,19 @@ mod tests {
 
     fn words(list: &[&str]) -> KeyType {
         KeyType::Enum(list.iter().map(|word| (*word).to_string()).collect())
+    }
+
+    /// The aliases the engine's text states for an enum are read beside its words, in the order of the text;
+    /// an item that states none, or one that is no word of the key, gives none.
+    #[test]
+    fn an_enum_alias_the_engine_states_is_read_beside_its_word() {
+        let words = |list: &[&str]| list.iter().map(|word| (*word).to_string()).collect::<Vec<_>>();
+        let dolly = "mode?: towardsCursor|toCursor|toCameraPoi (alias toCameraTarget; default: along the view axis";
+        assert_eq!(enum_aliases(dolly, &words(&["towardsCursor", "toCursor", "toCameraPoi"])), [("toCameraTarget".to_string(), "toCameraPoi".to_string())]);
+        let pan = "mode?: underCursor|cameraPoi (default; alias toCameraTarget";
+        assert_eq!(enum_aliases(pan, &words(&["underCursor", "cameraPoi"])), [("toCameraTarget".to_string(), "cameraPoi".to_string())]);
+        assert!(enum_aliases("mode?: a|b (default a)", &words(&["a", "b"])).is_empty(), "a note that names no alias gives none");
+        assert!(enum_aliases("mode?: a|b (alias c)", &words(&["a"])).is_empty(), "an alias of what is no word of the key gives none");
     }
 
     #[test]

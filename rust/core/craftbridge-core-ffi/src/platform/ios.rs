@@ -218,12 +218,13 @@ pub(super) async fn attach_buffer<T>(engine: &Engine, buffer: u64, turn: Preview
 mod tests {
     use super::*;
     use crate::error::{GpuRefusal, craft_error_gpu_refusal};
+    use crate::platform::foreign_futures::{free, future_of, poll_until_ready};
     use crate::platform::{attach_metal_layer, attach_metal_layer_slot, attach_pixel_buffer, attach_pixel_buffer_slot, attach_pixel_buffer_with_turn};
     use crate::surface_tests::{
-        Heard, SOFT_FRAME, SOFT_FRAME_SIZE, a_preview_follows_the_gpu, empty_preview_keeps_the_session, engine, engine_on_a_device,
+        Claimed, Heard, SOFT_FRAME, SOFT_FRAME_SIZE, a_preview_follows_the_gpu, claimed, empty_preview_keeps_the_session, engine, engine_on_a_device,
         engine_on_a_device_exporting_held, first_poll, held_in, holds, present_into,
     };
-    use crate::{CancelToken, PreviewHandle};
+    use crate::{CancelToken, ProgressListener, SlotClaim};
     use craftbridge_core::frames::swizzle_and_premultiply_to_bgra;
     use craftbridge_core::{GpuChoice, Presented};
     use objc2::runtime::NSObjectProtocol;
@@ -235,6 +236,7 @@ mod tests {
     };
     use objc2_io_surface::{kIOSurfaceBytesPerElement, kIOSurfaceBytesPerRow, kIOSurfaceHeight, kIOSurfacePixelFormat, kIOSurfaceWidth};
     use std::cell::Cell;
+    use std::future::Future;
     use std::sync::{Arc, Mutex};
 
     /// A layer the size the test asks for, at a contents scale where points and pixels differ: that way
@@ -418,19 +420,28 @@ mod tests {
         std::ptr::from_ref(buffer) as u64
     }
 
+    /// An export of `engine`, polled once as the caller that makes it does, answered once the engine is inside it:
+    /// `engine` holds every export at its start, so every call made meanwhile waits behind this one.
+    fn export_inside<'a>(engine: &'a Engine, has_started: &std::sync::mpsc::Receiver<()>) -> impl Future<Output = Result<String, CraftError>> + Unpin + 'a {
+        let export = first_poll(Box::pin(engine.request_with_progress("export".into(), "{}".into(), Arc::new(Heard::default()), CancelToken::new())))
+            .expect_err("the export runs until its first report");
+        has_started.recv_timeout(std::time::Duration::from_secs(10)).expect("the engine is inside the export");
+        export
+    }
+
     /// Attach `buffer` as the engine's preview target, through the export.
     fn attached(engine: &Arc<Engine>, buffer: &CVPixelBuffer) -> Result<(), CraftError> {
         pollster::block_on(attach_pixel_buffer(engine.clone(), address(buffer)))
     }
 
     /// Attach `buffer` in a new slot of the engine's, through the export.
-    fn buffer_slot(engine: &Arc<Engine>, buffer: &CVPixelBuffer) -> Result<PreviewHandle, CraftError> {
-        pollster::block_on(attach_pixel_buffer_slot(engine.clone(), address(buffer), PreviewTurn::InOrder))
+    fn buffer_slot(engine: &Arc<Engine>, buffer: &CVPixelBuffer) -> Result<Claimed, CraftError> {
+        claimed(|into| pollster::block_on(attach_pixel_buffer_slot(engine.clone(), address(buffer), PreviewTurn::InOrder, into)))
     }
 
     /// Attach `layer` in a new slot of the engine's, through the export.
-    fn layer_slot(engine: &Arc<Engine>, layer: &CAMetalLayer) -> Result<PreviewHandle, CraftError> {
-        pollster::block_on(attach_metal_layer_slot(engine.clone(), std::ptr::from_ref(layer) as u64, PreviewTurn::InOrder))
+    fn layer_slot(engine: &Arc<Engine>, layer: &CAMetalLayer) -> Result<Claimed, CraftError> {
+        claimed(|into| pollster::block_on(attach_metal_layer_slot(engine.clone(), std::ptr::from_ref(layer) as u64, PreviewTurn::InOrder, into)))
     }
 
     /// What a 4 by 6 buffer holds, row by row, after a present of each of the probe's frames: the opaque one
@@ -499,9 +510,7 @@ mod tests {
         let (engine, has_started, let_go) = engine_on_a_device_exporting_held();
         let buffer = pixel_buffer(4, 6, kCVPixelFormatType_32BGRA, true);
         let before = buffer.retain_count();
-        let export = first_poll(Box::pin(engine.request_with_progress("export".into(), "{}".into(), Arc::new(Heard::default()), CancelToken::new())))
-            .expect_err("the export runs until its first report");
-        has_started.recv_timeout(std::time::Duration::from_secs(10)).expect("the engine is inside the export");
+        let export = export_inside(&engine, &has_started);
         let attach = first_poll(Box::pin(attach_pixel_buffer_with_turn(engine.clone(), address(&buffer), PreviewTurn::UnlessBusy)))
             .expect_err("the attach waits for the export's next beat");
         assert_eq!(buffer.retain_count(), before + 1, "the waiting attach holds the buffer once");
@@ -605,9 +614,9 @@ mod tests {
         let outdated = Err(CraftError::gpu("the preview surface changed size or format; it is configured again, so the next frame draws"));
         for (resized, other) in [(0, 1), (1, 0)] {
             layers[resized].setBounds(CGRect { origin: CGPoint { x: 0.0, y: 0.0 }, size: CGSize { width: 24.0, height: 24.0 } });
-            assert_eq!(present_into(&engine, handles[other], "null"), Ok(Presented::Shown), "layer {other} draws at its own size");
-            assert_eq!(present_into(&engine, handles[resized], "null"), outdated, "layer {resized}'s own present answers its resize");
-            assert_eq!(present_into(&engine, handles[resized], "null"), Ok(Presented::Shown), "and its next frame draws");
+            assert_eq!(present_into(&engine, handles[other].handle(), "null"), Ok(Presented::Shown), "layer {other} draws at its own size");
+            assert_eq!(present_into(&engine, handles[resized].handle(), "null"), outdated, "layer {resized}'s own present answers its resize");
+            assert_eq!(present_into(&engine, handles[resized].handle(), "null"), Ok(Presented::Shown), "and its next frame draws");
         }
     }
 
@@ -625,9 +634,9 @@ mod tests {
         });
         let unwritten = rows(&buffers[1]);
         let [opaque, soft] = four_by_six_pictures().map(Vec::from);
-        assert_eq!(present_into(&engine, handles[0], "null"), Ok(Presented::Shown));
+        assert_eq!(present_into(&engine, handles[0].handle(), "null"), Ok(Presented::Shown));
         assert_eq!([rows(&buffers[0]), rows(&buffers[1])], [opaque.clone(), unwritten], "the first handle's frame is in the first buffer alone");
-        assert_eq!(present_into(&engine, handles[1], "\"soft\""), Ok(Presented::Shown));
+        assert_eq!(present_into(&engine, handles[1].handle(), "\"soft\""), Ok(Presented::Shown));
         assert_eq!([rows(&buffers[0]), rows(&buffers[1])], [opaque, soft], "the second handle's frame is in the second buffer alone");
     }
 
@@ -643,15 +652,15 @@ mod tests {
         assert_eq!(pollster::block_on(attach_metal_layer(engine.clone(), Retained::as_ptr(&default) as u64)), Ok(()));
         let retains = || [handled.retainCount(), default.retainCount()];
         let held = retains();
-        assert_eq!(layer_slot(&engine, &handled), Err(held_in(first)), "a second handle");
-        assert_eq!(pollster::block_on(attach_metal_layer(engine.clone(), Retained::as_ptr(&handled) as u64)), Err(held_in(first)), "the default slot");
+        assert_eq!(layer_slot(&engine, &handled), Err(held_in(first.handle())), "a second handle");
+        assert_eq!(pollster::block_on(attach_metal_layer(engine.clone(), Retained::as_ptr(&handled) as u64)), Err(held_in(first.handle())), "the default slot");
         let in_default = CraftError::invalid_params("the object is attached already, in the default slot");
         assert_eq!(layer_slot(&engine, &default), Err(in_default), "a handle of the default slot's layer");
         assert_eq!(retains(), held, "every refused attach gave its retain back");
         let buffer = pixel_buffer(4, 6, kCVPixelFormatType_32BGRA, true);
         let first = buffer_slot(&engine, &buffer).expect("the buffer attaches in a slot of its own");
         let twin = pixel_buffer_over(&CVPixelBufferGetIOSurface(Some(&buffer)).expect("the buffer is made over an IOSurface"));
-        assert_eq!(buffer_slot(&engine, &twin), Err(held_in(first)), "a second buffer over the surface a slot holds");
+        assert_eq!(buffer_slot(&engine, &twin), Err(held_in(first.handle())), "a second buffer over the surface a slot holds");
     }
 
     /// After `suspend_gpu`, a layer's handle and a pixel buffer's both answer not held, and each object's
@@ -664,16 +673,78 @@ mod tests {
         let retains = || (layer.retainCount(), buffer.retain_count());
         let before = retains();
         let attach = || [layer_slot(&engine, &layer), buffer_slot(&engine, &buffer)].map(|handle| handle.expect("each attaches in a slot of its own"));
-        let drawn = |handles: [PreviewHandle; 2]| handles.map(|handle| present_into(&engine, handle, "null"));
+        let drawn = |handles: &[Claimed; 2]| handles.each_ref().map(|slot| present_into(&engine, slot.handle(), "null"));
+        let held = |handles: &[Claimed; 2]| handles.each_ref().map(|slot| holds(&engine, slot.handle()));
         let handles = attach();
-        assert_eq!(drawn(handles), [Ok(Presented::Shown), Ok(Presented::Shown)]);
-        assert_eq!(handles.map(|handle| holds(&engine, handle)), [Ok(true), Ok(true)]);
+        assert_eq!(drawn(&handles), [Ok(Presented::Shown), Ok(Presented::Shown)]);
+        assert_eq!(held(&handles), [Ok(true), Ok(true)]);
         assert_eq!(pollster::block_on(engine.suspend_gpu()), Ok(()));
-        assert_eq!(handles.map(|handle| holds(&engine, handle)), [Ok(false), Ok(false)], "both handles answer not held");
+        assert_eq!(held(&handles), [Ok(false), Ok(false)], "both handles answer not held");
         assert_eq!(retains(), before, "every retain the attaches took is back");
         assert_eq!(pollster::block_on(engine.resume_gpu()), Ok(None));
         locked(&buffer, CVPixelBufferLockFlags(0), |bytes, _, _| bytes.fill(9));
-        assert_eq!(drawn(attach()), [Ok(Presented::Shown), Ok(Presented::Shown)], "a new attach of each draws");
+        assert_eq!(drawn(&attach()), [Ok(Presented::Shown), Ok(Presented::Shown)], "a new attach of each draws");
         assert_eq!(rows(&buffer), four_by_six_pictures()[0], "the new attach's frame is in the buffer's memory");
+    }
+
+    /// A slot attach driven through UniFFI's own future, as the generated bindings drive it, and freed once the
+    /// engine has answered without its answer read, as the bindings free it when the call's caller was cancelled
+    /// before it resumed: the slot is the claim's, held while the caller keeps the claim and let go when the
+    /// claim goes, so the layer attaches again.
+    #[test]
+    fn a_slot_attach_freed_unread_after_it_answered_leaves_the_slot_with_its_claim_until_the_claim_goes() {
+        let engine = engine_on_a_device();
+        let layer = layer_of_side(16.0);
+        let claim = SlotClaim::new();
+        let (attaching, into, address) = (engine.clone(), claim.clone(), Retained::as_ptr(&layer) as u64);
+        let future = future_of(async move { attach_metal_layer_slot(attaching, address, PreviewTurn::InOrder, into).await });
+        poll_until_ready(&future);
+        free(future);
+        let handle = claim.preview_handle().expect("the attach filled the claim before its future was freed");
+        assert_eq!(holds(&engine, handle), Ok(true), "the slot is the claim's while the caller keeps it");
+        drop(claim);
+        assert_eq!(holds(&engine, handle), Ok(false), "the claim's going let the slot go");
+        assert!(layer_slot(&engine, &layer).is_ok(), "the layer attaches again");
+    }
+
+    /// A slot attach whose future is dropped while the engine runs an export, before the engine has answered it:
+    /// its claim holds nothing, and the slot the engine makes once the export ends is let go in the same step, so
+    /// the layer attaches again.
+    #[test]
+    fn a_slot_attach_dropped_before_the_engine_answered_leaves_its_claim_empty_and_the_layer_free() {
+        let (engine, has_started, let_go) = engine_on_a_device_exporting_held();
+        let layer = layer_of_side(16.0);
+        let export = export_inside(&engine, &has_started);
+        let claim = SlotClaim::new();
+        let attach = first_poll(Box::pin(attach_metal_layer_slot(engine.clone(), Retained::as_ptr(&layer) as u64, PreviewTurn::InOrder, claim.clone())))
+            .expect_err("the attach waits behind the export");
+        drop(attach);
+        let_go.send(()).expect("the export hears it may report");
+        assert!(pollster::block_on(export).is_ok(), "the held export answered");
+        assert!(claim.preview_handle().is_err(), "a claim whose attach was dropped unanswered holds no slot");
+        assert!(layer_slot(&engine, &layer).is_ok(), "the layer attaches again");
+    }
+
+    /// A listener that lets the slot it was handed go at the first report it hears, on the engine's own thread.
+    struct LetsGoAtItsFirstReport(Mutex<Option<Claimed>>);
+
+    impl ProgressListener for LetsGoAtItsFirstReport {
+        fn progress(&self, _: u64, _: u64, _: Option<f64>) {
+            drop(self.0.lock().expect("the claim's lock is not poisoned").take());
+        }
+    }
+
+    /// A claim let go inside a progress report, on the engine's own thread, where every call to the engine is
+    /// refused at once, still lets its slot go: its detach goes straight into the engine's inbox.
+    #[test]
+    fn a_claim_let_go_inside_a_progress_report_lets_its_slot_go() {
+        let engine = engine_on_a_device();
+        let layer = layer_of_side(16.0);
+        let slot = layer_slot(&engine, &layer).expect("the layer attaches in a slot of its own");
+        let handle = slot.handle();
+        let listener = Arc::new(LetsGoAtItsFirstReport(Mutex::new(Some(slot))));
+        let export = pollster::block_on(engine.request_with_progress("export".into(), "{}".into(), listener, CancelToken::new()));
+        assert!(export.is_ok(), "the export answered: {export:?}");
+        assert_eq!(holds(&engine, handle), Ok(false), "the claim let go inside the report let the slot go");
     }
 }
