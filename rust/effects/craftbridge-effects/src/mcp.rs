@@ -79,10 +79,37 @@ pub(crate) fn answer(server: &mut McpServer, folder: &Path, line: &str) -> Optio
 /// [`answer`] with the listing filter given, so a test can hand it the face list a phone would, and
 /// with no staged folder for a server no app holds.
 fn answer_with(server: &mut McpServer, folder: Option<&Path>, line: &str, filter: Filter) -> Option<String> {
-    match serde_json::from_str::<Value>(line.trim()) {
-        Ok(message) if !line.trim().is_empty() => handle(server, folder, &message, filter).map(|reply| reply.to_string()),
-        _ => server.handle_line(line),
+    match decoded(line) {
+        Some(message) => handle(server, folder, &message, filter).map(|reply| reply.to_string()),
+        None => server.handle_line(line),
     }
+}
+
+/// The message a line holds, as the door reads it before the server sees it; `None` for a blank line or one that
+/// is no JSON, which the server answers itself and which runs nothing.
+fn decoded(line: &str) -> Option<Value> {
+    let line = line.trim();
+    if line.is_empty() { None } else { serde_json::from_str(line).ok() }
+}
+
+/// What one line of the MCP transport hands the engine, read as the door reads the line ([`answer`]): the
+/// arguments of each tool it calls, and each command such a call runs, `{"command", "params"}`, as the server's
+/// tools read them ([`ran`]), parameters and steps given as JSON text among them. A message the server never runs
+/// a tool for (a notification, a batch inside a batch) sends nothing. A host that records what an app's calls
+/// sent reads a line through this, so a line is read the one way the door reads it.
+pub fn sent_on_line(line: &str) -> Vec<Value> {
+    let message = decoded(line);
+    let messages: Vec<&Value> = match &message {
+        Some(Value::Array(batch)) => batch.iter().filter(|inner| !inner.is_array()).collect(),
+        other => other.iter().collect(),
+    };
+    let calls = messages.into_iter().filter(|message| tool_called(message).is_some());
+    calls
+        .flat_map(|message| {
+            let commands = ran(message).into_iter().map(|(command, params)| object([("command", Value::from(command)), ("params", params)]));
+            message.pointer("/params/arguments").cloned().into_iter().chain(commands)
+        })
+        .collect()
 }
 
 /// Answer a message as the server does, a batch message by message. The server assembles a batch's
@@ -379,6 +406,22 @@ pub(crate) mod tests {
                 "/results/0/result",
             ),
         ]
+    }
+
+    /// A line sends the arguments of each tool it calls and each command those calls run, a command's parameters
+    /// given as JSON text read as the tools read them; a batch inside a batch, a notification and a line that is
+    /// no JSON send nothing, since the server runs no tool for them.
+    #[test]
+    fn a_line_sends_each_tool_calls_arguments_and_commands_as_the_door_reads_them() {
+        let texted = json!({ "command": "comp.new", "params": "{\"name\": \"T\"}" });
+        let read = json!({ "comp": 1, "layer": 1 });
+        let inner = json!([call("execute_command", json!({ "command": "comp.new" }))]);
+        let line = json!([call("execute_command", texted.clone()), call("get_layer", read.clone()), inner]);
+        assert_eq!(sent_on_line(&line.to_string()), [texted, json!({ "command": "comp.new", "params": { "name": "T" } }), read]);
+        let notification = json!({ "jsonrpc": "2.0", "method": "tools/call", "params": { "name": "execute_command", "arguments": { "command": "comp.new" } } });
+        for nothing in [notification.to_string(), "not json".to_string(), " ".to_string()] {
+            assert_eq!(sent_on_line(&nothing), Vec::<Value>::new(), "{nothing}");
+        }
     }
 
     #[test]

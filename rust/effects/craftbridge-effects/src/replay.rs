@@ -23,8 +23,12 @@ use crate::imports;
 use crate::methods::{bool_param, check_unrun, empty_params, object_params, refuse_process, reject_unknown, string_param};
 use crate::shape::{Kind, Param, names};
 
+/// The method's name, and the parameter that holds its script.
+pub(crate) const METHOD: &str = "replay";
+const SCRIPT: &str = "script";
+
 /// What `replay` takes.
-pub(crate) const REPLAY: [Param; 2] = [Param::new("script", Kind::Str).required(), Param::new("keepGoing", Kind::Bool)];
+pub(crate) const REPLAY: [Param; 2] = [Param::new(SCRIPT, Kind::Str).required(), Param::new("keepGoing", Kind::Bool)];
 
 /// A command a replay of a script could run: its line, counted from one as the report counts them,
 /// the command, its parameters, and where they sit in the line's object, `None` for the `start`
@@ -39,7 +43,7 @@ type Found = (usize, String, Value, Option<&'static str>);
 pub(crate) fn replay(backend: &mut Backend, folder: &Path, params: &Value) -> Result<Value> {
     let obj = object_params(params, "replay")?;
     reject_unknown(&obj, "replay", &names(&REPLAY))?;
-    let script = string_param(&obj, "script", "replay")?.ok_or_else(|| CraftError::invalid_params("`replay`: needs a `script`"))?;
+    let script = string_param(&obj, SCRIPT, "replay")?.ok_or_else(|| CraftError::invalid_params("`replay`: needs a `script`"))?;
     let options = replay::Options { keep_going: bool_param(&obj, "keepGoing", "replay")?.unwrap_or(false), base_dir: None };
     let mut found = commands_of(script);
     for (line, command, step_params, _) in &found {
@@ -60,6 +64,17 @@ pub(crate) fn replay(backend: &mut Backend, folder: &Path, params: &Value) -> Re
     let (succeeded, commands) = ran(&report, &script, &found);
     crate::open_check::after_call(backend, succeeded, &commands);
     serde_json::to_value(&report).map_err(|error| CraftError::internal(format!("`replay`: the report cannot be written: {error}")))
+}
+
+/// The commands a request of `method` given `params` hands the engine in a script it takes as text, each as
+/// `{"command", "params"}`: a `replay`'s, read as the replay reads its script before it runs any line
+/// ([`commands_of`]), and none for any other request, whose commands its parameters hold as they are. A host that
+/// records what an app's calls sent reads a script through this, so a script is read the one way the replay reads
+/// it, and a line the replay cannot read as a command sends nothing.
+pub fn sent_in_script(method: &str, params: &Value) -> Vec<Value> {
+    let script = params.get(SCRIPT).and_then(Value::as_str).filter(|_| method == METHOD);
+    let commands = script.map(commands_of).unwrap_or_default().into_iter();
+    commands.map(|(_, command, params, _)| crate::methods::object([("command", Value::from(command)), ("params", params)])).collect()
 }
 
 /// The commands a replay ran, in order, each with the parameters its line gave it ([`commands_of`]),
@@ -231,6 +246,18 @@ mod tests {
         );
         assert_eq!(lines[3], "{\"command\": \"layer.newSolid\", \"params\": [1]}");
         assert_eq!(commands_of(&rewritten(&script, &found)), found, "the replay reads the rewritten script as the parameters say");
+    }
+
+    /// A `replay` sends the commands the replay reads in its script, and a line it cannot read as a command sends
+    /// nothing; no other request sends a script's commands, whatever its parameters hold.
+    #[test]
+    fn a_replay_sends_the_commands_its_script_holds_as_the_replay_reads_them() {
+        let script = "{\"command\": \"comp.new\", \"params\": {\"name\": \"A\"}}\nnot json {\"command\": \"comp.new\"}\n{\"expect\": {\"query\": \"comp.info\", \"params\": {\"comp\": 1}}}";
+        let params = json!({ "script": script });
+        let sent = vec![json!({"command": "comp.new", "params": {"name": "A"}}), json!({"command": "comp.info", "params": {"comp": 1}})];
+        assert_eq!(sent_in_script(METHOD, &params), sent);
+        assert_eq!(sent_in_script("exec", &params), Vec::<Value>::new());
+        assert_eq!(sent_in_script(METHOD, &json!({ "script": 1 })), Vec::<Value>::new());
     }
 
     /// A script past the replay's size limit holds no step (the replay refuses it unread), and one

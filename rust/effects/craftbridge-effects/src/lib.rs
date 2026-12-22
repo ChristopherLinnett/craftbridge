@@ -66,5 +66,9 @@ pub use app::EffectCraftApp;
 // The API surface's generator asks the door through this, so the surface marks what the door refuses on
 // every path from the door's own answer and never from a list of its own.
 pub use methods::withheld_outright;
+// A host that records what an app's calls sent reads an MCP line and a replay's script through these, as the door
+// and the replay read them to run them, so neither is read a second way.
+pub use mcp::sent_on_line;
+pub use replay::sent_in_script;
 pub use requests::{CompRef, RenderRequest, Resolution};
 pub use shape::{Contract, Described, Kind, Param, Takes, methods, tool_changes_document};

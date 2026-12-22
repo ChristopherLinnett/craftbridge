@@ -7,15 +7,25 @@
 //! craftbridge-effects-conformance --oracle <effectcraft-cli> [--corpus <corpus.toml>] [--scenario <id>]…
 //! craftbridge-effects-conformance --list [--corpus <corpus.toml>]
 //! craftbridge-effects-conformance --answers
+//! craftbridge-effects-conformance --replies <out-dir> --largest-enum <n> [--hold <read-replies.json>] [--corpus <corpus.toml>]
 //! ```
 //!
 //! `tools/oracle.sh` builds the oracle from the pinned official revision. The plug-in runs as this runner
 //! started again for each step (`--plugin-step`, which is not for a person), so both sides are processes
 //! in the one environment `oracle.rs` makes. Exit status: 0 when every scenario passed, 1 when one failed
-//! (each is named), 2 for a bad command line or corpus.
+//! (each is named), 2 for a bad command line or corpus, and [`NO_GPU`] for `--replies` on a machine that
+//! gives no GPU.
 //!
 //! `--answers` runs no scenario: it answers the engine calls on its input as the SDKs answer them, for a
 //! binding's tests (`answers.rs`; `conformance/effects/README.md` says what each line holds).
+//!
+//! `--replies` runs every scenario on the plug-in alone, each step held to what its scenario states and
+//! recording the reads of the document it left, and writes what those replies hold, `read-replies.json`,
+//! into `<out-dir>` (`replies.rs`); `cargo xtask generate` runs it, handing it the most words an enum key of
+//! the engine's registry offers. With `--hold`, every reply is first held to the descriptions of the file it
+//! names, and none is written where one parts from them. A step of the corpus asks for the GPU, so on a machine
+//! that gives none `--replies` writes nothing, says why on one line and ends with [`NO_GPU`], which `cargo
+//! xtask generate` reads as keeping the file the repository holds: the hosted macOS job makes it again.
 
 // Every line goes through `say!` or `complain!`: `print!`, `dbg!` and their kin panic on a closed pipe,
 // and the runner's output is piped, so a line written any other way would crash it where its reader stops
@@ -35,6 +45,7 @@ mod host;
 mod oracle;
 mod plugin;
 mod pointer;
+mod replies;
 #[cfg(test)]
 mod testing;
 mod timings;
@@ -64,6 +75,9 @@ macro_rules! complain {
     }};
 }
 
+/// The status of `--replies` on a machine that gives no GPU, where a step of the corpus asks for one.
+const NO_GPU: u8 = 3;
+
 /// Longest a single step of either side may take. The slowest one in the corpus is an export the plug-in
 /// encodes in the runner's debug build, under a minute on a loaded machine; a step this far past that is
 /// hung.
@@ -78,6 +92,12 @@ struct Options {
     plugin_step: Option<String>,
     /// Answer the calls on standard input, which is all this process then does (see `answers.rs`).
     answers: bool,
+    /// The folder to write the descriptions of the reads' replies into, which is all this process then
+    /// does (see `replies.rs`), and the most words an enum key of the engine's registry offers.
+    replies: Option<PathBuf>,
+    largest_enum: Option<usize>,
+    /// The descriptions every reply `--replies` gathers is held to before any is written.
+    hold: Option<PathBuf>,
 }
 
 /// The corpus beside the repository's other platform-independent data: this crate is at
@@ -92,7 +112,17 @@ fn default_corpus() -> PathBuf {
 /// The arguments as the system gives them: a path is any bytes the system allows, and a flag or a scenario
 /// id that is no UTF-8 is an error the runner names, never the panic `std::env::args` would raise.
 fn parse_options(args: impl IntoIterator<Item = OsString>) -> Result<Options, String> {
-    let mut options = Options { oracle: None, corpus: default_corpus(), only: Vec::new(), list: false, plugin_step: None, answers: false };
+    let mut options = Options {
+        oracle: None,
+        corpus: default_corpus(),
+        only: Vec::new(),
+        list: false,
+        plugin_step: None,
+        answers: false,
+        replies: None,
+        largest_enum: None,
+        hold: None,
+    };
     let mut args = args.into_iter();
     while let Some(flag) = args.next() {
         let flag = flag.into_string().map_err(|flag| format!("unknown argument {flag:?}"))?;
@@ -110,18 +140,51 @@ fn parse_options(args: impl IntoIterator<Item = OsString>) -> Result<Options, St
                 options.plugin_step = Some(plan);
             }
             answers::FLAG => options.answers = true,
+            replies::FLAG => options.replies = Some(PathBuf::from(value("the folder to write the descriptions into")?)),
+            replies::LARGEST_ENUM => {
+                let most = value("the most words an enum key of the registry offers")?;
+                let parsed = most.to_str().and_then(|most| most.parse().ok());
+                options.largest_enum = Some(parsed.ok_or_else(|| format!("{} takes a whole number, not {most:?}", replies::LARGEST_ENUM))?);
+            }
+            replies::HOLD => options.hold = Some(PathBuf::from(value("the file of the descriptions to hold every reply to")?)),
             other => return Err(format!("unknown argument {other:?}")),
         }
     }
-    if options.oracle.is_none() && !options.list && options.plugin_step.is_none() && !options.answers {
+    if options.replies.is_some() != options.largest_enum.is_some() {
+        return Err(format!(
+            "{} and {} are given together: the descriptions hold a field of words to the registry's largest enum",
+            replies::FLAG,
+            replies::LARGEST_ENUM
+        ));
+    }
+    if options.hold.is_some() && options.replies.is_none() {
+        return Err(format!("{} holds the replies {} gathers, and is given with it", replies::HOLD, replies::FLAG));
+    }
+    if options.oracle.is_none() && !options.list && options.plugin_step.is_none() && !options.answers && options.replies.is_none() {
         return Err("--oracle <effectcraft-cli> is required (tools/oracle.sh builds it from the pin)".to_string());
     }
     Ok(options)
 }
 
-fn run(options: &Options) -> Result<bool, String> {
+/// The corpus the options name, read and checked whole.
+fn read_corpus(options: &Options) -> Result<Corpus, String> {
     let text = std::fs::read_to_string(&options.corpus).map_err(|error| format!("cannot read {}: {error}", options.corpus.display()))?;
-    let corpus = Corpus::parse(&text).map_err(|error| format!("{}: {error}", options.corpus.display()))?;
+    Corpus::parse(&text).map_err(|error| format!("{}: {error}", options.corpus.display()))
+}
+
+/// The plug-in's side: this runner started again for each step.
+fn plugin(reads: bool) -> Result<Plugin, String> {
+    let me = std::env::current_exe().map_err(|error| format!("cannot find the runner's own binary: {error}"))?;
+    Ok(Plugin { cli: Cli { binary: me, timeout: STEP_TIMEOUT }, reads })
+}
+
+/// The corpus's own folder, which a scenario's fixtures are read from.
+fn fixtures(options: &Options) -> &Path {
+    options.corpus.parent().unwrap_or(Path::new("."))
+}
+
+fn run(options: &Options) -> Result<bool, String> {
+    let corpus = read_corpus(options)?;
     if let Some(unknown) = options.only.iter().find(|id| !corpus.scenarios.iter().any(|scenario| &scenario.id == *id)) {
         return Err(format!("the corpus has no scenario {unknown}"));
     }
@@ -134,15 +197,12 @@ fn run(options: &Options) -> Result<bool, String> {
     // Absolute, because every step runs in its own scratch folder, where a relative path leads nowhere.
     let binary = std::fs::canonicalize(binary).map_err(|error| format!("cannot find the oracle {}: {error}", binary.display()))?;
     let oracle = Cli { binary, timeout: STEP_TIMEOUT };
-    let me = std::env::current_exe().map_err(|error| format!("cannot find the runner's own binary: {error}"))?;
-    let plugin = Plugin(Cli { binary: me, timeout: STEP_TIMEOUT });
+    let plugin = plugin(false)?;
     let sides = check::Sides { oracle: &oracle, plugin: &plugin };
-    // The corpus's own folder, which a scenario's fixtures are read from.
-    let folder = options.corpus.parent().unwrap_or(Path::new("."));
     let (mut ran, mut failed) = (0_usize, Vec::new());
     for scenario in chosen {
         ran += 1;
-        let failures = check::run(&sides, scenario, folder);
+        let failures = check::run(&sides, scenario, fixtures(options));
         if failures.is_empty() {
             say!("conformance: {} ok: {}", scenario.id, scenario.title);
         } else {
@@ -165,6 +225,41 @@ fn step_host(plan: &str) -> Result<(), String> {
     let stdin = std::io::read_to_string(std::io::stdin()).map_err(|error| format!("cannot read the step's input: {error}"))?;
     let config = std::env::var_os(oracle::CONFIG_VARIABLE).map(PathBuf::from).ok_or_else(|| format!("{} is not set", oracle::CONFIG_VARIABLE))?;
     say!("{}", host::run(plan, &stdin, &working_folder()?, config)?);
+    Ok(())
+}
+
+/// `--replies`: the descriptions written into `out` ([`write_replies`]), or, on a machine that gives no GPU
+/// where a step of the corpus asks for one, nothing, with why said on one line and the status [`NO_GPU`].
+fn replies_into(options: &Options, out: &Path, most: usize) -> ExitCode {
+    let corpus = match read_corpus(options) {
+        Ok(corpus) => corpus,
+        Err(error) => return done(Err(error)),
+    };
+    if let Some(lacking) = replies::lacking_the_gpu(&corpus.scenarios, host::gpu) {
+        complain!("craftbridge-effects-conformance: {lacking}, so no reads are described here");
+        return ExitCode::from(NO_GPU);
+    }
+    done(write_replies(options, &corpus, out, most))
+}
+
+/// The descriptions of the reads' replies over `corpus`, written into `out` ([`replies`]) once every reply is
+/// held to the descriptions `--hold` names, where it names any.
+fn write_replies(options: &Options, corpus: &Corpus, out: &Path, most: usize) -> Result<(), String> {
+    let replies = replies::gathered(&plugin(true)?, &corpus.scenarios, fixtures(options))?;
+    if let Some(file) = &options.hold {
+        let held = replies::held_to(file, &replies)?;
+        say!("conformance: every reply, {held} of them, fits the descriptions in {}", file.display());
+    }
+    let text = replies::render(&replies::described(&replies, most)?, most)?;
+    std::fs::create_dir_all(out).map_err(|error| format!("cannot make {}: {error}", out.display()))?;
+    let file = out.join(replies::FILE);
+    std::fs::write(&file, text).map_err(|error| format!("cannot write {}: {error}", file.display()))?;
+    say!(
+        "conformance: {} describes the replies of {} reads, from {} answers",
+        file.display(),
+        replies::READS.len(),
+        replies.of.values().map(Vec::len).sum::<usize>()
+    );
     Ok(())
 }
 
@@ -204,6 +299,9 @@ fn main() -> ExitCode {
     if options.answers {
         return done(answer_calls());
     }
+    if let (Some(out), Some(most)) = (&options.replies, options.largest_enum) {
+        return replies_into(&options, out, most);
+    }
     match run(&options) {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::FAILURE,
@@ -241,6 +339,22 @@ mod tests {
     fn answering_calls_needs_no_oracle() {
         assert!(parsed(&["--answers"]).is_ok_and(|options| options.answers && options.oracle.is_none()));
         assert!(parsed(&["--corpus", "c.toml"]).err().is_some_and(|error| error.contains("--oracle")), "only the flag itself stands in for an oracle");
+    }
+
+    #[test]
+    fn describing_the_replies_needs_the_registrys_largest_enum_and_no_oracle() {
+        let options = parsed(&["--replies", "out", "--largest-enum", "32"]).expect("parses without an oracle");
+        assert_eq!((options.replies, options.largest_enum), (Some(PathBuf::from("out")), Some(32)));
+        for alone in [&["--replies", "out"][..], &["--largest-enum", "32"], &["--oracle", "cli", "--largest-enum", "32"]] {
+            assert!(parsed(alone).err().is_some_and(|error| error.contains("given together")), "{alone:?}");
+        }
+        assert!(parsed(&["--replies", "out", "--largest-enum", "many"]).err().is_some_and(|error| error.contains("whole number")));
+        let held = parsed(&["--replies", "out", "--largest-enum", "32", "--hold", "read-replies.json"]).expect("parses");
+        assert_eq!(held.hold, Some(PathBuf::from("read-replies.json")));
+        assert!(
+            parsed(&["--oracle", "cli", "--hold", "read-replies.json"]).err().is_some_and(|error| error.contains("given with it")),
+            "a hold of nothing gathered"
+        );
     }
 
     #[test]

@@ -41,6 +41,16 @@ const CORPUS_FILE: &str = "conformance/effects/corpus.toml";
 /// The codegen's package, and the binary it builds.
 const CODEGEN: &str = "craftbridge-effects-codegen";
 
+/// Where the descriptions of the read tools' replies live: the folder of the conformance runner, which
+/// writes them.
+pub(crate) const REPLIES_OUTPUT_DIR: &str = "rust/effects/craftbridge-effects-conformance/generated";
+
+/// The conformance runner's package, and the binary it builds.
+const CONFORMANCE: &str = "craftbridge-effects-conformance";
+
+/// The codegen's command that prints how many words the largest enum key of a surface file's commands offers.
+const LARGEST_ENUM: &str = "largest-enum";
+
 /// Write the surface into `out_dir`, and then the facade model planned from it. Both files are this one
 /// step's, written into this one folder: the model is rendered from the surface file the step has just
 /// written, so the pair cannot come apart — a pin move rewrites the surface and the model with it.
@@ -82,8 +92,8 @@ pub(crate) fn generate_kotlin(out_dir: &Path, written: &crate::generate::Written
     run_codegen(&["kotlin", &written_surface(written)?], out_dir)
 }
 
-/// The surface file this run wrote, which both facades, the command reference and the corpus's item
-/// references are made from, as the facade model is: the surface holds the keys the codegen's probe found,
+/// The surface file this run wrote, which both facades, the command reference, the corpus's item references
+/// and the bound of the read replies' words are made from, as the facade model is: the surface holds the keys the codegen's probe found,
 /// which only the run that probed knows. The registry runs their generators after the one that writes the
 /// file, so each reads the surface the same run puts in place, or compares under `--check`, never the copy
 /// the tree held before.
@@ -91,11 +101,61 @@ fn written_surface(written: &crate::generate::Written) -> Result<String, String>
     Ok(written.output(OUTPUT_DIR)?.join(SURFACE_FILE_NAME).to_string_lossy().into_owned())
 }
 
+/// Write the descriptions of the read tools' replies into `out_dir`: the conformance runner runs the corpus
+/// on the plug-in to read them, and holds a field of words to the most words an enum key of the engine's
+/// commands offers, which the codegen reads from the surface file this run wrote ([`written_surface`]). A step
+/// of the corpus asks for the GPU, so on a machine that gives none the folder is kept as the repository holds it
+/// ([`made_or_kept`]): the hosted macOS job, which has a GPU, makes it again, and its `generated` stage fails on
+/// a file that parts from what it makes.
+pub(crate) fn generate_replies(out_dir: &Path, written: &crate::generate::Written) -> Result<(), String> {
+    let largest = String::from_utf8_lossy(&run_built(CODEGEN, &[LARGEST_ENUM, &written_surface(written)?], None)?).trim().to_string();
+    let output = output_of(CONFORMANCE, &["--largest-enum", &largest, "--replies"], Some(out_dir))?;
+    made_or_kept(output.status.code(), &output.stderr, &crate::repository_root()?.join(REPLIES_OUTPUT_DIR), out_dir)
+}
+
+/// The conformance runner's status for `--replies` on a machine that gives no GPU, where a step of the corpus
+/// asks for one (its `main.rs`): it describes nothing, and says why on one line.
+const NO_GPU: i32 = 3;
+
+/// The descriptions the runner was asked for, judged from how it ended: written into `out_dir`; or, on a machine
+/// that gives no GPU, the files of `committed`, the folder as the repository holds it, copied there unchanged and
+/// the runner's reason said on one line, so the other generators still put theirs in place; or its failure.
+fn made_or_kept(code: Option<i32>, stderr: &[u8], committed: &Path, out_dir: &Path) -> Result<(), String> {
+    let said = String::from_utf8_lossy(stderr).trim().to_string();
+    match code {
+        Some(0) => Ok(()),
+        Some(NO_GPU) => {
+            crate::bindings::copy_into(committed, &crate::bindings::files_under(committed)?, out_dir)?;
+            crate::say(
+                "generate",
+                &format!("effects-read-replies keeps {REPLIES_OUTPUT_DIR} as the repository holds it, for the hosted macOS job to make again: {said}"),
+            )
+        }
+        other => Err(format!("{CONFORMANCE} ended with {other:?}: {said}")),
+    }
+}
+
 /// Build the codegen and run it with `args` and the output folder.
 fn run_codegen(args: &[&str], out_dir: &Path) -> Result<(), String> {
-    let binary = build_codegen(&crate::repository_root()?.join("rust"))?;
-    let output = craftbridge_process::guarded_output_of(Command::new(&binary).args(args).arg(out_dir))?;
-    if output.status.success() { Ok(()) } else { Err(format!("{CODEGEN} exited with {}: {}", output.status, String::from_utf8_lossy(&output.stderr).trim())) }
+    run_built(CODEGEN, args, Some(out_dir)).map(drop)
+}
+
+/// Build `package` and run its binary with `args`, and the output folder after them when there is one: what
+/// it wrote on standard output, once it ended well.
+fn run_built(package: &str, args: &[&str], out_dir: Option<&Path>) -> Result<Vec<u8>, String> {
+    let output = output_of(package, args, out_dir)?;
+    if output.status.success() {
+        Ok(output.stdout)
+    } else {
+        Err(format!("{package} exited with {}: {}", output.status, String::from_utf8_lossy(&output.stderr).trim()))
+    }
+}
+
+/// Build `package` and run its binary with `args`, and the output folder after them when there is one, however
+/// it ends.
+fn output_of(package: &str, args: &[&str], out_dir: Option<&Path>) -> Result<std::process::Output, String> {
+    let binary = build_binary(&crate::repository_root()?.join("rust"), package)?;
+    craftbridge_process::guarded_output_of(Command::new(&binary).args(args).args(out_dir))
 }
 
 /// The surface file's name, inside [`OUTPUT_DIR`] and inside any folder the codegen's `surface` command is
@@ -131,15 +191,15 @@ fn judged(code: Option<i32>, stdout: &[u8], stderr: &[u8]) -> Result<SurfaceDiff
 /// Run the codegen's `diff`, built from the workspace at `root`, on two surface files: what changed, and
 /// whether it breaks an app.
 pub(crate) fn diff(root: &Path, old: &Path, new: &Path) -> Result<SurfaceDiff, String> {
-    let binary = build_codegen(&root.join("rust"))?;
+    let binary = build_binary(&root.join("rust"), CODEGEN)?;
     let output = Command::new(&binary).arg("diff").arg(old).arg(new).output().map_err(|error| format!("cannot run {}: {error}", binary.display()))?;
     judged(output.status.code(), &output.stdout, &output.stderr)
 }
 
-/// Build the codegen and return the path of its binary, as Cargo reports it.
-fn build_codegen(rust_dir: &Path) -> Result<PathBuf, String> {
-    let artifacts = crate::compiled::build(rust_dir, &[CODEGEN])?;
-    crate::compiled::executable_of(&artifacts, CODEGEN).ok_or_else(|| format!("cargo built {CODEGEN} but reported no binary for it"))
+/// Build `package` and return the path of its binary, as Cargo reports it.
+fn build_binary(rust_dir: &Path, package: &str) -> Result<PathBuf, String> {
+    let artifacts = crate::compiled::build(rust_dir, &[package])?;
+    crate::compiled::executable_of(&artifacts, package).ok_or_else(|| format!("cargo built {package} but reported no binary for it"))
 }
 
 #[cfg(test)]
@@ -153,6 +213,25 @@ mod tests {
         assert!(breaking.breaking && breaking.report == "- command a");
         assert!(judged(Some(1), b"", b"no such file").is_err_and(|error| error.contains("no such file")), "a tool that failed judged nothing");
         assert!(judged(None, b"", b"").is_err(), "nor one a signal ended");
+    }
+
+    /// The runner's descriptions stand where it wrote them; on a machine that gives no GPU the repository's
+    /// folder is kept unchanged, so the run goes on and the other generators put theirs in place; any other end
+    /// is the run's failure, in the runner's words.
+    #[test]
+    fn the_descriptions_are_kept_as_the_repository_holds_them_where_the_machine_gives_no_gpu() {
+        let scratch = crate::scratch::Scratch::new("replies-kept");
+        let (committed, out_dir) = (scratch.0.join("committed"), scratch.0.join("out"));
+        std::fs::create_dir_all(&committed).unwrap();
+        std::fs::write(committed.join("read-replies.json"), "{\"reads\": []}\n").unwrap();
+        assert_eq!(made_or_kept(Some(0), b"", &committed, &out_dir), Ok(()));
+        assert!(!out_dir.exists(), "the runner's own file is the one that stands");
+        let said = b"craftbridge-effects-conformance: T8 asks for the GPU, and this machine gives none (cpu)\n";
+        assert_eq!(made_or_kept(Some(NO_GPU), said, &committed, &out_dir), Ok(()));
+        assert_eq!(std::fs::read(out_dir.join("read-replies.json")).unwrap(), std::fs::read(committed.join("read-replies.json")).unwrap());
+        let failed = made_or_kept(Some(2), b"T8: step 0 failed", &committed, &out_dir).unwrap_err();
+        assert!(failed.contains("ended with Some(2): T8: step 0 failed"), "{failed}");
+        assert!(made_or_kept(None, b"", &committed, &out_dir).is_err(), "nor one a signal ended");
     }
 
     #[test]

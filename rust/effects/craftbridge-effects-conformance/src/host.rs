@@ -22,6 +22,11 @@ use std::sync::Arc;
 pub(crate) struct Plan {
     pub(crate) host: Host,
     pub(crate) calls: Vec<Call>,
+    /// The file the step adds what the reads answer of the document its calls left to, on a line of its own,
+    /// beside what it prints as on any run ([`crate::replies::record`]): how the corpus is run to describe the
+    /// reads' replies. None on every other run.
+    #[serde(default)]
+    pub(crate) reads: Option<PathBuf>,
 }
 
 /// The variant of an error, as the plug-in's callers tell failures apart, by the name the SDKs' error types
@@ -73,8 +78,9 @@ pub(crate) fn folders(container: &Path, config: PathBuf, host: &Host) -> Folders
 }
 
 /// Makes the plan's calls in order on a new app over `container`, whose configuration folder is `config`,
-/// and answers what the step prints: the last call's answer, or the first failure, which ends the step.
-/// Lines of standard input are what `mcp` answers.
+/// and answers what the step prints: the last call's answer, or the first that refused or reports a failure, which
+/// ends the step. A plan that asks for the reads has what they answer of the document the calls left, where they
+/// ended, recorded beside that, and prints the same. Lines of standard input are what `mcp` answers.
 pub(crate) fn run(plan: &str, stdin: &str, container: &Path, config: PathBuf) -> Result<String, String> {
     let plan: Plan = serde_json::from_str(plan).map_err(|error| format!("the step's calls do not parse: {error}"))?;
     let hold = Hold::default();
@@ -83,7 +89,7 @@ pub(crate) fn run(plan: &str, stdin: &str, container: &Path, config: PathBuf) ->
         Err(error) => return Ok(failure(&error).to_string()),
     };
     if plan.host.gpu {
-        let gpu = GpuDevice::request(GpuChoice::Preferred);
+        let gpu = gpu();
         // A machine with no device would run the GPU scenario on the CPU and pass it: the step fails instead.
         if gpu.parts().is_none() {
             return Err(format!("the step needs the GPU and the machine gave none: {}", gpu.summary()));
@@ -99,19 +105,40 @@ pub(crate) fn run(plan: &str, stdin: &str, container: &Path, config: PathBuf) ->
             return Err(format!("the app did not take the GPU: it says it renders on {renders_on:?}, not {}", gpu.summary()));
         }
     }
-    let mut printed = String::new();
+    let (mut printed, mut sent) = (String::new(), Vec::new());
     for call in &plan.calls {
-        match make(&mut app, call, &printed, stdin, container, &hold) {
+        match make(&mut app, call, &printed, stdin, container, &hold, &mut sent) {
+            // A call whose answer reports a failure ends the step there, as a refused call does, so its failure is the
+            // step's answer, which the scenario states at that step ([`crate::check::reports_a_failure`]).
+            Ok(text) if crate::check::reports_a_failure(&text) => {
+                printed = text;
+                break;
+            }
             Ok(text) => printed = text,
-            Err(Unanswered::Plugin(error)) => return Ok(failure(&error).to_string()),
+            Err(Unanswered::Plugin(error)) => {
+                printed = failure(&error).to_string();
+                break;
+            }
             Err(Unanswered::Runner(why)) => return Err(why),
         }
+    }
+    if let Some(file) = &plan.reads {
+        crate::replies::record(&mut app, &sent, file)?;
     }
     Ok(printed)
 }
 
-/// One call's answer as the text its step prints, made after the call that printed `before`.
-fn make(app: &mut EffectCraftApp, call: &Call, before: &str, stdin: &str, container: &Path, hold: &Hold) -> Result<String, Unanswered> {
+/// The GPU a step that asks for one is given: the machine's own, asked for as an app asks for it. A machine
+/// with no adapter answers a device that holds none ([`GpuDevice::parts`]).
+pub(crate) fn gpu() -> GpuDevice {
+    GpuDevice::request(GpuChoice::Preferred)
+}
+
+/// One call's answer as the text its step prints, made after the call that printed `before`; what the call hands
+/// the plug-in is added to `sent`, as structured values, never text to be read again: a request's parameters as the
+/// call sends them, with the commands of a script it hands over as the replay reads them; a frame's parameters; and
+/// what each line of an MCP call sends, as the door reads the line.
+fn make(app: &mut EffectCraftApp, call: &Call, before: &str, stdin: &str, container: &Path, hold: &Hold, sent: &mut Vec<Value>) -> Result<String, Unanswered> {
     match call {
         Call::Request { method, params, files, progress, from_answer } => {
             let mut params = params.clone();
@@ -123,6 +150,8 @@ fn make(app: &mut EffectCraftApp, call: &Call, before: &str, stdin: &str, contai
                 };
             }
             let params = taking(method, params, from_answer, before).map_err(Unanswered::Runner)?;
+            sent.push(params.clone());
+            sent.extend(craftbridge_effects::sent_in_script(method, &params));
             match progress {
                 None => Ok(app.request(method, params)?.to_string()),
                 Some(progress) => with_progress(app, method, params, progress, hold).map(|answer| answer.to_string()),
@@ -133,6 +162,7 @@ fn make(app: &mut EffectCraftApp, call: &Call, before: &str, stdin: &str, contai
                 FrameFormat::Png => PixelFormat::Png,
                 FrameFormat::Rgba8 => PixelFormat::Rgba8Straight,
             };
+            sent.push(params.clone());
             let frame = app.frame(params.clone(), wanted)?;
             let bytes = match format {
                 FrameFormat::Png => frame.data,
@@ -141,7 +171,10 @@ fn make(app: &mut EffectCraftApp, call: &Call, before: &str, stdin: &str, contai
             std::fs::write(container.join(out), bytes).map_err(|error| CraftError::io(format!("cannot write {out}: {error}")))?;
             Ok(document([("width", frame.width.into()), ("height", frame.height.into())]).to_string())
         }
-        Call::Mcp {} => Ok(stdin.lines().filter_map(|line| app.mcp(line)).collect::<Vec<_>>().join("\n")),
+        Call::Mcp {} => {
+            sent.extend(stdin.lines().flat_map(craftbridge_effects::sent_on_line));
+            Ok(stdin.lines().filter_map(|line| app.mcp(line)).collect::<Vec<_>>().join("\n"))
+        }
     }
 }
 
@@ -224,7 +257,7 @@ mod tests {
         let text = format!("[[scenario]]\nid = \"X\"\ntitle = \"x\"\nsides = \"plugin\"\n[[scenario.step]]\n{host}{calls}");
         let corpus = Corpus::parse(&text).expect("parses");
         let step = corpus.scenarios.first().and_then(|scenario| scenario.steps.first()).expect("a step");
-        serde_json::to_string(&Plan { host: step.host.clone(), calls: step.calls.clone() }).expect("serialises")
+        serde_json::to_string(&Plan { host: step.host.clone(), calls: step.calls.clone(), reads: None }).expect("serialises")
     }
 
     /// A container with the plan's step run in it: what it printed.

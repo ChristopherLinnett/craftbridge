@@ -16,9 +16,9 @@ pub(crate) struct Sides<'a> {
 }
 
 /// What a side left behind: the folder its steps ran in and what each step printed.
-struct Ran {
-    folder: PathBuf,
-    outputs: Vec<Outcome>,
+pub(crate) struct Ran {
+    pub(crate) folder: PathBuf,
+    pub(crate) outputs: Vec<Outcome>,
 }
 
 /// The failures of one scenario; none means it passed. Every failure is found, not only the first, so one
@@ -47,8 +47,7 @@ pub(crate) fn run(sides: &Sides, scenario: &Scenario, corpus: &Path) -> Vec<Stri
     let plugin = scenario.sides.runs_plugin().then(|| ran("plug-in", sides.plugin, false)).flatten();
     for (name, side) in [("oracle", &oracle), ("plug-in", &plugin)] {
         if let Some(side) = side {
-            failures.extend(scenario.expects.iter().filter_map(|expect| expected(expect, &side.outputs).map(|failure| format!("{name}: {failure}"))));
-            failures.extend(scenario.folders.iter().filter_map(|folder| held(folder, &side.folder).map(|failure| format!("{name}: {failure}"))));
+            failures.extend(unheld(scenario, side).into_iter().map(|failure| format!("{name}: {failure}")));
         }
     }
     // A comparison holds the plug-in's files against the oracle's; a scenario that runs on one side alone
@@ -68,7 +67,7 @@ pub(crate) fn run(sides: &Sides, scenario: &Scenario, corpus: &Path) -> Vec<Stri
 
 /// Every step of the scenario on one side, in a folder of its own that holds the scenario's fixtures
 /// first; the first step that cannot run, or ends badly, is the side's failure.
-fn run_steps(side: &dyn Side, command_line: bool, scenario: &Scenario, folder: &Path, corpus: &Path) -> Result<Ran, String> {
+pub(crate) fn run_steps(side: &dyn Side, command_line: bool, scenario: &Scenario, folder: &Path, corpus: &Path) -> Result<Ran, String> {
     std::fs::create_dir_all(folder).map_err(|error| format!("cannot make {}: {error}", folder.display()))?;
     for fixture in &scenario.fixtures {
         place(fixture, corpus, folder)?;
@@ -89,6 +88,109 @@ fn run_steps(side: &dyn Side, command_line: bool, scenario: &Scenario, folder: &
         }
     }
     Ok(Ran { folder: folder.to_path_buf(), outputs })
+}
+
+/// What `scenario` states of one side's run that the run does not hold, in the checker's words: each
+/// expectation of a step's output, each failure the step answers in its reply that the scenario states
+/// nothing of, and each folder rule. Every run of the corpus that reads a side's outputs holds them to the
+/// scenario through this, so a step is held to what its scenario states one way.
+pub(crate) fn unheld(scenario: &Scenario, side: &Ran) -> Vec<String> {
+    let expects = scenario.expects.iter().filter_map(|expect| expected(expect, &side.outputs));
+    let unstated = unstated(scenario, side);
+    let folders = scenario.folders.iter().filter_map(|folder| held(folder, &side.folder));
+    expects.chain(unstated).chain(folders).collect()
+}
+
+/// A failure a step can answer inside its output: how its writer writes it, and the fields that are the failure
+/// itself.
+struct Failure {
+    /// Whether `document` reports the failure, read at its top level as the writer writes it.
+    reports: fn(&Value) -> bool,
+    /// The failure's own fields, as pointers, `*` standing for any index of a list. A failure is stated only by an
+    /// expectation at one of them or below one: a field a successful answer would hold as well never states it.
+    fields: &'static [&'static str],
+}
+
+/// Every failure the corpus's writers answer inside a document, each with its own fields: the one list of what a
+/// failure is and where it is stated, which [`reported`], [`stated_by`] and [`unstated`] read and nothing else
+/// repeats. Each row's `reports` says which writer answers it, and how.
+static FAILURES: [Failure; 4] = [
+    Failure { reports: refused_call, fields: &["/kind", "/error"] },
+    Failure { reports: refused_tool, fields: &["/result/isError", "/result/content/*/text"] },
+    Failure { reports: rpc_error, fields: &["/error"] },
+    Failure { reports: failed_replay, fields: &["/ok", "/first_failure"] },
+];
+
+/// A plug-in call's failure, the whole answer, `{"error", "kind"}` ([`crate::host::failure`]).
+fn refused_call(document: &Value) -> bool {
+    document.get("kind").is_some_and(Value::is_string) && document.get("error").is_some_and(Value::is_string)
+}
+
+/// An MCP reply whose tool refused the call inside its `result`, flagging it and saying why in the texts of its
+/// `content`.
+fn refused_tool(document: &Value) -> bool {
+    document.get("jsonrpc").is_some_and(Value::is_string) && document.pointer("/result/isError").and_then(Value::as_bool) == Some(true)
+}
+
+/// An MCP reply that answers a JSON-RPC error in place of a result.
+fn rpc_error(document: &Value) -> bool {
+    document.get("jsonrpc").is_some_and(Value::is_string) && document.get("error").is_some()
+}
+
+/// A replay's report of a script that failed, in its `ok`, naming where in its `first_failure`.
+fn failed_replay(document: &Value) -> bool {
+    document.get("ok").and_then(Value::as_bool) == Some(false)
+}
+
+/// The failures of [`FAILURES`] `document` reports, each with the pointer of the answer it is in: a document that is
+/// a list, as an MCP batch line answers, is an answer at each index, whose own fields carry that index in front, and
+/// any other document is one answer. None for a document that reports no failure. Only the corpus reads these: they
+/// are an answer, not a run that ended, so nothing outside this rule holds a step to them.
+fn reported(document: &Value) -> Vec<(String, &'static Failure)> {
+    let answers: Vec<(String, &Value)> = match document {
+        Value::Array(members) => members.iter().enumerate().map(|(index, member)| (format!("/{index}"), member)).collect(),
+        answer => vec![(String::new(), answer)],
+    };
+    answers.into_iter().flat_map(|(at, answer)| FAILURES.iter().filter(|failure| (failure.reports)(answer)).map(move |failure| (at.clone(), failure))).collect()
+}
+
+/// Whether a call's answer, as its step prints it, reports a failure of [`FAILURES`] in any of its documents: such a
+/// call ends its step, as a refused call does ([`crate::host::run`]).
+pub(crate) fn reports_a_failure(answer: &str) -> bool {
+    stream(answer).is_ok_and(|documents| documents.iter().any(|document| !reported(document).is_empty()))
+}
+
+/// Whether an expectation of `pointer` is at the failure's own `field`, of [`FAILURES`], or below it: a replay's
+/// failure is stated by the line of the script its `first_failure` names, as T19 states its failing script. A
+/// pointer above the field, or beside it, is at a field a successful answer would hold as well.
+fn stated_by(pointer: &str, field: &str) -> bool {
+    let mut tokens = pointer.split('/');
+    field.split('/').all(|wanted| tokens.next().is_some_and(|token| wanted == "*" || token == wanted))
+}
+
+/// The failures a step answers in its output that its scenario says nothing of, each naming the step. A failure is
+/// stated only by what the scenario holds of the document it is in, at one of the failure's own fields or below
+/// one ([`FAILURES`]): an MCP step answers a document for each line, and what is held of one says nothing of
+/// another. A refusal, or a failure reported inside a reply, is as much the corpus's to state as any value it
+/// holds of an answer: the conformance stage only notices one because it compares the side with the command
+/// line, and a run that gathers the reads compares a step with nothing, so without this a document left by calls
+/// that ended in a failure would be described as readily as one a whole step answered.
+fn unstated(scenario: &Scenario, side: &Ran) -> Vec<String> {
+    let mut failures = Vec::new();
+    for (step, output) in side.outputs.iter().enumerate() {
+        // An output that is no JSON reports nothing: the expectation that reads it names it in its own words.
+        let Ok(documents) = stream(&output.stdout) else { continue };
+        for (index, document) in documents.into_iter().enumerate() {
+            let held: Vec<&Expect> = scenario.expects.iter().filter(|expect| expect.step == step && expect.output == index).collect();
+            let stated = |(at, failure): &(String, &Failure)| {
+                held.iter().any(|expect| failure.fields.iter().any(|field| stated_by(&expect.pointer, &format!("{at}{field}"))))
+            };
+            if !reported(&document).iter().all(stated) {
+                failures.push(format!("step {step}: the answer reports a failure the scenario states nothing of: {document}"));
+            }
+        }
+    }
+    failures
 }
 
 /// A fixture copied from the corpus's folder into a side's.
@@ -427,6 +529,114 @@ mod tests {
         let plugin = Fake::new("{\"evaluated\":90}");
         assert!(both(&Fake::new("garbage"), &plugin, &scenario("plugin", EXPECT_90)).is_empty());
         assert!(plugin.calls.borrow().len() == 1);
+    }
+
+    /// A step that answers a failure its scenario says nothing of fails the side that answered it, naming the step,
+    /// for each row of [`FAILURES`]: the row's failure is stated at each of its own fields, or below one, at any
+    /// index a field spells with `*`, and never by an expectation of a field a successful answer would hold as
+    /// well — the answer whole, or a field beside the failure's own. Nothing else reads these: the conformance
+    /// stage only notices one because it compares the side with the command line, and a run that gathers the reads
+    /// compares nothing. A refusal stated at another step vouches for that step alone, and an answer that only
+    /// looks like a failure passes unstated.
+    #[test]
+    fn a_failure_the_scenario_states_nothing_of_fails_the_side_that_answered_it() {
+        let plugin = |stdout: &str, states: &str| both(&Fake::new(""), &Fake::new(stdout), &scenario("plugin", states));
+        let expect = |(pointer, holds): (&str, &str)| format!("[[scenario.expect]]\nstep = 0\npointer = \"{pointer}\"\n{holds}\n");
+        let refusal = "{\"error\":\"no such command\",\"kind\":\"InvalidParams\"}";
+        // A tool that refused a call and then could not checkpoint answers its sentence and the warning beside it,
+        // which the framing appends to the refusal's own text: a refusal's texts are at any index, not just one.
+        let refused_tool = "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"no\"},\
+            {\"type\":\"text\",\"text\":\"Warning: Permission denied.\"}],\"isError\":true}}";
+        // For each row: what the writer answers, what states it at each of its own fields, and what a success
+        // holds too — a field the answer holds however it ended, which states nothing of the failure.
+        let rows: [(&str, &[(&str, &str)], &[(&str, &str)]); 4] = [
+            (refusal, &[("/kind", "equals = \"InvalidParams\""), ("/error", "equals = \"no such command\"")], &[("", "length = 2")]),
+            (
+                refused_tool,
+                &[
+                    ("/result/isError", "equals = true"),
+                    ("/result/content/0/text", "equals = \"no\""),
+                    ("/result/content/1/text", "equals = \"Warning: Permission denied.\""),
+                ],
+                &[("/result/content/0/type", "equals = \"text\""), ("/result", "length = 2"), ("", "length = 3")],
+            ),
+            (
+                "{\"jsonrpc\":\"2.0\",\"id\":1,\"error\":{\"code\":-32601,\"message\":\"no such method\"}}",
+                &[("/error/code", "equals = -32601"), ("/error/message", "equals = \"no such method\"")],
+                &[("/id", "equals = 1"), ("/jsonrpc", "equals = \"2.0\""), ("", "length = 3")],
+            ),
+            (
+                "{\"ok\":false,\"panicked\":false,\"steps\":[{\"line\":3}],\"first_failure\":{\"line\":3},\"skipped\":0}",
+                &[("/ok", "equals = false"), ("/first_failure/line", "equals = 3")],
+                &[("/skipped", "equals = 0"), ("/panicked", "equals = false"), ("/steps", "length = 1"), ("", "length = 5")],
+            ),
+        ];
+        for (row, (answered, own, success)) in rows.into_iter().enumerate() {
+            let document: Value = serde_json::from_str(answered).unwrap();
+            let read: Vec<_> = reported(&document).into_iter().map(|(at, failure)| (at, failure.fields)).collect();
+            assert_eq!(read, [(String::new(), FAILURES[row].fields)], "{answered} is the row's failure alone, the whole answer");
+            let said = format!("plug-in: step 0: the answer reports a failure the scenario states nothing of: {document}");
+            assert_eq!(plugin(answered, ""), [said.as_str()], "{answered} answered where nothing states it");
+            for field in own {
+                assert!(plugin(answered, &expect(*field)).is_empty(), "{answered} stated at its own field {}", field.0);
+            }
+            for field in success {
+                assert_eq!(plugin(answered, &expect(*field)), [said.as_str()], "{answered}: a success holds `{}` as well", field.0);
+            }
+        }
+        // A refusal the scenario states at another step says nothing of this one.
+        let second =
+            "[[scenario.step]]\n[[scenario.step.call]]\nkind = \"mcp\"\n[[scenario.expect]]\nstep = 1\npointer = \"/kind\"\nequals = \"InvalidParams\"\n";
+        let two_steps = Corpus::parse(&format!("{}{second}", scenario_text("plugin", ""))).expect("parses").scenarios.remove(0);
+        let apart = both(&Fake::new(""), &Fake::new(refusal), &two_steps);
+        assert_eq!(
+            apart,
+            ["plug-in: step 0: the answer reports a failure the scenario states nothing of: {\"error\":\"no such command\",\"kind\":\"InvalidParams\"}"]
+        );
+        // An answer that only looks like a failure is an answer.
+        for answered in [
+            "{\"ok\":true}",
+            "{\"kind\":\"Solid\"}",
+            "{\"error\":\"no such command\"}",
+            "{\"error\":{\"code\":5}}",
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"isError\":false}}",
+        ] {
+            assert!(plugin(answered, "").is_empty(), "{answered} answers no failure");
+        }
+    }
+
+    /// A document that is a list, as an MCP batch line answers, is judged member by member: each member's failure is
+    /// stated only at its own fields with the member's index in front, so what the scenario holds of one member says
+    /// nothing of another's failure.
+    #[test]
+    fn a_batch_is_judged_member_by_member() {
+        let reply = |id: u8, refused: bool| {
+            format!("{{\"jsonrpc\":\"2.0\",\"id\":{id},\"result\":{{\"content\":[{{\"type\":\"text\",\"text\":\"x\"}}],\"isError\":{refused}}}}}")
+        };
+        let batch = format!("[{},{}]", reply(1, false), reply(2, true));
+        let plugin = |states: &str| both(&Fake::new(""), &Fake::new(&batch), &scenario("plugin", states));
+        let said = format!("plug-in: step 0: the answer reports a failure the scenario states nothing of: {}", serde_json::from_str::<Value>(&batch).unwrap());
+        let at = |pointer: &str, equals: &str| format!("[[scenario.expect]]\nstep = 0\npointer = \"{pointer}\"\nequals = {equals}\n");
+        assert_eq!(plugin(""), [said.as_str()], "the second member's refusal, stated nowhere");
+        assert!(plugin(&at("/1/result/isError", "true")).is_empty(), "stated at the member's own field");
+        assert_eq!(plugin(&at("/0/result/isError", "false")), [said.as_str()], "what is held of the first member says nothing of the second");
+    }
+
+    /// A failure is stated only by what its scenario holds of the answer it is in: an expectation of one document of
+    /// a step that answers several, as an MCP step answers one for each line, says nothing of a failure another
+    /// document reports.
+    #[test]
+    fn a_failure_is_stated_only_by_what_its_scenario_holds_of_the_answer_it_is_in() {
+        let refused =
+            |id: u8| format!("{{\"jsonrpc\":\"2.0\",\"id\":{id},\"result\":{{\"content\":[{{\"type\":\"text\",\"text\":\"no\"}}],\"isError\":true}}}}");
+        let lines = format!("{}\n{}", refused(1), refused(2));
+        let plugin = |states: &str| both(&Fake::new(""), &Fake::new(&lines), &scenario("plugin", states));
+        let second = "[[scenario.expect]]\nstep = 0\noutput = 1\npointer = \"/result/isError\"\nequals = true\n";
+        let first_text = "[[scenario.expect]]\nstep = 0\npointer = \"/result/content/0/text\"\nequals = \"no\"\n";
+        let first = serde_json::from_str::<Value>(&refused(1)).unwrap();
+        let said = format!("plug-in: step 0: the answer reports a failure the scenario states nothing of: {first}");
+        assert_eq!(plugin(second), [said.as_str()], "what the second reply is held to says nothing of the first");
+        assert!(plugin(&format!("{first_text}{second}")).is_empty(), "each reply stated, the first by the text that says why");
     }
 
     #[test]

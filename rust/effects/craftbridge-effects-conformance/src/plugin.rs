@@ -11,16 +11,28 @@ use std::path::Path;
 pub(crate) const FLAG: &str = "--plugin-step";
 
 /// The runner itself, started once per step.
-pub(crate) struct Plugin(pub(crate) Cli);
+pub(crate) struct Plugin {
+    pub(crate) cli: Cli,
+    /// Whether each step records what the reads answer of the document it left, beside its folder
+    /// ([`Plan::reads`], [`crate::replies::beside`]).
+    pub(crate) reads: bool,
+}
+
+impl Plugin {
+    /// The text of the plan of `step` run in `folder`. The folder is written into every path of the host and
+    /// the calls before the plan is serialized, and the plan's text is handed on as it is: a rewrite of that
+    /// text would reach a name or a pointer a call takes from an answer, and would write a folder's quote or
+    /// backslash into JSON unescaped.
+    pub(crate) fn plan(folder: &Path, step: &Step, reads: bool) -> Result<String, String> {
+        let reads = reads.then(|| crate::replies::beside(folder));
+        let plan = Plan { host: step.host.in_folder(folder), calls: step.calls.iter().map(|call| call.in_folder(folder)).collect(), reads };
+        serde_json::to_string(&plan).map_err(|error| format!("cannot write the step's calls: {error}"))
+    }
+}
 
 impl Side for Plugin {
-    /// The folder is written into every path of the host and the calls before the plan is serialized, and the
-    /// plan's text is handed on as it is: a rewrite of that text would reach a name or a pointer a call takes
-    /// from an answer, and would write a folder's quote or backslash into JSON unescaped.
     fn run(&self, folder: &Path, step: &Step) -> Result<Outcome, String> {
-        let plan = Plan { host: step.host.in_folder(folder), calls: step.calls.iter().map(|call| call.in_folder(folder)).collect() };
-        let text = serde_json::to_string(&plan).map_err(|error| format!("cannot write the step's calls: {error}"))?;
-        self.0.invoke(folder, &[FLAG.to_string(), text], &step.stdin)
+        self.cli.invoke(folder, &[FLAG.to_string(), Self::plan(folder, step, self.reads)?], &step.stdin)
     }
 }
 
@@ -33,7 +45,7 @@ mod tests {
     /// The plug-in side over a script that reports how it was started: the plug-in is the runner started
     /// again, and the script stands for the runner so what reaches it can be read.
     fn side(folder: &Path, body: &str) -> Plugin {
-        Plugin(Cli { binary: crate::testing::executable(folder, "runner.sh", body), timeout: crate::STEP_TIMEOUT })
+        Plugin { cli: Cli { binary: crate::testing::executable(folder, "runner.sh", body), timeout: crate::STEP_TIMEOUT }, reads: false }
     }
 
     /// A request of `info` with `params`, taking from the answer before it what `from_answer` names.
@@ -83,6 +95,22 @@ mod tests {
             matches!(plan.calls.as_slice(), [Call::Request { method, params, .. }] if method == "info" && params["path"] == format!("{}/x", dir.display())),
             "{plan:?}"
         );
+    }
+
+    /// The side hands every step the plan its maker set the mark into: a step of a description run records
+    /// the reads of the document it left beside the step's folder and a step of a gate records none, and both
+    /// learn which from the plan the side writes, so what reaches the runner is what the side was made to ask for.
+    #[test]
+    fn the_plan_says_whether_the_steps_record_the_reads() {
+        let scratch = tempfile::tempdir().expect("scratch");
+        let dir = scratch.path().to_path_buf();
+        let asked = |reads: bool| {
+            let plugin = Plugin { reads, ..side(&dir, "printf '%s' \"$2\"") };
+            let outcome = plugin.run(&dir, &step(None)).expect("runs");
+            serde_json::from_str::<Plan>(&outcome.stdout).expect("the plan is JSON").reads
+        };
+        assert_eq!(asked(false), None, "a step of a gate records no reads");
+        assert_eq!(asked(true), Some(crate::replies::beside(&dir)), "a step of a description run records them beside its folder");
     }
 
     /// The folder reaches the runner in the calls' parameters and nowhere else: a call that takes from an answer

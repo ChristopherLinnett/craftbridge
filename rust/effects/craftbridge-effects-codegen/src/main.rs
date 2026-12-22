@@ -11,6 +11,7 @@
 //! craftbridge-effects-codegen corpus-references <surface-file> <corpus-file> <out-dir>
 //! craftbridge-effects-codegen version --pin <commit> <out-dir>
 //! craftbridge-effects-codegen diff <old> <new>
+//! craftbridge-effects-codegen largest-enum <surface-file>
 //! ```
 //!
 //! `surface` writes `api-surface.json` into `<out-dir>` and reports, with what the file holds, what the
@@ -25,6 +26,9 @@
 //! read by the one reader the file has, so the model, the facades, the reference and the references cannot
 //! disagree and the keys the probe found reach each of them, and `version` the plugin's Rust file of the
 //! engine's version and pin.
+//! `largest-enum` prints how many words the largest enum key of a surface file's commands offers, read by
+//! the same reader: the conformance runner holds the descriptions of the read tools' replies to it, since a
+//! field of more words than that names things rather than choosing among the engine's words.
 //! `diff` reads two surface files and lists, on standard output, the commands, keys and tools that were
 //! added, removed or changed (see [`diff`] for the lines and for what breaks an app). Its exit code is 0
 //! when no change breaks an app, 2 when one does and 1 when a file cannot be read or parsed, or the report
@@ -77,13 +81,34 @@ fn run(args: &[OsString]) -> ExitCode {
         }
         [command, old, new] if command == "diff" => diff_files(Path::new(old), Path::new(new)),
         [command, given @ ..] if command == probe::WORKER => report(probe::work(given)),
+        [command, surface] if command == LARGEST_ENUM => print_largest_enum(Path::new(surface)),
         _ => {
             say(
                 std::io::stderr(),
-                "usage: craftbridge-effects-codegen surface --pin <commit> <out-dir>\n       craftbridge-effects-codegen facade-model <surface-file> <out-dir>\n       craftbridge-effects-codegen swift <surface-file> <out-dir>\n       craftbridge-effects-codegen kotlin <surface-file> <out-dir>\n       craftbridge-effects-codegen docs <surface-file> <out-dir>\n       craftbridge-effects-codegen corpus-references <surface-file> <corpus-file> <out-dir>\n       craftbridge-effects-codegen version --pin <commit> <out-dir>\n       craftbridge-effects-codegen diff <old> <new>",
+                "usage: craftbridge-effects-codegen surface --pin <commit> <out-dir>\n       craftbridge-effects-codegen facade-model <surface-file> <out-dir>\n       craftbridge-effects-codegen swift <surface-file> <out-dir>\n       craftbridge-effects-codegen kotlin <surface-file> <out-dir>\n       craftbridge-effects-codegen docs <surface-file> <out-dir>\n       craftbridge-effects-codegen corpus-references <surface-file> <corpus-file> <out-dir>\n       craftbridge-effects-codegen version --pin <commit> <out-dir>\n       craftbridge-effects-codegen diff <old> <new>\n       craftbridge-effects-codegen largest-enum <surface-file>",
             );
             ExitCode::FAILURE
         }
+    }
+}
+
+/// The command that prints [`largest_enum`].
+const LARGEST_ENUM: &str = "largest-enum";
+
+/// How many words the largest enum key of a command of `surface` offers.
+fn largest_enum(surface: &model::Surface) -> usize {
+    surface.commands.iter().flat_map(|command| &command.keys).filter_map(|key| key.values.as_ref().map(Vec::len)).max().unwrap_or(0)
+}
+
+/// Read the surface in `surface` and print its [`largest_enum`] on a line of its own.
+fn print_largest_enum(surface: &Path) -> ExitCode {
+    let most = match read_surface(surface) {
+        Ok(surface) => largest_enum(&surface),
+        Err(error) => return report(Err(error)),
+    };
+    match write_to(std::io::stdout(), &format!("{most}\n")) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => report(Err(format!("cannot write the count: {error}"))),
     }
 }
 
@@ -232,6 +257,22 @@ mod tests {
 
     fn temp(name: &str) -> std::path::PathBuf {
         std::env::temp_dir().join(format!("craftbridge-codegen-test-{name}-{}", std::process::id()))
+    }
+
+    /// The largest enum is the most words a key of a surface file's commands offers: one key offers that many and
+    /// none offers more. Its command reads the file it is handed, and refuses a command line that hands none.
+    #[test]
+    fn the_largest_enum_is_the_most_words_a_key_of_the_surface_offers() {
+        let from = pinned_surface_file(LARGEST_ENUM);
+        let surface = read_surface(&from).unwrap();
+        let most = largest_enum(&surface);
+        let words = surface.commands.iter().flat_map(|command| &command.keys).filter_map(|key| key.values.as_ref().map(Vec::len));
+        assert!(words.clone().any(|count| count == most) && words.clone().all(|count| count <= most), "{most}");
+        assert!(most > 2, "no enum of the surface offers more than two words");
+        assert!(run(&[OsString::from(LARGEST_ENUM), from.clone().into_os_string()]) == ExitCode::SUCCESS, "the command line's word for it");
+        std::fs::remove_file(&from).unwrap();
+        assert!(run(&[OsString::from(LARGEST_ENUM), from.into_os_string()]) == ExitCode::FAILURE, "a surface file that is not there");
+        assert!(run(&[OsString::from(LARGEST_ENUM)]) == ExitCode::FAILURE, "no surface file");
     }
 
     #[test]
