@@ -29,6 +29,12 @@ pub(crate) trait Side {
 /// its scenario's own on both.
 pub(crate) const CONFIG_VARIABLE: &str = "EFFECTCRAFT_CONFIG_DIR";
 
+/// A step's lines of standard input, each with the folder `folder` where it says `<container>`, as the step
+/// reads them.
+pub(crate) fn stdin_text(stdin: &[String], folder: &Path) -> String {
+    stdin.iter().map(|line| format!("{}\n", in_folder(line, folder))).collect()
+}
+
 /// The configuration folder of a side that runs in `folder`.
 pub(crate) fn config_folder(folder: &Path) -> PathBuf {
     folder.join(".config")
@@ -64,8 +70,7 @@ impl Cli {
         let stdout_path = folder.join(".oracle-stdout");
         let stderr_path = folder.join(".oracle-stderr");
         let stdin_path = folder.join(".oracle-stdin");
-        let lines: String = stdin.iter().map(|line| format!("{}\n", in_folder(line, folder))).collect();
-        std::fs::write(&stdin_path, lines).map_err(|error| format!("cannot write {}: {error}", stdin_path.display()))?;
+        std::fs::write(&stdin_path, stdin_text(stdin, folder)).map_err(|error| format!("cannot write {}: {error}", stdin_path.display()))?;
         let input = File::open(&stdin_path).map_err(|error| format!("cannot open {}: {error}", stdin_path.display()))?;
         let create = |path: &Path| File::create(path).map_err(|error| format!("cannot create {}: {error}", path.display()));
         // The step runs in a process group of its own, which is what a timeout stops: whatever the step

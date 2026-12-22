@@ -16,9 +16,9 @@ pub(crate) struct Sides<'a> {
 }
 
 /// What a side left behind: the folder its steps ran in and what each step printed.
-struct Ran {
-    folder: PathBuf,
-    outputs: Vec<Outcome>,
+pub(crate) struct Ran {
+    pub(crate) folder: PathBuf,
+    pub(crate) outputs: Vec<Outcome>,
 }
 
 /// The failures of one scenario; none means it passed. Every failure is found, not only the first, so one
@@ -68,7 +68,7 @@ pub(crate) fn run(sides: &Sides, scenario: &Scenario, corpus: &Path) -> Vec<Stri
 
 /// Every step of the scenario on one side, in a folder of its own that holds the scenario's fixtures
 /// first; the first step that cannot run, or ends badly, is the side's failure.
-fn run_steps(side: &dyn Side, command_line: bool, scenario: &Scenario, folder: &Path, corpus: &Path) -> Result<Ran, String> {
+pub(crate) fn run_steps(side: &dyn Side, command_line: bool, scenario: &Scenario, folder: &Path, corpus: &Path) -> Result<Ran, String> {
     std::fs::create_dir_all(folder).map_err(|error| format!("cannot make {}: {error}", folder.display()))?;
     for fixture in &scenario.fixtures {
         place(fixture, corpus, folder)?;

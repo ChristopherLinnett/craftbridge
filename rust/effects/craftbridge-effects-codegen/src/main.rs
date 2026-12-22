@@ -10,6 +10,7 @@
 //! craftbridge-effects-codegen docs <surface-file> <out-dir>
 //! craftbridge-effects-codegen version --pin <commit> <out-dir>
 //! craftbridge-effects-codegen diff <old> <new>
+//! craftbridge-effects-codegen largest-enum
 //! ```
 //!
 //! `surface` writes `api-surface.json` into `<out-dir>` and reports, with what the file holds, what the
@@ -21,6 +22,9 @@
 //! `kotlin` one Kotlin file for each, in the package the `:effects` module declares, `docs` the Markdown
 //! command reference from a surface file — the one reader the file has, so reference and facades cannot
 //! disagree — and `version` the plugin's Rust file of the engine's version and pin.
+//! `largest-enum` prints how many words the largest enum key of the pinned registry offers, as the type
+//! rules read the keys: the conformance runner holds the descriptions of the read tools' replies to it,
+//! since a field of more words than that names things rather than choosing among the engine's words.
 //! `diff` reads two surface files and lists, on standard output, the commands, keys and tools that were
 //! added, removed or changed (see [`diff`] for the lines and for what breaks an app). Its exit code is 0
 //! when no change breaks an app, 2 when one does and 1 when a file cannot be read or parsed, or the report
@@ -69,14 +73,26 @@ fn run(args: &[OsString]) -> ExitCode {
         }
         [command, old, new] if command == "diff" => diff_files(Path::new(old), Path::new(new)),
         [command, given @ ..] if command == probe::WORKER => report(probe::work(given)),
+        [command] if command == LARGEST_ENUM => match write_to(std::io::stdout(), &format!("{}\n", largest_enum())) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(_) => ExitCode::FAILURE,
+        },
         _ => {
             say(
                 std::io::stderr(),
-                "usage: craftbridge-effects-codegen surface --pin <commit> <out-dir>\n       craftbridge-effects-codegen facade-model <surface-file> <out-dir>\n       craftbridge-effects-codegen swift <out-dir>\n       craftbridge-effects-codegen kotlin <out-dir>\n       craftbridge-effects-codegen docs <surface-file> <out-dir>\n       craftbridge-effects-codegen version --pin <commit> <out-dir>\n       craftbridge-effects-codegen diff <old> <new>",
+                "usage: craftbridge-effects-codegen surface --pin <commit> <out-dir>\n       craftbridge-effects-codegen facade-model <surface-file> <out-dir>\n       craftbridge-effects-codegen swift <out-dir>\n       craftbridge-effects-codegen kotlin <out-dir>\n       craftbridge-effects-codegen docs <surface-file> <out-dir>\n       craftbridge-effects-codegen version --pin <commit> <out-dir>\n       craftbridge-effects-codegen diff <old> <new>\n       craftbridge-effects-codegen largest-enum",
             );
             ExitCode::FAILURE
         }
     }
+}
+
+/// The command that prints [`largest_enum`].
+const LARGEST_ENUM: &str = "largest-enum";
+
+/// How many words the largest enum key of the pinned registry offers, as [`surface::keys_of`] types the keys.
+fn largest_enum() -> usize {
+    effectcraft_engine::command_specs().iter().flat_map(surface::keys_of).filter_map(|key| key.values.map(|words| words.len())).max().unwrap_or(0)
 }
 
 /// The pin a command line names, which is text: a commit id is hexadecimal digits.
@@ -211,6 +227,16 @@ mod tests {
 
     fn temp(name: &str) -> std::path::PathBuf {
         std::env::temp_dir().join(format!("craftbridge-codegen-test-{name}-{}", std::process::id()))
+    }
+
+    /// The largest enum is the most words a key of the surface offers, and its command prints it.
+    #[test]
+    fn the_largest_enum_is_the_most_words_a_key_of_the_surface_offers() {
+        let surface = surface::build(surface::TEST_PIN).unwrap();
+        let most = surface.commands.iter().flat_map(|command| &command.keys).filter_map(|key| key.values.as_ref().map(Vec::len)).max();
+        assert_eq!(Some(largest_enum()), most);
+        assert!(largest_enum() > 2, "no enum of the registry offers more than two words");
+        assert!(run(&[OsString::from(LARGEST_ENUM)]) == ExitCode::SUCCESS, "the command line's word for it");
     }
 
     #[test]

@@ -22,6 +22,10 @@ use std::sync::Arc;
 pub(crate) struct Plan {
     pub(crate) host: Host,
     pub(crate) calls: Vec<Call>,
+    /// Whether the step prints what the reads answer of the document its calls left, in place of its last
+    /// call's answer ([`crate::replies::asked`]): how the corpus is run to describe the reads' replies.
+    #[serde(default)]
+    pub(crate) reads: bool,
 }
 
 /// The variant of an error, as the plug-in's callers tell failures apart, by the name the SDKs' error types
@@ -73,7 +77,8 @@ pub(crate) fn folders(container: &Path, config: PathBuf, host: &Host) -> Folders
 }
 
 /// Makes the plan's calls in order on a new app over `container`, whose configuration folder is `config`,
-/// and answers what the step prints: the last call's answer, or the first failure, which ends the step.
+/// and answers what the step prints: the last call's answer, or the first failure, which ends the step; or,
+/// for a plan that asks for the reads, what they answer of the document the calls left where they ended.
 /// Lines of standard input are what `mcp` answers.
 pub(crate) fn run(plan: &str, stdin: &str, container: &Path, config: PathBuf) -> Result<String, String> {
     let plan: Plan = serde_json::from_str(plan).map_err(|error| format!("the step's calls do not parse: {error}"))?;
@@ -103,9 +108,13 @@ pub(crate) fn run(plan: &str, stdin: &str, container: &Path, config: PathBuf) ->
     for call in &plan.calls {
         match make(&mut app, call, &printed, stdin, container, &hold) {
             Ok(text) => printed = text,
+            Err(Unanswered::Plugin(_)) if plan.reads => break,
             Err(Unanswered::Plugin(error)) => return Ok(failure(&error).to_string()),
             Err(Unanswered::Runner(why)) => return Err(why),
         }
+    }
+    if plan.reads {
+        return Ok(crate::replies::asked(&mut app).to_string());
     }
     Ok(printed)
 }
@@ -224,7 +233,7 @@ mod tests {
         let text = format!("[[scenario]]\nid = \"X\"\ntitle = \"x\"\nsides = \"plugin\"\n[[scenario.step]]\n{host}{calls}");
         let corpus = Corpus::parse(&text).expect("parses");
         let step = corpus.scenarios.first().and_then(|scenario| scenario.steps.first()).expect("a step");
-        serde_json::to_string(&Plan { host: step.host.clone(), calls: step.calls.clone() }).expect("serialises")
+        serde_json::to_string(&Plan { host: step.host.clone(), calls: step.calls.clone(), reads: false }).expect("serialises")
     }
 
     /// A container with the plan's step run in it: what it printed.

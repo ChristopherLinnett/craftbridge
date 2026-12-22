@@ -33,6 +33,16 @@ pub(crate) const DOCS_OUTPUT_DIR: &str = "docs/generated";
 /// The codegen's package, and the binary it builds.
 const CODEGEN: &str = "craftbridge-effects-codegen";
 
+/// Where the descriptions of the read tools' replies live: the folder of the conformance runner, which
+/// writes them.
+pub(crate) const REPLIES_OUTPUT_DIR: &str = "rust/effects/craftbridge-effects-conformance/generated";
+
+/// The conformance runner's package, and the binary it builds.
+const CONFORMANCE: &str = "craftbridge-effects-conformance";
+
+/// The codegen's command that prints how many words the largest enum key of the engine's registry offers.
+const LARGEST_ENUM: &str = "largest-enum";
+
 /// Write the surface into `out_dir`, and then the facade model planned from it. Both files are this one
 /// step's, written into this one folder: the model is rendered from the surface file the step has just
 /// written, so the pair cannot come apart — a pin move rewrites the surface and the model with it.
@@ -70,11 +80,29 @@ pub(crate) fn generate_kotlin(out_dir: &Path, _written: &crate::generate::Writte
     run_codegen(&["kotlin"], out_dir)
 }
 
+/// Write the descriptions of the read tools' replies into `out_dir`: the conformance runner runs the corpus
+/// on the plug-in to read them, and holds a field of words to the most words an enum key of the engine's
+/// registry offers, which the codegen reads as it types the keys.
+pub(crate) fn generate_replies(out_dir: &Path, _written: &crate::generate::Written) -> Result<(), String> {
+    let largest = String::from_utf8_lossy(&run_built(CODEGEN, &[LARGEST_ENUM], None)?).trim().to_string();
+    run_built(CONFORMANCE, &["--largest-enum", &largest, "--replies"], Some(out_dir)).map(drop)
+}
+
 /// Build the codegen and run it with `args` and the output folder.
 fn run_codegen(args: &[&str], out_dir: &Path) -> Result<(), String> {
-    let binary = build_codegen(&crate::repository_root()?.join("rust"))?;
-    let output = craftbridge_process::guarded_output_of(Command::new(&binary).args(args).arg(out_dir))?;
-    if output.status.success() { Ok(()) } else { Err(format!("{CODEGEN} exited with {}: {}", output.status, String::from_utf8_lossy(&output.stderr).trim())) }
+    run_built(CODEGEN, args, Some(out_dir)).map(drop)
+}
+
+/// Build `package` and run its binary with `args`, and the output folder after them when there is one: what
+/// it wrote on standard output, once it ended well.
+fn run_built(package: &str, args: &[&str], out_dir: Option<&Path>) -> Result<Vec<u8>, String> {
+    let binary = build_binary(&crate::repository_root()?.join("rust"), package)?;
+    let output = craftbridge_process::guarded_output_of(Command::new(&binary).args(args).args(out_dir))?;
+    if output.status.success() {
+        Ok(output.stdout)
+    } else {
+        Err(format!("{package} exited with {}: {}", output.status, String::from_utf8_lossy(&output.stderr).trim()))
+    }
 }
 
 /// The surface file's name, inside [`OUTPUT_DIR`] and inside any folder the codegen's `surface` command is
@@ -110,15 +138,15 @@ fn judged(code: Option<i32>, stdout: &[u8], stderr: &[u8]) -> Result<SurfaceDiff
 /// Run the codegen's `diff`, built from the workspace at `root`, on two surface files: what changed, and
 /// whether it breaks an app.
 pub(crate) fn diff(root: &Path, old: &Path, new: &Path) -> Result<SurfaceDiff, String> {
-    let binary = build_codegen(&root.join("rust"))?;
+    let binary = build_binary(&root.join("rust"), CODEGEN)?;
     let output = Command::new(&binary).arg("diff").arg(old).arg(new).output().map_err(|error| format!("cannot run {}: {error}", binary.display()))?;
     judged(output.status.code(), &output.stdout, &output.stderr)
 }
 
-/// Build the codegen and return the path of its binary, as Cargo reports it.
-fn build_codegen(rust_dir: &Path) -> Result<PathBuf, String> {
-    let artifacts = crate::compiled::build(rust_dir, &[CODEGEN])?;
-    crate::compiled::executable_of(&artifacts, CODEGEN).ok_or_else(|| format!("cargo built {CODEGEN} but reported no binary for it"))
+/// Build `package` and return the path of its binary, as Cargo reports it.
+fn build_binary(rust_dir: &Path, package: &str) -> Result<PathBuf, String> {
+    let artifacts = crate::compiled::build(rust_dir, &[package])?;
+    crate::compiled::executable_of(&artifacts, package).ok_or_else(|| format!("cargo built {package} but reported no binary for it"))
 }
 
 #[cfg(test)]
