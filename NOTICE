@@ -24,5 +24,7 @@ an app that ships a library holding it:
   part on the work of the Independent JPEG Group";
 - uses no IJG author's name or company name in its advertising or publicity, where that code may
   be called only "the Independent JPEG Group's software";
-- and, if it also ships the source of that code, keeps the IJG licence with it, its copyright
-  and no-warranty notice unaltered.
+- and, if it also ships any part of the source of that code, keeps the IJG licence with it, its
+  copyright and no-warranty notice unaltered, and marks what it changed there, as the licence's
+  condition (1) asks: "any additions, deletions, or changes to the original files must be
+  clearly indicated in accompanying documentation".

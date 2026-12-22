@@ -414,4 +414,4 @@ An export longer than a few seconds needs the platform's background machinery. F
 
 ## Credits the app carries
 
-The XCFramework carries no notice of its own. Whenever `rust/Cargo.lock` lists `jpeg-encoder`, the native library holds code derived from the Independent JPEG Group's software, and an app that ships it carries that Group's credit in its own documentation: [NOTICE](../NOTICE) gives the sentence to state and what else that licence asks.
+The XCFramework carries no notice of its own. Whenever `rust/Cargo.lock` lists `jpeg-encoder`, the native library holds code derived from the Independent JPEG Group's software, and an app that ships it carries that Group's credit in its own documentation, and, where it ships any of that code's source too, the IJG licence with it and a note of every change made to the original files: [NOTICE](../NOTICE) gives the wording and what else that licence asks.

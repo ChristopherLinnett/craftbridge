@@ -13,13 +13,14 @@
 //! 2. [`Turn::stage`] makes a fresh entry in [`FOLDER`] for one output, and the writer writes the new output
 //!    at [`Staged::tree`], a path no other run is given: a process a stopped run left behind, writing where
 //!    that run told it to, never writes into a later run's entry or into an output.
-//! 3. [`Turn::publish`] gives every staged file the present as its time ([`stamped_now`]), so no build made
-//!    from the old output while the new one was staged reads as newer than the new one, then moves the output
-//!    aside into an entry of its own, moves the staged tree into its place, and only then removes the old one,
-//!    or names it where it will not go (below). Each move is one rename, so a stop at any moment leaves the new
-//!    output in place, or the old one, which between the two moves stands whole in its entry while the
-//!    output's own path is empty. A publish whose second move fails moves the old output back before it fails;
-//!    where that move fails too, the old output stays whole in its entry for the next turn to put back.
+//! 3. [`Turn::publish`] gives every staged file the present as its time where its caller asks
+//!    ([`Times::Now`]), so no build made from the old output while the new one was staged reads as newer than
+//!    the new one, then moves the output aside into an entry of its own, moves the staged tree into its place,
+//!    and only then removes the old one, or names it where it will not go (below). Each move is one rename, so
+//!    a stop at any moment leaves the new output in place, or the old one, which between the two moves stands
+//!    whole in its entry while the output's own path is empty. A publish whose second move fails moves the old
+//!    output back before it fails; where that move fails too, the old output stays whole in its entry for the
+//!    next turn to put back.
 //! 4. [`Turn::write`] replaces a file whole: written in an entry of its own, as a staged output is, and renamed
 //!    over the file in one step ([`replaced`]), so the file stands as it was or as written, never cut short.
 //!
@@ -86,6 +87,18 @@ impl Kind {
                 .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|byte| byte.is_ascii_digit() || byte == b'-'))
         })
     }
+}
+
+/// What a publish does with the times of the files it puts in place, which its caller chooses for what reads
+/// them next.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Times {
+    /// Every file takes the present ([`stamped_now`]): an output Cargo builds from, which judges a build fresh
+    /// by the times of the sources it read.
+    Now,
+    /// Every file keeps the time its writer gave it: an output a later run recognises by its files' times, as
+    /// the XCFramework's check recognises the copies of its libraries (`crate::xcframework`).
+    Kept,
 }
 
 /// The checkout's turn to publish, held until it is dropped, and what it says its lines through.
@@ -169,9 +182,12 @@ impl<'a> Turn<'a> {
         Ok(Staged { entry: self.entry(Kind::Staged, output)?, output: output.to_path_buf() })
     }
 
-    /// Put `staged`'s tree in place of its output, keeping the old output aside until the new one stands.
-    pub(crate) fn publish(&self, staged: Staged) -> Result<(), String> {
-        stamped_now(&staged.tree())?;
+    /// Put `staged`'s tree in place of its output, keeping the old output aside until the new one stands, its
+    /// files' times as `times` says.
+    pub(crate) fn publish(&self, staged: Staged, times: Times) -> Result<(), String> {
+        if times == Times::Now {
+            stamped_now(&staged.tree())?;
+        }
         let previous = self.aside(&staged.output)?;
         let at = self.root.join(&staged.output);
         if let Err(failed) = moved(&staged.tree(), &at) {
@@ -423,32 +439,42 @@ mod tests {
         }
         assert_ne!(first.tree(), second.tree(), "two runs told to write at one path");
         drop(second);
-        turn.publish(first).unwrap();
+        turn.publish(first, Times::Now).unwrap();
         assert_eq!(output_files(&root.0), new_files());
         assert_eq!(entries(&root.0), Vec::<String>::new());
     }
 
-    /// A published file is newer than any build made while its tree was staged: every file, at any depth,
-    /// goes in with the time of the publish, however long before it was written, so Cargo builds again from it
-    /// rather than reuse a build made from the file it replaced.
+    /// A published file is newer than any build made while its tree was staged, where its caller asks for the
+    /// present: every file, at any depth, goes in with the time of the publish, however long before it was
+    /// written, so Cargo builds again from it rather than reuse a build made from the file it replaced. Where
+    /// its caller keeps the times, every file goes in with the time it was written with.
     #[test]
     fn a_published_file_is_newer_than_a_build_made_while_it_was_staged() {
-        let root = with_old_output("swap-stamped");
-        let (turn, _) = turn_saying(&root.0);
-        let staged = staged_new(&turn);
-        fs::create_dir(staged.tree().join("nested")).unwrap();
-        fs::write(staged.tree().join("nested/d.txt"), "new d\n").unwrap();
-        for file in crate::bindings::files_under(&staged.tree()).unwrap() {
-            File::open(staged.tree().join(file)).unwrap().set_modified(std::time::SystemTime::UNIX_EPOCH).unwrap();
+        for times in [Times::Now, Times::Kept] {
+            let root = with_old_output("swap-stamped");
+            let (turn, _) = turn_saying(&root.0);
+            let staged = staged_new(&turn);
+            fs::create_dir(staged.tree().join("nested")).unwrap();
+            fs::write(staged.tree().join("nested/d.txt"), "new d\n").unwrap();
+            for file in crate::bindings::files_under(&staged.tree()).unwrap() {
+                File::open(staged.tree().join(file)).unwrap().set_modified(std::time::SystemTime::UNIX_EPOCH).unwrap();
+            }
+            let built = std::time::SystemTime::now();
+            turn.publish(staged, times).unwrap();
+            let output = root.0.join(OUTPUT);
+            for file in crate::bindings::files_under(&output).unwrap() {
+                let published = fs::metadata(output.join(&file)).unwrap().modified().unwrap();
+                match times {
+                    Times::Now => {
+                        assert!(published >= built, "{} went in with the time it was staged at, {published:?}, before the build at {built:?}", file.display())
+                    }
+                    Times::Kept => {
+                        assert_eq!(published, std::time::SystemTime::UNIX_EPOCH, "{} went in with another time than it was written with", file.display())
+                    }
+                }
+            }
+            assert_eq!(output_files(&root.0), [new_files(), vec![("nested/d.txt".to_string(), "new d\n".to_string())]].concat(), "{times:?}");
         }
-        let built = std::time::SystemTime::now();
-        turn.publish(staged).unwrap();
-        let output = root.0.join(OUTPUT);
-        for file in crate::bindings::files_under(&output).unwrap() {
-            let published = fs::metadata(output.join(&file)).unwrap().modified().unwrap();
-            assert!(published >= built, "{} went in with the time it was staged at, {published:?}, before the build at {built:?}", file.display());
-        }
-        assert_eq!(output_files(&root.0), [new_files(), vec![("nested/d.txt".to_string(), "new d\n".to_string())]].concat());
     }
 
     /// Where a publish can be stopped: while the new output is written, once its files are stamped, once the
@@ -544,7 +570,7 @@ mod tests {
             .map(drop)
         });
         assert_eq!(hears.recv_timeout(Duration::from_secs(60)).as_deref(), Ok(WAITING), "the second run says it waits before it waits");
-        first.publish(staged).unwrap();
+        first.publish(staged, Times::Now).unwrap();
         drop(first);
         second.join().unwrap().unwrap();
         assert_eq!(output_files(&root.0), new_files());
@@ -643,7 +669,7 @@ mod tests {
         let output = root.0.join(OUTPUT);
         let hidden = Withheld::new(root.0.join("gen"), 0o600);
         let unread = fs::symlink_metadata(&output).unwrap_err();
-        let refused = turn.publish(staged);
+        let refused = turn.publish(staged, Times::Now);
         drop(hidden);
         assert_eq!(refused, Err(format!("could not read {}: {unread}", output.display())));
         assert_eq!(output_files(&root.0), old_files());
@@ -693,7 +719,7 @@ mod tests {
         };
         let said = || heard.lock().unwrap().drain(..).filter(|line| line != WAITING).collect::<Vec<_>>();
         let turn = Turn::take(&root.0, &hear).unwrap();
-        assert_eq!(turn.publish(staged_new(&turn)), Ok(()));
+        assert_eq!(turn.publish(staged_new(&turn), Times::Now), Ok(()));
         assert_eq!(output_files(&root.0), new_files());
         let stuck = root.0.join(FOLDER).join(entries(&root.0).first().unwrap());
         let named = |line: &String| line.starts_with(&format!("could not remove {}: ", stuck.display())) && line.ends_with(", left for the next turn");
@@ -705,7 +731,7 @@ mod tests {
         assert_eq!(fs::read_to_string(root.0.join("other/generated/x.txt")).unwrap(), "other\n");
         let staged = next.stage(Path::new(OUTPUT)).unwrap();
         fs::create_dir_all(staged.tree()).unwrap();
-        assert_eq!(next.publish(staged), Ok(()));
+        assert_eq!(next.publish(staged, Times::Now), Ok(()));
         assert_eq!(output_files(&root.0), Vec::new(), "the second publish put its own empty output in");
         fs::set_permissions(tree_of(&stuck, Path::new(OUTPUT)).join("stuck"), fs::Permissions::from_mode(0o755)).unwrap();
     }
@@ -748,7 +774,7 @@ mod tests {
         let root = with_old_output("swap-not-in");
         let (turn, _) = turn_saying(&root.0);
         let staged = turn.stage(Path::new(OUTPUT)).unwrap();
-        let refused = turn.publish(staged);
+        let refused = turn.publish(staged, Times::Now);
         assert!(refused.as_ref().is_err_and(|failed| failed.starts_with("could not move ")), "{refused:?}");
         assert_eq!(output_files(&root.0), old_files());
         assert_eq!(entries(&root.0), Vec::<String>::new());

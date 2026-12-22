@@ -201,8 +201,10 @@ fn write_registry(turn: &crate::swap::Turn, registry: &[Generator], say: &dyn Fn
             }
         }
     }
+    // Cargo builds from what the generators write, and judges a build fresh by its sources' times, so each
+    // output goes in with the present as its time.
     for (generator, entry) in staged {
-        if let Err(error) = turn.publish(entry).and_then(|()| say(&format!("{} wrote {}", generator.name, generator.output_dir))) {
+        if let Err(error) = turn.publish(entry, crate::swap::Times::Now).and_then(|()| say(&format!("{} wrote {}", generator.name, generator.output_dir))) {
             // The run stops at the output that could not go in, or whose line could not be said once it went
             // in: the outputs before it stand new, and what comes after it stays as it was, its staged entry
             // going as it is dropped, so a failed run puts no later output in place of its own.
@@ -523,6 +525,24 @@ mod tests {
         assert_eq!(code(write_registry(&crate::swap::Turn::take(&root.0, &|_| Ok(())).unwrap(), &three(fake_generator), &refusing)), 1);
         assert_eq!(tried.lines(), ["first wrote gen/first/generated", "first: stdout is gone"]);
         assert!(root.0.join("gen/first/generated/first.txt").exists() && !root.0.join("gen/second/generated").exists());
+    }
+
+    /// A generator that writes `old.txt` with the time of the epoch, as a file written long before its publish.
+    fn writes_long_ago(out_dir: &Path, _written: &Written) -> Result<(), String> {
+        let file = out_dir.join("old.txt");
+        fs::write(&file, "old\n").map_err(|error| error.to_string())?;
+        fs::File::open(&file).and_then(|opened| opened.set_modified(std::time::SystemTime::UNIX_EPOCH)).map_err(|error| error.to_string())
+    }
+
+    /// What a write puts in place goes in with the time of its publish, however long before it was written, so
+    /// no build Cargo made from the old output while the write ran reads as newer than the new one.
+    #[test]
+    fn a_written_output_goes_in_with_the_time_of_its_publish() {
+        let root = Scratch::new("write-stamped");
+        let started = std::time::SystemTime::now();
+        assert_eq!(code(write_in_a_turn(&root.0, &three(writes_long_ago), &quiet)), 0);
+        let published = fs::metadata(root.0.join("gen/second/generated/old.txt")).unwrap().modified().unwrap();
+        assert!(published >= started, "the output went in with the time it was written with, {published:?}, before the run began at {started:?}");
     }
 
     /// A generator that fails as one whose crate does not build at a new revision does.
