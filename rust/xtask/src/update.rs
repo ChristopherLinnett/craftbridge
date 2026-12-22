@@ -2767,7 +2767,7 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
         let staged = turn.stage(Path::new(crate::generate::generators()[0].output_dir)).unwrap();
         std::fs::create_dir_all(staged.tree()).unwrap();
         std::fs::write(staged.tree().join("alone.txt"), "a run alone's\n").unwrap();
-        turn.publish(staged).unwrap();
+        turn.publish(staged, crate::swap::Times::Now).unwrap();
         told.send(PUBLISHED.to_string()).unwrap();
     }
 

@@ -872,6 +872,7 @@ extension EffectsEngine.PropCommands {
     ///   - follow: The key `follow`: follow? (with dims: components that move on each other layer by the change its first typed component takes)
     ///   - factor: The key `factor`: factor? (with selected, a typed `*` or `/`: the other layers take their own value times it, in the dims components of a vector)
     ///   - addend: The key `addend`: addend? (the same for a typed `+`: their own value plus it)
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
@@ -890,6 +891,7 @@ extension EffectsEngine.PropCommands {
         follow: JSONValue? = nil,
         factor: JSONValue? = nil,
         addend: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -909,6 +911,7 @@ extension EffectsEngine.PropCommands {
                 "follow": follow?.jsonValue,
                 "factor": factor?.jsonValue,
                 "addend": addend?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -933,6 +936,7 @@ extension EffectsEngine.PropCommands {
     ///   - follow: The key `follow`: follow? (with dims: components that move on each other layer by the change its first typed component takes)
     ///   - factor: The key `factor`: factor? (with selected, a typed `*` or `/`: the other layers take their own value times it, in the dims components of a vector)
     ///   - addend: The key `addend`: addend? (the same for a typed `+`: their own value plus it)
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setStep(
@@ -950,6 +954,7 @@ extension EffectsEngine.PropCommands {
         follow: JSONValue? = nil,
         factor: JSONValue? = nil,
         addend: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -969,6 +974,7 @@ extension EffectsEngine.PropCommands {
                 "follow": follow?.jsonValue,
                 "factor": factor?.jsonValue,
                 "addend": addend?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )

@@ -988,11 +988,15 @@ Takes no keys.
 
 `{}`
 
+*Acts in the active composition, whatever `comp` names.*
+
 Takes no keys.
 
 ### `edit.selectLabelGroup` — Select Label Group
 
 `{}`
+
+*Acts in the active composition, whatever `comp` names.*
 
 Takes no keys.
 
@@ -1202,6 +1206,7 @@ Takes no keys.
 |---|---|---|---|
 | `layer` | `json` | no | layer? |
 | `effect` | `ref` | yes | effect: index\|uid\|name |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `effect.removeAll` — Remove All
 
@@ -1210,6 +1215,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `layers` | `refList` | no | layers? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `effect.reorder` — Reorder Effect
 
@@ -1220,6 +1226,7 @@ Takes no keys.
 | `layer` | `ref` | no | layer? |
 | `effect` | `json` | yes | effect |
 | `index` | `json` | yes | index |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `effect.reset` — Reset Effect
 
@@ -1239,6 +1246,7 @@ Takes no keys.
 | `layer` | `ref` | no | layer? |
 | `effect` | `json` | yes | effect |
 | `label` | `json` | yes | label: name\|index 0-16 (None clears) |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `effect.swapTintColors` — Swap Tint Colors
 
@@ -1259,6 +1267,7 @@ Takes no keys.
 | `layer` | `ref` | no | layer? |
 | `effect` | `json` | yes | effect |
 | `value` | `json` | no | value? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `effect.warning` — Effect Warning
 
@@ -1269,6 +1278,7 @@ Takes no keys.
 | `layer` | `ref` | no | layer? |
 | `effect` | `ref` | no | effect?: index\|uid\|name (default: the selected effect) |
 | `time` | `json` | no | time? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ## effects
 
@@ -2607,6 +2617,8 @@ Takes no keys.
 
 `{frames, merge?}`
 
+*Acts in the active composition, whatever `comp` names.*
+
 | key | type | required | what it is |
 |---|---|---|---|
 | `frames` | `json` | yes | frames |
@@ -2745,6 +2757,7 @@ Takes no keys.
 | `timeBase` | `enum`: layer, comp | no | timeBase?: layer\|comp |
 | `value` | `json` | no | value? |
 | `merge` | `json` | no | merge? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `keys.setEase` — Set Keyframe Ease
 
@@ -2761,10 +2774,13 @@ Takes no keys.
 | `speed` | `json` | no | speed? |
 | `influence` | `json` | no | influence? % |
 | `merge` | `json` | no | merge? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `keys.setLabel` — Keyframe Label
 
 `{label: name|none|0–16}`
+
+*Acts in the active composition, whatever `comp` names.*
 
 | key | type | required | what it is |
 |---|---|---|---|
@@ -2944,6 +2960,7 @@ Takes no keys.
 | `layer` | `ref` | no | layer? |
 | `properties` | `json` | yes | properties: [anchor\|position\|scale\|skew\|rotation\|opacity\|transformAll\|lineAnchor\|lineSpacing\|characterOffset\|characterValue\|blur\|fillColor\|fillHue\|fillSaturation\|fillBrightness\|fillOpacity\|strokeColor\|strokeHue\|strokeSaturation\|strokeBrightness\|strokeOpacity\|strokeWidth\|tracking\|frontColor\|bevelColor\|sideColor\|backColor\|perChar3d] |
 | `name` | `json` | no | name? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `layer.addTextAnimatorProperty` — Add Property
 
@@ -2996,6 +3013,7 @@ Takes no keys.
 |---|---|---|---|
 | `layer` | `ref` | no | layer? |
 | `preset` | `enum`: typewriter, fadeUpCharacters, bounceInWords, trackingIn, scramble, blurIn, jitter, dropInLines | yes | preset: typewriter\|fadeUpCharacters\|bounceInWords\|trackingIn\|scramble\|blurIn\|jitter\|dropInLines |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `layer.arrange` — Arrange
 
@@ -3007,6 +3025,7 @@ Takes no keys.
 | `to` | `enum`: front, forward, backward, back | yes | to: front\|forward\|backward\|back |
 | `index` | `json` | no | index? |
 | `above` | `json` | no | above?: layer |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `layer.autoOrient` — Auto-Orient...
 
@@ -3115,6 +3134,7 @@ Takes no keys.
 | `layer` | `ref` | no | layer? |
 | `enabled` | `bool` | no | enabled?: bool |
 | `toggle` | `bool` | no | toggle?: bool |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `layer.enableTimeRemap` — Enable Time Remapping
 
@@ -3192,6 +3212,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `layers` | `refList` | no | layers? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `layer.lightSettings` — Light Settings...
 
@@ -3715,6 +3736,7 @@ Takes no keys.
 |---|---|---|---|
 | `layer` | `ref` | no | layer? |
 | `name` | `json` | yes | name |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `layer.replaceSource` — Replace Layer Source
 
@@ -3844,6 +3866,7 @@ Takes no keys.
 |---|---|---|---|
 | `layers` | `refList` | no | layers? |
 | `comment` | `json` | yes | comment |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `layer.setMask` — Mask Mode
 
@@ -3865,6 +3888,7 @@ Takes no keys.
 | `layers` | `refList` | no | layers? |
 | `parent` | `json` | yes | parent: layer\|null |
 | `compensate` | `bool` | no | compensate?: bool |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `layer.setSwitch` — Layer Switch
 
@@ -3959,6 +3983,8 @@ Takes no keys.
 | `lineJoin` | `enum`: miter, round, bevel | no | lineJoin?: miter\|round\|bevel |
 | `box` | `json` | no | box?: [x,y,w,h]\|null (layer space) |
 | `vertical` | `json` | no | vertical? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
+| `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
 ### `layer.setTrackMatte` — Track Matte
 
@@ -3970,6 +3996,7 @@ Takes no keys.
 | `layer` | `json` | no | layers? \| layer? |
 | `matte` | `json` | yes | matte: layer\|null |
 | `kind` | `enum`: alpha, alphaInverted, luma, lumaInverted, preserve | no | kind?: alpha\|alphaInverted\|luma\|lumaInverted\|preserve |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `layer.setTransform` — Transform Value
 
@@ -5044,6 +5071,7 @@ Takes no keys.
 |---|---|---|---|
 | `layer` | `json` | no | layer? |
 | `point` | `vec2` | yes | point: [x,y] |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `paint.stroke` — Paint Stroke
 
@@ -5396,6 +5424,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `comment` | `json` | yes | comment |
+| `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
 ### `project.summary` — Project Summary
 
@@ -5590,6 +5619,7 @@ Takes no keys.
 | `follow` | `json` | no | follow? (with dims: components that move on each other layer by the change its first typed component takes) |
 | `factor` | `json` | no | factor? (with selected, a typed `*` or `/`: the other layers take their own value times it, in the dims components of a vector) |
 | `addend` | `json` | no | addend? (the same for a typed `+`: their own value plus it) |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `prop.setExpression` — Add Expression
 

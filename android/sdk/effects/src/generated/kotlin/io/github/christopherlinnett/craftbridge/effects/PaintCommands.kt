@@ -313,6 +313,7 @@ public class PaintCommands internal constructor(
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layer The key `layer`: layer?
      * @param point The key `point`: point: [x,y]
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -321,6 +322,7 @@ public class PaintCommands internal constructor(
         vararg namedOnly: NamedArguments,
         layer: JSONValue? = null,
         point: Vec2,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -328,6 +330,7 @@ public class PaintCommands internal constructor(
             extra,
             "layer" to layer?.jsonValue,
             "point" to point.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -628,6 +631,7 @@ public class PaintCommands internal constructor(
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param layer The key `layer`: layer?
          * @param point The key `point`: point: [x,y]
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -635,6 +639,7 @@ public class PaintCommands internal constructor(
             vararg namedOnly: NamedArguments,
             layer: JSONValue? = null,
             point: Vec2,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -642,6 +647,7 @@ public class PaintCommands internal constructor(
                 extra,
                 "layer" to layer?.jsonValue,
                 "point" to point.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**

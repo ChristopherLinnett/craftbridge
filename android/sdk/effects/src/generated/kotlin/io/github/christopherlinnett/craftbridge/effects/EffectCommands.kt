@@ -372,6 +372,7 @@ public class EffectCommands internal constructor(
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layer The key `layer`: layer?
      * @param effect The key `effect`: effect: index|uid|name
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -380,6 +381,7 @@ public class EffectCommands internal constructor(
         vararg namedOnly: NamedArguments,
         layer: JSONValue? = null,
         effect: ItemReference,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -387,6 +389,7 @@ public class EffectCommands internal constructor(
             extra,
             "layer" to layer?.jsonValue,
             "effect" to effect.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -396,6 +399,7 @@ public class EffectCommands internal constructor(
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layers The key `layers`: layers?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -403,12 +407,14 @@ public class EffectCommands internal constructor(
     public suspend fun removeAll(
         vararg namedOnly: NamedArguments,
         layers: List<ItemReference>? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "effect.removeAll",
             extra,
             "layers" to layers?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -420,6 +426,7 @@ public class EffectCommands internal constructor(
      * @param layer The key `layer`: layer?
      * @param effect The key `effect`: effect
      * @param index The key `index`: index
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -429,6 +436,7 @@ public class EffectCommands internal constructor(
         layer: ItemReference? = null,
         effect: JSONValue,
         index: JSONValue,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -437,6 +445,7 @@ public class EffectCommands internal constructor(
             "layer" to layer?.jsonValue,
             "effect" to effect.jsonValue,
             "index" to index.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -473,6 +482,7 @@ public class EffectCommands internal constructor(
      * @param layer The key `layer`: layer?
      * @param effect The key `effect`: effect
      * @param label The key `label`: label: name|index 0-16 (None clears)
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -482,6 +492,7 @@ public class EffectCommands internal constructor(
         layer: ItemReference? = null,
         effect: JSONValue,
         label: JSONValue,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -490,6 +501,7 @@ public class EffectCommands internal constructor(
             "layer" to layer?.jsonValue,
             "effect" to effect.jsonValue,
             "label" to label.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -530,6 +542,7 @@ public class EffectCommands internal constructor(
      * @param layer The key `layer`: layer?
      * @param effect The key `effect`: effect
      * @param value The key `value`: value?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -539,6 +552,7 @@ public class EffectCommands internal constructor(
         layer: ItemReference? = null,
         effect: JSONValue,
         value: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -547,6 +561,7 @@ public class EffectCommands internal constructor(
             "layer" to layer?.jsonValue,
             "effect" to effect.jsonValue,
             "value" to value?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -559,6 +574,7 @@ public class EffectCommands internal constructor(
      * @param layer The key `layer`: layer?
      * @param effect The key `effect`: effect?: index|uid|name (default: the selected effect)
      * @param time The key `time`: time?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -568,6 +584,7 @@ public class EffectCommands internal constructor(
         layer: ItemReference? = null,
         effect: ItemReference? = null,
         time: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -576,6 +593,7 @@ public class EffectCommands internal constructor(
             "layer" to layer?.jsonValue,
             "effect" to effect?.jsonValue,
             "time" to time?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     public companion object {
@@ -910,6 +928,7 @@ public class EffectCommands internal constructor(
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param layer The key `layer`: layer?
          * @param effect The key `effect`: effect: index|uid|name
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -917,6 +936,7 @@ public class EffectCommands internal constructor(
             vararg namedOnly: NamedArguments,
             layer: JSONValue? = null,
             effect: ItemReference,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -924,6 +944,7 @@ public class EffectCommands internal constructor(
                 extra,
                 "layer" to layer?.jsonValue,
                 "effect" to effect.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -934,18 +955,21 @@ public class EffectCommands internal constructor(
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param layers The key `layers`: layers?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
         public fun removeAllStep(
             vararg namedOnly: NamedArguments,
             layers: List<ItemReference>? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
                 "effect.removeAll",
                 extra,
                 "layers" to layers?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -958,6 +982,7 @@ public class EffectCommands internal constructor(
          * @param layer The key `layer`: layer?
          * @param effect The key `effect`: effect
          * @param index The key `index`: index
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -966,6 +991,7 @@ public class EffectCommands internal constructor(
             layer: ItemReference? = null,
             effect: JSONValue,
             index: JSONValue,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -974,6 +1000,7 @@ public class EffectCommands internal constructor(
                 "layer" to layer?.jsonValue,
                 "effect" to effect.jsonValue,
                 "index" to index.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -1011,6 +1038,7 @@ public class EffectCommands internal constructor(
          * @param layer The key `layer`: layer?
          * @param effect The key `effect`: effect
          * @param label The key `label`: label: name|index 0-16 (None clears)
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -1019,6 +1047,7 @@ public class EffectCommands internal constructor(
             layer: ItemReference? = null,
             effect: JSONValue,
             label: JSONValue,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1027,6 +1056,7 @@ public class EffectCommands internal constructor(
                 "layer" to layer?.jsonValue,
                 "effect" to effect.jsonValue,
                 "label" to label.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -1068,6 +1098,7 @@ public class EffectCommands internal constructor(
          * @param layer The key `layer`: layer?
          * @param effect The key `effect`: effect
          * @param value The key `value`: value?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -1076,6 +1107,7 @@ public class EffectCommands internal constructor(
             layer: ItemReference? = null,
             effect: JSONValue,
             value: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1084,6 +1116,7 @@ public class EffectCommands internal constructor(
                 "layer" to layer?.jsonValue,
                 "effect" to effect.jsonValue,
                 "value" to value?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -1097,6 +1130,7 @@ public class EffectCommands internal constructor(
          * @param layer The key `layer`: layer?
          * @param effect The key `effect`: effect?: index|uid|name (default: the selected effect)
          * @param time The key `time`: time?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -1105,6 +1139,7 @@ public class EffectCommands internal constructor(
             layer: ItemReference? = null,
             effect: ItemReference? = null,
             time: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1113,6 +1148,7 @@ public class EffectCommands internal constructor(
                 "layer" to layer?.jsonValue,
                 "effect" to effect?.jsonValue,
                 "time" to time?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
     }
 }

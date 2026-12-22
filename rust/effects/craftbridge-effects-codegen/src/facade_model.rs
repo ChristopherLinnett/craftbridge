@@ -995,11 +995,14 @@ mod tests {
     }
 
     /// `layer.timing` and `prop.get` act in the composition `comp` names, which their `params` texts do not
-    /// name, so both models list `comp` for each as a reference.
+    /// name, so both models list `comp` for each as a reference; and so do the commands that set a value, a
+    /// key and its ease, move or remove an effect, move a layer and edit a text, which the probe reads only
+    /// once it gives them every key they require and names the session's second layer.
     #[test]
     fn the_commands_that_act_in_the_composition_comp_names_list_it_as_a_reference_in_both_models() {
+        let widened = ["prop.set", "keys.set", "keys.setEase", "effect.reorder", "effect.remove", "layer.arrange", "layer.setText"];
         for (surface, model) in both_models() {
-            for id in ["layer.timing", "prop.get"] {
+            for id in ["layer.timing", "prop.get"].into_iter().chain(widened) {
                 assert_eq!(key_types(&surface, &model, id, "comp"), (Some("ref"), Some("ref")), "`comp` of `{id}` in the surface and in the facade model");
             }
         }
@@ -1020,27 +1023,28 @@ mod tests {
         probe.keeping(|read, unread| Finding { keys: read.keys, ..unread })
     }
 
-    /// `edit.splitLayer` selects its result in the active composition whichever composition `comp` names,
-    /// so the probe reads it undecided at the pin, and an undecided command keeps the keys its `params`
-    /// text names: what both models hold of it is what a build with every command undecided holds, no
-    /// `comp` among its keys and no mark, its `layers` typed as the probe read the command reading it. At a
-    /// pin where the split selects the result in the composition it acts in, the probe reads it named and
-    /// `comp` joins its keys with no change here.
+    /// `edit.splitLayer` and `layer.newText` select the layer they make, and `effect.apply` the effect it
+    /// applies, in the active composition whichever composition `comp` names, while they make it in the one
+    /// `comp` names, so the probe reads each undecided at the pin, its editor state read apart from its
+    /// project, and an undecided command keeps the keys its `params` text names: what both models hold of it
+    /// is what a build with every command undecided holds, no `comp` among its keys and no mark, its keys
+    /// typed as the probe read the command reading them. At a pin where the engine selects what a command
+    /// makes in the composition it makes it in, the probe reads each named and `comp` joins its keys with no
+    /// change here.
     #[test]
     fn a_command_undecided_at_the_pin_keeps_just_the_keys_its_text_names_in_both_models() {
-        const UNDECIDED: &str = "edit.splitLayer";
         let (_, probe) = crate::surface::pinned();
-        let finding = probe.findings.iter().find(|finding| finding.id == UNDECIDED).unwrap();
-        assert!(matches!(finding.verdict, Verdict::Undecided(_)), "the probe reads `{UNDECIDED}` undecided, not {:?}", finding.verdict);
         let undecided = crate::surface::build(crate::surface::TEST_PIN, &verdicts_undecided(probe), crate::surface::committed_reads()).unwrap();
-        let text = undecided.commands.iter().find(|command| command.id == UNDECIDED).unwrap();
-        for (surface, model) in both_models() {
-            let (command, method) = command_and_method(&surface, &model, UNDECIDED);
-            assert_eq!(command, text, "`{UNDECIDED}` keeps the keys its `params` text names, with no `comp` and no mark");
-            assert!(
-                !method.ignores_comp && method.params.iter().all(|param| param.key != "comp"),
-                "`{UNDECIDED}`'s method holds no mark and no `comp` parameter"
-            );
+        let state = |read: &str| Verdict::Undecided(format!("its answer and project read named, its editor state {read}"));
+        for (id, why) in [("edit.splitLayer", state("active")), ("layer.newText", state("active")), ("effect.apply", state("no verdict"))] {
+            let finding = probe.findings.iter().find(|finding| finding.id == id).unwrap();
+            assert_eq!(finding.verdict, why, "the probe reads `{id}` undecided for its selection");
+            let text = undecided.commands.iter().find(|command| command.id == id).unwrap();
+            for (surface, model) in both_models() {
+                let (command, method) = command_and_method(&surface, &model, id);
+                assert_eq!(command, text, "`{id}` keeps the keys its `params` text names, with no `comp` and no mark");
+                assert!(!method.ignores_comp && method.params.iter().all(|param| param.key != "comp"), "`{id}`'s method holds no mark and no `comp` parameter");
+            }
         }
     }
 

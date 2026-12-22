@@ -21,6 +21,11 @@ allow = [
     "BSL-1.0",
     "MPL-2.0",
 ]
+# IJG for jpeg-encoder alone, never in `allow`, which `cargo xtask rules` also reads for Gradle and SwiftPM:
+# the crate's forward DCT (`fdct.rs`) is derived from the Independent JPEG Group's code, the only IJG code the
+# shipped library holds, and NOTICE carries the credit that licence asks for. Another crate or package
+# under IJG fails until a decision names it.
+exceptions = [{ allow = ["IJG"], crate = "jpeg-encoder" }]
 # No `[licenses.private]`: cargo-deny's `ignore = true` skips every crate marked `publish = false`,
 # a git dependency's too, not only this workspace's own crates, which carry the allowed MIT OR Apache-2.0.
 confidence-threshold = 0.9

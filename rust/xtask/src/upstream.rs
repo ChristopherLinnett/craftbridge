@@ -35,8 +35,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-/// The EffectCraft crates CraftBridge depends on (plan §15 "Pins"): each gets a git pin in
-/// `[workspace.dependencies]`, and the lock must resolve every one of them at the pinned revision, so
+/// The EffectCraft crates CraftBridge depends on (plan §15 "Pins"), by the names the pinned EffectCraft's own
+/// manifest gives them: each gets a pin in `[workspace.dependencies]` from where that manifest takes it, a git
+/// pin of the official repository at the pinned revision for a crate EffectCraft builds itself, or upstream's
+/// own pin for a name it takes from the Craft libraries under another package's name (`effectcraft-time`, the
+/// libraries' `craft-time`), and the lock must resolve the package each one builds ([`pinned_packages`]), so
 /// the workspace builds against the pin rather than around it.
 pub(crate) const EFFECTCRAFT_CRATES: &[&str] = &[
     "effectcraft-engine",
@@ -96,13 +99,15 @@ pub(crate) struct Pin {
 }
 
 /// Read the pins from the workspace manifest text: every EffectCraft crate shares one `rev`, and so
-/// does every FilmCraft crate; anything else is not a pin and is reported as such.
+/// does every FilmCraft crate, bar a name pinned from the Craft libraries as upstream takes it
+/// ([`EFFECTCRAFT_CRATES`]); anything else is not a pin and is reported as such.
 pub(crate) fn pins_from_manifest(text: &str) -> Result<Pin, Vec<String>> {
     let document: toml::Value = toml::from_str(text).map_err(|error| vec![format!("rust/Cargo.toml does not parse: {error}")])?;
     let dependencies = document.get("workspace").and_then(|workspace| workspace.get("dependencies")).and_then(toml::Value::as_table);
     let (effects, film) = (effectcraft_app().map_err(|error| vec![error])?, film_app().map_err(|error| vec![error])?);
     let (effects_url, film_url) = (app_url(effects), app_url(film));
     let film_crates = core_named_upstream();
+    let library = library_url();
     let mut errors = Vec::new();
     // The update writes only the crates its lists name, so a Craft app's crate pinned beside them and named
     // in neither would keep its revision when the pin moves, and the build would hold two of that app.
@@ -125,6 +130,10 @@ pub(crate) fn pins_from_manifest(text: &str) -> Result<Pin, Vec<String>> {
             let entry = dependencies.and_then(|table| table.get(*name)).and_then(toml::Value::as_table);
             match entry {
                 None => errors.push(format!("rust/Cargo.toml: [workspace.dependencies] has no {name}: run tools/update-upstream.sh to write the {what} pin")),
+                // A listed name pinned from the Craft libraries, as the update pins one the pinned EffectCraft
+                // takes from there, is a library pin, which the lock check holds to a source upstream's own
+                // lock resolves.
+                Some(entry) if entry.get("git").and_then(toml::Value::as_str) == Some(library.as_str()) => {}
                 Some(entry) => {
                     if entry.get("git").and_then(toml::Value::as_str) != Some(url) {
                         errors.push(format!("rust/Cargo.toml: [workspace.dependencies].{name} must come from {url} — the official {what} repository, never a fork, a registry copy or a path"));
@@ -156,6 +165,29 @@ pub(crate) fn pins_from_manifest(text: &str) -> Result<Pin, Vec<String>> {
         (Some(effectcraft_rev), Some(filmcraft_rev)) => Ok(Pin { effectcraft_rev, filmcraft_rev }),
         _ => Err(vec!["rust/Cargo.toml: [workspace.dependencies] has no pin: run tools/update-upstream.sh".to_string()]),
     }
+}
+
+/// The package each name the update pins builds, read from the workspace manifest text as Cargo reads it:
+/// the one its entry's `package` names, else the name's own. The lock must hold each, or nothing builds
+/// against the pin ([`lock_pin_errors`]).
+fn pinned_packages(text: &str) -> Result<Vec<String>, String> {
+    let document: toml::Value = toml::from_str(text).map_err(|error| format!("rust/Cargo.toml does not parse: {error}"))?;
+    Ok(package_of_each_pin(&document).into_iter().map(|(_, package)| package).collect())
+}
+
+/// Each name the update pins, with the package it builds in the workspace manifest `document`: the one its
+/// entry's `package` names, else the name's own.
+fn package_of_each_pin(document: &toml::Value) -> Vec<(&'static str, String)> {
+    let dependencies = document.get("workspace").and_then(|workspace| workspace.get("dependencies"));
+    EFFECTCRAFT_CRATES
+        .iter()
+        .copied()
+        .chain(core_named_upstream())
+        .map(|name| {
+            let package = dependencies.and_then(|table| table.get(name)).and_then(|entry| entry.get("package")).and_then(toml::Value::as_str);
+            (name, package.unwrap_or(name).to_string())
+        })
+        .collect()
 }
 
 /// The revisions of `url` the manifest text pins some dependency or patch at: how the pinned EffectCraft's
@@ -193,10 +225,12 @@ pub(crate) fn upstream_filmcraft_rev(manifest_text: &str) -> Result<String, Stri
     }
 }
 
-/// The revision the pinned EffectCraft's manifest pins each package from `url` at, by package name:
-/// how a Craft library package the workspace pins beside the apps is given its own revision when the
-/// pin moves, the same way one copy per package (plan §24) is kept.
-fn library_revs(upstream: &toml_edit::DocumentMut, url: &str) -> BTreeMap<String, String> {
+/// The revision the pinned EffectCraft's manifest pins each dependency from `url` at, by the name it gives the
+/// dependency, with the package that name builds where it names another: how a Craft library package the
+/// workspace pins beside the apps is given its own revision when the pin moves, the same way one copy per
+/// package (plan §24) is kept, and how a name of EffectCraft's own that upstream takes from the libraries is
+/// pinned as upstream pins it.
+fn library_revs(upstream: &toml_edit::DocumentMut, url: &str) -> BTreeMap<String, (String, Option<String>)> {
     let mut revs = BTreeMap::new();
     let Some(dependencies) =
         upstream.get("workspace").and_then(toml_edit::Item::as_table).and_then(|workspace| workspace.get("dependencies")).and_then(toml_edit::Item::as_table)
@@ -207,7 +241,8 @@ fn library_revs(upstream: &toml_edit::DocumentMut, url: &str) -> BTreeMap<String
         if entry.get("git").and_then(toml_edit::Item::as_str) == Some(url)
             && let Some(rev) = entry.get("rev").and_then(toml_edit::Item::as_str)
         {
-            revs.insert(name.to_string(), rev.to_string());
+            let package = entry.get("package").and_then(toml_edit::Item::as_str).map(str::to_string);
+            revs.insert(name.to_string(), (rev.to_string(), package));
         }
     }
     revs
@@ -228,17 +263,23 @@ fn upstream_has_dep_named(upstream: &toml_edit::DocumentMut, name: &str) -> bool
 /// generator on the same revision leaves the file byte for byte as it is.
 const GENERATED_BY: &str = "# Written by tools/update-upstream.sh from the pinned EffectCraft; never edit by hand (AGENTS.md \u{a7}6, \u{a7}7).\n";
 
-/// Point one `[workspace.dependencies]` entry at `url` at `rev`, leaving any other key (its features,
-/// say) in place: those are CraftBridge's choice. Cargo itself refuses a `path`, a `branch` or a `tag`
-/// beside the pin's `git` and `rev`, and whatever source an entry does resolve to, the lock check holds
-/// it to the pin. A newly written group of pins starts on a line of its own, so the hand-written entries
-/// above it and the generated ones below read apart. An entry already there is edited in place: replacing
-/// it through `Table::insert` would reset its key's formatting, and with it the comment or blank line a
-/// person wrote above it, so a second run on the same revision would rewrite the file.
-fn set_pin(deps: &mut toml_edit::Table, name: &str, url: &str, rev: &str, blank_before: bool) {
+/// Point one `[workspace.dependencies]` entry at `url` at `rev`, building `package`, or with none the package
+/// of the entry's own name, leaving any other key (its features, say) in place: those are CraftBridge's
+/// choice. The package moves with the source, since a name upstream takes from another repository may build
+/// a package of another name there, and Cargo finds none of the name itself. Cargo itself refuses a `path`,
+/// a `branch` or a `tag` beside the pin's `git` and `rev`, and whatever source an entry does resolve to, the
+/// lock check holds it to the pin. A newly written group of pins starts on a line of its own, so the
+/// hand-written entries above it and the generated ones below read apart. An entry already there is edited
+/// in place: replacing it through `Table::insert` would reset its key's formatting, and with it the comment
+/// or blank line a person wrote above it, so a second run on the same revision would rewrite the file.
+fn set_pin(deps: &mut toml_edit::Table, name: &str, url: &str, rev: &str, package: Option<&str>, blank_before: bool) {
     let point = |inline: &mut toml_edit::InlineTable| {
         inline.insert("git", toml_edit::Value::from(url.to_string()));
         inline.insert("rev", toml_edit::Value::from(rev.to_string()));
+        match package {
+            Some(package) => inline.insert("package", toml_edit::Value::from(package)),
+            None => inline.remove("package"),
+        };
         inline.set_dotted(false);
     };
     if let Some(existing) = deps.get_mut(name).and_then(toml_edit::Item::as_value_mut).and_then(toml_edit::Value::as_inline_table_mut) {
@@ -408,15 +449,17 @@ pub(crate) fn regenerate(ours: &str, upstream_manifest: &str, effectcraft_rev: &
         .and_then(toml_edit::Item::as_table_mut)
         .ok_or("rust/Cargo.toml: [workspace.dependencies] is missing or is not a table")?;
     for (at, name) in EFFECTCRAFT_CRATES.iter().enumerate() {
-        set_pin(dependencies, name, &effects_url, effectcraft_rev, at == 0);
+        set_pin(dependencies, name, &effects_url, effectcraft_rev, None, at == 0);
     }
     for (at, name) in core_named_upstream().iter().enumerate() {
-        set_pin(dependencies, name, &film_url, filmcraft_rev, at == 0);
+        set_pin(dependencies, name, &film_url, filmcraft_rev, None, at == 0);
     }
     // A Craft library package the workspace pins beside the two apps moves to the revision the pinned
     // EffectCraft pins that package at, per package: one name at one revision (§7's one copy), and a
     // leftover revision is what the rules check refuses. A pin upstream names nothing for is a finding;
     // a pin upstream does not name at all is left as it is, since the update writes no revision for it.
+    // A name of EffectCraft's own that upstream takes from the libraries is pinned there the same way, with
+    // the package upstream names for it.
     let library = library_url();
     let wanted = library_revs(&upstream, &library);
     let unmovable: Vec<String> = dependencies
@@ -432,9 +475,9 @@ pub(crate) fn regenerate(ours: &str, upstream_manifest: &str, effectcraft_rev: &
             unmovable.first().map(String::as_str).unwrap_or("one")
         ));
     }
-    for (name, rev) in wanted.iter() {
+    for (name, (rev, package)) in wanted.iter() {
         if dependencies.contains_key(name) {
-            set_pin(dependencies, name, &library, rev, false);
+            set_pin(dependencies, name, &library, rev, package.as_deref(), false);
         }
     }
     written.note(Part::Pins, &document);
@@ -469,9 +512,11 @@ fn flatten_entries(table: Option<&toml::Value>) -> BTreeMap<String, toml::Value>
     entries
 }
 
-/// Do the generated tables of ours hold exactly what the generator writes? Compared as data, entry by
-/// entry, so the entries themselves are checked and only the entries: an added, dropped or changed
-/// patch line, or a profile key out of step with upstream, is a finding named by entry; whitespace is not.
+/// Do the generated tables of ours hold exactly what the generator writes, and does each pin build the
+/// package the generator writes for it? Compared as data, entry by entry, so the entries themselves are
+/// checked and only the entries: an added, dropped or changed patch line, a profile key out of step with
+/// upstream, or a pin building another package than the update writes, which the lock check alone would take
+/// at its word, is a finding named by entry; whitespace is not.
 pub(crate) fn generated_table_errors(ours: &str, regenerated: &str) -> Vec<String> {
     let (Ok(ours), Ok(written)) = (toml::from_str::<toml::Value>(ours), toml::from_str::<toml::Value>(regenerated)) else {
         return vec!["rust/Cargo.toml does not parse".to_string()];
@@ -511,6 +556,14 @@ pub(crate) fn generated_table_errors(ours: &str, regenerated: &str) -> Vec<Strin
             "rust/Cargo.toml: {name} is not what tools/update-upstream.sh writes for the pinned upstream: {}; run tools/update-upstream.sh",
             clauses.join("; ")
         ));
+    }
+    // Both lists name the same pins in the same order, so each pin's two packages stand side by side.
+    for ((name, mine), (_, theirs)) in package_of_each_pin(&ours).into_iter().zip(package_of_each_pin(&written)) {
+        if mine != theirs {
+            errors.push(format!(
+                "rust/Cargo.toml: [workspace.dependencies].{name} builds the package {mine}, where tools/update-upstream.sh pins it to build {theirs}: run tools/update-upstream.sh"
+            ));
+        }
     }
     errors
 }
@@ -584,8 +637,15 @@ fn shown_source(source: Option<&str>) -> String {
 /// upstream's own lock, [`upstream_sources`]) resolves that crate to, or — for a crate upstream does not
 /// use — once, from a source upstream resolves for the crate's repository: so the only second copy of a
 /// library crate the gate passes is one upstream's own lock carries, which is what the duplicate rule's
-/// exemption relies on. Every pinned crate must be in the lock at all, or nothing builds against the pin.
-pub(crate) fn lock_pin_errors(lock: &str, pin: &Pin, effectcraft_commit: &str, upstream: &BTreeMap<String, BTreeSet<String>>) -> Result<Vec<String>, String> {
+/// exemption relies on. Every package of `pinned` ([`pinned_packages`]) must be in the lock at all, or nothing
+/// builds against the pin.
+pub(crate) fn lock_pin_errors(
+    lock: &str,
+    pin: &Pin,
+    effectcraft_commit: &str,
+    upstream: &BTreeMap<String, BTreeSet<String>>,
+    pinned: &[String],
+) -> Result<Vec<String>, String> {
     let packages = lock_packages(lock, "rust/Cargo.lock")?;
     let effects = effectcraft_app()?;
     let film = film_app()?;
@@ -635,8 +695,8 @@ pub(crate) fn lock_pin_errors(lock: &str, pin: &Pin, effectcraft_commit: &str, u
         }
     }
     let names: BTreeSet<String> = packages.iter().map(|package| package.name.clone()).collect();
-    for name in EFFECTCRAFT_CRATES.iter().chain(core_named_upstream().iter()) {
-        if !names.contains(*name) {
+    for name in pinned {
+        if !names.contains(name) {
             errors.push(format!("rust/Cargo.lock has no {name}: nothing in the workspace depends on the pinned upstream (plan \u{a7}15 \"Pins\")"));
         }
     }
@@ -1252,29 +1312,29 @@ fn pin_from(turn: &crate::swap::Turn, cache: &Cache, rev: &str, full: &str) -> R
 /// Whether writing `written` over `ours` keeps the lock Cargo resolved on `ours`. While the pins and the
 /// `[patch]` tables say what they said, what changed is a profile or the way a table is written, neither of
 /// which Cargo's resolution reads, and seeding the lock again would resolve CraftBridge's own crates afresh
-/// on the day. A pin or a patch that moved changes what resolves, so the lock starts again from upstream's.
+/// on the day. A pin or a patch that moved changes what resolves, and so does a pin that builds another
+/// package at the same revision, so the lock starts again from upstream's.
 fn keeps_lock(ours: &str, written: &str, effectcraft_rev: &str, filmcraft_rev: &str) -> bool {
     let patch = |text: &str| toml::from_str::<toml::Value>(text).ok().and_then(|document| document.get("patch").cloned());
-    let library = library_url();
-    let library_pins = |text: &str| -> BTreeMap<String, String> {
-        toml::from_str::<toml::Value>(text)
-            .ok()
-            .map(|document| {
-                document
-                    .get("workspace")
-                    .and_then(|workspace| workspace.get("dependencies"))
-                    .and_then(toml::Value::as_table)
-                    .into_iter()
-                    .flat_map(|table| table.iter())
-                    .filter(|(_, entry)| entry.get("git").and_then(toml::Value::as_str) == Some(library.as_str()))
-                    .filter_map(|(name, entry)| entry.get("rev").and_then(toml::Value::as_str).map(|rev| (name.clone(), rev.to_string())))
-                    .collect()
+    // Each dependency on a Craft app's or library's crate, by name, with all of it Cargo resolves: where it
+    // comes from, its revision, and the package it builds, its own name's where it names none.
+    let craft_pins = |text: &str| -> BTreeMap<String, (Option<String>, Option<String>, String)> {
+        let document = toml::from_str::<toml::Value>(text).ok();
+        let dependencies = document.as_ref().and_then(|document| document.get("workspace")).and_then(|workspace| workspace.get("dependencies"));
+        dependencies
+            .and_then(toml::Value::as_table)
+            .into_iter()
+            .flatten()
+            .filter_map(|(name, entry)| {
+                let value = |key: &str| entry.get(key).and_then(toml::Value::as_str).map(str::to_string);
+                let git = value("git");
+                family(name, git.as_deref()).map(|_| (name.clone(), (git, value("rev"), value("package").unwrap_or_else(|| name.clone()))))
             })
-            .unwrap_or_default()
+            .collect()
     };
     pins_from_manifest(ours).is_ok_and(|held| held.effectcraft_rev == effectcraft_rev && held.filmcraft_rev == filmcraft_rev)
         && patch(ours) == patch(written)
-        && library_pins(ours) == library_pins(written)
+        && craft_pins(ours) == craft_pins(written)
 }
 
 /// A bare scratch repository fetching from official EffectCraft, holding nothing yet: the cache a test
@@ -1459,7 +1519,7 @@ pub(crate) fn check(root: &Path) -> Result<Vec<String>, String> {
     }
     let lock = crate::scan::read_text(&root.join("rust/Cargo.lock"))?;
     let upstream = upstream_sources(&cache.file(&full, "Cargo.lock")?)?;
-    errors.extend(lock_pin_errors(&lock, &pin, &full, &upstream)?);
+    errors.extend(lock_pin_errors(&lock, &pin, &full, &upstream, &pinned_packages(&text)?)?);
     Ok(errors)
 }
 
@@ -1794,6 +1854,26 @@ mod tests {
         assert!(!keeps_lock(&with_library("0ld"), &with_library("e7c3dda"), "10376058", "d5ead4ba"), "a library pin that moves changes what resolves");
     }
 
+    /// The package a pin builds is as much what Cargo resolves as its revision: a library or app pin whose
+    /// package is added, replaced or removed at the same revision starts the lock again from upstream's,
+    /// while one whose package stays, or that names its own name's package, keeps it.
+    #[test]
+    fn a_pin_whose_package_changes_at_its_revision_starts_the_lock_again() {
+        let ours = workspace_manifest("10376058", "d5ead4ba");
+        let library = ours.replace(
+            "[workspace.dependencies]\n",
+            "[workspace.dependencies]\ncraft-docpath = { git = \"https://github.com/storytold/craft-libs\", rev = \"e7c3dda\" }\n",
+        );
+        let (media, video) = (pin_building(&library, "craft-docpath", "craft-media"), pin_building(&library, "craft-docpath", "craft-video"));
+        let keeps = |from: &str, to: &str| keeps_lock(from, to, "10376058", "d5ead4ba");
+        assert!(keeps(&media, &media), "a package that stays changes nothing that resolves");
+        assert!(keeps(&library, &pin_building(&library, "craft-docpath", "craft-docpath")), "naming the pin's own package changes nothing either");
+        assert!(!keeps(&library, &media), "a package added");
+        assert!(!keeps(&media, &video), "a package replaced");
+        assert!(!keeps(&media, &library), "a package removed");
+        assert!(!keeps(&pin_building(&ours, "effectcraft-time", "effectcraft-engine"), &ours), "an app pin's package removed");
+    }
+
     /// The workspace's own pins of the Craft libraries move with the pin, each package to the revision the
     /// pinned EffectCraft pins that very package at, keeping how the workspace takes it (its features);
     /// a package upstream does not name keeps the pin it had, which the rules then judge against upstream's
@@ -1821,6 +1901,91 @@ mod tests {
         assert_eq!(pin("workspace", "craft-docpath", "features"), Some(toml::Value::Array(vec![toml::Value::from("bitstream")])), "{written}");
         assert_eq!(pin("workspace", "craft-elsewhere", "rev"), Some(toml::Value::from("0ld")), "a package upstream does not name: {written}");
         assert_eq!(document["patch"]["crates-io"]["hayro-syntax"]["rev"].as_str(), Some("808730f"), "upstream's own patch of the same repository: {written}");
+    }
+
+    /// A name of EffectCraft's that the pinned EffectCraft takes from the Craft libraries under another
+    /// package's name is pinned as upstream pins it, the package included, so Cargo builds upstream's one
+    /// copy: the manifest still reads as a pin, the lock check looks for that package, and a second run writes
+    /// nothing new; a revision that builds the name from EffectCraft's own repository again pins it from
+    /// there once more, with no package, and a FilmCraft pin is written with none either.
+    #[test]
+    fn a_name_upstream_takes_from_the_craft_libraries_is_pinned_as_upstream_pins_it() {
+        let (library, effects) = ("https://github.com/storytold/craft-libs", "https://github.com/storytold/effectcraft");
+        let ours = workspace_manifest("10376058", "d5ead4ba");
+        let builds_it = upstream_manifest("d5ead4ba", "e7c3dda");
+        let takes_it = upstream_taking_time();
+        let regenerated = |from: &str, upstream: &str| regenerate(from, upstream, "10376058", "d5ead4ba").expect("the fixture parses").text;
+        let pin_of = |name: &str, text: &str| {
+            let document: toml::Value = toml::from_str(text).unwrap();
+            let entry = document["workspace"]["dependencies"][name].clone();
+            ["git", "rev", "package"].map(|key| entry.get(key).and_then(toml::Value::as_str).map(str::to_string))
+        };
+        let written = regenerated(&ours, &takes_it);
+        assert_eq!(pin_of("effectcraft-time", &written), [Some(library.to_string()), Some("e7c3dda".to_string()), Some("craft-time".to_string())], "{written}");
+        assert_eq!(pins_from_manifest(&written).map(|pin| pin.effectcraft_rev), Ok("10376058".to_string()), "{written}");
+        let pinned = pinned_packages(&written).unwrap();
+        assert!(pinned.contains(&"craft-time".to_string()) && !pinned.contains(&"effectcraft-time".to_string()), "{pinned:?}");
+        assert!(
+            pinned_packages("[workspace").is_err_and(|error| error.starts_with("rust/Cargo.toml does not parse: ")),
+            "a manifest that does not parse names no package"
+        );
+        let moved_lock = good_lock().replace(&lock_entry("effectcraft-time", &effectcraft_source()), &lock_entry("craft-time", LIBRARY_SOURCE));
+        assert_eq!(lock_errors_pinning(&moved_lock, &written), Vec::<String>::new(), "the lock holds the package the name builds");
+        let unbuilt = lock_errors_pinning(&good_lock(), &written);
+        assert!(unbuilt.iter().any(|error| error.starts_with("rust/Cargo.lock has no craft-time:")), "{unbuilt:?}");
+        assert_eq!(regenerated(&written, &takes_it), written, "a second run writes nothing new");
+        let back = regenerated(&written, &builds_it);
+        assert_eq!(pin_of("effectcraft-time", &back), [Some(effects.to_string()), Some("10376058".to_string()), None], "{back}");
+        assert_eq!(back, regenerated(&ours, &builds_it), "the name built by EffectCraft itself again is its own pin once more");
+        let film = core_named_upstream().first().copied().unwrap();
+        let film_pin_written = pin_of(film, &regenerated(&pin_building(&ours, film, "craft-elsewhere"), &builds_it));
+        assert_eq!(
+            film_pin_written,
+            [Some("https://github.com/storytold/filmcraft".to_string()), Some("d5ead4ba".to_string()), None],
+            "a FilmCraft pin builds the package of its own name"
+        );
+    }
+
+    /// The upstream manifest of [`upstream_manifest`], taking `effectcraft-time` from the Craft libraries as
+    /// the libraries' `craft-time`, as EffectCraft's own manifest does at a9827ab7cd51.
+    fn upstream_taking_time() -> String {
+        let taken =
+            "effectcraft-time = { package = \"craft-time\", version = \"0.1.0\", git = \"https://github.com/storytold/craft-libs\", rev = \"e7c3dda\" }\n\n";
+        upstream_manifest("d5ead4ba", "e7c3dda").replace("[profile.dev.package.\"*\"]", &format!("{taken}[profile.dev.package.\"*\"]"))
+    }
+
+    /// `manifest` with its pin of `name` building `package`, as a hand edit would leave it.
+    fn pin_building(manifest: &str, name: &str, package: &str) -> String {
+        let mut document = manifest.parse::<toml_edit::DocumentMut>().unwrap();
+        assert!(document["workspace"]["dependencies"].get(name).is_some(), "the fixture pins `{name}`");
+        document["workspace"]["dependencies"][name]["package"] = toml_edit::value(package);
+        document.to_string()
+    }
+
+    /// A pin builds the package the update writes for it, or the rule names it: an alias the update would
+    /// take away is a finding, named by the dependency, while the library alias the update writes itself
+    /// reads as written.
+    #[test]
+    fn a_package_the_update_does_not_write_for_a_pin_is_a_finding() {
+        let regenerated = |from: &str, upstream: &str| regenerate(from, upstream, "10376058", "d5ead4ba").expect("the fixture parses").text;
+        let builds_it = upstream_manifest("d5ead4ba", "e7c3dda");
+        let aliased = pin_building(&regenerated(&workspace_manifest("10376058", "d5ead4ba"), &builds_it), "effectcraft-time", "effectcraft-engine");
+        assert_eq!(
+            generated_table_errors(&aliased, &regenerated(&aliased, &builds_it)),
+            [
+                "rust/Cargo.toml: [workspace.dependencies].effectcraft-time builds the package effectcraft-engine, where tools/update-upstream.sh pins it to build effectcraft-time: run tools/update-upstream.sh"
+            ]
+        );
+        let takes_it = upstream_taking_time();
+        let moved = regenerated(&workspace_manifest("10376058", "d5ead4ba"), &takes_it);
+        assert_eq!(generated_table_errors(&moved, &regenerated(&moved, &takes_it)), Vec::<String>::new(), "the library alias the update writes");
+        let swapped = pin_building(&moved, "effectcraft-time", "craft-elsewhere");
+        assert_eq!(
+            generated_table_errors(&swapped, &regenerated(&swapped, &takes_it)),
+            [
+                "rust/Cargo.toml: [workspace.dependencies].effectcraft-time builds the package craft-elsewhere, where tools/update-upstream.sh pins it to build craft-time: run tools/update-upstream.sh"
+            ]
+        );
     }
 
     /// A Craft library package upstream names among its own dependencies, but by no revision of the
@@ -1873,10 +2038,15 @@ mod tests {
     /// The second Craft library revision upstream's own lock resolves, for one crate only: FilmCraft's.
     const FILMCRAFT_LIBRARY_SOURCE: &str = "git+https://github.com/storytold/craft-libs?rev=f0ad6c1e#f0ad6c1e33333333333333333333333333333333";
 
+    /// The source the fixture's lock resolves every EffectCraft crate to: the pinned revision, at its full commit.
+    fn effectcraft_source() -> String {
+        format!("git+https://github.com/storytold/effectcraft?rev=10376058#{EFFECTCRAFT_COMMIT}")
+    }
+
     fn good_lock() -> String {
         let mut text = lock_entry("craftbridge-core", "path+file:///repo/rust/core/craftbridge-core#0.1.0");
         for name in EFFECTCRAFT_CRATES {
-            text.push_str(&lock_entry(name, &format!("git+https://github.com/storytold/effectcraft?rev=10376058#{EFFECTCRAFT_COMMIT}")));
+            text.push_str(&lock_entry(name, &effectcraft_source()));
         }
         for name in core_named_upstream() {
             text.push_str(&lock_entry(name, FILMCRAFT_SOURCE));
@@ -1906,7 +2076,13 @@ mod tests {
     }
 
     fn lock_errors(lock: &str) -> Vec<String> {
-        lock_pin_errors(lock, &fixture_pin(), EFFECTCRAFT_COMMIT, &upstream()).expect("the fixture parses")
+        lock_errors_pinning(lock, &workspace_manifest("10376058", "d5ead4ba"))
+    }
+
+    /// The lock check's findings for `lock` against the packages the workspace manifest text `manifest` pins.
+    fn lock_errors_pinning(lock: &str, manifest: &str) -> Vec<String> {
+        let pinned = pinned_packages(manifest).expect("the fixture parses");
+        lock_pin_errors(lock, &fixture_pin(), EFFECTCRAFT_COMMIT, &upstream(), &pinned).expect("the fixture parses")
     }
 
     #[test]
@@ -1936,7 +2112,7 @@ mod tests {
         assert!(!lock_errors(&fork).is_empty(), "a fork is not the official revision");
         let moved = good_lock().replace("?rev=10376058", "?rev=anotherone");
         assert!(!lock_errors(&moved).is_empty(), "another revision is not the pin");
-        let path_copy = good_lock().replacen(&format!("source = \"git+https://github.com/storytold/effectcraft?rev=10376058#{EFFECTCRAFT_COMMIT}\"\n"), "", 1);
+        let path_copy = good_lock().replacen(&format!("source = \"{}\"\n", effectcraft_source()), "", 1);
         let errors = lock_errors(&path_copy);
         assert!(errors.iter().any(|error| error.contains("effectcraft-engine") && error.contains("local path")), "{errors:?}");
         let other_library = good_lock().replace("craft-libs?rev=e7c3dda", "craft-libs?rev=deadbeef");
@@ -1947,7 +2123,7 @@ mod tests {
     /// keeps the pinned revision and swaps the commit builds code nobody pinned.
     #[test]
     fn a_lock_entry_is_checked_down_to_the_commit_cargo_builds() {
-        let effectcraft = format!("git+https://github.com/storytold/effectcraft?rev=10376058#{EFFECTCRAFT_COMMIT}");
+        let effectcraft = effectcraft_source();
         for (source, name) in [(effectcraft.as_str(), "effectcraft-engine"), (FILMCRAFT_SOURCE, "filmcraft-codecs"), (LIBRARY_SOURCE, "craft-docpath")] {
             let (base, _) = source.split_once('#').expect("a fixture source names its commit");
             let other = format!("{base}#{}", "9".repeat(40));

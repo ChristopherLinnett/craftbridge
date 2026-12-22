@@ -162,7 +162,11 @@ stage_rust_clippy() {
   lint_library --manifest-path "$CRAFTBRIDGE_LINT_LIBRARY/Cargo.toml" --workspace "${shipping[@]}" || status=1
   return "$status"
 }
-stage_rust_test() { compiling test --workspace --locked --message-format=json; }
+# rust_test and rust_host_test pass --no-fail-fast: cargo test otherwise stops at the first test binary that
+# fails, and the failures of every binary after it go unreported, where every stage reports everything that
+# is broken. The stage still fails when any test does, and on a tree that builds the flag changes only which
+# binaries run, so `xtask compiled` reads the units it read before.
+stage_rust_test() { compiling test --workspace --locked --no-fail-fast --message-format=json; }
 # The host tools whose code reads the host they run on: craftbridge-process (how a process group's end is
 # known, which Linux and macOS each answer their own way), the conformance runner and xtask. Their clippy and
 # lint library runs and their tests are the part of `rust_clippy` and `rust_test` that holds on Linux too,
@@ -171,7 +175,7 @@ stage_rust_test() { compiling test --workspace --locked --message-format=json; }
 # lines in the stage below; the macOS job takes the host tools through the two whole-workspace stages.
 host_tools=(--package craftbridge-process --package craftbridge-effects-conformance --package xtask)
 stage_rust_host_clippy() { lint_runs "${host_tools[@]}"; }
-stage_rust_host_test() { compiling test --locked --message-format=json "${host_tools[@]}"; }
+stage_rust_host_test() { compiling test --locked --no-fail-fast --message-format=json "${host_tools[@]}"; }
 # The core on Linux's own target, in the Linux job, at every other target's level: craftbridge-core builds
 # whole for Linux — its GPU-drawing tests compile there and fail only for want of a GPU when run — so it is
 # linted whole there, all targets including tests. rust_clippy runs on macOS, where the core's
