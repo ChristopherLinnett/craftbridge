@@ -1216,6 +1216,7 @@ public class LayerCommands internal constructor(
      * @param layers The key `layers`: layers?
      * @param time The key `time`: time?
      * @param comment The key `comment`: comment?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -1225,6 +1226,7 @@ public class LayerCommands internal constructor(
         layers: JSONValue? = null,
         time: JSONValue? = null,
         comment: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -1233,6 +1235,7 @@ public class LayerCommands internal constructor(
             "layers" to layers?.jsonValue,
             "time" to time?.jsonValue,
             "comment" to comment?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -1249,6 +1252,7 @@ public class LayerCommands internal constructor(
      * @param fitToLayer The key `fitToLayer`: fitToLayer? (use the full image or video layer bounds instead of rect)
      * @param roundness The key `roundness`: roundness? (a rounded rectangle's corner radius in px; default 20)
      * @param mode The key `mode`: mode?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -1261,6 +1265,7 @@ public class LayerCommands internal constructor(
         fitToLayer: JSONValue? = null,
         roundness: JSONValue? = null,
         mode: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -1272,6 +1277,7 @@ public class LayerCommands internal constructor(
             "fitToLayer" to fitToLayer?.jsonValue,
             "roundness" to roundness?.jsonValue,
             "mode" to mode?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -1413,6 +1419,7 @@ public class LayerCommands internal constructor(
      * @param edge The key `edge`: edge: left|hcenter|right|top|vcenter|bottom
      * @param to The key `to`: to?: composition|selection (default composition)
      * @param layers The key `layers`: layers?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -1422,6 +1429,7 @@ public class LayerCommands internal constructor(
         edge: AlignEdge,
         to: AlignTo? = null,
         layers: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -1430,6 +1438,7 @@ public class LayerCommands internal constructor(
             "edge" to edge.jsonValue,
             "to" to to?.jsonValue,
             "layers" to layers?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -1865,6 +1874,7 @@ public class LayerCommands internal constructor(
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layers The key `layers`: layers?
      * @param on The key `on`: on?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -1873,6 +1883,7 @@ public class LayerCommands internal constructor(
         vararg namedOnly: NamedArguments,
         layers: JSONValue? = null,
         on: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -1880,6 +1891,7 @@ public class LayerCommands internal constructor(
             extra,
             "layers" to layers?.jsonValue,
             "on" to on?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -2111,6 +2123,7 @@ public class LayerCommands internal constructor(
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layers The key `layers`: layers?
      * @param value The key `value`: value?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -2119,6 +2132,7 @@ public class LayerCommands internal constructor(
         vararg namedOnly: NamedArguments,
         layers: JSONValue? = null,
         value: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -2126,6 +2140,7 @@ public class LayerCommands internal constructor(
             extra,
             "layers" to layers?.jsonValue,
             "value" to value?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -2135,6 +2150,8 @@ public class LayerCommands internal constructor(
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layers The key `layers`: layers?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
+     * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -2142,12 +2159,16 @@ public class LayerCommands internal constructor(
     public suspend fun moveEarlier(
         vararg namedOnly: NamedArguments,
         layers: JSONValue? = null,
+        comp: ItemReference? = null,
+        merge: String? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "layer.moveEarlier",
             extra,
             "layers" to layers?.jsonValue,
+            "comp" to comp?.jsonValue,
+            "merge" to merge?.jsonValue,
         )
 
     /**
@@ -2157,6 +2178,8 @@ public class LayerCommands internal constructor(
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layers The key `layers`: layers?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
+     * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -2164,12 +2187,16 @@ public class LayerCommands internal constructor(
     public suspend fun moveEarlier10(
         vararg namedOnly: NamedArguments,
         layers: JSONValue? = null,
+        comp: ItemReference? = null,
+        merge: String? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "layer.moveEarlier10",
             extra,
             "layers" to layers?.jsonValue,
+            "comp" to comp?.jsonValue,
+            "merge" to merge?.jsonValue,
         )
 
     /**
@@ -2201,6 +2228,8 @@ public class LayerCommands internal constructor(
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layers The key `layers`: layers?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
+     * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -2208,12 +2237,16 @@ public class LayerCommands internal constructor(
     public suspend fun moveLater(
         vararg namedOnly: NamedArguments,
         layers: JSONValue? = null,
+        comp: ItemReference? = null,
+        merge: String? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "layer.moveLater",
             extra,
             "layers" to layers?.jsonValue,
+            "comp" to comp?.jsonValue,
+            "merge" to merge?.jsonValue,
         )
 
     /**
@@ -2223,6 +2256,8 @@ public class LayerCommands internal constructor(
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layers The key `layers`: layers?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
+     * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -2230,12 +2265,16 @@ public class LayerCommands internal constructor(
     public suspend fun moveLater10(
         vararg namedOnly: NamedArguments,
         layers: JSONValue? = null,
+        comp: ItemReference? = null,
+        merge: String? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "layer.moveLater10",
             extra,
             "layers" to layers?.jsonValue,
+            "comp" to comp?.jsonValue,
+            "merge" to merge?.jsonValue,
         )
 
     /**
@@ -3009,6 +3048,7 @@ public class LayerCommands internal constructor(
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param point The key `point`: point: topLeft|top|topRight|left|center|right|bottomLeft|bottom|bottomRight
      * @param layers The key `layers`: layers?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -3017,6 +3057,7 @@ public class LayerCommands internal constructor(
         vararg namedOnly: NamedArguments,
         point: QuickSetAnchorPoint,
         layers: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -3024,6 +3065,7 @@ public class LayerCommands internal constructor(
             extra,
             "point" to point.jsonValue,
             "layers" to layers?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -3170,6 +3212,7 @@ public class LayerCommands internal constructor(
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layers The key `layers`: layers?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -3177,12 +3220,14 @@ public class LayerCommands internal constructor(
     public suspend fun revealSource(
         vararg namedOnly: NamedArguments,
         layers: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "layer.revealSource",
             extra,
             "layers" to layers?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -3475,6 +3520,7 @@ public class LayerCommands internal constructor(
      * @param value The key `value`: value?
      * @param merge The key `merge`: merge?
      * @param others The key `others`: others? (the named layers alone: the other layers get the opposite state, or come back)
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -3486,6 +3532,7 @@ public class LayerCommands internal constructor(
         value: JSONValue? = null,
         merge: JSONValue? = null,
         others: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -3496,6 +3543,7 @@ public class LayerCommands internal constructor(
             "value" to value?.jsonValue,
             "merge" to merge?.jsonValue,
             "others" to others?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -3829,6 +3877,7 @@ public class LayerCommands internal constructor(
      * @param pixelAspect The key `pixelAspect`: pixelAspect?
      * @param affectAll The key `affectAll`: affectAll?: bool (default true; false gives this layer its own copy of a solid other layers
      *  use)
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -3842,6 +3891,7 @@ public class LayerCommands internal constructor(
         height: JSONValue? = null,
         pixelAspect: JSONValue? = null,
         affectAll: Boolean? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -3854,6 +3904,7 @@ public class LayerCommands internal constructor(
             "height" to height?.jsonValue,
             "pixelAspect" to pixelAspect?.jsonValue,
             "affectAll" to affectAll?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -3961,6 +4012,7 @@ public class LayerCommands internal constructor(
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layers The key `layers`: layers?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -3968,12 +4020,14 @@ public class LayerCommands internal constructor(
     public suspend fun stretchInToTime(
         vararg namedOnly: NamedArguments,
         layers: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "layer.stretchInToTime",
             extra,
             "layers" to layers?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -3983,6 +4037,7 @@ public class LayerCommands internal constructor(
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layers The key `layers`: layers?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -3990,12 +4045,14 @@ public class LayerCommands internal constructor(
     public suspend fun stretchOutToTime(
         vararg namedOnly: NamedArguments,
         layers: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "layer.stretchOutToTime",
             extra,
             "layers" to layers?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -4005,6 +4062,7 @@ public class LayerCommands internal constructor(
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layers The key `layers`: layers?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -4012,12 +4070,14 @@ public class LayerCommands internal constructor(
     public suspend fun timeReverse(
         vararg namedOnly: NamedArguments,
         layers: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "layer.timeReverse",
             extra,
             "layers" to layers?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -4071,6 +4131,7 @@ public class LayerCommands internal constructor(
      * @param inDelta The key `inDelta`: inDelta?
      * @param outDelta The key `outDelta`: outDelta? (seconds, per layer)
      * @param merge The key `merge`: merge?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -4086,6 +4147,7 @@ public class LayerCommands internal constructor(
         inDelta: JSONValue? = null,
         outDelta: JSONValue? = null,
         merge: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -4100,6 +4162,7 @@ public class LayerCommands internal constructor(
             "inDelta" to inDelta?.jsonValue,
             "outDelta" to outDelta?.jsonValue,
             "merge" to merge?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -4139,6 +4202,7 @@ public class LayerCommands internal constructor(
      * @param op The key `op`: op: reset|center|fit|fitWidth|fitHeight|flipH|flipV|offsetPosition
      * @param delta The key `delta`: delta? [x,y,z] (offsetPosition translates Position and every key in parent space)
      * @param merge The key `merge`: merge?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -4150,6 +4214,7 @@ public class LayerCommands internal constructor(
         op: TransformOp,
         delta: Vec3? = null,
         merge: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -4160,6 +4225,7 @@ public class LayerCommands internal constructor(
             "op" to op.jsonValue,
             "delta" to delta?.jsonValue,
             "merge" to merge?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -4330,6 +4396,7 @@ public class LayerCommands internal constructor(
          * @param layers The key `layers`: layers?
          * @param time The key `time`: time?
          * @param comment The key `comment`: comment?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -4338,6 +4405,7 @@ public class LayerCommands internal constructor(
             layers: JSONValue? = null,
             time: JSONValue? = null,
             comment: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -4346,6 +4414,7 @@ public class LayerCommands internal constructor(
                 "layers" to layers?.jsonValue,
                 "time" to time?.jsonValue,
                 "comment" to comment?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -4362,6 +4431,7 @@ public class LayerCommands internal constructor(
          * @param fitToLayer The key `fitToLayer`: fitToLayer? (use the full image or video layer bounds instead of rect)
          * @param roundness The key `roundness`: roundness? (a rounded rectangle's corner radius in px; default 20)
          * @param mode The key `mode`: mode?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -4373,6 +4443,7 @@ public class LayerCommands internal constructor(
             fitToLayer: JSONValue? = null,
             roundness: JSONValue? = null,
             mode: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -4384,6 +4455,7 @@ public class LayerCommands internal constructor(
                 "fitToLayer" to fitToLayer?.jsonValue,
                 "roundness" to roundness?.jsonValue,
                 "mode" to mode?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -4527,6 +4599,7 @@ public class LayerCommands internal constructor(
          * @param edge The key `edge`: edge: left|hcenter|right|top|vcenter|bottom
          * @param to The key `to`: to?: composition|selection (default composition)
          * @param layers The key `layers`: layers?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -4535,6 +4608,7 @@ public class LayerCommands internal constructor(
             edge: AlignEdge,
             to: AlignTo? = null,
             layers: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -4543,6 +4617,7 @@ public class LayerCommands internal constructor(
                 "edge" to edge.jsonValue,
                 "to" to to?.jsonValue,
                 "layers" to layers?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -4977,6 +5052,7 @@ public class LayerCommands internal constructor(
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param layers The key `layers`: layers?
          * @param on The key `on`: on?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -4984,6 +5060,7 @@ public class LayerCommands internal constructor(
             vararg namedOnly: NamedArguments,
             layers: JSONValue? = null,
             on: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -4991,6 +5068,7 @@ public class LayerCommands internal constructor(
                 extra,
                 "layers" to layers?.jsonValue,
                 "on" to on?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -5223,6 +5301,7 @@ public class LayerCommands internal constructor(
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param layers The key `layers`: layers?
          * @param value The key `value`: value?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -5230,6 +5309,7 @@ public class LayerCommands internal constructor(
             vararg namedOnly: NamedArguments,
             layers: JSONValue? = null,
             value: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -5237,6 +5317,7 @@ public class LayerCommands internal constructor(
                 extra,
                 "layers" to layers?.jsonValue,
                 "value" to value?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -5247,18 +5328,24 @@ public class LayerCommands internal constructor(
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param layers The key `layers`: layers?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
+         * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
         public fun moveEarlierStep(
             vararg namedOnly: NamedArguments,
             layers: JSONValue? = null,
+            comp: ItemReference? = null,
+            merge: String? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
                 "layer.moveEarlier",
                 extra,
                 "layers" to layers?.jsonValue,
+                "comp" to comp?.jsonValue,
+                "merge" to merge?.jsonValue,
             )
 
         /**
@@ -5269,18 +5356,24 @@ public class LayerCommands internal constructor(
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param layers The key `layers`: layers?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
+         * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
         public fun moveEarlier10Step(
             vararg namedOnly: NamedArguments,
             layers: JSONValue? = null,
+            comp: ItemReference? = null,
+            merge: String? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
                 "layer.moveEarlier10",
                 extra,
                 "layers" to layers?.jsonValue,
+                "comp" to comp?.jsonValue,
+                "merge" to merge?.jsonValue,
             )
 
         /**
@@ -5313,18 +5406,24 @@ public class LayerCommands internal constructor(
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param layers The key `layers`: layers?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
+         * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
         public fun moveLaterStep(
             vararg namedOnly: NamedArguments,
             layers: JSONValue? = null,
+            comp: ItemReference? = null,
+            merge: String? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
                 "layer.moveLater",
                 extra,
                 "layers" to layers?.jsonValue,
+                "comp" to comp?.jsonValue,
+                "merge" to merge?.jsonValue,
             )
 
         /**
@@ -5335,18 +5434,24 @@ public class LayerCommands internal constructor(
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param layers The key `layers`: layers?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
+         * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
         public fun moveLater10Step(
             vararg namedOnly: NamedArguments,
             layers: JSONValue? = null,
+            comp: ItemReference? = null,
+            merge: String? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
                 "layer.moveLater10",
                 extra,
                 "layers" to layers?.jsonValue,
+                "comp" to comp?.jsonValue,
+                "merge" to merge?.jsonValue,
             )
 
         /**
@@ -6117,6 +6222,7 @@ public class LayerCommands internal constructor(
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param point The key `point`: point: topLeft|top|topRight|left|center|right|bottomLeft|bottom|bottomRight
          * @param layers The key `layers`: layers?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -6124,6 +6230,7 @@ public class LayerCommands internal constructor(
             vararg namedOnly: NamedArguments,
             point: QuickSetAnchorPoint,
             layers: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -6131,6 +6238,7 @@ public class LayerCommands internal constructor(
                 extra,
                 "point" to point.jsonValue,
                 "layers" to layers?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -6277,18 +6385,21 @@ public class LayerCommands internal constructor(
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param layers The key `layers`: layers?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
         public fun revealSourceStep(
             vararg namedOnly: NamedArguments,
             layers: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
                 "layer.revealSource",
                 extra,
                 "layers" to layers?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -6580,6 +6691,7 @@ public class LayerCommands internal constructor(
          * @param value The key `value`: value?
          * @param merge The key `merge`: merge?
          * @param others The key `others`: others? (the named layers alone: the other layers get the opposite state, or come back)
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -6590,6 +6702,7 @@ public class LayerCommands internal constructor(
             value: JSONValue? = null,
             merge: JSONValue? = null,
             others: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -6600,6 +6713,7 @@ public class LayerCommands internal constructor(
                 "value" to value?.jsonValue,
                 "merge" to merge?.jsonValue,
                 "others" to others?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -6933,6 +7047,7 @@ public class LayerCommands internal constructor(
          * @param pixelAspect The key `pixelAspect`: pixelAspect?
          * @param affectAll The key `affectAll`: affectAll?: bool (default true; false gives this layer its own copy of a solid other layers
          *  use)
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -6945,6 +7060,7 @@ public class LayerCommands internal constructor(
             height: JSONValue? = null,
             pixelAspect: JSONValue? = null,
             affectAll: Boolean? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -6957,6 +7073,7 @@ public class LayerCommands internal constructor(
                 "height" to height?.jsonValue,
                 "pixelAspect" to pixelAspect?.jsonValue,
                 "affectAll" to affectAll?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -7064,18 +7181,21 @@ public class LayerCommands internal constructor(
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param layers The key `layers`: layers?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
         public fun stretchInToTimeStep(
             vararg namedOnly: NamedArguments,
             layers: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
                 "layer.stretchInToTime",
                 extra,
                 "layers" to layers?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -7086,18 +7206,21 @@ public class LayerCommands internal constructor(
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param layers The key `layers`: layers?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
         public fun stretchOutToTimeStep(
             vararg namedOnly: NamedArguments,
             layers: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
                 "layer.stretchOutToTime",
                 extra,
                 "layers" to layers?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -7108,18 +7231,21 @@ public class LayerCommands internal constructor(
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param layers The key `layers`: layers?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
         public fun timeReverseStep(
             vararg namedOnly: NamedArguments,
             layers: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
                 "layer.timeReverse",
                 extra,
                 "layers" to layers?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -7174,6 +7300,7 @@ public class LayerCommands internal constructor(
          * @param inDelta The key `inDelta`: inDelta?
          * @param outDelta The key `outDelta`: outDelta? (seconds, per layer)
          * @param merge The key `merge`: merge?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -7188,6 +7315,7 @@ public class LayerCommands internal constructor(
             inDelta: JSONValue? = null,
             outDelta: JSONValue? = null,
             merge: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -7202,6 +7330,7 @@ public class LayerCommands internal constructor(
                 "inDelta" to inDelta?.jsonValue,
                 "outDelta" to outDelta?.jsonValue,
                 "merge" to merge?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -7241,6 +7370,7 @@ public class LayerCommands internal constructor(
          * @param op The key `op`: op: reset|center|fit|fitWidth|fitHeight|flipH|flipV|offsetPosition
          * @param delta The key `delta`: delta? [x,y,z] (offsetPosition translates Position and every key in parent space)
          * @param merge The key `merge`: merge?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -7251,6 +7381,7 @@ public class LayerCommands internal constructor(
             op: TransformOp,
             delta: Vec3? = null,
             merge: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -7261,6 +7392,7 @@ public class LayerCommands internal constructor(
                 "op" to op.jsonValue,
                 "delta" to delta?.jsonValue,
                 "merge" to merge?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**

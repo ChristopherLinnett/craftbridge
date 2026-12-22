@@ -164,12 +164,14 @@ extension EffectsEngine.CompCommands {
     /// - Parameters:
     ///   - time: The key `time`: time?
     ///   - comment: The key `comment`: comment?
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func addMarker(
         time: JSONValue? = nil,
         comment: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -177,6 +179,7 @@ extension EffectsEngine.CompCommands {
             [
                 "time": time?.jsonValue,
                 "comment": comment?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -189,11 +192,13 @@ extension EffectsEngine.CompCommands {
     /// - Parameters:
     ///   - time: The key `time`: time?
     ///   - comment: The key `comment`: comment?
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func addMarkerStep(
         time: JSONValue? = nil,
         comment: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -201,6 +206,7 @@ extension EffectsEngine.CompCommands {
             [
                 "time": time?.jsonValue,
                 "comment": comment?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -310,17 +316,20 @@ extension EffectsEngine.CompCommands {
     ///
     /// - Parameters:
     ///   - layers: The key `layers`: layers?
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func cropToLayerBounds(
         layers: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.cropToLayerBounds",
             [
-                "layers": layers?.jsonValue
+                "layers": layers?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -332,16 +341,19 @@ extension EffectsEngine.CompCommands {
     ///
     /// - Parameters:
     ///   - layers: The key `layers`: layers?
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func cropToLayerBoundsStep(
         layers: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.cropToLayerBounds",
             [
-                "layers": layers?.jsonValue
+                "layers": layers?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -904,17 +916,20 @@ extension EffectsEngine.CompCommands {
     ///
     /// - Parameters:
     ///   - op: The key `op`: op: intro|outro|workArea
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func responsiveTime(
         op: ResponsiveTimeOp,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.responsiveTime",
             [
-                "op": op.jsonValue
+                "op": op.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -926,16 +941,19 @@ extension EffectsEngine.CompCommands {
     ///
     /// - Parameters:
     ///   - op: The key `op`: op: intro|outro|workArea
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func responsiveTimeStep(
         op: ResponsiveTimeOp,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.responsiveTime",
             [
-                "op": op.jsonValue
+                "op": op.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -1305,15 +1323,20 @@ extension EffectsEngine.CompCommands {
     ///
     /// The engine describes its parameters as: {}
     ///
-    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Parameters:
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func setPosterTime(
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "comp.setPosterTime",
-            [:],
+            [
+                "comp": comp?.jsonValue
+            ],
             extra: extra
         )
     }
@@ -1322,14 +1345,19 @@ extension EffectsEngine.CompCommands {
     ///
     /// The engine describes its parameters as: {}
     ///
-    /// - Parameter extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Parameters:
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setPosterTimeStep(
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "comp.setPosterTime",
-            [:],
+            [
+                "comp": comp?.jsonValue
+            ],
             extra: extra
         )
     }
@@ -1341,12 +1369,14 @@ extension EffectsEngine.CompCommands {
     /// - Parameters:
     ///   - switchValue: The key `switch`: switch: hideShy|motionBlur|frameBlending|draft3d
     ///   - value: The key `value`: value?
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func setSwitch(
         `switch` switchValue: SetSwitchSwitch,
         value: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -1354,6 +1384,7 @@ extension EffectsEngine.CompCommands {
             [
                 "switch": switchValue.jsonValue,
                 "value": value?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -1366,11 +1397,13 @@ extension EffectsEngine.CompCommands {
     /// - Parameters:
     ///   - switchValue: The key `switch`: switch: hideShy|motionBlur|frameBlending|draft3d
     ///   - value: The key `value`: value?
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setSwitchStep(
         `switch` switchValue: SetSwitchSwitch,
         value: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -1378,6 +1411,7 @@ extension EffectsEngine.CompCommands {
             [
                 "switch": switchValue.jsonValue,
                 "value": value?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )

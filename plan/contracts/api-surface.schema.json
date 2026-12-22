@@ -20,6 +20,7 @@
           "refusedUnderConfinement": { "type": "boolean" },
           "withheldByPlugin": { "type": "boolean" },
           "refusedInBatch": { "type": "boolean" },
+          "ignoresComp": { "type": "boolean" },
           "keys": {
             "type": "array",
             "items": {
