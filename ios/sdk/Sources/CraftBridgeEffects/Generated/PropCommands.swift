@@ -59,6 +59,7 @@ extension EffectsEngine.PropCommands {
     ///   - time: The key `time`: time? (layer s by default)
     ///   - timeBase: The key `timeBase`: timeBase?: layer|comp
     ///   - value: The key `value`: value?
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
@@ -69,6 +70,7 @@ extension EffectsEngine.PropCommands {
         time: JSONValue? = nil,
         timeBase: AddKeyTimeBase? = nil,
         value: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -80,6 +82,7 @@ extension EffectsEngine.PropCommands {
                 "time": time?.jsonValue,
                 "timeBase": timeBase?.jsonValue,
                 "value": value?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -96,6 +99,7 @@ extension EffectsEngine.PropCommands {
     ///   - time: The key `time`: time? (layer s by default)
     ///   - timeBase: The key `timeBase`: timeBase?: layer|comp
     ///   - value: The key `value`: value?
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func addKeyStep(
@@ -105,6 +109,7 @@ extension EffectsEngine.PropCommands {
         time: JSONValue? = nil,
         timeBase: AddKeyTimeBase? = nil,
         value: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -116,6 +121,7 @@ extension EffectsEngine.PropCommands {
                 "time": time?.jsonValue,
                 "timeBase": timeBase?.jsonValue,
                 "value": value?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -129,6 +135,7 @@ extension EffectsEngine.PropCommands {
     ///   - layer: The key `layer`: layer?
     ///   - path: The key `path`: path|prop
     ///   - prop: The key `prop`: path|prop
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
@@ -136,6 +143,7 @@ extension EffectsEngine.PropCommands {
         layer: JSONValue? = nil,
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -144,6 +152,7 @@ extension EffectsEngine.PropCommands {
                 "layer": layer?.jsonValue,
                 "path": path?.jsonValue,
                 "prop": prop?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -157,12 +166,14 @@ extension EffectsEngine.PropCommands {
     ///   - layer: The key `layer`: layer?
     ///   - path: The key `path`: path|prop
     ///   - prop: The key `prop`: path|prop
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func convertExpressionToKeyframesStep(
         layer: JSONValue? = nil,
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -171,6 +182,7 @@ extension EffectsEngine.PropCommands {
                 "layer": layer?.jsonValue,
                 "path": path?.jsonValue,
                 "prop": prop?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -350,6 +362,7 @@ extension EffectsEngine.PropCommands {
     ///   - path: The key `path`: path|prop
     ///   - prop: The key `prop`: path|prop
     ///   - time: The key `time`: time? (comp s)
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
@@ -358,6 +371,7 @@ extension EffectsEngine.PropCommands {
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         time: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -367,6 +381,7 @@ extension EffectsEngine.PropCommands {
                 "path": path?.jsonValue,
                 "prop": prop?.jsonValue,
                 "time": time?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -381,6 +396,7 @@ extension EffectsEngine.PropCommands {
     ///   - path: The key `path`: path|prop
     ///   - prop: The key `prop`: path|prop
     ///   - time: The key `time`: time? (comp s)
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func getStep(
@@ -388,6 +404,7 @@ extension EffectsEngine.PropCommands {
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         time: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -397,6 +414,7 @@ extension EffectsEngine.PropCommands {
                 "path": path?.jsonValue,
                 "prop": prop?.jsonValue,
                 "time": time?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -655,6 +673,7 @@ extension EffectsEngine.PropCommands {
     ///   - path: The key `path`: path|prop
     ///   - prop: The key `prop`: path|prop
     ///   - defaultValue: The key `default`: default?
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
@@ -663,6 +682,7 @@ extension EffectsEngine.PropCommands {
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         `default` defaultValue: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -672,6 +692,7 @@ extension EffectsEngine.PropCommands {
                 "path": path?.jsonValue,
                 "prop": prop?.jsonValue,
                 "default": defaultValue?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -686,6 +707,7 @@ extension EffectsEngine.PropCommands {
     ///   - path: The key `path`: path|prop
     ///   - prop: The key `prop`: path|prop
     ///   - defaultValue: The key `default`: default?
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func resetStep(
@@ -693,6 +715,7 @@ extension EffectsEngine.PropCommands {
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         `default` defaultValue: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -702,6 +725,7 @@ extension EffectsEngine.PropCommands {
                 "path": path?.jsonValue,
                 "prop": prop?.jsonValue,
                 "default": defaultValue?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -781,12 +805,14 @@ extension EffectsEngine.PropCommands {
     /// - Parameters:
     ///   - layer: The key `layer`: layer?
     ///   - value: The key `value`: value?
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func separateDimensions(
         layer: JSONValue? = nil,
         value: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -794,6 +820,7 @@ extension EffectsEngine.PropCommands {
             [
                 "layer": layer?.jsonValue,
                 "value": value?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -806,11 +833,13 @@ extension EffectsEngine.PropCommands {
     /// - Parameters:
     ///   - layer: The key `layer`: layer?
     ///   - value: The key `value`: value?
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func separateDimensionsStep(
         layer: JSONValue? = nil,
         value: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -818,6 +847,7 @@ extension EffectsEngine.PropCommands {
             [
                 "layer": layer?.jsonValue,
                 "value": value?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -954,6 +984,8 @@ extension EffectsEngine.PropCommands {
     ///   - prop: The key `prop`: path|prop?
     ///   - expression: The key `expression`: expression?
     ///   - enabled: The key `enabled`: enabled?
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
+    ///   - merge: The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
@@ -963,6 +995,8 @@ extension EffectsEngine.PropCommands {
         prop: JSONValue? = nil,
         expression: JSONValue? = nil,
         enabled: JSONValue? = nil,
+        comp: ItemReference? = nil,
+        merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -973,6 +1007,8 @@ extension EffectsEngine.PropCommands {
                 "prop": prop?.jsonValue,
                 "expression": expression?.jsonValue,
                 "enabled": enabled?.jsonValue,
+                "comp": comp?.jsonValue,
+                "merge": merge?.jsonValue,
             ],
             extra: extra
         )
@@ -988,6 +1024,8 @@ extension EffectsEngine.PropCommands {
     ///   - prop: The key `prop`: path|prop?
     ///   - expression: The key `expression`: expression?
     ///   - enabled: The key `enabled`: enabled?
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
+    ///   - merge: The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setExpressionStep(
@@ -996,6 +1034,8 @@ extension EffectsEngine.PropCommands {
         prop: JSONValue? = nil,
         expression: JSONValue? = nil,
         enabled: JSONValue? = nil,
+        comp: ItemReference? = nil,
+        merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -1006,6 +1046,8 @@ extension EffectsEngine.PropCommands {
                 "prop": prop?.jsonValue,
                 "expression": expression?.jsonValue,
                 "enabled": enabled?.jsonValue,
+                "comp": comp?.jsonValue,
+                "merge": merge?.jsonValue,
             ],
             extra: extra
         )
@@ -1077,6 +1119,7 @@ extension EffectsEngine.PropCommands {
     ///   - value: The key `value`: value?
     ///   - merge: The key `merge`: merge?
     ///   - selected: The key `selected`: selected?
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
@@ -1087,6 +1130,7 @@ extension EffectsEngine.PropCommands {
         value: JSONValue? = nil,
         merge: JSONValue? = nil,
         selected: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -1098,6 +1142,7 @@ extension EffectsEngine.PropCommands {
                 "value": value?.jsonValue,
                 "merge": merge?.jsonValue,
                 "selected": selected?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -1114,6 +1159,7 @@ extension EffectsEngine.PropCommands {
     ///   - value: The key `value`: value?
     ///   - merge: The key `merge`: merge?
     ///   - selected: The key `selected`: selected?
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func toggleAnimationStep(
@@ -1123,6 +1169,7 @@ extension EffectsEngine.PropCommands {
         value: JSONValue? = nil,
         merge: JSONValue? = nil,
         selected: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -1134,6 +1181,7 @@ extension EffectsEngine.PropCommands {
                 "value": value?.jsonValue,
                 "merge": merge?.jsonValue,
                 "selected": selected?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -1148,6 +1196,7 @@ extension EffectsEngine.PropCommands {
     ///   - path: The key `path`: path|prop
     ///   - prop: The key `prop`: path|prop
     ///   - selected: The key `selected`: selected?
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
@@ -1156,6 +1205,7 @@ extension EffectsEngine.PropCommands {
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         selected: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -1165,6 +1215,7 @@ extension EffectsEngine.PropCommands {
                 "path": path?.jsonValue,
                 "prop": prop?.jsonValue,
                 "selected": selected?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -1179,6 +1230,7 @@ extension EffectsEngine.PropCommands {
     ///   - path: The key `path`: path|prop
     ///   - prop: The key `prop`: path|prop
     ///   - selected: The key `selected`: selected?
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func toggleKeyStep(
@@ -1186,6 +1238,7 @@ extension EffectsEngine.PropCommands {
         path: JSONValue? = nil,
         prop: JSONValue? = nil,
         selected: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -1195,6 +1248,7 @@ extension EffectsEngine.PropCommands {
                 "path": path?.jsonValue,
                 "prop": prop?.jsonValue,
                 "selected": selected?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )

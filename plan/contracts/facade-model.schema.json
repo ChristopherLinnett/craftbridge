@@ -4,7 +4,7 @@
   "type": "object",
   "required": ["schemaVersion", "app", "engineVersion", "pin", "engine", "extra", "extraDoc", "returnsDoc", "throwsDoc", "wordDoc", "fromWordDoc", "stepType", "stepDoc", "stepReturnsDoc", "runOnlyStepReturnsDoc", "sdkTypes", "referenceForms", "namespaces", "methods", "tools"],
   "properties": {
-    "schemaVersion": { "const": 4 },
+    "schemaVersion": { "const": 5 },
     "app": { "const": "effectcraft" },
     "engineVersion": { "type": "string" },
     "pin": { "type": "string", "pattern": "^[0-9a-f]{8,40}$" },
@@ -108,7 +108,7 @@
             "type": "array",
             "items": {
               "type": "object",
-              "required": ["id", "name", "step", "inBatch", "summary", "detail", "journal", "params"],
+              "required": ["id", "name", "step", "inBatch", "summary", "detail", "journal", "ignoresComp", "params"],
               "properties": {
                 "id": { "type": "string" },
                 "name": { "type": "string" },
@@ -117,6 +117,7 @@
                 "summary": { "type": "string" },
                 "detail": { "type": "string" },
                 "journal": { "type": "boolean" },
+                "ignoresComp": { "type": "boolean" },
                 "params": {
                   "type": "array",
                   "items": {

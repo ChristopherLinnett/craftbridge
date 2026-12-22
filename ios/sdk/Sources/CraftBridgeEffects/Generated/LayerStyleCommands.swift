@@ -85,17 +85,20 @@ extension EffectsEngine.LayerStyleCommands {
     ///
     /// - Parameters:
     ///   - layers: The key `layers`: layers?
+    ///   - merge: The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func bevelEmboss(
         layers: JSONValue? = nil,
+        merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.style.bevelEmboss",
             [
-                "layers": layers?.jsonValue
+                "layers": layers?.jsonValue,
+                "merge": merge?.jsonValue,
             ],
             extra: extra
         )
@@ -107,16 +110,19 @@ extension EffectsEngine.LayerStyleCommands {
     ///
     /// - Parameters:
     ///   - layers: The key `layers`: layers?
+    ///   - merge: The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func bevelEmbossStep(
         layers: JSONValue? = nil,
+        merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.style.bevelEmboss",
             [
-                "layers": layers?.jsonValue
+                "layers": layers?.jsonValue,
+                "merge": merge?.jsonValue,
             ],
             extra: extra
         )
@@ -128,17 +134,20 @@ extension EffectsEngine.LayerStyleCommands {
     ///
     /// - Parameters:
     ///   - layers: The key `layers`: layers?
+    ///   - merge: The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func colorOverlay(
         layers: JSONValue? = nil,
+        merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.style.colorOverlay",
             [
-                "layers": layers?.jsonValue
+                "layers": layers?.jsonValue,
+                "merge": merge?.jsonValue,
             ],
             extra: extra
         )
@@ -150,16 +159,19 @@ extension EffectsEngine.LayerStyleCommands {
     ///
     /// - Parameters:
     ///   - layers: The key `layers`: layers?
+    ///   - merge: The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func colorOverlayStep(
         layers: JSONValue? = nil,
+        merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.style.colorOverlay",
             [
-                "layers": layers?.jsonValue
+                "layers": layers?.jsonValue,
+                "merge": merge?.jsonValue,
             ],
             extra: extra
         )
@@ -214,17 +226,20 @@ extension EffectsEngine.LayerStyleCommands {
     ///
     /// - Parameters:
     ///   - layers: The key `layers`: layers?
+    ///   - merge: The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func dropShadow(
         layers: JSONValue? = nil,
+        merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.style.dropShadow",
             [
-                "layers": layers?.jsonValue
+                "layers": layers?.jsonValue,
+                "merge": merge?.jsonValue,
             ],
             extra: extra
         )
@@ -236,16 +251,19 @@ extension EffectsEngine.LayerStyleCommands {
     ///
     /// - Parameters:
     ///   - layers: The key `layers`: layers?
+    ///   - merge: The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func dropShadowStep(
         layers: JSONValue? = nil,
+        merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.style.dropShadow",
             [
-                "layers": layers?.jsonValue
+                "layers": layers?.jsonValue,
+                "merge": merge?.jsonValue,
             ],
             extra: extra
         )
@@ -318,17 +336,20 @@ extension EffectsEngine.LayerStyleCommands {
     ///
     /// - Parameters:
     ///   - layers: The key `layers`: layers?
+    ///   - merge: The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func gradientOverlay(
         layers: JSONValue? = nil,
+        merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.style.gradientOverlay",
             [
-                "layers": layers?.jsonValue
+                "layers": layers?.jsonValue,
+                "merge": merge?.jsonValue,
             ],
             extra: extra
         )
@@ -340,16 +361,19 @@ extension EffectsEngine.LayerStyleCommands {
     ///
     /// - Parameters:
     ///   - layers: The key `layers`: layers?
+    ///   - merge: The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func gradientOverlayStep(
         layers: JSONValue? = nil,
+        merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.style.gradientOverlay",
             [
-                "layers": layers?.jsonValue
+                "layers": layers?.jsonValue,
+                "merge": merge?.jsonValue,
             ],
             extra: extra
         )
@@ -361,17 +385,20 @@ extension EffectsEngine.LayerStyleCommands {
     ///
     /// - Parameters:
     ///   - layers: The key `layers`: layers?
+    ///   - merge: The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func innerGlow(
         layers: JSONValue? = nil,
+        merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.style.innerGlow",
             [
-                "layers": layers?.jsonValue
+                "layers": layers?.jsonValue,
+                "merge": merge?.jsonValue,
             ],
             extra: extra
         )
@@ -383,16 +410,19 @@ extension EffectsEngine.LayerStyleCommands {
     ///
     /// - Parameters:
     ///   - layers: The key `layers`: layers?
+    ///   - merge: The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func innerGlowStep(
         layers: JSONValue? = nil,
+        merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.style.innerGlow",
             [
-                "layers": layers?.jsonValue
+                "layers": layers?.jsonValue,
+                "merge": merge?.jsonValue,
             ],
             extra: extra
         )
@@ -404,17 +434,20 @@ extension EffectsEngine.LayerStyleCommands {
     ///
     /// - Parameters:
     ///   - layers: The key `layers`: layers?
+    ///   - merge: The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func innerShadow(
         layers: JSONValue? = nil,
+        merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.style.innerShadow",
             [
-                "layers": layers?.jsonValue
+                "layers": layers?.jsonValue,
+                "merge": merge?.jsonValue,
             ],
             extra: extra
         )
@@ -426,16 +459,19 @@ extension EffectsEngine.LayerStyleCommands {
     ///
     /// - Parameters:
     ///   - layers: The key `layers`: layers?
+    ///   - merge: The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func innerShadowStep(
         layers: JSONValue? = nil,
+        merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.style.innerShadow",
             [
-                "layers": layers?.jsonValue
+                "layers": layers?.jsonValue,
+                "merge": merge?.jsonValue,
             ],
             extra: extra
         )
@@ -539,17 +575,20 @@ extension EffectsEngine.LayerStyleCommands {
     ///
     /// - Parameters:
     ///   - layers: The key `layers`: layers?
+    ///   - merge: The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func outerGlow(
         layers: JSONValue? = nil,
+        merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.style.outerGlow",
             [
-                "layers": layers?.jsonValue
+                "layers": layers?.jsonValue,
+                "merge": merge?.jsonValue,
             ],
             extra: extra
         )
@@ -561,16 +600,19 @@ extension EffectsEngine.LayerStyleCommands {
     ///
     /// - Parameters:
     ///   - layers: The key `layers`: layers?
+    ///   - merge: The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func outerGlowStep(
         layers: JSONValue? = nil,
+        merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.style.outerGlow",
             [
-                "layers": layers?.jsonValue
+                "layers": layers?.jsonValue,
+                "merge": merge?.jsonValue,
             ],
             extra: extra
         )
@@ -674,17 +716,20 @@ extension EffectsEngine.LayerStyleCommands {
     ///
     /// - Parameters:
     ///   - layers: The key `layers`: layers?
+    ///   - merge: The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func satin(
         layers: JSONValue? = nil,
+        merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.style.satin",
             [
-                "layers": layers?.jsonValue
+                "layers": layers?.jsonValue,
+                "merge": merge?.jsonValue,
             ],
             extra: extra
         )
@@ -696,16 +741,19 @@ extension EffectsEngine.LayerStyleCommands {
     ///
     /// - Parameters:
     ///   - layers: The key `layers`: layers?
+    ///   - merge: The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func satinStep(
         layers: JSONValue? = nil,
+        merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.style.satin",
             [
-                "layers": layers?.jsonValue
+                "layers": layers?.jsonValue,
+                "merge": merge?.jsonValue,
             ],
             extra: extra
         )
@@ -717,17 +765,20 @@ extension EffectsEngine.LayerStyleCommands {
     ///
     /// - Parameters:
     ///   - layers: The key `layers`: layers?
+    ///   - merge: The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func showAll(
         layers: JSONValue? = nil,
+        merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.style.showAll",
             [
-                "layers": layers?.jsonValue
+                "layers": layers?.jsonValue,
+                "merge": merge?.jsonValue,
             ],
             extra: extra
         )
@@ -739,16 +790,19 @@ extension EffectsEngine.LayerStyleCommands {
     ///
     /// - Parameters:
     ///   - layers: The key `layers`: layers?
+    ///   - merge: The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func showAllStep(
         layers: JSONValue? = nil,
+        merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.style.showAll",
             [
-                "layers": layers?.jsonValue
+                "layers": layers?.jsonValue,
+                "merge": merge?.jsonValue,
             ],
             extra: extra
         )
@@ -760,17 +814,20 @@ extension EffectsEngine.LayerStyleCommands {
     ///
     /// - Parameters:
     ///   - layers: The key `layers`: layers?
+    ///   - merge: The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func stroke(
         layers: JSONValue? = nil,
+        merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.style.stroke",
             [
-                "layers": layers?.jsonValue
+                "layers": layers?.jsonValue,
+                "merge": merge?.jsonValue,
             ],
             extra: extra
         )
@@ -782,16 +839,19 @@ extension EffectsEngine.LayerStyleCommands {
     ///
     /// - Parameters:
     ///   - layers: The key `layers`: layers?
+    ///   - merge: The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func strokeStep(
         layers: JSONValue? = nil,
+        merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.style.stroke",
             [
-                "layers": layers?.jsonValue
+                "layers": layers?.jsonValue,
+                "merge": merge?.jsonValue,
             ],
             extra: extra
         )

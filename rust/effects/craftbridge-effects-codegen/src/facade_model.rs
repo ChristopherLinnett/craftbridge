@@ -7,8 +7,9 @@
 //! [`crate::facade::plan`] decides at the pinned revision — every namespace and the names it gives, every
 //! method and parameter with its type, enum and words, and every sentence the facades write — with what
 //! [`crate::facade`] fixes for every facade alike, the type the SDK defines for a key and the member a
-//! namespace's type keeps its engine by, plus what the surface marks each command: `journal`, and whether
-//! the engine's batch takes its step (`inBatch`). What the
+//! namespace's type keeps its engine by, plus what the surface marks each command: `journal`, whether
+//! the engine's batch takes its step (`inBatch`), and whether it acts in the active composition whatever
+//! `comp` names (`ignoresComp`). What the
 //! Swift and Kotlin emitters are given and what this file holds are one decision of
 //! [`crate::facade::plan`], so they cannot disagree; a test weighs the file against that same plan and
 //! against what the emitters write.
@@ -42,7 +43,7 @@ pub(crate) const FILE: &str = "facade-model.json";
 /// The shape the file is written in, which the schema fixes. A change a reader of the file would read
 /// otherwise — a key added, renamed or dropped, or one coming to mean something else — raises it, here
 /// and in the schema, so a reader built for an earlier shape refuses the file by this number.
-pub(crate) const SCHEMA_VERSION: u32 = 4;
+pub(crate) const SCHEMA_VERSION: u32 = 5;
 
 /// Whether `surface` is of the pin the reference forms were read at ([`REFERENCE_FORMS_PIN`]), refused naming
 /// both when it is not: the model would otherwise say how an engine reads a reference that the engine it names
@@ -186,6 +187,10 @@ struct ModelMethod {
     summary: String,
     detail: String,
     journal: bool,
+    /// Whether the command acts in the active composition whatever `comp` names, as the surface's mark of
+    /// the same name words it.
+    #[serde(rename = "ignoresComp")]
+    ignores_comp: bool,
     params: Vec<ModelParam>,
 }
 
@@ -308,6 +313,7 @@ impl ModelMethod {
             summary: method.summary.clone(),
             detail: method.detail.clone(),
             journal: method.journal,
+            ignores_comp: method.ignores_comp,
             params: method.params.iter().map(ModelParam::of).collect(),
         }
     }
@@ -349,6 +355,7 @@ impl ModelCase {
 mod tests {
     use super::*;
     use crate::model::{Command, Key, Method, Tool};
+    use crate::probe::{Probe, Verdict};
     use serde_json::{Value, json};
     use std::collections::BTreeSet;
 
@@ -425,7 +432,7 @@ mod tests {
         (&["referenceForms", "0", "writings", "0"], &["shape", "text"], &[]),
         (&["referenceForms", "0", "readings", "0"], &["item", "reads"], &["otherwise", "shadowedBy"]),
         (&["namespaces", "0"], &["path", "typeName", "name", "doc", "methods", "enums"], &["parent"]),
-        (&["namespaces", "0", "methods", "0"], &["id", "name", "step", "inBatch", "summary", "detail", "journal", "params"], &[]),
+        (&["namespaces", "0", "methods", "0"], &["id", "name", "step", "inBatch", "summary", "detail", "journal", "ignoresComp", "params"], &[]),
         (&["namespaces", "0", "methods", "0", "params", "0"], &["key", "name", "required", "type", "doc"], &["enumName"]),
         (&["namespaces", "0", "enums", "0"], &["name", "command", "key", "doc", "cases"], &["aliases"]),
         (&["namespaces", "0", "enums", "0", "aliases", "0"], &["name", "of"], &[]),
@@ -451,7 +458,7 @@ mod tests {
     /// version such a change raises.
     #[test]
     fn the_file_holds_exactly_the_shape_its_schema_version_names() {
-        assert_eq!(SCHEMA_VERSION, 4, "SHAPE is the shape of version 4: a change of shape raises the version, here and in the schema");
+        assert_eq!(SCHEMA_VERSION, 5, "SHAPE is the shape of version 5: a change of shape raises the version, here and in the schema");
         let surface = fixture();
         let value: Value = serde_json::from_str(&render(&surface, &crate::facade::plan(&surface.commands).unwrap()).unwrap()).unwrap();
         for (path, required, optional) in SHAPE {
@@ -611,10 +618,10 @@ mod tests {
     /// without it.
     #[test]
     fn what_the_schema_requires_is_required_and_what_it_leaves_optional_defaults() {
-        let minimal = r#"{"schemaVersion":4,"app":"effectcraft","engineVersion":"1","pin":"0123abcd","engine":"engine","extra":"extra","extraDoc":"d","returnsDoc":"d","throwsDoc":"d","wordDoc":"d","fromWordDoc":"d","stepType":"S","stepDoc":"d","stepReturnsDoc":"d","runOnlyStepReturnsDoc":"d","sdkTypes":{},
+        let minimal = r#"{"schemaVersion":5,"app":"effectcraft","engineVersion":"1","pin":"0123abcd","engine":"engine","extra":"extra","extraDoc":"d","returnsDoc":"d","throwsDoc":"d","wordDoc":"d","fromWordDoc":"d","stepType":"S","stepDoc":"d","stepReturnsDoc":"d","runOnlyStepReturnsDoc":"d","sdkTypes":{},
 "methods":[{"name":"props","progress":false,"changesDocument":false,"keys":[{"name":"layer","required":false,"type":"ref"}]}],"tools":[{"name":"get_state","changesDocument":false}],
 "referenceForms":[{"form":"number","doc":"d","writings":[{"shape":"number","text":"t"}],"readings":[{"item":"layer","reads":"id"}]}],
-"namespaces":[{"path":"layer","typeName":"LayerCommands","name":"layer","doc":"d","methods":[{"id":"l.n","name":"newText","step":"newTextStep","inBatch":true,"summary":"s","detail":"d","journal":true,
+"namespaces":[{"path":"layer","typeName":"LayerCommands","name":"layer","doc":"d","methods":[{"id":"l.n","name":"newText","step":"newTextStep","inBatch":true,"summary":"s","detail":"d","journal":true,"ignoresComp":false,
 "params":[{"key":"k","name":"k","required":false,"type":"bool","doc":""}]}],
 "enums":[{"name":"E","command":"l.n","key":"k","doc":"d","cases":[{"name":"on","value":"on","doc":""}],"aliases":[{"name":"yes","of":"on"}]}]}]}"#;
         let read: FacadeModel = serde_json::from_str(minimal).unwrap();
@@ -698,7 +705,7 @@ mod tests {
     /// every method once in each emitter's text, so none is missing from either side of the comparison.
     #[test]
     fn the_model_is_the_one_plan_the_emitters_are_given() {
-        let commands = crate::surface::commands().unwrap();
+        let commands = crate::surface::pinned().0.commands.clone();
         let namespaces = crate::facade::plan(&commands).unwrap();
         let surface = Surface::of(commands, vec![]);
         let model = read(&render(&surface, &namespaces).unwrap());
@@ -728,7 +735,8 @@ mod tests {
                         written_method.in_batch,
                         written_method.summary.as_str(),
                         written_method.detail.as_str(),
-                        written_method.journal
+                        written_method.journal,
+                        written_method.ignores_comp
                     ),
                     (
                         method.id.as_str(),
@@ -737,7 +745,8 @@ mod tests {
                         method.in_batch,
                         method.summary.as_str(),
                         method.detail.as_str(),
-                        method.journal
+                        method.journal,
+                        method.ignores_comp
                     ),
                     "method `{}`",
                     method.id
@@ -791,14 +800,15 @@ mod tests {
         );
     }
 
-    /// Each mark the model repeats from the surface — whether the engine journals the command, and whether
-    /// its batch takes the command's step — says what the surface says, for every method at the pin, and the
-    /// pin marks some methods each way, or the comparison weighs nothing.
+    /// Each mark the model repeats from the surface — whether the engine journals the command, whether its
+    /// batch takes the command's step, and whether it acts in the active composition whatever `comp` names —
+    /// says what the surface says, for every method at the pin, and the pin marks some methods each way, or
+    /// the comparison weighs nothing.
     #[test]
-    fn every_method_in_the_model_says_what_the_surface_says_about_journalling_and_the_batch() {
-        let surface = crate::surface::build(crate::surface::TEST_PIN).unwrap();
-        let model = read(&render(&surface, &crate::facade::plan(&surface.commands).unwrap()).unwrap());
-        let (mut journalled, mut in_batch, mut methods) = (0, 0, 0);
+    fn every_method_in_the_model_says_what_the_surface_marks_it() {
+        let surface = &crate::surface::pinned().0;
+        let model = model_of(surface);
+        let (mut journalled, mut in_batch, mut marked, mut methods) = (0, 0, 0, 0);
         for namespace in &model.namespaces {
             for method in &namespace.methods {
                 methods += 1;
@@ -809,8 +819,10 @@ mod tests {
                     .unwrap_or_else(|| panic!("`{}` is in the model but no command of the surface", method.id));
                 assert_eq!(method.journal, command.journal, "`{}` is journalled differently by the model and the surface", method.id);
                 assert_eq!(method.in_batch, !command.refused_in_batch, "the model and the surface differ on whether the batch takes `{}`", method.id);
+                assert_eq!(method.ignores_comp, command.ignores_comp, "the model and the surface differ on whether `{}` ignores `comp`", method.id);
                 journalled += usize::from(method.journal);
                 in_batch += usize::from(method.in_batch);
+                marked += usize::from(method.ignores_comp);
             }
         }
         assert!(
@@ -821,6 +833,7 @@ mod tests {
             in_batch > 0 && in_batch < methods,
             "the batch at the pin takes some steps and refuses some, or this test weighs nothing: {in_batch} of {methods}"
         );
+        assert!(marked > 0 && marked < methods, "the pin marks some methods and not others, or this test weighs nothing: {marked} of {methods}");
     }
 
     /// The model carries the methods and the marks the surface holds, so a caller generates its calls to
@@ -828,7 +841,7 @@ mod tests {
     /// marks, and every tool an app can call with its mark.
     #[test]
     fn the_model_carries_the_surfaces_methods_and_marks() {
-        let surface = crate::surface::build(crate::surface::TEST_PIN).unwrap();
+        let surface = crate::surface::pinned().0.clone();
         let model = read(&render(&surface, &crate::facade::plan(&surface.commands).unwrap()).unwrap());
         assert_eq!(model.methods.len(), 19);
         for (written, method) in model.methods.iter().zip(&surface.methods) {
@@ -852,7 +865,7 @@ mod tests {
     /// text states none carries none: a generator offers the words and passes an alias on as written.
     #[test]
     fn an_enum_carries_the_aliases_the_engines_text_states() {
-        let surface = crate::surface::build(crate::surface::TEST_PIN).unwrap();
+        let surface = crate::surface::pinned().0.clone();
         let model = read(&render(&surface, &crate::facade::plan(&surface.commands).unwrap()).unwrap());
         let enums: Vec<(&str, &str, &[Alias])> = model
             .namespaces
@@ -871,9 +884,9 @@ mod tests {
 
     #[test]
     fn the_same_surface_writes_the_same_bytes_twice() {
-        let surface = crate::surface::build(crate::surface::TEST_PIN).unwrap();
-        let once = render(&surface, &crate::facade::plan(&surface.commands).unwrap()).unwrap();
-        let twice = render(&surface, &crate::facade::plan(&surface.commands).unwrap()).unwrap();
+        let surface = &crate::surface::pinned().0;
+        let once = render(surface, &crate::facade::plan(&surface.commands).unwrap()).unwrap();
+        let twice = render(surface, &crate::facade::plan(&surface.commands).unwrap()).unwrap();
         assert_eq!(once, twice);
     }
 
@@ -918,5 +931,120 @@ mod tests {
         for each in mask.enums.iter().flat_map(|each| each.cases.iter()) {
             assert!(!each.name.is_empty() && !each.value.is_empty(), "every case has its name and the engine's value");
         }
+    }
+
+    /// A command the probe reads as acting in the active composition whatever `comp` names, at the pin.
+    const MARKED: &str = "keys.move";
+
+    /// The pin's surface and facade model twice: as this build plans them, and as `cargo xtask generate`
+    /// wrote them, each read by its own reader. A check of both models weighs each of the four.
+    fn both_models() -> [(Surface, FacadeModel); 2] {
+        let surface = crate::surface::pinned().0.clone();
+        let planned = model_of(&surface);
+        let generated = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("generated");
+        let text = |file: &str| std::fs::read_to_string(generated.join(file)).unwrap();
+        [(surface, planned), (Surface::parse(&text(crate::surface::FILE)).unwrap(), read(&text(FILE)))]
+    }
+
+    /// The command `id` of a surface and its method in a model.
+    fn command_and_method<'a>(surface: &'a Surface, model: &'a FacadeModel, id: &str) -> (&'a Command, &'a ModelMethod) {
+        let command = surface.commands.iter().find(|command| command.id == id).unwrap_or_else(|| panic!("no command `{id}`"));
+        let method = model.namespaces.iter().flat_map(|namespace| &namespace.methods).find(|method| method.id == id);
+        (command, method.unwrap_or_else(|| panic!("no method `{id}`")))
+    }
+
+    /// `layer.timing` and `prop.get` act in the composition `comp` names, which their `params` texts do not
+    /// name, so both models list `comp` for each as a reference.
+    #[test]
+    fn the_commands_that_act_in_the_composition_comp_names_list_it_as_a_reference_in_both_models() {
+        for (surface, model) in both_models() {
+            for id in ["layer.timing", "prop.get"] {
+                let (command, method) = command_and_method(&surface, &model, id);
+                let key = command.keys.iter().find(|key| key.name == "comp").map(|key| key.key_type.as_str());
+                let param = method.params.iter().find(|param| param.key == "comp").map(|param| param.key_type.as_str());
+                assert_eq!((key, param), (Some("ref"), Some("ref")), "`comp` of `{id}` in the surface and in the facade model");
+            }
+        }
+    }
+
+    #[test]
+    fn a_command_that_acts_in_the_active_composition_whatever_comp_names_is_marked_in_both_models() {
+        for (surface, model) in both_models() {
+            let (command, method) = command_and_method(&surface, &model, MARKED);
+            assert_eq!((command.ignores_comp, method.ignores_comp), (true, true), "`{MARKED}` in the surface and in the facade model");
+        }
+    }
+
+    /// `edit.splitLayer` selects its result in the active composition whichever composition `comp` names,
+    /// so the probe reads it undecided at the pin, and an undecided command keeps the keys its `params`
+    /// text names: what both models hold of it is what a build with every command undecided holds, no
+    /// `comp` among its keys and no mark. At a pin where the split selects the result in the composition it
+    /// acts in, the probe reads it named and `comp` joins its keys with no change here.
+    #[test]
+    fn a_command_undecided_at_the_pin_keeps_just_the_keys_its_text_names_in_both_models() {
+        const UNDECIDED: &str = "edit.splitLayer";
+        let (_, probe) = crate::surface::pinned();
+        let finding = probe.findings.iter().find(|finding| finding.id == UNDECIDED).unwrap();
+        assert!(matches!(finding.verdict, Verdict::Undecided(_)), "the probe reads `{UNDECIDED}` undecided, not {:?}", finding.verdict);
+        let undecided = crate::surface::build(crate::surface::TEST_PIN, &Probe::undecided(probe.findings.iter().map(|finding| finding.id.as_str()))).unwrap();
+        let text = undecided.commands.iter().find(|command| command.id == UNDECIDED).unwrap();
+        for (surface, model) in both_models() {
+            let (command, method) = command_and_method(&surface, &model, UNDECIDED);
+            assert_eq!(command, text, "`{UNDECIDED}` keeps the keys its `params` text names, with no `comp` and no mark");
+            assert!(
+                !method.ignores_comp && method.params.iter().all(|param| param.key != "comp"),
+                "`{UNDECIDED}`'s method holds no mark and no `comp` parameter"
+            );
+        }
+    }
+
+    /// `keys.select` refuses a `comp` naming a composition that is not the active one, so it neither accepts
+    /// the key and ignores it nor acts in the named composition: the probe leaves it undecided and it
+    /// carries no mark, in the surface or in the facade model. The engine's own refusal is what tells a
+    /// caller that names another composition to open it first.
+    #[test]
+    fn the_command_that_refuses_a_comp_naming_an_inactive_composition_carries_no_mark_in_both_models() {
+        const REFUSES_COMP: &str = "keys.select";
+        for (surface, model) in both_models() {
+            let (command, method) = command_and_method(&surface, &model, REFUSES_COMP);
+            assert!(!command.ignores_comp && !method.ignores_comp, "`{REFUSES_COMP}` carries no mark in the surface nor in the facade model");
+        }
+    }
+
+    /// What `list`, one command's keys or one method's parameters, and `mark`, its `ignoresComp`, hold
+    /// beyond `kept`, the keys of the same command built with no verdict, each taken out of it: the names
+    /// of the keys past those, and the mark's name when it is set.
+    fn taken<T>(list: &mut Vec<T>, kept: usize, mark: &mut bool, name: fn(T) -> String) -> Vec<String> {
+        let mut added: Vec<String> = list.split_off(kept.min(list.len())).into_iter().map(name).collect();
+        added.extend(std::mem::take(mark).then(|| "ignoresComp".to_string()));
+        added
+    }
+
+    /// The probe's verdicts only add to both models. The pin's surface and model are built with them and
+    /// with every command undecided, which lists the keys each `params` text names and marks nothing, as
+    /// both models did before they took the verdicts; with the first's added keys and marks taken out, the
+    /// two are equal, so every key, parameter and field the second holds stands in the first unchanged and
+    /// in its place, the text's `merge` keys among them. What was taken out is `comp` and `merge` keys after
+    /// the text's and `ignoresComp` marks set, each somewhere at the pin, or this test weighs nothing.
+    #[test]
+    fn the_probes_verdicts_only_add_keys_and_marks_to_both_models() {
+        let (surface, probe) = crate::surface::pinned();
+        let undecided = crate::surface::build(crate::surface::TEST_PIN, &Probe::undecided(probe.findings.iter().map(|finding| finding.id.as_str()))).unwrap();
+        assert!(undecided.commands.iter().any(|command| command.keys.iter().any(|key| key.name == "merge")), "no `params` text names `merge`");
+        let every = BTreeSet::from(["comp", "ignoresComp", "merge"].map(String::from));
+        let mut stripped = surface.clone();
+        let mut added = BTreeSet::new();
+        for (command, was) in stripped.commands.iter_mut().zip(&undecided.commands) {
+            added.extend(taken(&mut command.keys, was.keys.len(), &mut command.ignores_comp, |key| key.name));
+        }
+        assert_eq!((&stripped, &added), (&undecided, &every), "the surface holds what it held, and adds these");
+        let (mut stripped, undecided) = (model_of(surface), model_of(&undecided));
+        let mut added = BTreeSet::new();
+        for (namespace, was) in stripped.namespaces.iter_mut().zip(&undecided.namespaces) {
+            for (method, was) in namespace.methods.iter_mut().zip(&was.methods) {
+                added.extend(taken(&mut method.params, was.params.len(), &mut method.ignores_comp, |param| param.key));
+            }
+        }
+        assert_eq!((&stripped, &added), (&undecided, &every), "the facade model holds what it held, and adds these");
     }
 }

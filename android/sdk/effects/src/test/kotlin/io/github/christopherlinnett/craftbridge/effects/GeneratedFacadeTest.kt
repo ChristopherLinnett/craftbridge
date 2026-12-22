@@ -97,6 +97,30 @@ class GeneratedFacadeTest {
     }
 
     @Test
+    fun aKeyTheProbeFoundIsTypedAsTheEngineReadsItAndSentAfterTheParameterLinesOwn() {
+        val asked = Asked()
+        await {
+            fakeEngine(asked).layer.moveEarlier(
+                layers = JSONValue.Array(listOf("#1".jsonValue)),
+                comp = ItemReference.Name("Target"),
+                merge = "drag",
+            )
+        }
+        val expected =
+            exec(
+                "layer.moveEarlier",
+                JSONValue.Object(
+                    mapOf(
+                        "layers" to JSONValue.Array(listOf(JSONValue.Text("#1"))),
+                        "comp" to JSONValue.Text("Target"),
+                        "merge" to JSONValue.Text("drag"),
+                    ),
+                ),
+            )
+        assertEquals(expected, asked.all.first().second)
+    }
+
+    @Test
     fun aReservedWordIsAKeyAllTheSame() {
         val asked = Asked()
         await { fakeEngine(asked).footage.overlayEdit(`in` = 2.0) }

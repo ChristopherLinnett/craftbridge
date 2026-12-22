@@ -194,6 +194,7 @@ public class CompCommands internal constructor(
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param time The key `time`: time?
      * @param comment The key `comment`: comment?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -202,6 +203,7 @@ public class CompCommands internal constructor(
         vararg namedOnly: NamedArguments,
         time: JSONValue? = null,
         comment: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -209,6 +211,7 @@ public class CompCommands internal constructor(
             extra,
             "time" to time?.jsonValue,
             "comment" to comment?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -268,6 +271,7 @@ public class CompCommands internal constructor(
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layers The key `layers`: layers?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -275,12 +279,14 @@ public class CompCommands internal constructor(
     public suspend fun cropToLayerBounds(
         vararg namedOnly: NamedArguments,
         layers: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "comp.cropToLayerBounds",
             extra,
             "layers" to layers?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -579,6 +585,7 @@ public class CompCommands internal constructor(
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param op The key `op`: op: intro|outro|workArea
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -586,12 +593,14 @@ public class CompCommands internal constructor(
     public suspend fun responsiveTime(
         vararg namedOnly: NamedArguments,
         op: ResponsiveTimeOp,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "comp.responsiveTime",
             extra,
             "op" to op.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -788,17 +797,20 @@ public class CompCommands internal constructor(
      * The engine describes its parameters as: {}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
      */
     public suspend fun setPosterTime(
         vararg namedOnly: NamedArguments,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "comp.setPosterTime",
             extra,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -809,6 +821,7 @@ public class CompCommands internal constructor(
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param switch The key `switch`: switch: hideShy|motionBlur|frameBlending|draft3d
      * @param value The key `value`: value?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -817,6 +830,7 @@ public class CompCommands internal constructor(
         vararg namedOnly: NamedArguments,
         switch: SetSwitchSwitch,
         value: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -824,6 +838,7 @@ public class CompCommands internal constructor(
             extra,
             "switch" to switch.jsonValue,
             "value" to value?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -1010,6 +1025,7 @@ public class CompCommands internal constructor(
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param time The key `time`: time?
          * @param comment The key `comment`: comment?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -1017,6 +1033,7 @@ public class CompCommands internal constructor(
             vararg namedOnly: NamedArguments,
             time: JSONValue? = null,
             comment: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1024,6 +1041,7 @@ public class CompCommands internal constructor(
                 extra,
                 "time" to time?.jsonValue,
                 "comment" to comment?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -1084,18 +1102,21 @@ public class CompCommands internal constructor(
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param layers The key `layers`: layers?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
         public fun cropToLayerBoundsStep(
             vararg namedOnly: NamedArguments,
             layers: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
                 "comp.cropToLayerBounds",
                 extra,
                 "layers" to layers?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -1395,18 +1416,21 @@ public class CompCommands internal constructor(
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param op The key `op`: op: intro|outro|workArea
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
         public fun responsiveTimeStep(
             vararg namedOnly: NamedArguments,
             op: ResponsiveTimeOp,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
                 "comp.responsiveTime",
                 extra,
                 "op" to op.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -1602,16 +1626,19 @@ public class CompCommands internal constructor(
          * The engine describes its parameters as: {}
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
         public fun setPosterTimeStep(
             vararg namedOnly: NamedArguments,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
                 "comp.setPosterTime",
                 extra,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -1623,6 +1650,7 @@ public class CompCommands internal constructor(
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param switch The key `switch`: switch: hideShy|motionBlur|frameBlending|draft3d
          * @param value The key `value`: value?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -1630,6 +1658,7 @@ public class CompCommands internal constructor(
             vararg namedOnly: NamedArguments,
             switch: SetSwitchSwitch,
             value: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1637,6 +1666,7 @@ public class CompCommands internal constructor(
                 extra,
                 "switch" to switch.jsonValue,
                 "value" to value?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**

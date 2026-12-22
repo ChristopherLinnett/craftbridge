@@ -96,6 +96,7 @@ public class MaterialCommands internal constructor(
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layers The key `layers`: layers?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -103,12 +104,14 @@ public class MaterialCommands internal constructor(
     public suspend fun reset(
         vararg namedOnly: NamedArguments,
         layers: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "material.reset",
             extra,
             "layers" to layers?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -234,18 +237,21 @@ public class MaterialCommands internal constructor(
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param layers The key `layers`: layers?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
         public fun resetStep(
             vararg namedOnly: NamedArguments,
             layers: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
                 "material.reset",
                 extra,
                 "layers" to layers?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**

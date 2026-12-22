@@ -74,6 +74,7 @@ public class PropCommands internal constructor(
      * @param time The key `time`: time? (layer s by default)
      * @param timeBase The key `timeBase`: timeBase?: layer|comp
      * @param value The key `value`: value?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -86,6 +87,7 @@ public class PropCommands internal constructor(
         time: JSONValue? = null,
         timeBase: AddKeyTimeBase? = null,
         value: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -97,6 +99,7 @@ public class PropCommands internal constructor(
             "time" to time?.jsonValue,
             "timeBase" to timeBase?.jsonValue,
             "value" to value?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -108,6 +111,7 @@ public class PropCommands internal constructor(
      * @param layer The key `layer`: layer?
      * @param path The key `path`: path|prop
      * @param prop The key `prop`: path|prop
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -117,6 +121,7 @@ public class PropCommands internal constructor(
         layer: JSONValue? = null,
         path: JSONValue? = null,
         prop: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -125,6 +130,7 @@ public class PropCommands internal constructor(
             "layer" to layer?.jsonValue,
             "path" to path?.jsonValue,
             "prop" to prop?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -222,6 +228,7 @@ public class PropCommands internal constructor(
      * @param path The key `path`: path|prop
      * @param prop The key `prop`: path|prop
      * @param time The key `time`: time? (comp s)
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -232,6 +239,7 @@ public class PropCommands internal constructor(
         path: JSONValue? = null,
         prop: JSONValue? = null,
         time: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -241,6 +249,7 @@ public class PropCommands internal constructor(
             "path" to path?.jsonValue,
             "prop" to prop?.jsonValue,
             "time" to time?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -383,6 +392,7 @@ public class PropCommands internal constructor(
      * @param path The key `path`: path|prop
      * @param prop The key `prop`: path|prop
      * @param default The key `default`: default?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -393,6 +403,7 @@ public class PropCommands internal constructor(
         path: JSONValue? = null,
         prop: JSONValue? = null,
         default: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -402,6 +413,7 @@ public class PropCommands internal constructor(
             "path" to path?.jsonValue,
             "prop" to prop?.jsonValue,
             "default" to default?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -446,6 +458,7 @@ public class PropCommands internal constructor(
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layer The key `layer`: layer?
      * @param value The key `value`: value?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -454,6 +467,7 @@ public class PropCommands internal constructor(
         vararg namedOnly: NamedArguments,
         layer: JSONValue? = null,
         value: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -461,6 +475,7 @@ public class PropCommands internal constructor(
             extra,
             "layer" to layer?.jsonValue,
             "value" to value?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -544,6 +559,8 @@ public class PropCommands internal constructor(
      * @param prop The key `prop`: path|prop?
      * @param expression The key `expression`: expression?
      * @param enabled The key `enabled`: enabled?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
+     * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -555,6 +572,8 @@ public class PropCommands internal constructor(
         prop: JSONValue? = null,
         expression: JSONValue? = null,
         enabled: JSONValue? = null,
+        comp: ItemReference? = null,
+        merge: String? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -565,6 +584,8 @@ public class PropCommands internal constructor(
             "prop" to prop?.jsonValue,
             "expression" to expression?.jsonValue,
             "enabled" to enabled?.jsonValue,
+            "comp" to comp?.jsonValue,
+            "merge" to merge?.jsonValue,
         )
 
     /**
@@ -607,6 +628,7 @@ public class PropCommands internal constructor(
      * @param value The key `value`: value?
      * @param merge The key `merge`: merge?
      * @param selected The key `selected`: selected?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -619,6 +641,7 @@ public class PropCommands internal constructor(
         value: JSONValue? = null,
         merge: JSONValue? = null,
         selected: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -630,6 +653,7 @@ public class PropCommands internal constructor(
             "value" to value?.jsonValue,
             "merge" to merge?.jsonValue,
             "selected" to selected?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -642,6 +666,7 @@ public class PropCommands internal constructor(
      * @param path The key `path`: path|prop
      * @param prop The key `prop`: path|prop
      * @param selected The key `selected`: selected?
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -652,6 +677,7 @@ public class PropCommands internal constructor(
         path: JSONValue? = null,
         prop: JSONValue? = null,
         selected: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -661,6 +687,7 @@ public class PropCommands internal constructor(
             "path" to path?.jsonValue,
             "prop" to prop?.jsonValue,
             "selected" to selected?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     public companion object {
@@ -677,6 +704,7 @@ public class PropCommands internal constructor(
          * @param time The key `time`: time? (layer s by default)
          * @param timeBase The key `timeBase`: timeBase?: layer|comp
          * @param value The key `value`: value?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -688,6 +716,7 @@ public class PropCommands internal constructor(
             time: JSONValue? = null,
             timeBase: AddKeyTimeBase? = null,
             value: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -699,6 +728,7 @@ public class PropCommands internal constructor(
                 "time" to time?.jsonValue,
                 "timeBase" to timeBase?.jsonValue,
                 "value" to value?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -711,6 +741,7 @@ public class PropCommands internal constructor(
          * @param layer The key `layer`: layer?
          * @param path The key `path`: path|prop
          * @param prop The key `prop`: path|prop
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -719,6 +750,7 @@ public class PropCommands internal constructor(
             layer: JSONValue? = null,
             path: JSONValue? = null,
             prop: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -727,6 +759,7 @@ public class PropCommands internal constructor(
                 "layer" to layer?.jsonValue,
                 "path" to path?.jsonValue,
                 "prop" to prop?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -825,6 +858,7 @@ public class PropCommands internal constructor(
          * @param path The key `path`: path|prop
          * @param prop The key `prop`: path|prop
          * @param time The key `time`: time? (comp s)
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -834,6 +868,7 @@ public class PropCommands internal constructor(
             path: JSONValue? = null,
             prop: JSONValue? = null,
             time: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -843,6 +878,7 @@ public class PropCommands internal constructor(
                 "path" to path?.jsonValue,
                 "prop" to prop?.jsonValue,
                 "time" to time?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -986,6 +1022,7 @@ public class PropCommands internal constructor(
          * @param path The key `path`: path|prop
          * @param prop The key `prop`: path|prop
          * @param default The key `default`: default?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -995,6 +1032,7 @@ public class PropCommands internal constructor(
             path: JSONValue? = null,
             prop: JSONValue? = null,
             default: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1004,6 +1042,7 @@ public class PropCommands internal constructor(
                 "path" to path?.jsonValue,
                 "prop" to prop?.jsonValue,
                 "default" to default?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -1049,6 +1088,7 @@ public class PropCommands internal constructor(
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param layer The key `layer`: layer?
          * @param value The key `value`: value?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -1056,6 +1096,7 @@ public class PropCommands internal constructor(
             vararg namedOnly: NamedArguments,
             layer: JSONValue? = null,
             value: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1063,6 +1104,7 @@ public class PropCommands internal constructor(
                 extra,
                 "layer" to layer?.jsonValue,
                 "value" to value?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -1148,6 +1190,8 @@ public class PropCommands internal constructor(
          * @param prop The key `prop`: path|prop?
          * @param expression The key `expression`: expression?
          * @param enabled The key `enabled`: enabled?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
+         * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -1158,6 +1202,8 @@ public class PropCommands internal constructor(
             prop: JSONValue? = null,
             expression: JSONValue? = null,
             enabled: JSONValue? = null,
+            comp: ItemReference? = null,
+            merge: String? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1168,6 +1214,8 @@ public class PropCommands internal constructor(
                 "prop" to prop?.jsonValue,
                 "expression" to expression?.jsonValue,
                 "enabled" to enabled?.jsonValue,
+                "comp" to comp?.jsonValue,
+                "merge" to merge?.jsonValue,
             )
 
         /**
@@ -1211,6 +1259,7 @@ public class PropCommands internal constructor(
          * @param value The key `value`: value?
          * @param merge The key `merge`: merge?
          * @param selected The key `selected`: selected?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -1222,6 +1271,7 @@ public class PropCommands internal constructor(
             value: JSONValue? = null,
             merge: JSONValue? = null,
             selected: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1233,6 +1283,7 @@ public class PropCommands internal constructor(
                 "value" to value?.jsonValue,
                 "merge" to merge?.jsonValue,
                 "selected" to selected?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**
@@ -1246,6 +1297,7 @@ public class PropCommands internal constructor(
          * @param path The key `path`: path|prop
          * @param prop The key `prop`: path|prop
          * @param selected The key `selected`: selected?
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -1255,6 +1307,7 @@ public class PropCommands internal constructor(
             path: JSONValue? = null,
             prop: JSONValue? = null,
             selected: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1264,6 +1317,7 @@ public class PropCommands internal constructor(
                 "path" to path?.jsonValue,
                 "prop" to prop?.jsonValue,
                 "selected" to selected?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
     }
 }
