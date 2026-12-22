@@ -45,6 +45,31 @@
 //!   reason, and so is every key of a command whose sends do not repeat. The key's sends are made
 //!   [`ROUNDS`] times too, and a key whose readings differ in any round is undecided. The key's name
 //!   decides nothing.
+//! - **Background work.** A command can start work that goes on after it answers, an analysis (track,
+//!   mask track, Warp Stabilizer, 3D camera, Roto Brush) or a content-aware fill, and answer what that work
+//!   has done the moment it started it: `track.warpStabilizer` and `track.camera` answer their analysis's
+//!   `running` and `progress` (`crates/engine/src/cmd/warp_cmds.rs`, `warp_apply`;
+//!   `crates/engine/src/cmd/camera_cmds.rs`, `track_camera`). On a thread of the session's own
+//!   (`crates/engine/src/analysis/job.rs`, `Job::start`'s thread) the work has or has not run its first
+//!   lines by then as the machine schedules it, so the same send answers differently from run to run, and
+//!   nothing the probe waits for or stops after the send changes what it has already answered. So every
+//!   session the probe makes has a background worker of the probe's own ([`IdleWorker`]) as the engine's
+//!   `Session::offload`: the engine hands it each such job a caller does not wait for, rather than starting
+//!   a thread (`crates/engine/src/analysis/warp.rs`, `Session::start_warp`'s offload branch), and the
+//!   worker never runs it, so what the send answers and leaves is settled when it returns. The one analysis
+//!   the engine keeps on a thread whatever the worker, a mask tracked by face
+//!   (`crates/engine/src/analysis/mask_track.rs`, `Session::start_mask_track`, which skips its offload
+//!   branch for a face method), is never asked for: `track.mask` takes its method as an optional key,
+//!   which [`arguments`] leaves out. A task started on a thread, whatever the worker (Scene Edit
+//!   Detection's), answers only its name, and what a task left running works out reaches the session only
+//!   when a later poll applies it (`crates/engine/src/background/jobs.rs`, `Session::spawn_task`'s answer
+//!   for a task it does not wait for, and `Session::poll_jobs`) — and no send of the probe leaves one
+//!   running: Scene Edit Detection fails at the snapshot's solid layer before spawning
+//!   (`crates/engine/src/cmd/scene_detect.rs`, `run`'s refusal of a layer with no source item),
+//!   `file.import` and `file.relinkFootage` fail on keys the probe never gives before a task of either
+//!   starts, and `file.exportTimeline`'s task waits within its own send unless given a `background` key
+//!   [`arguments`] leaves out. So the readings, and every verdict read from them, follow from the engine's
+//!   answers alone.
 //! - **The arguments.** A command is given only what [`arguments`] names for the keys it lists, so one
 //!   that needs more fails in every send and is undecided, with the engine's own words for what it
 //!   lacks.
@@ -54,7 +79,8 @@
 //!   EffectCraft lists (`crates/automation/src/confine.rs`:133-162), so a command that writes where it
 //!   names no path still writes there: Enable Logging opens its log in the system's temporary folder
 //!   (`crates/engine/src/cmd/app_more.rs`:384-395), and a content-aware fill makes its output folder
-//!   there (`crates/engine/src/cmd/content_fill.rs`:139-153). So the codegen reads the registry in a
+//!   there when it runs (`crates/engine/src/cmd/content_fill.rs`, `default_dir`), which one handed to the
+//!   probe's worker never does (Background work, above). So the codegen reads the registry in a
 //!   child process of its own ([`contained`]), whose temporary folder lies in a run folder of its own,
 //!   made in the system's temporary folder and removed as the reading ends, and whatever a command
 //!   writes past the confinement goes with it, which command it is apart. A run touches nothing in the
@@ -63,6 +89,7 @@
 
 use crate::facade::{ItemKind, REFERENCE_FORMS, Reads, ReferenceForm, Written};
 use effectcraft_automation::Backend;
+use effectcraft_engine::offload::{Inbox, Offload, WorkerRequest};
 use effectcraft_engine::project::{ItemId, Project};
 use effectcraft_engine::{CommandSpec, EditorState, History, Session, command_specs};
 use serde::{Deserialize, Serialize};
@@ -811,8 +838,22 @@ fn otherwise(outcomes: &[(ItemKind, Unlike)], failure: Option<String>) -> String
 /// What a backend says when it has no session of its own, which a headless one always has.
 const NO_SESSION: &str = "the probe's headless backend has no session";
 
-/// A headless backend over `session`, confined to no folder as [`crate::refused`] confines its own.
-fn confined(session: Session) -> Result<Backend, String> {
+/// The background worker of every session the probe makes (module docs): it takes each job the engine
+/// hands it and never runs it, so the job stands started and unfinished whenever the probe reads.
+struct IdleWorker;
+
+impl Offload for IdleWorker {
+    fn start(&self, _: WorkerRequest, _: Arc<Inbox>) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn cancel(&self, _: u64) {}
+}
+
+/// A headless backend over `session`, confined to no folder as [`crate::refused`] confines its own, its
+/// background work handed to the probe's [`IdleWorker`].
+fn confined(mut session: Session) -> Result<Backend, String> {
+    session.offload = Some(Arc::new(IdleWorker));
     let mut backend = Backend::headless(session);
     backend.confine(crate::refused::confinement()?);
     Ok(backend)
@@ -994,6 +1035,53 @@ mod tests {
     thread_local! {
         /// How many times `probe.keyDrifting` read its key as the name of a layer in this test's thread.
         static KEY_DRIFTED: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    }
+
+    thread_local! {
+        /// How many times `probe.background` reached its work in this test's thread, and on which of those
+        /// sends its work ends before it answers.
+        static BACKGROUND: std::cell::Cell<(u64, fn(u64) -> bool)> = const { std::cell::Cell::new((0, |_| false)) };
+    }
+
+    /// Read `layer` through the layer resolver, start work in the background and answer whether it has
+    /// ended, as an engine analysis answers its progress the moment it started it. The work goes to the
+    /// session's worker when it has one, as a Warp Stabilizer analysis's job, the way the engine's analyses
+    /// go (`crates/engine/src/analysis/warp.rs`, `Session::start_warp`'s offload branch); else to a thread of
+    /// its own, which ends before the answer on the sends [`BACKGROUND`] names and after it on the others,
+    /// and is joined before the send returns, so none outlives it.
+    fn background(session: &mut Session, params: &Value) -> effectcraft_engine::Result<Value> {
+        let tree = layer_tree(session, Value::Null, given(params, "layer"))?;
+        let ended = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let mut thread = match session.offload.clone() {
+            Some(worker) => {
+                let job = effectcraft_engine::offload::WorkerJob::Warp { comp: ItemId(0), layer: effectcraft_engine::project::LayerId(0), effect: 0 };
+                worker.start(WorkerRequest { id: 0, project: String::new(), files: Vec::new(), job }, Arc::default()).map_err(EngineError::Other)?;
+                None
+            }
+            None => {
+                let (go, gate) = std::sync::mpsc::channel::<()>();
+                let ends = Arc::clone(&ended);
+                let work = move || {
+                    let _ = gate.recv();
+                    ends.store(true, std::sync::atomic::Ordering::SeqCst);
+                };
+                Some((go, std::thread::spawn(work)))
+            }
+        };
+        let mut end = || {
+            if let Some((go, work)) = thread.take() {
+                go.send(()).unwrap();
+                work.join().unwrap();
+            }
+        };
+        let (send, ends_before) = BACKGROUND.get();
+        BACKGROUND.set((send + 1, ends_before));
+        if ends_before(send) {
+            end();
+        }
+        let answer = json!({"tree": tree, "ended": ended.load(std::sync::atomic::Ordering::SeqCst)});
+        end();
+        Ok(answer)
     }
 
     /// One command of each kind the rule must tell apart; one of each kind it leaves undecided, for its
@@ -1482,6 +1570,41 @@ mod tests {
         let unread = "naming a layer by its `number` form reads as naming nothing; naming a composition by its `number` form reads as naming nothing";
         assert_eq!(why("probe.unread"), Some(Taken::Otherwise(unread.to_string())));
         assert_eq!(why("probe.failingKey"), Some(Taken::Otherwise("it fails alike whatever the key names: needs a camera layer".to_string())));
+    }
+
+    /// A key of a command whose background work has ended by the time it answers on every send, on none,
+    /// or on the first alone, reads the same each way, as the layer it names: the work goes to the probe's
+    /// worker, which never runs it, so when a thread would have ended it reaches nothing the probe reads.
+    #[test]
+    fn a_key_reads_alike_whenever_the_commands_background_work_ends() {
+        let spec = keyed("probe.background", "{layer?}", background);
+        let layer = |ends_before: fn(u64) -> bool| {
+            BACKGROUND.set((0, ends_before));
+            read(std::slice::from_ref(&spec), test_door).unwrap().finding("probe.background").and_then(|finding| finding.key("layer").cloned())
+        };
+        let reference = Some(Taken::Reference { item: ItemKind::Layer, list: false });
+        assert_eq!(layer(|_| false), reference, "the work ends after every answer");
+        assert_eq!(layer(|_| true), reference, "the work ends before every answer");
+        assert_eq!(layer(|send| send == 0), reference, "the work ends before the first answer and after every other");
+    }
+
+    /// At the pin, `track.warpStabilizer` and `track.camera` start an analysis and answer its progress; each
+    /// hands it to the probe's worker, so no send leaves it running on a thread of the session's own, and
+    /// each reads its `layer` as the layer it names.
+    #[test]
+    fn the_engines_analyses_go_to_the_probes_worker_and_read_their_layer_as_a_layer() {
+        let snapshot = Snapshot::make().unwrap();
+        let idle = snapshot.idle().unwrap();
+        for id in ["track.warpStabilizer", "track.camera"] {
+            let spec = command_specs().iter().find(|spec| spec.id == id).unwrap();
+            let (mut backend, reading) = snapshot.send(engine_door, spec, snapshot.other, Value::Object(arguments(spec))).unwrap();
+            assert!(reading.answer.as_ref().is_ok_and(|answer| answer["running"] == true), "{id} started no analysis: {:?}", reading.answer);
+            let session = backend.session().unwrap();
+            assert!(session.warp_job.is_none() && session.camera_job.is_none(), "{id} runs its analysis on a thread of the session's own");
+            assert_eq!(session.offloaded.len(), 1, "{id} handed the worker no analysis");
+            let read = snapshot.finding(engine_door, spec, &idle).unwrap();
+            assert_eq!(read.key("layer"), Some(&Taken::Reference { item: ItemKind::Layer, list: false }), "{id}");
+        }
     }
 
     /// The keys of a command whose sends do not repeat, or which the confinement refuses and so is never
