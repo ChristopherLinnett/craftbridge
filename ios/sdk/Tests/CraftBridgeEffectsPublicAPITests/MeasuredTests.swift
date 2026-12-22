@@ -59,14 +59,14 @@ private func alike(_ answers: [(call: String, made: JSONValue, other: JSONValue)
         #expect(compared == [true, true, false])
     }
 
-    /// `template.open` answers under `instance` the layer that holds the template, which every making names
-    /// alike: it is compared as it is, where the same two numbers in what an engine command answers are two
-    /// identities met first.
-    @Test func theLayerAnOpenAnswersIsComparedAsItIs() {
-        let open = { (layer: Double) -> JSONValue in ["comp": 52, "instance": .number(layer), "warnings": []] }
-        #expect(alike([("template.open", open(53), open(53))]) == [true])
-        #expect(alike([("template.open", open(53), open(54))]) == [false])
-        #expect(alike([("exec", open(53), open(54))]) == [true])
+    /// `template.open` answers under `instance` the identity of the instance it made, numbered with every
+    /// other answer of its making's: a later answer naming that instance compares alike, and one naming
+    /// another differs. The plug-in's other methods answer no identity, so a number there is compared as it is.
+    @Test func theIdentityAnOpenAnswersIsNumberedWithTheOthers() {
+        let open = { (identity: Double) -> JSONValue in ["comp": 52, "instance": .number(identity), "warnings": []] }
+        #expect(alike([("template.open", open(10), open(23)), ("exec", card(10), card(23))]) == [true, true])
+        #expect(alike([("template.open", open(10), open(23)), ("exec", card(11), card(23))]) == [true, false])
+        #expect(alike([("template.setMedia", open(10), open(23))]) == [false])
     }
 
     /// Under `instance` only a number is an identity: a value of any other kind is compared as it is.

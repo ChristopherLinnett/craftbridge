@@ -131,19 +131,18 @@ fn a_method_the_surface_says_cannot_change_the_document_does_not() {
     let made = fixtures::made(&scratch).unwrap();
     let (mut changed, mut ran) = (Vec::new(), BTreeSet::new());
     for method in methods() {
-        let calls = fixtures::prepared(method.name, &scratch, &made).unwrap().calls;
-        for params in calls {
-            let mut prepared = fixtures::prepared(method.name, &scratch, &made).unwrap();
-            let before = read(&mut prepared.app).expect("the document reads before the call");
-            let answered = call_method(&mut prepared.app, &method, params.clone());
+        fixtures::on_own_sessions(method.name, &scratch, &made, |app, params| {
+            let before = read(app).expect("the document reads before the call");
+            let answered = call_method(app, &method, params.clone());
             assert!(answered.is_ok(), "`{}` {params} must be answered: {answered:?}", method.name);
-            let after = read(&mut prepared.app).expect("the document reads after the call");
+            let after = read(app).expect("the document reads after the call");
             if !method.changes_document {
                 assert_eq!(after, before, "`{}` changed the document", method.name);
             } else if after != before {
                 changed.push(method.name);
             }
-        }
+        })
+        .unwrap();
         ran.insert(method.name);
     }
     let table: BTreeSet<&str> = methods().iter().map(|method| method.name).collect();

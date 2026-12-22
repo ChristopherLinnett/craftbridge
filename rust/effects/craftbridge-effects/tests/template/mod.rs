@@ -403,11 +403,12 @@ fn opened(scratch: &Scratch, template: &Path) -> Result<(EffectCraftApp, Value),
 fn an_instance_is_the_one_layer_of_a_wrapper_the_template_names() {
     // The wrapper is named as the template's composition is, its layer ends where it does and the
     // layer carries the source's motion blur switch, as the command line sets the instance up. The
-    // open answers that layer as the instance.
+    // open answers the identity the engine gave that layer's instance, which `comp.info` answers too.
     let scratch = Scratch::new().expect("a scratch folder");
     let (mut app, opened) = opened_template(&scratch).expect("the template opens");
     let wrapper = app.request("exec", json!({"command": "comp.info", "params": {"comp": opened["comp"]}})).expect("the wrapper reads");
-    let layers: Vec<&Value> = wrapper["layers"].as_array().into_iter().flatten().map(|layer| &layer["id"]).collect();
+    let layers: Vec<&Value> = wrapper["layers"].as_array().into_iter().flatten().map(|layer| &layer["instance"]).collect();
+    assert!(opened["instance"].is_u64(), "the open answers an identity: {opened}");
     assert_eq!(layers, [&opened["instance"]], "the instance is the wrapper's one layer: {opened}");
     let layer = app.request("props", json!({"comp": opened["comp"], "layer": "#1"})).expect("the instance's layer reads");
     assert_eq!(layer["out"], json!(1.0), "the instance ends where the composition does");

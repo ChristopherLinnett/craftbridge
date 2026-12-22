@@ -375,13 +375,15 @@ fn map_denial(message: String, call: &Call) -> CraftError {
 /// refusal naming the command that was run is re-checked: one a command passes on from a command it
 /// ran itself was given parameters the caller never wrote, so it is that command's failure. A tool's
 /// call is the exception: the commands it ran are told by their words alone, since the arguments
-/// the caller wrote are the tool's, not theirs.
+/// the caller wrote are the tool's, not theirs. A template instance whose identity names none any more
+/// (`InstanceGone`) is a missing item like a comp or a layer, whatever removed it.
 fn map_engine(error: EngineError, call: &Call) -> CraftError {
     let Call { command, params, step, tool } = *call;
     match &error {
         EngineError::UnknownCommand(_) => CraftError::invalid_params(said(command, error.to_string(), step)),
         EngineError::NoComp
         | EngineError::NoSuchComp(_)
+        | EngineError::InstanceGone(_)
         | EngineError::Project(ProjectError::NoItem(_) | ProjectError::NotComp(_) | ProjectError::NoLayer(_) | ProjectError::NoProperty(_)) => {
             CraftError::not_found(said(command, error.to_string(), step))
         }

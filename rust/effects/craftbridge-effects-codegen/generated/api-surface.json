@@ -24877,15 +24877,9 @@
       "keys": [
         {
           "doc": "",
-          "name": "comp",
+          "name": "instance",
           "required": true,
-          "type": "ref"
-        },
-        {
-          "doc": "",
-          "name": "layer",
-          "required": true,
-          "type": "ref"
+          "type": "number"
         },
         {
           "doc": "",

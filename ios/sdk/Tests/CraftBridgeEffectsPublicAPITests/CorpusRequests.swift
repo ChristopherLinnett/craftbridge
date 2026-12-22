@@ -107,7 +107,8 @@ extension Step {
 /// answer of its making named, where the other making names a new one, still differs.
 struct Instances: Sendable {
     /// The key EffectCraft's commands answer an instance's identity under (`comp.info` for each layer that
-    /// is one, `essential.instance`, `essential.importTemplate` and `layer.addItem`).
+    /// is one, `essential.instance`, `essential.importTemplate` and `layer.addItem`), and the plug-in's
+    /// `template.open` answers the identity `layer.addItem` gave its instance under.
     private static let key = "instance"
     /// The number each identity met so far was given, in the order they were met.
     private var numbers: [Double: Double] = [:]
@@ -148,11 +149,10 @@ struct Instances: Sendable {
 /// What the corpus's own rules say two makings of one method's request may differ in, so that what is
 /// compared is what the engine answered and never how long this machine took over it.
 struct Measured: Sendable {
-    /// The methods whose answer is what EffectCraft's own commands answer: `exec` one command's, and `run`
-    /// each of its steps'. Only there is an `instance` the identity ``Instances`` numbers; the plug-in's own
-    /// `template.open` answers under that key the layer that holds the template, which every making names
-    /// alike, so it is compared as it is.
-    private static let answeringCommands: Set<String> = ["exec", "run"]
+    /// The methods whose answer names an instance by the identity ``Instances`` numbers: `exec` one command's
+    /// answer, `run` each of its steps', and the plug-in's `template.open`, the identity of the instance it
+    /// made. The plug-in's other methods answer no such identity.
+    private static let namingInstances: Set<String> = ["exec", "run", "template.open"]
     /// The pointers of the values an answer measures rather than answers, such as a render's seconds, by
     /// what the answer is named by (`Call.measuredAs`).
     private var omitted: [String: Set<String>] = [:]
@@ -175,13 +175,13 @@ struct Measured: Sendable {
 
     /// `answer`, the answer of a call named `call` here, with what the corpus says it measures taken out,
     /// with the undo states' session-drawn ids taken out whatever the call, and with the instances an answer
-    /// of EffectCraft's commands names numbered by `instances`, those its making's answers named before it: a
+    /// names numbered by `instances`, those its making's answers named before it: a
     /// corpus rule names neither, for they are not what the step measures but what one session names its own
     /// history by, and one process its instances.
     func comparable(_ answer: JSONValue, of call: String, instances: inout Instances) -> JSONValue {
         if throughout.contains(call) { return answer.unmeasured }
         let kept = (omitted[call] ?? []).reduce(answer.unstated) { $0.omitting($1) }
-        return Self.answeringCommands.contains(call) ? instances.numbered(kept) : kept
+        return Self.namingInstances.contains(call) ? instances.numbered(kept) : kept
     }
 }
 

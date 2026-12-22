@@ -87,6 +87,8 @@ suspend fun setPhoto(photo: File) {
 
 `TemplateInstance` carries `comp`, the composition the card plays in — everything downstream names it. A template written for families the phone lacks opens anyway, its `warnings` naming them; export and preview still run, drawing those faces with the fallback.
 
+The card names its instance by the identity the engine gave it, and asks nothing before a `set`. An open answers the instance in the project the engine opened it in: the engine runs calls in the order it receives them, so an open that runs after a call that replaced the project opens in the replacement, and its card names the instance made there. Once the instance has gone — its project replaced, or an undo, a history jump or a delete removed it — every `set` throws `NotFoundException`, in the engine's words, and changes nothing. A template with no control an instance can set opens with no identity, and a `set` on it throws `NotFoundException`, as a control the card lacks does.
+
 ## Preview
 
 `preview` draws one frame of the composition, at the moment it names, into a `Surface` the app owns — a `SurfaceView`'s or a `TextureView`'s. The first call attaches the surface, and the engine keeps it until the preview ends, so naming the same surface on every call costs no second attach; naming it again after a resize is how the resize reaches the frame. The sample's preview and its end:

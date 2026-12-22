@@ -86,6 +86,19 @@ pub struct Prepared {
     pub calls: Vec<Value>,
 }
 
+/// Each of `method`'s valid calls made on a session prepared for it alone, `each` handed the session and the
+/// call: a call is valid on the session prepared with it, as `template.setMedia`'s names the instance by the
+/// identity that session's open was given, which no other session's instance has.
+pub fn on_own_sessions(method: &str, scratch: &Scratch, made: &Made, mut each: impl FnMut(&mut EffectCraftApp, Value)) -> Result<(), String> {
+    let count = prepared(method, scratch, made)?.calls.len();
+    for at in 0..count {
+        let mut session = prepared(method, scratch, made)?;
+        let call = session.calls.get(at).cloned().ok_or_else(|| format!("`{method}`: a session prepared fewer calls than {count}"))?;
+        each(&mut session.app, call);
+    }
+    Ok(())
+}
+
 /// The session `method` is called on, and its valid calls. A session holds the document and the file it
 /// saves to; the session of `template.setMedia` holds the instance of a template with a media control as
 /// well, which the call names as `template.open` answered it, so the call needs that setup before anything
@@ -145,7 +158,7 @@ pub fn prepared(method: &str, scratch: &Scratch, made: &Made) -> Result<Prepared
             let opened =
                 app.request("template.open", json!({"template": made.media_template})).map_err(|error| format!("the media template opens: {error}"))?;
             let named = |key: &str| opened.get(key).cloned().ok_or_else(|| format!("`template.open` answered no `{key}`: {opened}"));
-            vec![json!({"comp": named("comp")?, "layer": named("instance")?, "control": "Photo", "path": made.replacement})]
+            vec![json!({"instance": named("instance")?, "control": "Photo", "path": made.replacement})]
         }
         other => return Err(format!("`{other}` has no valid call: give it one, or the table holds a method these tests do not know")),
     };

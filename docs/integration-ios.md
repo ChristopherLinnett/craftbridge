@@ -89,6 +89,8 @@ if let photo, appliedPhoto != photo {
 
 `TemplateInstance` carries `comp`, the composition the card plays in — everything downstream names it. A template written for families the phone lacks opens anyway, its `warnings` naming them; export and preview still run, drawing those faces with the fallback.
 
+The card names its instance by the identity the engine gave it, and asks nothing before a `set`. An open answers the instance in the project the engine opened it in: the engine runs calls in the order it receives them, so an open that runs after a call that replaced the project opens in the replacement, and its card names the instance made there. Once the instance has gone — its project replaced, or an undo, a history jump or a delete removed it — every `set` is refused as `CraftError.NotFound`, in the engine's words, and changes nothing. A template with no control an instance can set opens with no identity, and a `set` on it is refused as `CraftError.NotFound`, as a control the card lacks is.
+
 ## Preview
 
 `preview` draws one frame of the composition, at the moment it names, into a `CAMetalLayer` the app owns, on the main actor. The first call attaches the layer, and the engine keeps it until the preview ends, so naming the same layer on every call costs no second attach. The sample draws the card whenever a control or the moment shown changes:
