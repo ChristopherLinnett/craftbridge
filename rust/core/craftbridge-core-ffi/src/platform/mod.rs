@@ -5,10 +5,11 @@
 //!
 //! The engine has a default slot, which every attach but a `_slot` one takes over and every call that names
 //! no handle acts on, and a slot of its own for each `_slot` attach, which only the calls naming its
-//! [`PreviewHandle`] reach, as the core's doc of the handle says. The default slot has one owner: an SDK's
+//! [`crate::PreviewHandle`] reach, as the core's doc of the handle says. The default slot has one owner: an SDK's
 //! preview calls, which remember what they attached (Swift's `PreviewTarget`, Kotlin's `Engine`), or else a
 //! caller of these exports alone, never both on one engine; [`attach_pixel_buffer`] says what mixing them
-//! does. A handled slot is its own caller's.
+//! does. A handled slot is its own caller's: the [`SlotClaim`] the caller made and handed its attach holds it,
+//! as the claim says, and lets it go when the caller's last handle to the claim goes.
 //!
 //! Every attach, into either, names its object to the engine, as the core's `Attaching` says: the layer by
 //! its address, the pixel buffer by its IOSurface's, since two buffers over one surface write one memory, and
@@ -29,8 +30,9 @@
 //! alone would be missing from the bindings generated on another host, or named in bindings whose
 //! library lacks it, and UniFFI's Kotlin binds every call it names as the library loads.
 
-use crate::engine::{AttachInto, DEFAULT_SLOT, Engine, NEW_SLOT, PreviewHandle, PreviewTurn};
+use crate::engine::{AttachInto, DEFAULT_SLOT, Engine, NEW_SLOT, PreviewTurn};
 use crate::error::CraftError;
+use crate::slot_claim::SlotClaim;
 use std::sync::Arc;
 
 /// How an attach asks the preview to write the composition's alpha. Exported as the core defines it,
@@ -121,14 +123,14 @@ pub async fn attach_metal_layer_with_turn(engine: Arc<Engine>, layer: u64, turn:
     ios::attach(&engine, layer, turn, DEFAULT_SLOT).await
 }
 
-/// [`attach_metal_layer_with_turn`] into a new preview slot of the layer's own, beside the default slot: it
-/// answers the slot's [`PreviewHandle`], which [`Engine::present_into`], [`Engine::detach_preview_slot`] and
-/// [`Engine::holds_preview_slot`] name. Every refusal and platform answer of that call is this one's, and a
+/// [`attach_metal_layer_with_turn`] into a new preview slot of the layer's own, beside the default slot, which
+/// `into` holds: the claim's [`SlotClaim::preview_handle`] names the slot to [`Engine::present_into`], [`Engine::detach_preview_slot`]
+/// and [`Engine::holds_preview_slot`]. Every refusal and platform answer of that call is this one's, and a
 /// refused one makes no slot. The layer is held, as the default slot holds it, until its slot lets the
 /// surface go.
 #[uniffi::export]
-pub async fn attach_metal_layer_slot(engine: Arc<Engine>, layer: u64, turn: PreviewTurn) -> Result<PreviewHandle, CraftError> {
-    ios::attach(&engine, layer, turn, NEW_SLOT).await
+pub async fn attach_metal_layer_slot(engine: Arc<Engine>, layer: u64, turn: PreviewTurn, into: Arc<SlotClaim>) -> Result<(), CraftError> {
+    into.fill(ios::attach(&engine, layer, turn, NEW_SLOT)).await
 }
 
 /// Attach the app's `CVPixelBuffer` as the engine's preview target: Swift passes
@@ -169,14 +171,14 @@ pub async fn attach_pixel_buffer_with_turn(engine: Arc<Engine>, buffer: u64, tur
     ios::attach_buffer(&engine, buffer, turn, DEFAULT_SLOT).await
 }
 
-/// [`attach_pixel_buffer_with_turn`] into a new preview slot of the buffer's own, beside the default slot: it
-/// answers the slot's [`PreviewHandle`], which [`Engine::present_into`], [`Engine::detach_preview_slot`] and
-/// [`Engine::holds_preview_slot`] name. Every refusal and platform answer of that call is this one's, and a
+/// [`attach_pixel_buffer_with_turn`] into a new preview slot of the buffer's own, beside the default slot, which
+/// `into` holds: the claim's [`SlotClaim::preview_handle`] names the slot to [`Engine::present_into`], [`Engine::detach_preview_slot`]
+/// and [`Engine::holds_preview_slot`]. Every refusal and platform answer of that call is this one's, and a
 /// refused one makes no slot. The buffer is held, as the default slot holds it, until its slot lets the
 /// target go.
 #[uniffi::export]
-pub async fn attach_pixel_buffer_slot(engine: Arc<Engine>, buffer: u64, turn: PreviewTurn) -> Result<PreviewHandle, CraftError> {
-    ios::attach_buffer(&engine, buffer, turn, NEW_SLOT).await
+pub async fn attach_pixel_buffer_slot(engine: Arc<Engine>, buffer: u64, turn: PreviewTurn, into: Arc<SlotClaim>) -> Result<(), CraftError> {
+    into.fill(ios::attach_buffer(&engine, buffer, turn, NEW_SLOT)).await
 }
 
 #[uniffi::export]
@@ -214,12 +216,12 @@ impl Engine {
     }
 
     /// [`Self::attach_window_with_turn`] into a new preview slot of the window's own, beside the default
-    /// slot: it answers the slot's [`PreviewHandle`], which [`Self::present_into`],
-    /// [`Self::detach_preview_slot`] and [`Self::holds_preview_slot`] name. Every refusal and platform answer
+    /// slot, which `into` holds: the claim's [`SlotClaim::preview_handle`] names the slot to [`Self::present_into`],
+    /// [`Self::detach_preview_slot`] and [`Self::holds_preview_slot`]. Every refusal and platform answer
     /// of that call is this one's, and a refused one makes no slot. Its holding check answers no once the
     /// window is gone, its consumer let go by the app.
-    pub async fn attach_window_slot(&self, id: i64, alpha: PreviewAlpha, turn: PreviewTurn) -> Result<PreviewHandle, CraftError> {
-        android::attach(self, id, alpha, turn, NEW_SLOT).await
+    pub async fn attach_window_slot(&self, id: i64, alpha: PreviewAlpha, turn: PreviewTurn, into: Arc<SlotClaim>) -> Result<(), CraftError> {
+        into.fill(android::attach(self, id, alpha, turn, NEW_SLOT)).await
     }
 }
 
@@ -285,7 +287,8 @@ mod tests {
     fn a_window_slot_where_there_are_none_is_unsupported() {
         use super::{PreviewAlpha, PreviewTurn};
         let absent = Err(CraftError::unsupported("this platform has no Android window to preview on"));
-        assert_eq!(pollster::block_on(engine().attach_window_slot(1, PreviewAlpha::Premultiplied, PreviewTurn::UnlessBusy)), absent);
+        let into = crate::SlotClaim::new();
+        assert_eq!(pollster::block_on(engine().attach_window_slot(1, PreviewAlpha::Premultiplied, PreviewTurn::UnlessBusy, into)), absent);
     }
 
     /// So are the layer's and the pixel buffer's attaches into a slot of their own, each answering
@@ -295,9 +298,9 @@ mod tests {
     fn a_layer_or_a_pixel_buffer_slot_where_there_are_none_is_unsupported() {
         use super::PreviewTurn;
         let engine = engine();
-        let layer = pollster::block_on(super::attach_metal_layer_slot(engine.clone(), 8, PreviewTurn::InOrder));
+        let layer = pollster::block_on(super::attach_metal_layer_slot(engine.clone(), 8, PreviewTurn::InOrder, crate::SlotClaim::new()));
         assert_eq!(layer, Err(CraftError::unsupported("this platform has no CAMetalLayer to preview on")));
-        let buffer = pollster::block_on(super::attach_pixel_buffer_slot(engine, 8, PreviewTurn::InOrder));
+        let buffer = pollster::block_on(super::attach_pixel_buffer_slot(engine, 8, PreviewTurn::InOrder, crate::SlotClaim::new()));
         assert_eq!(buffer, Err(CraftError::unsupported("this platform has no CVPixelBuffer to preview on")));
     }
 }

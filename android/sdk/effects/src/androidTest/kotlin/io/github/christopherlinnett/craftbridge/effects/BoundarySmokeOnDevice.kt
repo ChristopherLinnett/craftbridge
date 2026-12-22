@@ -21,6 +21,7 @@ import io.github.christopherlinnett.craftbridge.ffi.core.PreviewAlpha
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewHandle
 import io.github.christopherlinnett.craftbridge.ffi.core.PreviewTurn
 import io.github.christopherlinnett.craftbridge.ffi.core.ProgressListener
+import io.github.christopherlinnett.craftbridge.ffi.core.SlotClaim
 import io.github.christopherlinnett.craftbridge.ffi.core.TaskEvent
 import io.github.christopherlinnett.craftbridge.ffi.core.attachMetalLayer
 import io.github.christopherlinnett.craftbridge.ffi.core.attachMetalLayerSlot
@@ -248,17 +249,32 @@ internal val boundarySmokeChecks: List<Case> =
                 // another engine's, in the core's words.
                 val foreign = PreviewHandle(ULong.MAX_VALUE, 0uL)
                 val anotherEngine = CraftException.InvalidParams("the preview handle names a slot of another engine")
+                // A claim no attach filled holds no slot, and each refused attach below leaves its own claim empty.
+                called.made("SlotClaim.new") { SlotClaim() }.use { claim ->
+                    val empty = runCatching { called.made("SlotClaim.preview_handle") { claim.previewHandle() } }.exceptionOrNull()
+                    val none = CraftException.InvalidParams("this slot claim holds no slot: no attach filled it")
+                    require(empty.toString() == none.toString()) { "an empty claim's handle answered $empty" }
+                }
                 val handled: List<Pair<Throwable?, suspend () -> Any>> =
                     listOf(
                         noAlphaWindow to
                             suspend {
                                 called.made("Engine.attach_window_slot") {
-                                    boundary.attachWindowSlot(NO_SUCH_ID, PreviewAlpha.OPAQUE, unlessBusy)
+                                    SlotClaim().use { boundary.attachWindowSlot(NO_SUCH_ID, PreviewAlpha.OPAQUE, unlessBusy, it) }
                                 }
                             },
-                        noLayer to suspend { called.made("attach_metal_layer_slot") { attachMetalLayerSlot(boundary, 0uL, unlessBusy) } },
+                        noLayer to
+                            suspend {
+                                called.made(
+                                    "attach_metal_layer_slot",
+                                ) { SlotClaim().use { attachMetalLayerSlot(boundary, 0uL, unlessBusy, it) } }
+                            },
                         noBuffer to
-                            suspend { called.made("attach_pixel_buffer_slot") { attachPixelBufferSlot(boundary, 0uL, unlessBusy) } },
+                            suspend {
+                                called.made(
+                                    "attach_pixel_buffer_slot",
+                                ) { SlotClaim().use { attachPixelBufferSlot(boundary, 0uL, unlessBusy, it) } }
+                            },
                         anotherEngine to
                             suspend { called.made("Engine.present_into") { boundary.presentInto(foreign, "{}", unlessBusy) } },
                         anotherEngine to
