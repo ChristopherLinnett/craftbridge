@@ -1,4 +1,4 @@
-// The engine's one preview slot as an app previews into it, and whether the engine still draws there.
+// The engine's default preview slot as an app previews into it, and whether the engine still draws there.
 
 import CoreVideo
 import CraftBridgeFFI
@@ -11,7 +11,9 @@ import QuartzCore
 public typealias PreviewTurn = CraftBridgeFFI.PreviewTurn
 
 /// The layer an app previews an engine into, kept attached, or a pixel buffer the app attached in its place:
-/// the owner of the engine's one preview slot.
+/// the owner of the engine's default preview slot. An app that shows several layers or buffers of one engine at
+/// once attaches each one beside it into a slot of its own, a ``PreviewSlot``, through
+/// ``attachSlot(_:turn:)-(CAMetalLayer,_)``, whose layer or buffer the target neither remembers nor attaches again.
 ///
 /// The engine reports whether it holds a preview surface (``Engine/hasPreviewSurface()``), and it
 /// drops that surface whenever it gives the GPU up (``Engine/suspendGpu()``) or loses the device,
@@ -27,7 +29,8 @@ public typealias PreviewTurn = CraftBridgeFFI.PreviewTurn
 /// asks of the target rather than of the engine. So nothing lands between an attach and what the target
 /// remembers of it. The controller takes the place of its suspension or resume in that turn the moment the
 /// system tells it the app leaves or returns, so a preview made after that waits for the hand-over: it is never
-/// refused for a GPU about to come back, nor drawn on one about to go.
+/// refused for a GPU about to come back, nor drawn on one about to go. The target's attaches into a slot of their
+/// own, and the presents of the slots it attached, are steps of the same turn, so the same holds of them.
 ///
 /// A pixel buffer attached through ``attach(_:turn:)-(CVPixelBuffer,_)`` takes the slot from the layer, and the target
 /// forgets the layer, so its next layer attach attaches that layer again rather than draw into the buffer, and
@@ -37,8 +40,9 @@ public typealias PreviewTurn = CraftBridgeFFI.PreviewTurn
 /// What the target remembers follows what the engine holds, which the way each attach ends tells. An attach that
 /// succeeds remembers the layer it attached, or no layer for a buffer. A refusal says whether the attach ran:
 /// ``CraftError/Busy(detail:)`` and ``CraftError/InvalidParams(detail:)`` ran nothing, since the engine refuses a
-/// call as busy before it runs it and the boundary refuses a layer or buffer it cannot take before it asks the
-/// engine, so the layer remembered before stands. Every other refusal came from an attach the engine ran, which
+/// call as busy before it runs it, the boundary refuses a layer or buffer it cannot take before it asks the
+/// engine, and the engine refuses one another slot holds before it lets go of the surface the target's slot held,
+/// so the layer remembered before stands. Every other refusal came from an attach the engine ran, which
 /// lets go of the surface it held before it makes the new one, or from an engine whose state cannot be known, as
 /// ``CraftError/Internal(detail:)`` says of one closed or of a panic once the slot was emptied; so the target
 /// remembers what was named, a layer to try again once there is a device to preview on, or no layer for a buffer.
@@ -49,10 +53,11 @@ public typealias PreviewTurn = CraftBridgeFFI.PreviewTurn
 ///
 /// The target holds the layer weakly: the engine holds a retain of its own while attached, and an
 /// app's view is what decides how long its layer lives. Its attaches and its ending take turns, each
-/// once the one asked for before it has ended, so two previews into two layers at once leave the engine
-/// on the layer the target remembers, whichever reached it last. One on ``PreviewTurn/unlessBusy`` does not wait
-/// out a long job for the steps ahead of it: while they run, it asks the engine a tenth of a second at a time
-/// whether a job holds them up, and once one does it is refused as busy, as the engine refuses such a call.
+/// once the one asked for before it has ended, so two previews into two layers at once through the target leave
+/// its slot on the layer it remembers, whichever reached it last: two layers shown at once are two slots. One on
+/// ``PreviewTurn/unlessBusy`` does not wait out a long job for the steps ahead of it: while they run, it asks the
+/// engine a tenth of a second at a time whether a job holds them up, and once one does it is refused as busy, as
+/// the engine refuses such a call.
 @MainActor
 public final class PreviewTarget {
     /// What the target hands the engine to preview into.
@@ -76,10 +81,22 @@ public final class PreviewTarget {
             case .buffer(let buffer): try await engine.attachPixelBuffer(buffer, turn: turn)
             }
         }
+
+        /// Attaches this layer or buffer to `engine` into a slot of its own on `turn`, as the engine's own slot
+        /// attach of it does, and answers the native claim that holds the slot: what a target does with what it hands
+        /// over into a slot, unless a test stands in for the engine.
+        @MainActor
+        package func attachSlot(to engine: Engine, turn: PreviewTurn) async throws -> SlotClaim {
+            switch self {
+            case .layer(let layer): try await engine.slotClaim(of: layer, turn: turn)
+            case .buffer(let buffer): try await engine.slotClaim(of: buffer, turn: turn)
+            }
+        }
     }
 
     private let engine: Engine
     private let attachToEngine: @MainActor (Attachment, PreviewTurn) async throws -> Void
+    private let attachSlotToEngine: @MainActor (Attachment, PreviewTurn) async throws -> SlotClaim
     private weak var layer: CAMetalLayer?
     private let turns = Turns()
 
@@ -88,14 +105,17 @@ public final class PreviewTarget {
         self.init(engine: engine) { try await $0.attach(to: engine, turn: $1) }
     }
 
-    /// A target for previews of `engine` that hands each layer or buffer it must attach to `attaching`: a test of
-    /// a call that previews through a target, whose engine is a stand-in nothing can be attached to, reads what
-    /// the call sends the engine without one, and on which turn.
+    /// A target for previews of `engine` that hands each layer or buffer it must attach to `attaching`, and each it
+    /// attaches into a slot of its own to `attachingSlot`, the engine's own slot attach when left out: a test of a
+    /// call that previews through a target, whose engine is a stand-in nothing can be attached to, reads what the
+    /// call sends the engine without one, and on which turn.
     package nonisolated init(
-        engine: Engine, attaching: @escaping @MainActor (Attachment, PreviewTurn) async throws -> Void
+        engine: Engine, attaching: @escaping @MainActor (Attachment, PreviewTurn) async throws -> Void,
+        attachingSlot: (@MainActor (Attachment, PreviewTurn) async throws -> SlotClaim)? = nil
     ) {
         self.engine = engine
         attachToEngine = attaching
+        attachSlotToEngine = attachingSlot ?? { try await $0.attachSlot(to: engine, turn: $1) }
     }
 
     /// Attaches `layer` unless the engine is already previewing into it, which an app calls before
@@ -124,6 +144,50 @@ public final class PreviewTarget {
     /// - Throws: what ``Engine/attachPixelBuffer(_:turn:)`` throws.
     public func attach(_ buffer: CVPixelBuffer, turn: PreviewTurn = .inOrder) async throws {
         try await inTurn(turn) { try await self.attached(.buffer(buffer), turn: turn) }
+    }
+
+    /// Attaches `layer` into a ``PreviewSlot`` of its own beside the target's slot, as
+    /// ``Engine/attachMetalLayerSlot(_:turn:)`` does, as a step of the target's turn, and answers a slot whose
+    /// presents are steps of it too: one asked once the ``BackgroundController`` has heard the app return waits for
+    /// the GPU it asks back, as ``PreviewSlot`` says. The slot keeps no controller alive, so it has no background
+    /// policy of its own. The target remembers nothing of the slot. Its call of the engine takes `turn`, as
+    /// ``PreviewTurn`` says, and so does its wait for the target's turn.
+    ///
+    /// - Throws: what ``Engine/attachMetalLayerSlot(_:turn:)`` throws.
+    public func attachSlot(_ layer: CAMetalLayer, turn: PreviewTurn = .inOrder) async throws -> PreviewSlot {
+        try await attachSlot(.layer(layer), turn: turn, policy: nil)
+    }
+
+    /// Attaches `buffer` into a ``PreviewSlot`` of its own, as ``attachSlot(_:turn:)-(CAMetalLayer,_)`` attaches a
+    /// layer, through ``Engine/attachPixelBufferSlot(_:turn:)``.
+    ///
+    /// - Throws: what ``Engine/attachPixelBufferSlot(_:turn:)`` throws.
+    public func attachSlot(_ buffer: CVPixelBuffer, turn: PreviewTurn = .inOrder) async throws -> PreviewSlot {
+        try await attachSlot(.buffer(buffer), turn: turn, policy: nil)
+    }
+
+    /// Attaches `attachment` into a ``PreviewSlot`` of its own as a step of the target's turn, as
+    /// ``attachSlot(_:turn:)-(CAMetalLayer,_)`` says, and answers a slot that keeps `policy` alive, the controller
+    /// that hands this target's GPU over, if any: the one slot attach of the target, which its public attaches and the
+    /// effects engine's make.
+    ///
+    /// - Throws: what ``Engine/attachMetalLayerSlot(_:turn:)`` throws.
+    package func attachSlot(
+        _ attachment: Attachment, turn: PreviewTurn, policy: BackgroundController?
+    ) async throws -> PreviewSlot {
+        let claim = try await inTurn(turn) { try await self.attachSlotToEngine(attachment, turn) }
+        return try PreviewSlot(engine: engine, claim: claim, target: self, policy: policy)
+    }
+
+    /// Draws the frame of the engine's `present` request `params` into `slot`, through this target's engine, as a
+    /// step of the target's turn, and answers what the slot's layer or buffer did with it: the one present into a
+    /// slot that takes the turn, which a slot the target attached and the effects engine's preview into a slot both
+    /// ask. A slot of another engine is refused by this one's. Its call of the engine takes `turn`, as
+    /// ``PreviewTurn`` says, and so does its wait for the target's turn.
+    ///
+    /// - Throws: what ``PreviewSlot/present(params:turn:)`` throws.
+    package func present(into slot: PreviewSlot, params: String, turn: PreviewTurn) async throws -> Presented {
+        try await inTurn(turn) { try await self.engine.presentInto(handle: slot.handle, params: params, turn: turn) }
     }
 
     /// Attaches the last layer the app named again, unless the engine is previewing into it already.
