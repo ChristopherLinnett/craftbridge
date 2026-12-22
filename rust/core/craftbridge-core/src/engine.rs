@@ -104,7 +104,9 @@ pub enum PreviewTurn {
 /// caller reads the handle out of it. An attach whose caller has stopped waiting when the engine answers
 /// it lets its slot go in the same step, before the next call, and an answer let go unread, however long
 /// after the engine sent it, hands the engine a detach of its slot; neither touches another slot. Once
-/// its caller has read the handle, the slot is the caller's until its detach.
+/// its caller has read the handle, the slot is the caller's until its detach. A caller whose owner of the
+/// slot outlives the call keeps the slot's [`Receipt`] instead
+/// ([`Engine::send_attach_preview_slot_receipt_of`]), which holds the slot until it is dropped.
 ///
 /// A handle is a value, its two numbers, so it is copied, compared and handed across a boundary as they
 /// are.
@@ -141,17 +143,26 @@ enum Waiting<T> {
     Receipt(oneshot::Receiver<Result<Receipt>>, fn(Receipt) -> T),
 }
 
-/// A handled attach's handle on its way to its caller. Until the caller reads it out of its [`Answer`],
-/// it holds its slot: let go unread, wherever it then is, it hands the engine a detach of that slot, as
-/// [`PreviewHandle`] says. Slot numbers are never taken again, so a detach that comes late reaches that
-/// slot alone.
-pub(crate) struct Receipt {
+/// A handled attach's slot, held: what [`Engine::send_attach_preview_slot_receipt_of`] answers, and what an
+/// [`Answer`] reads the handle out of for the other handled attaches. Until it is read it holds its slot:
+/// dropped unread, wherever it then is and on whatever thread, the engine's own among them, it hands the
+/// engine a detach of that slot, as [`PreviewHandle`] says, straight into the engine's inbox, so no refusal
+/// of a call made from inside the engine's own calls stops it. Slot numbers are never taken again, so a
+/// detach that comes late reaches that slot alone, and one sent after the engine's end, which let every slot
+/// go, is no error.
+pub struct Receipt {
     handle: PreviewHandle,
     /// The engine's inbox, until the caller reads the handle.
     inbox: Option<Inbox>,
 }
 
 impl Receipt {
+    /// The handle of the slot this receipt holds, which the handled calls name; the receipt still holds the slot.
+    #[must_use]
+    pub const fn handle(&self) -> PreviewHandle {
+        self.handle
+    }
+
     /// The handle, read: from here the slot is the caller's, and the receipt sends nothing.
     fn read(mut self) -> PreviewHandle {
         self.inbox = None;
@@ -797,7 +808,25 @@ impl Engine {
     ///
     /// What [`Engine::send_request`] refuses.
     pub fn send_attach_preview_slot_of(&self, attaching: Attaching, turn: PreviewTurn) -> Result<Answer<PreviewHandle>> {
-        Ok(Answer { waiting: Waiting::Receipt(self.submit(Message::preview_attach_slot(attaching, turn))?, Receipt::read) })
+        self.send_attach_slot(attaching, turn, Receipt::read)
+    }
+
+    /// Hand [`Engine::send_attach_preview_slot_of`]'s attach to the engine, and answer its slot's [`Receipt`]
+    /// unread, which holds the slot until it is dropped: for a caller whose owner of the slot outlives the
+    /// call, as a foreign caller's object does, so no path between the engine's answer and that owner can
+    /// leave the slot with nobody to let it go.
+    ///
+    /// # Errors
+    ///
+    /// What [`Engine::send_request`] refuses.
+    pub fn send_attach_preview_slot_receipt_of(&self, attaching: Attaching, turn: PreviewTurn) -> Result<Answer<Receipt>> {
+        self.send_attach_slot(attaching, turn, std::convert::identity)
+    }
+
+    /// Hand a handled attach of the object `attaching` names to the engine, and answer what `read` makes of its
+    /// slot's [`Receipt`] once the engine answers.
+    fn send_attach_slot<T>(&self, attaching: Attaching, turn: PreviewTurn, read: fn(Receipt) -> T) -> Result<Answer<T>> {
+        Ok(Answer { waiting: Waiting::Receipt(self.submit(Message::preview_attach_slot(attaching, turn))?, read) })
     }
 
     /// Hand [`Engine::send_present`]'s call to the engine on the slot `handle` names, as
@@ -1827,6 +1856,24 @@ mod tests {
         assert_eq!(call(&engine, "echo"), Ok(Value::Null));
         let still = engine.send_has_preview_surface_slot(handle, PreviewTurn::InOrder).and_then(Answer::wait);
         assert_eq!((still, read.holders()), (Ok(true), 2), "the slot of an answer read was let go");
+    }
+
+    /// A handled attach answered as its receipt holds its slot while the receipt lives, unread, and hands the
+    /// engine a detach of the slot when the receipt is dropped, which the next call finds done, while the slot
+    /// attached before it draws on.
+    #[test]
+    fn a_receipt_answered_holds_its_slot_until_it_is_dropped() {
+        let (app, _shared) = FakeApp::new();
+        let engine = Engine::start(app, GpuChoice::Preferred).unwrap();
+        let sibling = sibling_slot(&engine);
+        let held = Scripted::new((16, 12), []);
+        let receipt = engine.send_attach_preview_slot_receipt_of(held.clone().maker().into(), PreviewTurn::InOrder).and_then(Answer::wait).unwrap();
+        let handle = receipt.handle();
+        let holds = || engine.send_has_preview_surface_slot(handle, PreviewTurn::InOrder).and_then(Answer::wait);
+        assert_eq!((holds(), held.holders()), (Ok(true), 2), "the receipt's slot holds its surface while the receipt lives");
+        drop(receipt);
+        assert_sibling_draws(&engine, &sibling);
+        assert_eq!((holds(), held.holders()), (Ok(false), 1), "the dropped receipt let its slot go");
     }
 
     /// A refused attach lets its maker go through the disposer, so a maker that panics as it goes leaves

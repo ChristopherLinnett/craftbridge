@@ -8,6 +8,7 @@
 //! craftbridge-effects-codegen swift <surface-file> <out-dir>
 //! craftbridge-effects-codegen kotlin <surface-file> <out-dir>
 //! craftbridge-effects-codegen docs <surface-file> <out-dir>
+//! craftbridge-effects-codegen corpus-references <surface-file> <corpus-file> <out-dir>
 //! craftbridge-effects-codegen version --pin <commit> <out-dir>
 //! craftbridge-effects-codegen diff <old> <new>
 //! ```
@@ -18,16 +19,19 @@
 //! parent made ([`probe::contained`], [`probe::work`]); `facade-model` the facade model — the
 //! surface as [`facade::plan`] decides its facades, for a generator in a language this crate holds no
 //! emitter of, from a surface file — `swift` one Swift file for each command namespace and `kotlin` one
-//! Kotlin file for each, in the package the `:effects` module declares, and `docs` the Markdown command
-//! reference, each from a surface file too, read by the one reader the file has, so the model, the
-//! facades and the reference cannot disagree and the keys the probe found reach each of them, and
-//! `version` the plugin's Rust file of the engine's version and pin.
+//! Kotlin file for each, in the package the `:effects` module declares, `docs` the Markdown command
+//! reference, and `corpus-references` the conformance corpus's item references, each with the form of
+//! `ItemReference` that writes it ([`corpus_references`]), from the corpus too: each from a surface file,
+//! read by the one reader the file has, so the model, the facades, the reference and the references cannot
+//! disagree and the keys the probe found reach each of them, and `version` the plugin's Rust file of the
+//! engine's version and pin.
 //! `diff` reads two surface files and lists, on standard output, the commands, keys and tools that were
 //! added, removed or changed (see [`diff`] for the lines and for what breaks an app). Its exit code is 0
 //! when no change breaks an app, 2 when one does and 1 when a file cannot be read or parsed, or the report
 //! cannot be written, so that 2 means a breaking change and nothing else; a command line that is no
 //! command also exits 1.
 
+mod corpus_references;
 mod diff;
 mod docs;
 mod facade;
@@ -65,6 +69,9 @@ fn run(args: &[OsString]) -> ExitCode {
         [command, surface, out_dir] if command == kotlin::COMMAND => report(write_facade(&KOTLIN, Path::new(surface), Path::new(out_dir))),
         [command, surface, out_dir] if command == docs::COMMAND => write_reference(Path::new(surface), Path::new(out_dir)),
         [command, surface, out_dir] if command == facade_model::COMMAND => write_model(Path::new(surface), Path::new(out_dir)),
+        [command, surface, corpus, out_dir] if command == corpus_references::COMMAND => {
+            write_corpus_references(Path::new(surface), Path::new(corpus), Path::new(out_dir))
+        }
         [command, flag, pin, out_dir] if command == version::COMMAND && flag == "--pin" => {
             report(pin_text(pin).and_then(|pin| write_version(pin, Path::new(out_dir))))
         }
@@ -73,7 +80,7 @@ fn run(args: &[OsString]) -> ExitCode {
         _ => {
             say(
                 std::io::stderr(),
-                "usage: craftbridge-effects-codegen surface --pin <commit> <out-dir>\n       craftbridge-effects-codegen facade-model <surface-file> <out-dir>\n       craftbridge-effects-codegen swift <surface-file> <out-dir>\n       craftbridge-effects-codegen kotlin <surface-file> <out-dir>\n       craftbridge-effects-codegen docs <surface-file> <out-dir>\n       craftbridge-effects-codegen version --pin <commit> <out-dir>\n       craftbridge-effects-codegen diff <old> <new>",
+                "usage: craftbridge-effects-codegen surface --pin <commit> <out-dir>\n       craftbridge-effects-codegen facade-model <surface-file> <out-dir>\n       craftbridge-effects-codegen swift <surface-file> <out-dir>\n       craftbridge-effects-codegen kotlin <surface-file> <out-dir>\n       craftbridge-effects-codegen docs <surface-file> <out-dir>\n       craftbridge-effects-codegen corpus-references <surface-file> <corpus-file> <out-dir>\n       craftbridge-effects-codegen version --pin <commit> <out-dir>\n       craftbridge-effects-codegen diff <old> <new>",
             );
             ExitCode::FAILURE
         }
@@ -201,6 +208,18 @@ fn write_model(surface: &Path, out_dir: &Path) -> ExitCode {
     }))
 }
 
+/// Read the surface in `surface` and the conformance corpus in `corpus`, and write the corpus's item
+/// references into `out_dir`: an engine command's keys that take a reference are typed by the same surface
+/// file the facades are typed from. A corpus the list cannot be written from leaves no folder and no file.
+fn write_corpus_references(surface: &Path, corpus: &Path, out_dir: &Path) -> ExitCode {
+    report(read_surface(surface).and_then(|surface| {
+        let text = std::fs::read_to_string(corpus).map_err(|error| format!("cannot read {}: {error}", corpus.display()))?;
+        let (file, count) = corpus_references::render(&surface, &text).map_err(|error| format!("{}: {error}", corpus.display()))?;
+        write_into(out_dir, corpus_references::FILE, &file)?;
+        Ok(format!("{} holds {} with {count} references", out_dir.display(), corpus_references::FILE))
+    }))
+}
+
 /// Write the engine's version and pin constants into `out_dir`.
 fn write_version(pin: &str, out_dir: &Path) -> Result<String, String> {
     let file = write_into(out_dir, version::FILE, &version::build(pin)?)?;
@@ -314,6 +333,31 @@ mod tests {
         assert_eq!(write_model(&from, &out), ExitCode::FAILURE);
         assert!(!out.exists(), "a refused surface leaves no folder and no file");
         let _ = std::fs::remove_dir_all(&from);
+    }
+
+    /// The corpus's references are written from a surface file and a corpus; a corpus that lacks a form, and
+    /// one that cannot be read, are refused and write nothing.
+    #[test]
+    fn the_corpus_references_are_written_from_a_surface_and_a_corpus_and_a_refused_corpus_writes_nothing() {
+        let (from, corpus, out) = (temp("references-surface"), temp("references-corpus"), temp("references"));
+        let _ = std::fs::remove_dir_all(&out);
+        std::fs::write(&from, ONE_COMMAND_SURFACE).unwrap();
+        let calls = [r##"{ comp = 1, layer = "#1" }"##, r#"{ comp = "Main", layer = "@2" }"#]
+            .map(|params| format!("[[scenario.step.call]]\nkind = \"request\"\nmethod = \"props\"\nparams = {params}\n"))
+            .concat();
+        let every_form = format!("[[scenario]]\nid = \"X\"\ntitle = \"x\"\n[[scenario.step]]\n{calls}");
+        std::fs::write(&corpus, every_form.replace("@2", "#2")).unwrap();
+        assert_eq!(write_corpus_references(&from, &corpus, &out), ExitCode::FAILURE);
+        assert!(!out.exists(), "a corpus that lacks a form leaves no folder and no file");
+        assert_eq!(write_corpus_references(&from, &temp("no-corpus-here"), &out), ExitCode::FAILURE);
+        assert!(!out.exists(), "a corpus that cannot be read leaves no folder and no file");
+        std::fs::write(&corpus, &every_form).unwrap();
+        assert_eq!(write_corpus_references(&from, &corpus, &out), ExitCode::SUCCESS);
+        let text = std::fs::read_to_string(out.join(corpus_references::FILE)).unwrap();
+        assert!(text.starts_with("{\n  \"references\": [") && text.contains(r#""text": "\"@2\"""#), "{text}");
+        let _ = std::fs::remove_dir_all(&out);
+        let _ = std::fs::remove_file(&from);
+        let _ = std::fs::remove_file(&corpus);
     }
 
     #[test]

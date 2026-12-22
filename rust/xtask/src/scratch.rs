@@ -68,6 +68,54 @@ impl Drop for Scratch {
     }
 }
 
+/// `path` with its permissions set to `mode` until this is dropped, which gives back the ones it had, so
+/// a test that fails still leaves a tree its scratch can remove. A folder at `0o600` cannot be searched, one
+/// at `0o500` takes no new name; a file at `0o000` cannot be read.
+#[cfg(test)]
+pub(crate) struct Withheld(PathBuf, std::fs::Permissions);
+
+#[cfg(test)]
+impl Withheld {
+    pub(crate) fn new(path: PathBuf, mode: u32) -> Self {
+        use std::os::unix::fs::PermissionsExt;
+        let had = std::fs::metadata(&path).unwrap().permissions();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+        Self(path, had)
+    }
+}
+
+#[cfg(test)]
+impl Drop for Withheld {
+    fn drop(&mut self) {
+        let _ = std::fs::set_permissions(&self.0, self.1.clone());
+    }
+}
+
+/// The tree's own `script`, a path from the root, written into `scratch` where the tree holds it, runnable, with
+/// each `(from, to)` of `plants` made in turn, so a test runs the script's own code with a part of it planted.
+/// Each `from` must be there, so no plant is lost to a moved line.
+#[cfg(test)]
+pub(crate) fn script_in(scratch: &Scratch, script: &str, plants: &[(&str, &str)]) {
+    use std::os::unix::fs::PermissionsExt;
+    let mut text = std::fs::read_to_string(crate::repo_root().join(script)).unwrap();
+    for (from, to) in plants {
+        assert!(text.contains(from), "the plant's anchor {from:?} is in {script}");
+        text = text.replacen(from, to, 1);
+    }
+    scratch.write(script, text);
+    std::fs::set_permissions(scratch.0.join(script), std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+/// The tree's own gate in a scratch root of its own, `tools/ci.sh` with `plants` made ([`script_in`]) and
+/// `tools/env.sh` beside it.
+#[cfg(test)]
+pub(crate) fn planted_gate(tag: &str, plants: &[(&str, &str)]) -> Scratch {
+    let scratch = Scratch::new(tag);
+    script_in(&scratch, "tools/env.sh", &[]);
+    script_in(&scratch, "tools/ci.sh", plants);
+    scratch
+}
+
 /// A copy of this repository's `rust/` tree in which a violation can be planted without touching the
 /// real one. A real tree is what proves a rule: a synthetic fixture cannot show that a file in a crate
 /// the table really marks, found by the walk that really runs, is reported. The scratch stands in for the

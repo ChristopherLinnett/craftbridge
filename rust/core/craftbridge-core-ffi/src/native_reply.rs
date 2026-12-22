@@ -8,7 +8,8 @@
 //! free memory it was not given: nothing frees the bytes but the object's own drop.
 
 use crate::error::CraftError;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use crate::one_call::ForOneCall;
+use std::sync::Arc;
 
 /// The refusal of a reply handed to a second call: its first call's answer is what a caller reads from it.
 const HANDED_TWICE: &str = "this native reply was already handed to a call: make a new one for each call";
@@ -18,14 +19,7 @@ const HANDED_TWICE: &str = "this native reply was already handed to a call: make
 /// to the caller that made it, and its memory is given back when the caller's last handle to it goes.
 #[derive(uniffi::Object)]
 pub struct NativeReply {
-    held: Mutex<Held>,
-}
-
-/// What a reply holds over its life: made and handed to no call, handed to one, or holding its answer.
-enum Held {
-    Fresh,
-    Asked,
-    Reply(Box<[u8]>),
+    held: ForOneCall<Box<[u8]>>,
 }
 
 #[uniffi::export]
@@ -34,18 +28,18 @@ impl NativeReply {
     #[uniffi::constructor]
     #[must_use]
     pub fn new() -> Arc<Self> {
-        Arc::new(Self { held: Mutex::new(Held::Fresh) })
+        Arc::new(Self { held: ForOneCall::new() })
     }
 
     /// The address of the reply's first byte, or 0 while it holds no reply. The bytes stay there until
     /// the reply is freed, and never move.
     pub fn address(&self) -> u64 {
-        self.read(|bytes| bytes.as_ptr() as u64)
+        self.held.read(|bytes| bytes.as_ptr() as u64).unwrap_or(0)
     }
 
     /// How many bytes of UTF-8 the reply is, or 0 while it holds none.
     pub fn size(&self) -> u64 {
-        self.read(|bytes| bytes.len() as u64)
+        self.held.read(|bytes| bytes.len() as u64).unwrap_or(0)
     }
 }
 
@@ -53,34 +47,13 @@ impl NativeReply {
     /// Take this reply for the call about to be made, or refuse it when a call has had it already: a
     /// second call's answer would land on, or replace, bytes a caller may be reading.
     pub(crate) fn take_for_a_call(&self) -> Result<(), CraftError> {
-        let mut held = self.held();
-        match *held {
-            Held::Fresh => {
-                *held = Held::Asked;
-                Ok(())
-            }
-            Held::Asked | Held::Reply(_) => Err(CraftError::invalid_params(HANDED_TWICE)),
-        }
+        self.held.take_for_a_call(HANDED_TWICE)
     }
 
     /// Hold `text` as the reply: the engine's own string, moved in and shrunk to its length, so the
     /// reply keeps no spare room the string had grown into.
     pub(crate) fn hold(&self, text: String) {
-        *self.held() = Held::Reply(text.into_bytes().into_boxed_slice());
-    }
-
-    /// `at` of the reply's bytes, or 0 while there are none.
-    fn read(&self, at: impl FnOnce(&[u8]) -> u64) -> u64 {
-        match &*self.held() {
-            Held::Reply(bytes) => at(bytes),
-            Held::Fresh | Held::Asked => 0,
-        }
-    }
-
-    /// The lock over what the reply holds. Nothing that holds it can panic — each holder moves a value
-    /// in or reads a number — so a lock poisoned elsewhere still guards a whole value, and is taken.
-    fn held(&self) -> MutexGuard<'_, Held> {
-        self.held.lock().unwrap_or_else(PoisonError::into_inner)
+        self.held.hold(text.into_bytes().into_boxed_slice());
     }
 }
 

@@ -4,12 +4,14 @@
 //! future freed so drops its answer, already lowered for the foreign side, without anyone lifting it:
 //! whatever a call answers is lost on that path. These tests hold that a native reply is never part of
 //! what the call answers, so once its future is freed, however it ended, the reply's one owner is the
-//! caller's handle and the caller's free is its free. They sit here because UniFFI's future calls are
-//! `unsafe`, and hand-written `unsafe` lives in this folder alone.
+//! caller's handle and the caller's free is its free; the handled slot's claim is held to the same, by the
+//! platform tests that drive a slot attach through the helpers here. They sit here because UniFFI's future
+//! calls are `unsafe`, and hand-written `unsafe` lives in this folder alone.
 
 use crate::surface_tests::engine;
 use crate::{CancelToken, CraftError, Engine, NativeReply, ProgressListener};
 use std::collections::BTreeMap;
+use std::future::Future;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::Duration;
@@ -32,14 +34,17 @@ extern "C" fn woke(data: u64, poll: RustFuturePoll) {
     }
 }
 
-/// The door's call as its exported scaffolding makes it, once its arguments are lifted: UniFFI's future
-/// over `request_to_native`, holding its own handle to `into` as a call handed one does.
+/// An exported call that answers nothing, as its scaffolding makes it once its arguments are lifted: UniFFI's
+/// future over `call`, which holds its own handles to whatever objects the call was handed.
+pub(super) fn future_of(call: impl Future<Output = Result<(), CraftError>> + Send + 'static) -> Handle {
+    uniffi::rust_future_new::<_, Result<(), CraftError>, crate::UniFfiTag>(async move { Ok::<_, LiftArgsError>(call.await) }, crate::UniFfiTag)
+}
+
+/// The door's call as its exported scaffolding makes it: UniFFI's future over `request_to_native`, holding
+/// its own handle to `into` as a call handed one does.
 fn native_call(engine: &Arc<Engine>, method: &str, params: &str, into: &Arc<NativeReply>) -> Handle {
     let (engine, method, params, into) = (Arc::clone(engine), method.to_string(), params.to_string(), Arc::clone(into));
-    uniffi::rust_future_new::<_, Result<(), CraftError>, crate::UniFfiTag>(
-        async move { Ok::<_, LiftArgsError>(engine.request_to_native(method, params, into).await) },
-        crate::UniFfiTag,
-    )
+    future_of(async move { engine.request_to_native(method, params, into).await })
 }
 
 /// Poll `future` once, as the bindings do, and answer where its continuation's word will arrive.
@@ -54,7 +59,7 @@ fn poll(future: &Handle) -> mpsc::Receiver<RustFuturePoll> {
 }
 
 /// Poll `future` until its continuation is told READY, as the bindings' loop does.
-fn poll_until_ready(future: &Handle) {
+pub(super) fn poll_until_ready(future: &Handle) {
     while poll(future).recv_timeout(BOUND).expect("the continuation is called") == RustFuturePoll::Wake {}
 }
 
@@ -67,7 +72,7 @@ fn complete(future: &Handle) -> RustCallStatus {
 }
 
 /// Free `future`, as the bindings do once they are done with it, answered or not.
-fn free(future: Handle) {
+pub(super) fn free(future: Handle) {
     // SAFETY: as in `poll`; each test frees each future once, and touches it no more.
     unsafe { uniffi::rust_future_free::<()>(future) };
 }

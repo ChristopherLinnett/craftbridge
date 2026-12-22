@@ -1,6 +1,6 @@
 //! The generators behind `generated/api-surface.json` and the facade model planned from it, the Swift and
-//! Kotlin facades and the plugin's version constants, and the comparison of two surfaces the upstream
-//! update makes: the codegen binary, built and run by cargo.
+//! Kotlin facades, the plugin's version constants and the conformance corpus's item references, and the
+//! comparison of two surfaces the upstream update makes: the codegen binary, built and run by cargo.
 //!
 //! The codegen links the pinned EffectCraft and reads its command registry at run time, and xtask may not
 //! depend on a host tool, so xtask asks cargo for the binary and runs it. The pin the surface records is
@@ -29,6 +29,14 @@ pub(crate) const VERSION_OUTPUT_DIR: &str = "rust/effects/craftbridge-effects/sr
 
 /// Where the command reference lives: the generated folder of the docs tree.
 pub(crate) const DOCS_OUTPUT_DIR: &str = "docs/generated";
+
+/// Where the corpus's item references live: a generated folder inside the corpus's own, which the emulator's
+/// instrumented checks get as assets of the folder the build already packs, and the simulator's read beside
+/// the corpus, as both read the corpus.
+pub(crate) const REFERENCES_OUTPUT_DIR: &str = "conformance/effects/references/generated";
+
+/// The conformance corpus the references are read from.
+const CORPUS_FILE: &str = "conformance/effects/corpus.toml";
 
 /// The codegen's package, and the binary it builds.
 const CODEGEN: &str = "craftbridge-effects-codegen";
@@ -62,15 +70,23 @@ pub(crate) fn generate_docs(out_dir: &Path, written: &crate::generate::Written) 
     run_codegen(&["docs", &written_surface(written)?], out_dir)
 }
 
+/// Write the corpus's item references into `out_dir`, their keys typed by the surface file this run wrote, as
+/// the facades' are ([`written_surface`]).
+pub(crate) fn generate_corpus_references(out_dir: &Path, written: &crate::generate::Written) -> Result<(), String> {
+    let corpus = crate::repository_root()?.join(CORPUS_FILE);
+    run_codegen(&["corpus-references", &written_surface(written)?, &corpus.to_string_lossy()], out_dir)
+}
+
 /// Write the Kotlin facade into `out_dir`, from the surface file this run wrote ([`written_surface`]).
 pub(crate) fn generate_kotlin(out_dir: &Path, written: &crate::generate::Written) -> Result<(), String> {
     run_codegen(&["kotlin", &written_surface(written)?], out_dir)
 }
 
-/// The surface file this run wrote, which both facades and the command reference are made from, as the
-/// facade model is: the surface holds the keys the codegen's probe found, which only the run that probed
-/// knows. The registry runs their generators after the one that writes the file, so each reads the surface
-/// the same run puts in place, or compares under `--check`, never the copy the tree held before.
+/// The surface file this run wrote, which both facades, the command reference and the corpus's item
+/// references are made from, as the facade model is: the surface holds the keys the codegen's probe found,
+/// which only the run that probed knows. The registry runs their generators after the one that writes the
+/// file, so each reads the surface the same run puts in place, or compares under `--check`, never the copy
+/// the tree held before.
 fn written_surface(written: &crate::generate::Written) -> Result<String, String> {
     Ok(written.output(OUTPUT_DIR)?.join(SURFACE_FILE_NAME).to_string_lossy().into_owned())
 }
