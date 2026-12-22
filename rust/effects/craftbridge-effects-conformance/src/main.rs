@@ -252,7 +252,7 @@ fn write_replies(options: &Options, corpus: &Corpus, out: &Path, most: usize) ->
     }
     let text = replies::render(&replies::described(&replies, most)?, most)?;
     std::fs::create_dir_all(out).map_err(|error| format!("cannot make {}: {error}", out.display()))?;
-    let file = out.join(replies::FILE);
+    let file = out.join(replies::FILE_NAME);
     std::fs::write(&file, text).map_err(|error| format!("cannot write {}: {error}", file.display()))?;
     say!(
         "conformance: {} describes the replies of {} reads, from {} answers",
@@ -349,10 +349,10 @@ mod tests {
             assert!(parsed(alone).err().is_some_and(|error| error.contains("given together")), "{alone:?}");
         }
         assert!(parsed(&["--replies", "out", "--largest-enum", "many"]).err().is_some_and(|error| error.contains("whole number")));
-        let held = parsed(&["--replies", "out", "--largest-enum", "32", "--hold", "read-replies.json"]).expect("parses");
-        assert_eq!(held.hold, Some(PathBuf::from("read-replies.json")));
+        let held = parsed(&["--replies", "out", "--largest-enum", "32", "--hold", replies::FILE_NAME]).expect("parses");
+        assert_eq!(held.hold, Some(PathBuf::from(replies::FILE_NAME)));
         assert!(
-            parsed(&["--oracle", "cli", "--hold", "read-replies.json"]).err().is_some_and(|error| error.contains("given with it")),
+            parsed(&["--oracle", "cli", "--hold", replies::FILE_NAME]).err().is_some_and(|error| error.contains("given with it")),
             "a hold of nothing gathered"
         );
     }

@@ -1111,12 +1111,15 @@ mod tests {
         format!("the old pin's {folder}\n")
     }
 
-    /// A fake regeneration that writes the folders of the first two generators, as a `generate` whose
-    /// publishing stops after its second output does: each folder's files replaced by a new one in a new
-    /// folder.
+    /// The two generators' folders [`writes_two_folders`] writes, named: the surface's, which holds the surface
+    /// file the update compares, and the Swift facade's.
+    const TWO_FOLDERS: [&str; 2] = [crate::effects_api::OUTPUT_DIR, crate::effects_api::SWIFT_OUTPUT_DIR];
+
+    /// A fake regeneration that writes two generators' folders ([`TWO_FOLDERS`]), as a `generate` whose
+    /// publishing stops part-way does: each folder's files replaced by a new one in a new folder.
     fn writes_two_folders(tree: &Path, _: &Turn) {
-        for generator in crate::generate::generators().iter().take(2) {
-            let folder = tree.join(generator.output_dir);
+        for output_dir in TWO_FOLDERS {
+            let folder = tree.join(output_dir);
             if folder.exists() {
                 std::fs::remove_dir_all(&folder).unwrap();
             }
@@ -2192,14 +2195,13 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
     /// pin that fails itself, having written the manifest alone, or nothing.
     #[test]
     fn a_step_from_1_to_4_that_fails_puts_back_what_it_wrote_as_the_commit_holds_it() {
-        let registry = crate::generate::generators();
-        let (first, second) = (registry[0].output_dir, registry[1].output_dir);
+        let [surface, second] = TWO_FOLDERS;
         let none: fn(&Path, &Turn) = |_, _| {};
         let mut folders = both_pin_files();
         folders.extend([
             crate::effects_api::SURFACE_FILE.to_string(),
-            format!("{first}/old.txt"),
-            format!("{first}/nested/new.txt"),
+            format!("{surface}/old.txt"),
+            format!("{surface}/nested/new.txt"),
             format!("{second}/nested/new.txt"),
         ]);
         let cases: [(&str, fn(&Path), fn(&Path, &Turn), Option<&str>, Vec<String>); 6] = [
@@ -2310,16 +2312,16 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
         assert!(Turn::take(&fake.tree.0, &|_| Ok(())).is_ok());
     }
 
-    /// A fake regeneration that publishes the first generator's folder through the swap and stops between the
-    /// publish's two moves, as a run killed there does: the old folder whole in an entry of the swap's, its path
-    /// empty, and the new one staged.
+    /// A fake regeneration that publishes the surface's folder through the swap and stops between the publish's
+    /// two moves, as a run killed there does: the old folder whole in an entry of the swap's, its path empty, and
+    /// the new one staged.
     fn stops_mid_publish(tree: &Path, turn: &Turn) {
-        let first = Path::new(crate::generate::generators()[0].output_dir);
-        let staged = turn.stage(first).unwrap();
+        let surface = Path::new(crate::effects_api::OUTPUT_DIR);
+        let staged = turn.stage(surface).unwrap();
         std::fs::create_dir_all(staged.tree()).unwrap();
         std::fs::write(staged.tree().join("new.txt"), "regenerated for the new pin\n").unwrap();
-        crate::swap::left_aside(turn, first);
-        assert!(!tree.join(first).exists());
+        crate::swap::left_aside(turn, surface);
+        assert!(!tree.join(surface).exists());
         std::mem::forget(staged);
         panic!("the run stops between the publish's two moves")
     }
@@ -2330,15 +2332,15 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
     /// byte, and no entry is left. A run again then compares its new surface with the commit's.
     #[test]
     fn a_run_stopped_between_the_moves_of_a_publish_is_put_back_as_the_commit_holds_it() {
-        let first = crate::generate::generators()[0].output_dir;
+        let surface = crate::effects_api::OUTPUT_DIR;
         let mut stopped = Fake::new();
         stopped.surface_writes = stops_mid_publish;
         assert!(std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| update(&stopped, "2"))).is_err());
         assert!(stopped.marked(), "the run left its marker");
         let mut changed = both_pin_files();
-        changed.extend([crate::effects_api::SURFACE_FILE.to_string(), format!("{first}/old.txt")]);
+        changed.extend([crate::effects_api::SURFACE_FILE.to_string(), format!("{surface}/old.txt")]);
         assert_eq!(stopped.put_back(), (Some(0), put_back_said(&stopped.head(), &changed)));
-        assert_eq!(stopped.holds(&format!("{first}/old.txt")), old_generated_text(first), "the folder stands as the commit holds it");
+        assert_eq!(stopped.holds(&format!("{surface}/old.txt")), old_generated_text(surface), "the folder stands as the commit holds it");
         assert_eq!(next_turn_says(&stopped.tree.0), Vec::<String>::new(), "the folder stands, so the entry it was moved aside into goes unread");
         assert_eq!(stopped.changed(), Vec::<String>::new(), "byte for byte as HEAD holds it, with no entry of the swap's left");
         let mut again = Fake::in_tree(Arc::clone(&stopped.tree));
@@ -2437,7 +2439,7 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
     /// fails leaves it in place, as `HEAD` holds it, with nothing of the swap's left.
     #[test]
     fn a_folder_a_stopped_publish_moved_aside_is_back_before_the_tree_is_read_and_stays() {
-        let facade = crate::generate::generators()[1].output_dir;
+        let facade = crate::effects_api::SWIFT_OUTPUT_DIR;
         let (told, hears) = mpsc::channel();
         let mut fake = Fake::new();
         fake.fails = Some("surface");

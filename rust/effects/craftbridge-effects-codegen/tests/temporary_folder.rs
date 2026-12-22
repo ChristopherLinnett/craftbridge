@@ -46,9 +46,12 @@ fn another(temp: &Path, name: &str) -> std::io::Result<PathBuf> {
     Ok(folder)
 }
 
-/// The `surface` command run by `program` into `out`, its temporary folder `temp`.
+/// The `surface` command run by `program` into `out`, its temporary folder `temp`, with a descriptions file
+/// of no reads written beside `out`: what the run does with its folders does not hang on what it describes.
 fn surface(program: &Path, out: &Path, temp: &Path) -> std::io::Result<Output> {
-    codegen(program, &[OsStr::new("surface"), OsStr::new("--pin"), OsStr::new("0123abcd"), out.as_os_str()], temp)
+    let replies = out.with_extension("replies.json");
+    std::fs::write(&replies, r#"{"reads": []}"#)?;
+    codegen(program, &[OsStr::new("surface"), OsStr::new("--pin"), OsStr::new("0123abcd"), replies.as_os_str(), out.as_os_str()], temp)
 }
 
 /// That `run` of `surface` succeeded, said what the probe read, and wrote the surface into `out`.

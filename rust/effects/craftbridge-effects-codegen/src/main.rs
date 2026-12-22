@@ -3,7 +3,7 @@
 //! between two surfaces. `cargo xtask generate` runs it.
 //!
 //! ```text
-//! craftbridge-effects-codegen surface --pin <commit> <out-dir>
+//! craftbridge-effects-codegen surface --pin <commit> <replies-file> <out-dir>
 //! craftbridge-effects-codegen facade-model <surface-file> <out-dir>
 //! craftbridge-effects-codegen swift <surface-file> <out-dir>
 //! craftbridge-effects-codegen kotlin <surface-file> <out-dir>
@@ -11,12 +11,13 @@
 //! craftbridge-effects-codegen corpus-references <surface-file> <corpus-file> <out-dir>
 //! craftbridge-effects-codegen version --pin <commit> <out-dir>
 //! craftbridge-effects-codegen diff <old> <new>
-//! craftbridge-effects-codegen largest-enum <surface-file>
+//! craftbridge-effects-codegen largest-enum
 //! ```
 //!
-//! `surface` writes `api-surface.json` into `<out-dir>` and reports, with what the file holds, what the
-//! probe read of the same registry ([`probe::Probe::report`]) in a child process of its own, the
-//! internal `probe-worker`, which is no command of this command line and runs only in a run folder its
+//! `surface` writes `api-surface.json` into `<out-dir>`, each read's replies described as `<replies-file>`,
+//! the conformance runner's `read-replies.json`, describes them ([`replies`]), and reports, with what the
+//! file holds, what the probe read of the same registry ([`probe::Probe::report`]) in a child process of
+//! its own, the internal `probe-worker`, which is no command of this command line and runs only in a run folder its
 //! parent made ([`probe::contained`], [`probe::work`]); `facade-model` the facade model — the
 //! surface as [`facade::plan`] decides its facades, for a generator in a language this crate holds no
 //! emitter of, from a surface file — `swift` one Swift file for each command namespace and `kotlin` one
@@ -26,9 +27,10 @@
 //! read by the one reader the file has, so the model, the facades, the reference and the references cannot
 //! disagree and the keys the probe found reach each of them, and `version` the plugin's Rust file of the
 //! engine's version and pin.
-//! `largest-enum` prints how many words the largest enum key of a surface file's commands offers, read by
-//! the same reader: the conformance runner holds the descriptions of the read tools' replies to it, since a
-//! field of more words than that names things rather than choosing among the engine's words.
+//! `largest-enum` prints how many words the largest enum key of the pinned registry's commands offers, as
+//! the surface types their keys ([`surface::largest_enum`]): the conformance runner holds the descriptions of
+//! the read tools' replies to it, since a field of more words than that names things rather than choosing
+//! among the engine's words, and it is read before the surface, which carries those descriptions.
 //! `diff` reads two surface files and lists, on standard output, the commands, keys and tools that were
 //! added, removed or changed (see [`diff`] for the lines and for what breaks an app). Its exit code is 0
 //! when no change breaks an app, 2 when one does and 1 when a file cannot be read or parsed, or the report
@@ -44,6 +46,7 @@ mod kotlin;
 mod model;
 mod probe;
 mod refused;
+mod replies;
 mod surface;
 mod swift;
 mod types;
@@ -66,8 +69,8 @@ fn main() -> ExitCode {
 /// Run the command line `args`, the program's name left out.
 fn run(args: &[OsString]) -> ExitCode {
     match args {
-        [command, flag, pin, out_dir] if command == "surface" && flag == "--pin" => {
-            report(pin_text(pin).and_then(|pin| write_surface(pin, Path::new(out_dir))))
+        [command, flag, pin, replies, out_dir] if command == "surface" && flag == "--pin" => {
+            report(pin_text(pin).and_then(|pin| write_surface(pin, Path::new(replies), Path::new(out_dir))))
         }
         [command, surface, out_dir] if command == swift::COMMAND => report(write_facade(&SWIFT, Path::new(surface), Path::new(out_dir))),
         [command, surface, out_dir] if command == kotlin::COMMAND => report(write_facade(&KOTLIN, Path::new(surface), Path::new(out_dir))),
@@ -81,32 +84,23 @@ fn run(args: &[OsString]) -> ExitCode {
         }
         [command, old, new] if command == "diff" => diff_files(Path::new(old), Path::new(new)),
         [command, given @ ..] if command == probe::WORKER => report(probe::work(given)),
-        [command, surface] if command == LARGEST_ENUM => print_largest_enum(Path::new(surface)),
+        [command] if command == LARGEST_ENUM => print_largest_enum(),
         _ => {
             say(
                 std::io::stderr(),
-                "usage: craftbridge-effects-codegen surface --pin <commit> <out-dir>\n       craftbridge-effects-codegen facade-model <surface-file> <out-dir>\n       craftbridge-effects-codegen swift <surface-file> <out-dir>\n       craftbridge-effects-codegen kotlin <surface-file> <out-dir>\n       craftbridge-effects-codegen docs <surface-file> <out-dir>\n       craftbridge-effects-codegen corpus-references <surface-file> <corpus-file> <out-dir>\n       craftbridge-effects-codegen version --pin <commit> <out-dir>\n       craftbridge-effects-codegen diff <old> <new>\n       craftbridge-effects-codegen largest-enum <surface-file>",
+                "usage: craftbridge-effects-codegen surface --pin <commit> <replies-file> <out-dir>\n       craftbridge-effects-codegen facade-model <surface-file> <out-dir>\n       craftbridge-effects-codegen swift <surface-file> <out-dir>\n       craftbridge-effects-codegen kotlin <surface-file> <out-dir>\n       craftbridge-effects-codegen docs <surface-file> <out-dir>\n       craftbridge-effects-codegen corpus-references <surface-file> <corpus-file> <out-dir>\n       craftbridge-effects-codegen version --pin <commit> <out-dir>\n       craftbridge-effects-codegen diff <old> <new>\n       craftbridge-effects-codegen largest-enum",
             );
             ExitCode::FAILURE
         }
     }
 }
 
-/// The command that prints [`largest_enum`].
+/// The command that prints [`surface::largest_enum`].
 const LARGEST_ENUM: &str = "largest-enum";
 
-/// How many words the largest enum key of a command of `surface` offers.
-fn largest_enum(surface: &model::Surface) -> usize {
-    surface.commands.iter().flat_map(|command| &command.keys).filter_map(|key| key.values.as_ref().map(Vec::len)).max().unwrap_or(0)
-}
-
-/// Read the surface in `surface` and print its [`largest_enum`] on a line of its own.
-fn print_largest_enum(surface: &Path) -> ExitCode {
-    let most = match read_surface(surface) {
-        Ok(surface) => largest_enum(&surface),
-        Err(error) => return report(Err(error)),
-    };
-    match write_to(std::io::stdout(), &format!("{most}\n")) {
+/// Print the pinned registry's [`surface::largest_enum`] on a line of its own.
+fn print_largest_enum() -> ExitCode {
+    match write_to(std::io::stdout(), &format!("{}\n", surface::largest_enum())) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => report(Err(format!("cannot write the count: {error}"))),
     }
@@ -178,10 +172,13 @@ fn write_into(out_dir: &Path, name: &str, text: &str) -> Result<PathBuf, String>
     Ok(file)
 }
 
-/// Build the surface at `pin` and write it into `out_dir`, saying what it holds and what the probe read
-/// of the same registry.
-fn write_surface(pin: &str, out_dir: &Path) -> Result<String, String> {
-    let (surface, probe) = surface::build_and_probe(pin)?;
+/// Build the surface at `pin`, with the replies the descriptions file `replies` describes, and write it into
+/// `out_dir`, saying what it holds and what the probe read of the same registry. A descriptions file that
+/// cannot be read is refused, naming it, before the probe runs.
+fn write_surface(pin: &str, replies: &Path, out_dir: &Path) -> Result<String, String> {
+    let text = std::fs::read_to_string(replies).map_err(|error| format!("cannot read {}: {error}", replies.display()))?;
+    let reads = replies::parse(&text).map_err(|error| format!("{}: {error}", replies.display()))?;
+    let (surface, probe) = surface::build_and_probe(pin, reads)?;
     let file = write_into(out_dir, surface::FILE, &surface.render()?)?;
     let counts = surface::type_counts(&surface).into_iter().map(|(name, count)| format!("{count} {name}")).collect::<Vec<_>>().join(", ");
     Ok(format!("{} holds {} commands and {} tools; keys typed {counts}\n{}", file.display(), surface.commands.len(), surface.tools.len(), probe.report()))
@@ -259,27 +256,36 @@ mod tests {
         std::env::temp_dir().join(format!("craftbridge-codegen-test-{name}-{}", std::process::id()))
     }
 
-    /// The largest enum is the most words a key of a surface file's commands offers: one key offers that many and
-    /// none offers more. Its command reads the file it is handed, and refuses a command line that hands none.
+    /// The command line's word for the largest enum takes nothing: it reads the registry it links
+    /// ([`surface::largest_enum`]), not a surface file, which `cargo xtask generate` writes after the descriptions
+    /// that read the count.
     #[test]
-    fn the_largest_enum_is_the_most_words_a_key_of_the_surface_offers() {
+    fn the_largest_enum_is_read_from_the_registry_and_the_command_takes_no_file() {
+        assert!(run(&[OsString::from(LARGEST_ENUM)]) == ExitCode::SUCCESS, "the command line's word for it");
         let from = pinned_surface_file(LARGEST_ENUM);
-        let surface = read_surface(&from).unwrap();
-        let most = largest_enum(&surface);
-        let words = surface.commands.iter().flat_map(|command| &command.keys).filter_map(|key| key.values.as_ref().map(Vec::len));
-        assert!(words.clone().any(|count| count == most) && words.clone().all(|count| count <= most), "{most}");
-        assert!(most > 2, "no enum of the surface offers more than two words");
-        assert!(run(&[OsString::from(LARGEST_ENUM), from.clone().into_os_string()]) == ExitCode::SUCCESS, "the command line's word for it");
+        assert!(run(&[OsString::from(LARGEST_ENUM), from.clone().into_os_string()]) == ExitCode::FAILURE, "a surface file is no part of it");
         std::fs::remove_file(&from).unwrap();
-        assert!(run(&[OsString::from(LARGEST_ENUM), from.into_os_string()]) == ExitCode::FAILURE, "a surface file that is not there");
-        assert!(run(&[OsString::from(LARGEST_ENUM)]) == ExitCode::FAILURE, "no surface file");
+    }
+
+    /// A descriptions file that cannot be read, or is none, writes no surface, and the run names it.
+    #[test]
+    fn a_descriptions_file_that_cannot_be_read_writes_no_surface() {
+        let out = temp("no-replies");
+        let (missing, junk) = (temp("no-replies-missing.json"), temp("no-replies-junk.json"));
+        std::fs::write(&junk, "{\"reads\": 1}").unwrap();
+        for file in [&missing, &junk] {
+            let error = write_surface(surface::TEST_PIN, file, &out).unwrap_err();
+            assert!(error.contains(&file.display().to_string()), "{error}");
+            assert!(!out.exists(), "{error}");
+        }
+        std::fs::remove_file(&junk).unwrap();
     }
 
     #[test]
     fn the_surface_is_written_where_asked() {
         let out = temp("written");
         let _ = std::fs::remove_dir_all(&out);
-        let done = write_surface(surface::TEST_PIN, &out).unwrap();
+        let done = write_surface(surface::TEST_PIN, &surface::committed_replies(), &out).unwrap();
         assert!(done.contains("commands") && done.contains("tools"), "{done}");
         let text = std::fs::read_to_string(out.join(surface::FILE)).unwrap();
         assert!(text.starts_with("{\n") && text.ends_with("}\n"));
@@ -404,7 +410,7 @@ mod tests {
     #[test]
     fn a_pin_that_is_none_writes_nothing() {
         let out = temp("bad");
-        assert!(write_surface("main", &out).is_err());
+        assert!(write_surface("main", &surface::committed_replies(), &out).is_err());
         assert!(!out.exists());
     }
 
@@ -417,7 +423,9 @@ mod tests {
         let line = |args: &[&[u8]]| args.iter().map(|arg| OsString::from_vec(arg.to_vec())).collect::<Vec<_>>();
         let pin = surface::TEST_PIN.as_bytes();
         let folder = out.as_os_str().as_bytes();
-        assert!(run(&line(&[b"surface", b"--pin", pin, folder])) == ExitCode::SUCCESS);
+        let committed = surface::committed_replies();
+        let replies = committed.as_os_str().as_bytes();
+        assert!(run(&line(&[b"surface", b"--pin", pin, replies, folder])) == ExitCode::SUCCESS);
         assert!(out.join(surface::FILE).is_file());
         let _ = std::fs::remove_dir_all(&out);
         let from = pinned_surface_file("line");
@@ -433,8 +441,9 @@ mod tests {
         let _ = std::fs::remove_dir_all(&out);
         for usage in [
             &[b"surface" as &[u8], b"--pin", pin][..],
-            &[b"surfaces", b"--pin", pin, folder],
-            &[b"surface", b"--pins", pin, folder],
+            &[b"surface", b"--pin", pin, folder],
+            &[b"surfaces", b"--pin", pin, replies, folder],
+            &[b"surface", b"--pins", pin, replies, folder],
             &[b"swift"],
             &[b"swift", folder],
             &[b"swift", surface_file, folder, b"more"],
@@ -449,13 +458,13 @@ mod tests {
         ] {
             assert!(run(&line(usage)) == ExitCode::FAILURE, "{usage:?} is no command, and 2 is for a breaking diff");
         }
-        assert!(run(&line(&[b"surface", b"--pin", b"0123abc\xff", folder])) == ExitCode::FAILURE, "a pin that is not Unicode");
+        assert!(run(&line(&[b"surface", b"--pin", b"0123abc\xff", replies, folder])) == ExitCode::FAILURE, "a pin that is not Unicode");
         assert!(run(&line(&[b"version", b"--pin", b"0123abc\xff", folder])) == ExitCode::FAILURE, "a pin that is not Unicode");
         assert!(!out.exists());
         std::fs::remove_file(&from).unwrap();
         // macOS refuses to create a name that is not UTF-8 and Linux takes it: either way an outcome, no panic.
         let odd = [folder, b"-\xff"].concat();
-        let _ = run(&line(&[b"surface", b"--pin", pin, &odd]));
+        let _ = run(&line(&[b"surface", b"--pin", pin, replies, &odd]));
         let _ = std::fs::remove_dir_all(OsString::from_vec(odd));
     }
 
@@ -543,6 +552,42 @@ mod tests {
         ];
         for (name, edit) in compatible {
             assert!(exit_of_diff(name, edit) == ExitCode::SUCCESS, "{name}");
+        }
+    }
+
+    /// The fixture with the tick given and its first tool's reply described: an object whose `kind` is one of
+    /// two words.
+    fn described(surface: &mut model::Surface) {
+        surface.ticks_per_second = Some(254_016_000_000);
+        let shape = serde_json::json!({"types": ["object"], "fields": {"kind": {"types": ["string"], "words": ["A", "B"]}}});
+        surface.tools[0].replies = vec![model::Reply { arguments: serde_json::Map::new(), shape: serde_json::from_value(shape).unwrap() }];
+    }
+
+    /// The description of `kind` in [`described`]'s reply.
+    fn kind(surface: &mut model::Surface) -> &mut model::Shape {
+        surface.tools[0].replies[0].shape.fields.get_mut("kind").unwrap()
+    }
+
+    /// A reply a reader of the old description would misread, or a tick that moved, exits 2; a reply that
+    /// narrows or gains a field exits 0.
+    #[test]
+    fn a_diff_of_a_reply_or_the_tick_exits_2_where_it_breaks_a_reader_and_0_where_it_does_not() {
+        type Edit = fn(&mut model::Surface);
+        let cases: [(&str, Edit, u8); 7] = [
+            ("reply-new-word", |s| kind(s).words.push("C".to_string()), BREAKING),
+            ("reply-text-where-words-were", |s| kind(s).words.clear(), BREAKING),
+            ("reply-field-optional", |s| kind(s).optional = true, BREAKING),
+            ("tick-moved", |s| s.ticks_per_second = Some(705_600_000), BREAKING),
+            ("reply-word-gone", |s| kind(s).words.retain(|word| word != "B"), 0),
+            ("reply-words-reordered", |s| kind(s).words.reverse(), 0),
+            ("reply-new-field", |s| drop(s.tools[0].replies[0].shape.fields.insert("note".to_string(), model::Shape::default())), 0),
+        ];
+        for (name, edit, code) in cases {
+            let after = move |s: &mut model::Surface| {
+                described(s);
+                edit(s);
+            };
+            assert!(exit_of_change(name, described, after) == ExitCode::from(code), "{name}");
         }
     }
 

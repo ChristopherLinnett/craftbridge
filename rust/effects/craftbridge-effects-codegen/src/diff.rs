@@ -45,10 +45,22 @@
 //!   written. One that keeps its spelling and selects another word makes the same request do something
 //!   else. One it comes to state is compatible.
 //!
+//! - A reply of a read that a reader written against the old description of it would misread (`replies`,
+//!   which each tool and command an app reads the document through carries for each form of its reply): a
+//!   value of a type or a word the old description did not give it; any text where it gave words; a field it
+//!   gave every reply that is gone, or that a reply may now leave out; items of a list, or entries of an
+//!   object keyed by ids, it described none of; and a form of the reply it described that is described no
+//!   more. A reader counts on what the description says and on nothing else. A recursive node is judged as
+//!   the object it stands for.
+//! - The engine's tick (`ticksPerSecond`) changed or gone: a reader counts the replies' times in it.
+//!
 //! Everything else is compatible and still listed: a new command, a new optional key wherever it stands, a
 //! new enum word, a key that became optional, a new tool, a changed label, `journal` flag, `params` text or
 //! description, a refusal or a withholding that was lifted, a step the batch came to take, an `ignoresComp`
-//! mark set or lifted — a changed `params` text is not listed beside a command whose keys changed, since it
+//! mark set or lifted, a reply that gains a field or narrows (a type or a word it no longer takes, words
+//! where it took any text, a field it can no longer leave out or that a reply could always leave out and is
+//! gone, items or entries it holds no more), a form of a reply newly described, and a tick the old surface
+//! did not give — a changed `params` text is not listed beside a command whose keys changed, since it
 //! is the very text those changes came from. The `ignoresComp` mark says a command acts in the active
 //! composition whatever `comp` names, as the probe read it, and changes no parameter; unset, it says nothing
 //! of where a command acts, since one the probe could not decide is unset too, so neither way does it show an
@@ -57,7 +69,7 @@
 //! compatible only while the facades give an enum key a type no Swift `switch` or Kotlin `when` covers
 //! exhaustively, and a new optional key before another only while every Kotlin call names its arguments.
 
-use crate::model::{Alias, Command, Key, Method, Surface, Tool};
+use crate::model::{Alias, Command, JsonType, Key, Method, Reply, Shape, Surface, Tool};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -76,13 +88,15 @@ pub(crate) enum Kind {
     Key,
     Tool,
     Method,
+    /// A constant of the engine the surface gives: its tick.
+    Engine,
 }
 
 /// One difference between two surfaces. The field order is the report's sort order.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) struct Change {
     pub(crate) kind: Kind,
-    /// A command's id, a key as `<command id>:<key name>`, a tool's name.
+    /// A command's id, a key as `<command id>:<key name>`, a tool's name, the engine's constant's name.
     pub(crate) subject: String,
     pub(crate) verb: Verb,
     /// What changed, for a changed thing, with the surface's text in it escaped; empty otherwise.
@@ -110,13 +124,14 @@ pub(crate) fn compare(old: &Surface, new: &Surface) -> Vec<Change> {
     // Each struct of the surface is taken apart whole here and in the functions below, never with `..`:
     // a field the surface gains then stops the build until the diff judges it. The header (the app, the
     // engine's version, the pin) names the two surfaces, not their API, so it is no change an app sees.
-    let Surface { app: _, engine_version: _, pin: _, commands: _, tools: _, methods: _ } = old;
+    let Surface { app: _, engine_version: _, pin: _, ticks_per_second: _, commands: _, tools: _, methods: _ } = old;
     let commands = Entries::<Command> { kind: Kind::Command, name: |command| &command.id, callable: Command::callable, compare: compare_command };
     let tools = Entries::<Tool> { kind: Kind::Tool, name: |tool| &tool.name, callable: Tool::callable, compare: compare_tool };
     let methods = Entries::<Method> { kind: Kind::Method, name: |method| &method.name, callable: |_| true, compare: compare_method };
     let mut changes = commands.changes(&old.commands, &new.commands);
     changes.extend(tools.changes(&old.tools, &new.tools));
     changes.extend(methods.changes(&old.methods, &new.methods));
+    changes.extend(compare_tick(old.ticks_per_second, new.ticks_per_second));
     changes.sort();
     changes
 }
@@ -171,8 +186,18 @@ fn pairs<'a, T>(old: &BTreeMap<&'a str, &'a T>, new: &BTreeMap<&'a str, &'a T>) 
 
 /// What changed of a command both surfaces have, each change judged as it breaks an app that calls it.
 fn compare_command(old: &Command, new: &Command) -> Vec<Change> {
-    let Command { id: _, label: _, params: _, journal: _, refused_under_confinement: _, withheld_by_plugin: _, refused_in_batch: _, ignores_comp: _, keys: _ } =
-        old;
+    let Command {
+        id: _,
+        label: _,
+        params: _,
+        journal: _,
+        refused_under_confinement: _,
+        withheld_by_plugin: _,
+        refused_in_batch: _,
+        ignores_comp: _,
+        keys: _,
+        replies: _,
+    } = old;
     let mut changes = compare_keys(Kind::Command, &old.id, &old.keys, &new.keys);
     let keys_changed = !changes.is_empty();
     for (what, was, is) in [("label", &old.label, &new.label), ("params", &old.params, &new.params)] {
@@ -187,6 +212,7 @@ fn compare_command(old: &Command, new: &Command) -> Vec<Change> {
     changes.extend(flipped(Kind::Command, &old.id, "withheldByPlugin", (old.withheld_by_plugin, new.withheld_by_plugin), true));
     // The command stays callable either way, so only the step's refusal takes something away.
     changes.extend(flipped(Kind::Command, &old.id, "refusedInBatch", (old.refused_in_batch, new.refused_in_batch), new.refused_in_batch));
+    changes.extend(compare_replies(Kind::Command, &old.id, &old.replies, &new.replies));
     changes
 }
 
@@ -248,19 +274,14 @@ fn compare_key(subject: &str, old: &Key, new: &Key, changes: &mut Vec<Change>) {
         match (old.values.as_ref(), new.values.as_ref()) {
             (Some(was), Some(is)) => {
                 let (was, is): (BTreeSet<&String>, BTreeSet<&String>) = (was.iter().collect(), is.iter().collect());
-                let lost: Vec<&&String> = was.difference(&is).collect();
-                let gained: Vec<&&String> = is.difference(&was).collect();
+                let (lost, gained): (Vec<&String>, Vec<&String>) = (was.difference(&is).copied().collect(), is.difference(&was).copied().collect());
                 if !lost.is_empty() || !gained.is_empty() {
-                    let words = |sign: char, list: &[&&String]| list.iter().map(|word| format!(" {sign}{}", escaped(word))).collect::<String>();
-                    changes.push(Change::changed(Kind::Key, subject, format!("values{}{}", words('-', &lost), words('+', &gained)), !lost.is_empty()));
+                    changes.push(Change::changed(Kind::Key, subject, format!("values{}{}", signed('-', &lost), signed('+', &gained)), !lost.is_empty()));
                 }
             }
             (None, None) => {}
             (was, is) => {
-                let words = |list: Option<&Vec<String>>| match list {
-                    None => "none".to_string(),
-                    Some(list) => format!("[{}]", list.iter().map(|word| escaped(word)).collect::<Vec<_>>().join(",")),
-                };
+                let words = |list: Option<&Vec<String>>| list.map_or_else(|| "none".to_string(), listed);
                 changes.push(Change::changed(Kind::Key, subject, format!("values {} -> {}", words(was), words(is)), true));
             }
         }
@@ -318,7 +339,7 @@ fn flipped(kind: Kind, subject: &str, flag: &str, (was, is): (bool, bool), break
 
 /// What changed of a tool both surfaces have, each change judged as it breaks an app that calls it.
 fn compare_tool(old: &Tool, new: &Tool) -> Vec<Change> {
-    let Tool { name: _, description: _, bridge_only: _, refused_under_confinement: _, changes_document: _, input_schema: _ } = old;
+    let Tool { name: _, description: _, bridge_only: _, refused_under_confinement: _, changes_document: _, input_schema: _, replies: _ } = old;
     let subject = old.name.as_str();
     let mut changes = Vec::new();
     if old.description != new.description {
@@ -337,7 +358,142 @@ fn compare_tool(old: &Tool, new: &Tool) -> Vec<Change> {
     for (detail, breaking) in schema_changes(&old.input_schema, &new.input_schema) {
         changes.push(Change::changed(Kind::Tool, subject, format!("input {detail}"), breaking));
     }
+    changes.extend(compare_replies(Kind::Tool, subject, &old.replies, &new.replies));
     changes
+}
+
+/// The engine's tick as each surface gives it: a reader counts the replies' times in it, so one that changed or
+/// is gone breaks it, and one the old surface did not give takes nothing from a reader of that surface.
+fn compare_tick(old: Option<i64>, new: Option<i64>) -> Option<Change> {
+    match (old, new) {
+        (Some(was), Some(is)) => (was != is).then(|| Change::changed(Kind::Engine, TICK, format!("{was} -> {is}"), true)),
+        (Some(_), None) => Some(Change::presence(Kind::Engine, TICK, Verb::Removed, true)),
+        (None, Some(_)) => Some(Change::presence(Kind::Engine, TICK, Verb::Added, false)),
+        (None, None) => None,
+    }
+}
+
+/// The tick's name in the surface, the subject of its change.
+const TICK: &str = "ticksPerSecond";
+
+/// What changed of the replies of one tool or command, each change judged for a reader written against the old
+/// descriptions (module docs): a form of the reply described on one side only, by the arguments that pick it,
+/// and how each form both sides describe changed.
+fn compare_replies(kind: Kind, subject: &str, old: &[Reply], new: &[Reply]) -> Vec<Change> {
+    fn by_form(replies: &[Reply]) -> BTreeMap<String, &Reply> {
+        replies.iter().map(|reply| (reply.form(), reply)).collect()
+    }
+    let (was, is) = (by_form(old), by_form(new));
+    let forms: BTreeSet<&String> = was.keys().chain(is.keys()).collect();
+    let mut changes = Vec::new();
+    for form in forms {
+        let shown = escaped(form);
+        match (was.get(form), is.get(form)) {
+            (Some(_), None) => changes.push(Change::changed(kind, subject, format!("reply {shown} removed"), true)),
+            (None, Some(_)) => changes.push(Change::changed(kind, subject, format!("reply {shown} added"), false)),
+            (Some(before), Some(after)) => {
+                let mut found = Vec::new();
+                shape_changes(Place::root(&before.shape), Place::root(&after.shape), "", &mut found);
+                changes.extend(found.into_iter().map(|(at, what, breaking)| {
+                    let at = if at.is_empty() { String::new() } else { format!(" {at}") };
+                    Change::changed(kind, subject, format!("reply {shown}{at}: {what}"), breaking)
+                }));
+            }
+            (None, None) => {}
+        }
+    }
+    changes
+}
+
+/// A place in a description of a reply: the description there, and the object that holds the field it lies in,
+/// which a [`Shape::recursive`] description stands for.
+#[derive(Clone, Copy)]
+struct Place<'a> {
+    shape: &'a Shape,
+    holder: &'a Shape,
+}
+
+impl<'a> Place<'a> {
+    /// A reply's whole description, which holds itself.
+    fn root(shape: &'a Shape) -> Self {
+        Place { shape, holder: shape }
+    }
+
+    /// The description a reader reads here: the holder, where this one stands for it, which then holds itself
+    /// as the conformance runner holds a reply to it.
+    fn read(self) -> Self {
+        if self.shape.recursive { Place::root(self.holder) } else { self }
+    }
+}
+
+/// What changed between two descriptions of one place of a reply, `at` being the place as a JSON pointer into
+/// the old description (or the new one, where only it holds the place), each change pushed with whether it
+/// breaks a reader of the old description. The recursion goes one level into a description each time, or to a
+/// holder where one side stands for it and the other does not, and stops where both stand for theirs, which
+/// are compared where they stand; so it goes no deeper than the two descriptions, which their reader bounds.
+fn shape_changes(old: Place, new: Place, at: &str, changes: &mut Vec<(String, String, bool)>) {
+    if old.shape.recursive && new.shape.recursive {
+        return;
+    }
+    let (old, new) = (old.read(), new.read());
+    let (was, is) = (old.shape, new.shape);
+    if was.recursive || is.recursive {
+        // Only a description that is recursive at its root stands for its holder still: there is nothing in it a
+        // reader can read, so the rules cannot judge it, and a doubtful change breaks.
+        if was != is {
+            changes.push((escaped(at), "changed".to_string(), true));
+        }
+        return;
+    }
+    let mut push = |what: String, breaking: bool| changes.push((escaped(at), what, breaking));
+    // The names the file spells the types by, as the description's own set gives them: the set and the sorted
+    // list of its names agree, so the change reads the same however a type set came.
+    let (was_types, is_types): (BTreeSet<String>, BTreeSet<String>) =
+        (was.types.iter().map(|kind| kind.name().to_string()).collect(), is.types.iter().map(|kind| kind.name().to_string()).collect());
+    let (lost, gained): (Vec<&String>, Vec<&String>) = (was_types.difference(&is_types).collect(), is_types.difference(&was_types).collect());
+    if !lost.is_empty() || !gained.is_empty() {
+        push(format!("types{}{}", signed('-', &lost), signed('+', &gained)), !gained.is_empty());
+    }
+    if was.words != is.words {
+        let (lost, gained): (Vec<&String>, Vec<&String>) =
+            (was.words.iter().filter(|word| !is.words.contains(word)).collect(), is.words.iter().filter(|word| !was.words.contains(word)).collect());
+        // Words that only came in another order are the same words: a reader that took one of them takes it
+        // still, and nothing of the description its reader reads has become.
+        if !lost.is_empty() || !gained.is_empty() {
+            match (was.words.is_empty(), is.words.is_empty()) {
+                (false, false) => push(format!("words{}{}", signed('-', &lost), signed('+', &gained)), !gained.is_empty()),
+                // Any text where it took only words breaks a reader that took one of them; with no text taken, the
+                // types say what changed.
+                (false, true) => push(format!("words {} -> none", listed(&was.words)), is.types.contains(&JsonType::String)),
+                (true, _) => push(format!("words none -> {}", listed(&is.words)), false),
+            }
+        }
+    }
+    if was.optional != is.optional {
+        push((if is.optional { "optional" } else { "required" }).to_string(), is.optional);
+    }
+    let names: BTreeSet<&String> = was.fields.keys().chain(is.fields.keys()).collect();
+    for name in names {
+        let place = format!("{at}/fields/{}", craftbridge_read_replies::token(name));
+        match (was.fields.get(name), is.fields.get(name)) {
+            (Some(field), None) => changes.push((escaped(&place), "removed".to_string(), !field.optional)),
+            (None, Some(_)) => changes.push((escaped(&place), "added".to_string(), false)),
+            (Some(before), Some(after)) => shape_changes(Place { shape: before, holder: was }, Place { shape: after, holder: is }, &place, changes),
+            (None, None) => {}
+        }
+    }
+    // An object's entries are held by the object, a list's items by what holds the list, as the runner reads them.
+    let parts = [("entries", &was.entries, &is.entries, was, is), ("items", &was.items, &is.items, old.holder, new.holder)];
+    for (part, before, after, held_then, held_now) in parts {
+        let place = format!("{at}/{part}");
+        match (before, after) {
+            // A reader of the old description knows nothing of what the new one's holds.
+            (None, Some(_)) => changes.push((escaped(&place), "added".to_string(), true)),
+            (Some(_), None) => changes.push((escaped(&place), "removed".to_string(), false)),
+            (Some(before), Some(after)) => shape_changes(Place { shape: before, holder: held_then }, Place { shape: after, holder: held_now }, &place, changes),
+            (None, None) => {}
+        }
+    }
 }
 
 /// How a tool's input schema changed, each change with whether it breaks a caller. Prose (`description`)
@@ -432,9 +588,20 @@ fn quoted(text: &str) -> String {
     format!("\"{}\"", escaped(text))
 }
 
+/// Words of a surface that came or went, each with `sign` before it, escaped: ` -a -b`.
+fn signed(sign: char, words: &[&String]) -> String {
+    words.iter().map(|word| format!(" {sign}{}", escaped(word))).collect()
+}
+
+/// A list of words of a surface, escaped and in brackets: `[a,b]`.
+fn listed<'a>(words: impl IntoIterator<Item = &'a String>) -> String {
+    format!("[{}]", words.into_iter().map(|word| escaped(word)).collect::<Vec<_>>().join(","))
+}
+
 /// The report: one line per change, then one line that counts them. Fields are separated by a tab, in the
-/// order `breaking` or `compatible`, `added`, `removed` or `changed`, `command`, `key`, `tool` or `method`, the
-/// subject (a key as `<command id>:<key name>`) and the detail, which is empty unless the thing changed.
+/// order `breaking` or `compatible`, `added`, `removed` or `changed`, `command`, `key`, `tool`, `method` or
+/// `engine`, the subject (a key as `<command id>:<key name>`) and the detail, which is empty unless the thing
+/// changed.
 /// A line that starts with `#` is a comment, the count; every other line is a change.
 pub(crate) fn report(changes: &[Change]) -> String {
     let mut text = String::new();
@@ -450,6 +617,7 @@ pub(crate) fn report(changes: &[Change]) -> String {
             Kind::Key => "key",
             Kind::Tool => "tool",
             Kind::Method => "method",
+            Kind::Engine => "engine",
         };
         // The detail is escaped where it is made: it quotes text of its own (`label "…"`).
         text.push_str(&format!("{severity}\t{verb}\t{kind}\t{}\t{}\n", escaped(&change.subject), change.detail));
@@ -763,6 +931,9 @@ mod tests {
         let gained = compare(&old, &both);
         assert_eq!(gained.len(), 1, "the one mark it lacked: {gained:?}");
         assert!(!is_breaking(&gained), "{gained:?}");
+        let mut described = old.clone();
+        described.tools.first_mut().unwrap().replies = vec![Reply { arguments: Map::new(), shape: Shape::default() }];
+        assert_eq!(only(&compare(&described, &old)), ("t", Verb::Changed, "reply {} removed", false), "a reply no app can ask for");
     }
 
     #[test]
@@ -935,5 +1106,178 @@ mod tests {
         for kind in ["key order", "type ", "values -", "label ", "required"] {
             assert!(changes.iter().any(|change| change.detail.contains(kind)), "{kind} is among them: {text}");
         }
+    }
+
+    /// The changes when the one tool's reply of no arguments, described as `old`, comes to be described as
+    /// `new`, each written as the descriptions' file writes one.
+    fn reply_changes(old: Value, new: Value) -> Vec<Change> {
+        let with = |shape: Value| {
+            Surface::of(vec![], vec![Tool { replies: vec![Reply { arguments: Map::new(), shape: serde_json::from_value(shape).unwrap() }], ..sample_tool() }])
+        };
+        compare(&with(old), &with(new))
+    }
+
+    /// A reply of an object with a field `kind` of two words, an optional field `note` of text, a list `items` of
+    /// numbers and a list `children` of the object again.
+    fn sample_reply() -> Value {
+        json!({"types": ["object"], "fields": {
+            "kind": {"types": ["string"], "words": ["Solid", "Text"]},
+            "note": {"types": ["string"], "optional": true},
+            "items": {"types": ["array"], "items": {"types": ["number"]}},
+            "children": {"types": ["array"], "items": {"recursive": true}},
+        }})
+    }
+
+    /// The changes when `edit` is made to [`sample_reply`].
+    fn sample_reply_edited(edit: impl FnOnce(&mut Value)) -> Vec<Change> {
+        let mut new = sample_reply();
+        edit(&mut new);
+        reply_changes(sample_reply(), new)
+    }
+
+    #[test]
+    fn a_reply_of_a_type_or_a_word_its_old_description_did_not_give_breaks_and_one_that_narrows_does_not() {
+        assert_eq!(
+            only(&sample_reply_edited(|r| r["fields"]["kind"]["types"] = json!(["null", "string"]))),
+            ("t", Verb::Changed, "reply {} /fields/kind: types +null", true)
+        );
+        assert_eq!(
+            only(&sample_reply_edited(|r| r["fields"]["note"]["types"] = json!([]))),
+            ("t", Verb::Changed, "reply {} /fields/note: types -string", false)
+        );
+        assert_eq!(
+            only(&sample_reply_edited(|r| r["fields"]["kind"]["words"] = json!(["Image", "Solid", "Text"]))),
+            ("t", Verb::Changed, "reply {} /fields/kind: words +Image", true)
+        );
+        assert_eq!(
+            only(&sample_reply_edited(|r| r["fields"]["kind"]["words"] = json!(["Solid"]))),
+            ("t", Verb::Changed, "reply {} /fields/kind: words -Text", false)
+        );
+    }
+
+    /// Words that only came in another order are the same words: a reader that took one of them takes it
+    /// still. The order of the words of a reply is no change, not even one the diff reports.
+    #[test]
+    fn words_of_a_reply_that_only_came_in_another_order_are_no_change() {
+        assert!(sample_reply_edited(|r| r["fields"]["kind"]["words"] = json!(["Text", "Solid"])).is_empty(), "the order of the words is no change");
+    }
+
+    #[test]
+    fn any_text_where_words_were_breaks_and_words_where_any_text_was_do_not() {
+        assert_eq!(
+            only(&sample_reply_edited(|r| drop(r["fields"]["kind"].as_object_mut().unwrap().remove("words")))),
+            ("t", Verb::Changed, "reply {} /fields/kind: words [Solid,Text] -> none", true)
+        );
+        assert_eq!(
+            only(&sample_reply_edited(|r| r["fields"]["note"]["words"] = json!(["Draft"]))),
+            ("t", Verb::Changed, "reply {} /fields/note: words none -> [Draft]", false)
+        );
+        // A field that takes no text any more takes none of its words either: its types say what changed.
+        let numbers = sample_reply_edited(|r| r["fields"]["kind"] = json!({"types": ["number"]}));
+        assert!(numbers.iter().any(|change| change.detail == "reply {} /fields/kind: types -string +number" && change.breaking), "{numbers:?}");
+        assert!(numbers.iter().any(|change| change.detail == "reply {} /fields/kind: words [Solid,Text] -> none" && !change.breaking), "{numbers:?}");
+    }
+
+    #[test]
+    fn a_field_every_reply_held_that_is_gone_or_may_be_left_out_breaks_and_a_new_field_does_not() {
+        assert_eq!(
+            only(&sample_reply_edited(|r| drop(r["fields"].as_object_mut().unwrap().remove("kind")))),
+            ("t", Verb::Changed, "reply {} /fields/kind: removed", true)
+        );
+        assert_eq!(
+            only(&sample_reply_edited(|r| r["fields"]["kind"]["optional"] = json!(true))),
+            ("t", Verb::Changed, "reply {} /fields/kind: optional", true)
+        );
+        assert_eq!(
+            only(&sample_reply_edited(|r| drop(r["fields"].as_object_mut().unwrap().remove("note")))),
+            ("t", Verb::Changed, "reply {} /fields/note: removed", false)
+        );
+        assert_eq!(
+            only(&sample_reply_edited(|r| drop(r["fields"]["note"].as_object_mut().unwrap().remove("optional")))),
+            ("t", Verb::Changed, "reply {} /fields/note: required", false)
+        );
+        for new in [json!({"types": ["string"]}), json!({"types": ["number"], "optional": true})] {
+            assert_eq!(
+                only(&sample_reply_edited(|r| r["fields"]["added/~\t"] = new)),
+                ("t", Verb::Changed, "reply {} /fields/added~1~0\\t: added", false),
+                "a new field, its name a token of the pointer and escaped for the report's line"
+            );
+        }
+    }
+
+    #[test]
+    fn items_or_entries_the_old_description_held_none_of_break_and_none_held_any_more_do_not() {
+        let bare = json!({"types": ["object"], "fields": {"list": {"types": ["array"]}}});
+        let listed = json!({"types": ["object"], "fields": {"list": {"types": ["array"], "items": {"types": ["number"]}}}});
+        assert_eq!(only(&reply_changes(bare.clone(), listed.clone())), ("t", Verb::Changed, "reply {} /fields/list/items: added", true));
+        assert_eq!(only(&reply_changes(listed, bare.clone())), ("t", Verb::Changed, "reply {} /fields/list/items: removed", false));
+        let keyed = json!({"types": ["object"], "fields": {"list": {"types": ["array"]}}, "entries": {"types": ["number"]}});
+        assert_eq!(only(&reply_changes(bare.clone(), keyed.clone())), ("t", Verb::Changed, "reply {} /entries: added", true));
+        assert_eq!(only(&reply_changes(keyed.clone(), bare)), ("t", Verb::Changed, "reply {} /entries: removed", false));
+        let mut wider = keyed.clone();
+        wider["entries"]["types"] = json!(["null", "number"]);
+        assert_eq!(only(&reply_changes(keyed, wider)), ("t", Verb::Changed, "reply {} /entries: types +null", true), "entries are judged as any value");
+    }
+
+    /// The recursive node stands for the object that holds the list it lies in: a description that spells that
+    /// object out where the other stands for it is judged against the object, and two that both stand for theirs
+    /// are judged where those objects stand.
+    #[test]
+    fn a_recursive_node_is_judged_as_the_object_it_stands_for() {
+        let spelt_out = |edit: fn(&mut Value)| {
+            let mut node = sample_reply();
+            edit(&mut node);
+            let mut reply = sample_reply();
+            reply["fields"]["children"]["items"] = node;
+            reply
+        };
+        assert!(reply_changes(sample_reply(), spelt_out(|_| {})).is_empty(), "the node spelt out once is the same description");
+        assert!(reply_changes(spelt_out(|_| {}), sample_reply()).is_empty());
+        let widened = spelt_out(|node| node["fields"]["kind"]["words"] = json!(["Image", "Solid", "Text"]));
+        assert_eq!(only(&reply_changes(sample_reply(), widened)), ("t", Verb::Changed, "reply {} /fields/children/items/fields/kind: words +Image", true));
+        let mut both = sample_reply();
+        both["fields"]["kind"]["words"] = json!(["Solid"]);
+        assert_eq!(
+            only(&reply_changes(sample_reply(), both)),
+            ("t", Verb::Changed, "reply {} /fields/kind: words -Text", false),
+            "judged once, where the node stands"
+        );
+        // A description recursive at its root stands for nothing a reader can read, so any change to it breaks.
+        let nothing = json!({"recursive": true});
+        assert_eq!(only(&reply_changes(nothing.clone(), sample_reply())), ("t", Verb::Changed, "reply {}: changed", true));
+        assert!(reply_changes(nothing.clone(), nothing).is_empty());
+    }
+
+    #[test]
+    fn a_form_of_a_reply_described_no_more_breaks_and_one_newly_described_does_not() {
+        let flat: Map<String, Value> = [("flat".to_string(), json!(true))].into_iter().collect();
+        let tree = Reply { arguments: Map::new(), shape: serde_json::from_value(sample_reply()).unwrap() };
+        let both = Surface::of(vec![], vec![Tool { replies: vec![tree.clone(), Reply { arguments: flat, ..tree.clone() }], ..sample_tool() }]);
+        let one = Surface::of(vec![], vec![Tool { replies: vec![tree], ..sample_tool() }]);
+        assert_eq!(only(&compare(&both, &one)), ("t", Verb::Changed, r#"reply {\"flat\":true} removed"#, true));
+        assert_eq!(only(&compare(&one, &both)), ("t", Verb::Changed, r#"reply {\"flat\":true} added"#, false));
+        let jobs = |replies: Vec<Reply>| Surface::of(vec![Command { replies, ..Command::of("jobs.list", "Jobs", vec![]) }], vec![]);
+        assert_eq!(
+            only(&compare(&jobs(one.tools.first().unwrap().replies.clone()), &jobs(vec![]))),
+            ("jobs.list", Verb::Changed, "reply {} removed", true),
+            "a command's replies are judged as a tool's"
+        );
+    }
+
+    #[test]
+    fn a_tick_that_changed_or_is_gone_breaks_and_one_newly_given_does_not() {
+        let at = |ticks: Option<i64>| Surface { ticks_per_second: ticks, ..Surface::of(vec![], vec![]) };
+        let judged = |old, new| {
+            compare(&at(old), &at(new)).into_iter().map(|change| (change.kind, change.subject, change.verb, change.detail, change.breaking)).collect::<Vec<_>>()
+        };
+        let tick = |verb: Verb, detail: &str, breaking: bool| [(Kind::Engine, "ticksPerSecond".to_string(), verb, detail.to_string(), breaking)];
+        assert_eq!(judged(Some(254_016_000_000), Some(705_600_000)), tick(Verb::Changed, "254016000000 -> 705600000", true));
+        assert_eq!(judged(Some(254_016_000_000), None), tick(Verb::Removed, "", true));
+        assert_eq!(judged(None, Some(254_016_000_000)), tick(Verb::Added, "", false));
+        assert!(judged(Some(1), Some(1)).is_empty());
+        assert_eq!(
+            report(&compare(&at(Some(2)), &at(Some(1)))),
+            "breaking\tchanged\tengine\tticksPerSecond\t2 -> 1\n# 0 added, 0 removed, 1 changed, 1 breaking\n"
+        );
     }
 }

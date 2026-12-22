@@ -1032,7 +1032,7 @@ mod tests {
         let (_, probe) = crate::surface::pinned();
         let finding = probe.findings.iter().find(|finding| finding.id == UNDECIDED).unwrap();
         assert!(matches!(finding.verdict, Verdict::Undecided(_)), "the probe reads `{UNDECIDED}` undecided, not {:?}", finding.verdict);
-        let undecided = crate::surface::build(crate::surface::TEST_PIN, &verdicts_undecided(probe)).unwrap();
+        let undecided = crate::surface::build(crate::surface::TEST_PIN, &verdicts_undecided(probe), crate::surface::committed_reads()).unwrap();
         let text = undecided.commands.iter().find(|command| command.id == UNDECIDED).unwrap();
         for (surface, model) in both_models() {
             let (command, method) = command_and_method(&surface, &model, UNDECIDED);
@@ -1105,7 +1105,7 @@ mod tests {
     #[test]
     fn the_probes_verdicts_only_add_keys_and_marks_to_both_models() {
         let (surface, probe) = crate::surface::pinned();
-        let undecided = crate::surface::build(crate::surface::TEST_PIN, &verdicts_undecided(probe)).unwrap();
+        let undecided = crate::surface::build(crate::surface::TEST_PIN, &verdicts_undecided(probe), crate::surface::committed_reads()).unwrap();
         assert!(undecided.commands.iter().any(|command| command.keys.iter().any(|key| key.name == "merge")), "no `params` text names `merge`");
         let every = BTreeSet::from(["comp", "ignoresComp", "merge"].map(String::from));
         let mut stripped = surface.clone();

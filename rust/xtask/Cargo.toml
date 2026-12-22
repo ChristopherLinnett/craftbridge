@@ -35,6 +35,10 @@ unicode-normalization.workspace = true
 # and the core's tests.
 craftbridge-process.workspace = true
 
+# The surface's generator hands the codegen the descriptions of the reads' replies by the file name the crate
+# that holds their definition gives it, so no second copy of the name is kept here.
+craftbridge-read-replies.workspace = true
+
 # `cargo xtask simulator` carries its lock into the program it starts on a descriptor above the three
 # streams, so the program's input stays its caller's; a descriptor mapping is the one safe way a file
 # crosses the exec anywhere but a stream, and `simulator.rs` says why the lock must cross at all.

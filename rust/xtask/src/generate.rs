@@ -57,6 +57,7 @@ pub(crate) struct Generator {
 /// The registry. Add a generator here when its files start being generated.
 pub(crate) fn generators() -> Vec<Generator> {
     vec![
+        Generator { name: "effects-read-replies", output_dir: crate::effects_api::REPLIES_OUTPUT_DIR, generate: crate::effects_api::generate_replies },
         Generator { name: "effects-api-surface", output_dir: crate::effects_api::OUTPUT_DIR, generate: crate::effects_api::generate },
         Generator { name: "effects-swift-facade", output_dir: crate::effects_api::SWIFT_OUTPUT_DIR, generate: crate::effects_api::generate_swift },
         Generator { name: "effects-kotlin-facade", output_dir: crate::effects_api::KOTLIN_OUTPUT_DIR, generate: crate::effects_api::generate_kotlin },
@@ -67,7 +68,6 @@ pub(crate) fn generators() -> Vec<Generator> {
             output_dir: crate::effects_api::REFERENCES_OUTPUT_DIR,
             generate: crate::effects_api::generate_corpus_references,
         },
-        Generator { name: "effects-read-replies", output_dir: crate::effects_api::REPLIES_OUTPUT_DIR, generate: crate::effects_api::generate_replies },
         Generator { name: "swift-bindings", output_dir: crate::swift_bindings::OUTPUT_DIR, generate: crate::swift_bindings::generate },
         Generator { name: "kotlin-bindings-core", output_dir: crate::kotlin_bindings::CORE_OUTPUT_DIR, generate: crate::kotlin_bindings::generate_core },
         Generator {
@@ -677,18 +677,20 @@ mod tests {
     }
 
     /// The real registry's own shape, as far as a reader of a generated docs file or facade needs to trust
-    /// it: the command reference, both facades and the read replies' bound are made from the surface file, so
-    /// the generator that writes that file must run before each that reads it, and the reference lives in the docs tree's
-    /// generated folder, which no other generator writes into.
+    /// it: the command reference and both facades are made from the surface file, and the surface carries the
+    /// read replies' descriptions from theirs, so the generator that writes a file must run before each that
+    /// reads it, and the reference lives in the docs tree's generated folder, which no other generator writes
+    /// into.
     #[test]
-    fn the_command_reference_and_the_facades_are_made_after_the_surface_they_read() {
+    fn each_generator_that_reads_a_file_runs_after_the_one_that_writes_it() {
         let registry = generators();
         let place = |name: &str| registry.iter().position(|generator| generator.name == name);
-        let surface = place("effects-api-surface");
-        for reader in ["docs-commands", "effects-swift-facade", "effects-kotlin-facade", "effects-read-replies"] {
-            let read = place(reader);
-            assert!(surface.is_some() && read.is_some(), "the surface and {reader} are in the registry");
-            assert!(surface < read, "{reader} reads the file the surface generator writes");
+        let surface = "effects-api-surface";
+        let reads = [("effects-read-replies", surface), (surface, "docs-commands"), (surface, "effects-swift-facade"), (surface, "effects-kotlin-facade")];
+        for (writer, reader) in reads {
+            let (wrote, read) = (place(writer), place(reader));
+            assert!(wrote.is_some() && read.is_some(), "{writer} and {reader} are in the registry");
+            assert!(wrote < read, "{reader} reads the file {writer} writes");
         }
         let docs = registry.iter().find(|generator| generator.name == "docs-commands").unwrap();
         assert_eq!(docs.output_dir, "docs/generated");

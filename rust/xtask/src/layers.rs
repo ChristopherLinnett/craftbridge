@@ -27,11 +27,10 @@ pub(crate) enum Kind {
     App(&'static str),
     /// A host tool: may depend on anything, and nothing may depend on it.
     Tool,
-    /// A host-only support crate, which the tools share (starting a process and stopping its group, and
-    /// running a test of the current test binary again in a child started with a changed environment). A
-    /// tool may depend on it; the core's crates, the apps' and a combined distribution crate only from their
-    /// tests, since nothing they ship may carry host code; and it depends on no CraftBridge crate and no
-    /// Craft app's crate.
+    /// A host-only support crate: code the tools share, once, which ships in nothing; each crate's own docs say
+    /// what it holds. A tool may depend on it; the core's crates, the apps' and a combined distribution crate
+    /// only from their tests, since nothing they ship may carry host code; and it depends on no CraftBridge
+    /// crate and no Craft app's crate.
     Support,
     /// A combined distribution crate: the one native library of a bundle that ships several apps together
     /// (`craftbridge-all-ffi`), which links their crates into one Rust runtime. It takes the crates of two
@@ -140,6 +139,7 @@ pub(crate) const ENTRIES: &[Entry] = &[
     Entry { name: "craftbridge-effects-codegen", kind: Kind::Tool, rank: 0, ffi: false, platform: false, build: false, upstream: &[] },
     Entry { name: "craftbridge-effects-conformance", kind: Kind::Tool, rank: 0, ffi: false, platform: false, build: false, upstream: &[] },
     Entry { name: "craftbridge-process", kind: Kind::Support, rank: 0, ffi: false, platform: false, build: false, upstream: &[] },
+    Entry { name: "craftbridge-read-replies", kind: Kind::Support, rank: 0, ffi: false, platform: false, build: false, upstream: &[] },
     Entry { name: "xtask", kind: Kind::Tool, rank: 0, ffi: false, platform: false, build: false, upstream: &[] },
     Entry { name: "uniffi-bindgen", kind: Kind::Tool, rank: 0, ffi: false, platform: false, build: false, upstream: &[] },
 ];
@@ -1798,7 +1798,7 @@ mod tests {
             ["craftbridge-media", "craftbridge-core", "craftbridge-core-ffi"].map(left_out)
         );
         let with_hosts = workspace(&table, |row| row.kind.ships() || row.name == "xtask" || row.kind == Kind::Support);
-        assert_eq!(errors(&with_hosts), [held("craftbridge-process"), held("xtask")]);
+        assert_eq!(errors(&with_hosts), [held("craftbridge-process"), held("craftbridge-read-replies"), held("xtask")]);
         // A default member with no row: the table says nothing of it, so it does not say it ships.
         let mut stray = workspace(&table, |row| row.kind.ships());
         stray.push(CrateInput { default_member: true, ..input("craftbridge-mystery", "core/craftbridge-mystery", Vec::new(), Vec::new()) });
@@ -1845,7 +1845,8 @@ mod tests {
         edit_list(&rust_dir, "default-members", &[]);
         assert_eq!(
             checked(&table),
-            ["craftbridge-effects-codegen", "craftbridge-effects-conformance", "craftbridge-process", "uniffi-bindgen", "xtask"].map(held),
+            ["craftbridge-effects-codegen", "craftbridge-effects-conformance", "craftbridge-process", "craftbridge-read-replies", "uniffi-bindgen", "xtask"]
+                .map(held),
             "no list: Cargo builds every member"
         );
     }

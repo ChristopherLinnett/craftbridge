@@ -1561,6 +1561,7 @@ version = "0.1.0"
 dependencies = [
  "craftbridge-effects",
  "craftbridge-process",
+ "craftbridge-read-replies",
  "effectcraft-automation",
  "effectcraft-engine",
  "serde",
@@ -1577,6 +1578,7 @@ dependencies = [
  "craftbridge-effects",
  "craftbridge-effects-ffi",
  "craftbridge-process",
+ "craftbridge-read-replies",
  "effectcraft-engine",
  "effectcraft-media",
  "effectcraft-time",
@@ -1624,6 +1626,14 @@ dependencies = [
 [[package]]
 name = "craftbridge-process"
 version = "0.1.0"
+
+[[package]]
+name = "craftbridge-read-replies"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+]
 
 [[package]]
 name = "crc32fast"
@@ -7057,6 +7067,7 @@ dependencies = [
  "camino",
  "command-fds",
  "craftbridge-process",
+ "craftbridge-read-replies",
  "proc-macro2",
  "quote",
  "roxmltree",

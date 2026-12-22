@@ -1,6 +1,7 @@
 //! The generators behind `generated/api-surface.json` and the facade model planned from it, the Swift and
-//! Kotlin facades, the plugin's version constants and the conformance corpus's item references, and the
-//! comparison of two surfaces the upstream update makes: the codegen binary, built and run by cargo.
+//! Kotlin facades, the plugin's version constants, the conformance corpus's item references and the
+//! descriptions of the read tools' replies the surface carries, and the comparison of two surfaces the
+//! upstream update makes: the codegen binary, and the conformance runner, built and run by cargo.
 //!
 //! The codegen links the pinned EffectCraft and reads its command registry at run time, and xtask may not
 //! depend on a host tool, so xtask asks cargo for the binary and runs it. The pin the surface records is
@@ -45,17 +46,24 @@ const CODEGEN: &str = "craftbridge-effects-codegen";
 /// writes them.
 pub(crate) const REPLIES_OUTPUT_DIR: &str = "rust/effects/craftbridge-effects-conformance/generated";
 
+/// The descriptions' file inside [`REPLIES_OUTPUT_DIR`], which the surface's generator hands the codegen: the
+/// name the crate that holds the descriptions' definition gives it, under which the runner writes it.
+pub(crate) const REPLIES_FILE_NAME: &str = craftbridge_read_replies::FILE_NAME;
+
 /// The conformance runner's package, and the binary it builds.
 const CONFORMANCE: &str = "craftbridge-effects-conformance";
 
-/// The codegen's command that prints how many words the largest enum key of a surface file's commands offers.
+/// The codegen's command that prints how many words the largest enum key of the pinned registry's commands
+/// offers.
 const LARGEST_ENUM: &str = "largest-enum";
 
-/// Write the surface into `out_dir`, and then the facade model planned from it. Both files are this one
-/// step's, written into this one folder: the model is rendered from the surface file the step has just
-/// written, so the pair cannot come apart — a pin move rewrites the surface and the model with it.
-pub(crate) fn generate(out_dir: &Path, _written: &crate::generate::Written) -> Result<(), String> {
-    run_codegen(&["surface", "--pin", &pinned_commit(&crate::repository_root()?)?], out_dir)?;
+/// Write the surface into `out_dir`, carrying the descriptions of the read tools' replies this run wrote
+/// ([`generate_replies`], which the registry runs before it), and then the facade model planned from it. Both
+/// files are this one step's, written into this one folder: the model is rendered from the surface file the
+/// step has just written, so the pair cannot come apart — a pin move rewrites the surface and the model with it.
+pub(crate) fn generate(out_dir: &Path, written: &crate::generate::Written) -> Result<(), String> {
+    let replies = written.output(REPLIES_OUTPUT_DIR)?.join(REPLIES_FILE_NAME);
+    run_codegen(&["surface", "--pin", &pinned_commit(&crate::repository_root()?)?, &replies.to_string_lossy()], out_dir)?;
     run_codegen(&["facade-model", &out_dir.join(SURFACE_FILE_NAME).to_string_lossy()], out_dir)
 }
 
@@ -92,9 +100,9 @@ pub(crate) fn generate_kotlin(out_dir: &Path, written: &crate::generate::Written
     run_codegen(&["kotlin", &written_surface(written)?], out_dir)
 }
 
-/// The surface file this run wrote, which both facades, the command reference, the corpus's item references
-/// and the bound of the read replies' words are made from, as the facade model is: the surface holds the keys the codegen's probe found,
-/// which only the run that probed knows. The registry runs their generators after the one that writes the
+/// The surface file this run wrote, which both facades, the command reference and the corpus's item references
+/// are made from, as the facade model is: the surface holds the keys the codegen's probe found, which only the
+/// run that probed knows. The registry runs their generators after the one that writes the
 /// file, so each reads the surface the same run puts in place, or compares under `--check`, never the copy
 /// the tree held before.
 fn written_surface(written: &crate::generate::Written) -> Result<String, String> {
@@ -103,12 +111,13 @@ fn written_surface(written: &crate::generate::Written) -> Result<String, String>
 
 /// Write the descriptions of the read tools' replies into `out_dir`: the conformance runner runs the corpus
 /// on the plug-in to read them, and holds a field of words to the most words an enum key of the engine's
-/// commands offers, which the codegen reads from the surface file this run wrote ([`written_surface`]). A step
+/// commands offers, which the codegen reads from the pinned registry as the surface types its keys. The
+/// surface carries the descriptions, so they read no other generator's output and are made before it. A step
 /// of the corpus asks for the GPU, so on a machine that gives none the folder is kept as the repository holds it
-/// ([`made_or_kept`]): the hosted macOS job, which has a GPU, makes it again, and its `generated` stage fails on
-/// a file that parts from what it makes.
-pub(crate) fn generate_replies(out_dir: &Path, written: &crate::generate::Written) -> Result<(), String> {
-    let largest = String::from_utf8_lossy(&run_built(CODEGEN, &[LARGEST_ENUM, &written_surface(written)?], None)?).trim().to_string();
+/// ([`made_or_kept`]), and the surface carries the descriptions it holds: the hosted macOS job, which has a GPU,
+/// makes them again, and its `generated` stage fails on a file that parts from what it makes.
+pub(crate) fn generate_replies(out_dir: &Path, _written: &crate::generate::Written) -> Result<(), String> {
+    let largest = String::from_utf8_lossy(&run_built(CODEGEN, &[LARGEST_ENUM], None)?).trim().to_string();
     let output = output_of(CONFORMANCE, &["--largest-enum", &largest, "--replies"], Some(out_dir))?;
     made_or_kept(output.status.code(), &output.stderr, &crate::repository_root()?.join(REPLIES_OUTPUT_DIR), out_dir)
 }
@@ -223,12 +232,12 @@ mod tests {
         let scratch = crate::scratch::Scratch::new("replies-kept");
         let (committed, out_dir) = (scratch.0.join("committed"), scratch.0.join("out"));
         std::fs::create_dir_all(&committed).unwrap();
-        std::fs::write(committed.join("read-replies.json"), "{\"reads\": []}\n").unwrap();
+        std::fs::write(committed.join(REPLIES_FILE_NAME), "{\"reads\": []}\n").unwrap();
         assert_eq!(made_or_kept(Some(0), b"", &committed, &out_dir), Ok(()));
         assert!(!out_dir.exists(), "the runner's own file is the one that stands");
         let said = b"craftbridge-effects-conformance: T8 asks for the GPU, and this machine gives none (cpu)\n";
         assert_eq!(made_or_kept(Some(NO_GPU), said, &committed, &out_dir), Ok(()));
-        assert_eq!(std::fs::read(out_dir.join("read-replies.json")).unwrap(), std::fs::read(committed.join("read-replies.json")).unwrap());
+        assert_eq!(std::fs::read(out_dir.join(REPLIES_FILE_NAME)).unwrap(), std::fs::read(committed.join(REPLIES_FILE_NAME)).unwrap());
         let failed = made_or_kept(Some(2), b"T8: step 0 failed", &committed, &out_dir).unwrap_err();
         assert!(failed.contains("ended with Some(2): T8: step 0 failed"), "{failed}");
         assert!(made_or_kept(None, b"", &committed, &out_dir).is_err(), "nor one a signal ended");

@@ -6847,6 +6847,94 @@
       "params": "{}",
       "refusedInBatch": false,
       "refusedUnderConfinement": false,
+      "replies": [
+        {
+          "arguments": {},
+          "shape": {
+            "fields": {
+              "finished": {
+                "items": {
+                  "fields": {
+                    "id": {
+                      "types": [
+                        "string"
+                      ]
+                    },
+                    "kind": {
+                      "types": [
+                        "string"
+                      ],
+                      "words": [
+                        "footageCheck"
+                      ]
+                    },
+                    "label": {
+                      "types": [
+                        "string"
+                      ]
+                    },
+                    "message": {
+                      "types": [
+                        "string"
+                      ]
+                    },
+                    "result": {
+                      "fields": {
+                        "checked": {
+                          "types": [
+                            "number"
+                          ]
+                        },
+                        "missing": {
+                          "types": [
+                            "number"
+                          ]
+                        },
+                        "probed": {
+                          "types": [
+                            "number"
+                          ]
+                        }
+                      },
+                      "types": [
+                        "object"
+                      ]
+                    },
+                    "seconds": {
+                      "types": [
+                        "number"
+                      ]
+                    },
+                    "status": {
+                      "types": [
+                        "string"
+                      ],
+                      "words": [
+                        "done"
+                      ]
+                    }
+                  },
+                  "types": [
+                    "object"
+                  ]
+                },
+                "types": [
+                  "array"
+                ]
+              },
+              "running": {
+                "items": {},
+                "types": [
+                  "array"
+                ]
+              }
+            },
+            "types": [
+              "object"
+            ]
+          }
+        }
+      ],
       "withheldByPlugin": false
     },
     {
@@ -24942,6 +25030,7 @@
     }
   ],
   "pin": "c466af1130f08336da8545949154e0c1af0bbfb6",
+  "ticksPerSecond": 254016000000,
   "tools": [
     {
       "bridgeOnly": false,
@@ -25313,7 +25402,271 @@
         "type": "object"
       },
       "name": "get_comp",
-      "refusedUnderConfinement": false
+      "refusedUnderConfinement": false,
+      "replies": [
+        {
+          "arguments": {},
+          "shape": {
+            "fields": {
+              "background": {
+                "items": {
+                  "types": [
+                    "number"
+                  ]
+                },
+                "types": [
+                  "array"
+                ]
+              },
+              "duration": {
+                "types": [
+                  "number"
+                ]
+              },
+              "frameRate": {
+                "types": [
+                  "number"
+                ]
+              },
+              "height": {
+                "types": [
+                  "number"
+                ]
+              },
+              "id": {
+                "types": [
+                  "number"
+                ]
+              },
+              "layers": {
+                "items": {
+                  "fields": {
+                    "blendMode": {
+                      "types": [
+                        "string"
+                      ],
+                      "words": [
+                        "Add",
+                        "Normal"
+                      ]
+                    },
+                    "id": {
+                      "types": [
+                        "number"
+                      ]
+                    },
+                    "in": {
+                      "types": [
+                        "number"
+                      ]
+                    },
+                    "index": {
+                      "types": [
+                        "number"
+                      ]
+                    },
+                    "instance": {
+                      "optional": true,
+                      "types": [
+                        "number"
+                      ]
+                    },
+                    "label": {
+                      "types": [
+                        "string"
+                      ]
+                    },
+                    "name": {
+                      "types": [
+                        "string"
+                      ]
+                    },
+                    "out": {
+                      "types": [
+                        "number"
+                      ]
+                    },
+                    "parent": {
+                      "types": [
+                        "null",
+                        "number"
+                      ]
+                    },
+                    "start": {
+                      "types": [
+                        "number"
+                      ]
+                    },
+                    "stretch": {
+                      "types": [
+                        "number"
+                      ]
+                    },
+                    "switches": {
+                      "fields": {
+                        "adjustment": {
+                          "types": [
+                            "boolean"
+                          ]
+                        },
+                        "audio": {
+                          "types": [
+                            "boolean"
+                          ]
+                        },
+                        "collapse": {
+                          "types": [
+                            "boolean"
+                          ]
+                        },
+                        "effects": {
+                          "types": [
+                            "boolean"
+                          ]
+                        },
+                        "frame_blend": {
+                          "types": [
+                            "string"
+                          ],
+                          "words": [
+                            "Off"
+                          ]
+                        },
+                        "guide": {
+                          "types": [
+                            "boolean"
+                          ]
+                        },
+                        "locked": {
+                          "types": [
+                            "boolean"
+                          ]
+                        },
+                        "motion_blur": {
+                          "types": [
+                            "boolean"
+                          ]
+                        },
+                        "quality": {
+                          "types": [
+                            "string"
+                          ],
+                          "words": [
+                            "Best"
+                          ]
+                        },
+                        "sampling": {
+                          "types": [
+                            "string"
+                          ],
+                          "words": [
+                            "Bilinear"
+                          ]
+                        },
+                        "shy": {
+                          "types": [
+                            "boolean"
+                          ]
+                        },
+                        "solo": {
+                          "types": [
+                            "boolean"
+                          ]
+                        },
+                        "three_d": {
+                          "types": [
+                            "boolean"
+                          ]
+                        },
+                        "video": {
+                          "types": [
+                            "boolean"
+                          ]
+                        }
+                      },
+                      "types": [
+                        "object"
+                      ]
+                    },
+                    "trackMatte": {
+                      "types": [
+                        "null"
+                      ]
+                    },
+                    "type": {
+                      "types": [
+                        "string"
+                      ],
+                      "words": [
+                        "Camera",
+                        "Composition",
+                        "Footage",
+                        "Light",
+                        "Null",
+                        "Shape",
+                        "Solid",
+                        "Text"
+                      ]
+                    }
+                  },
+                  "types": [
+                    "object"
+                  ]
+                },
+                "types": [
+                  "array"
+                ]
+              },
+              "name": {
+                "types": [
+                  "string"
+                ]
+              },
+              "preserveFrameRate": {
+                "types": [
+                  "boolean"
+                ]
+              },
+              "preserveResolution": {
+                "types": [
+                  "boolean"
+                ]
+              },
+              "resolution": {
+                "types": [
+                  "string"
+                ],
+                "words": [
+                  "Auto"
+                ]
+              },
+              "resolutionFactor": {
+                "types": [
+                  "null"
+                ]
+              },
+              "width": {
+                "types": [
+                  "number"
+                ]
+              },
+              "workArea": {
+                "items": {
+                  "types": [
+                    "number"
+                  ]
+                },
+                "types": [
+                  "array"
+                ]
+              }
+            },
+            "types": [
+              "object"
+            ]
+          }
+        }
+      ]
     },
     {
       "bridgeOnly": false,
@@ -25355,7 +25708,707 @@
         "type": "object"
       },
       "name": "get_layer",
-      "refusedUnderConfinement": false
+      "refusedUnderConfinement": false,
+      "replies": [
+        {
+          "arguments": {},
+          "shape": {
+            "fields": {
+              "blendMode": {
+                "types": [
+                  "string"
+                ],
+                "words": [
+                  "Add",
+                  "Normal"
+                ]
+              },
+              "id": {
+                "types": [
+                  "number"
+                ]
+              },
+              "in": {
+                "types": [
+                  "number"
+                ]
+              },
+              "index": {
+                "types": [
+                  "number"
+                ]
+              },
+              "label": {
+                "types": [
+                  "string"
+                ]
+              },
+              "name": {
+                "types": [
+                  "string"
+                ]
+              },
+              "out": {
+                "types": [
+                  "number"
+                ]
+              },
+              "parent": {
+                "types": [
+                  "null",
+                  "number"
+                ]
+              },
+              "properties": {
+                "fields": {
+                  "children": {
+                    "items": {
+                      "recursive": true
+                    },
+                    "optional": true,
+                    "types": [
+                      "array"
+                    ]
+                  },
+                  "effect": {
+                    "optional": true,
+                    "types": [
+                      "string"
+                    ]
+                  },
+                  "enabled": {
+                    "optional": true,
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "expression": {
+                    "optional": true,
+                    "types": [
+                      "string"
+                    ]
+                  },
+                  "keys": {
+                    "items": {
+                      "fields": {
+                        "in": {
+                          "types": [
+                            "string"
+                          ],
+                          "words": [
+                            "Bezier",
+                            "Linear"
+                          ]
+                        },
+                        "out": {
+                          "types": [
+                            "string"
+                          ],
+                          "words": [
+                            "Bezier",
+                            "Linear"
+                          ]
+                        },
+                        "time": {
+                          "types": [
+                            "number"
+                          ]
+                        },
+                        "value": {
+                          "items": {
+                            "types": [
+                              "number"
+                            ]
+                          },
+                          "types": [
+                            "array",
+                            "number"
+                          ]
+                        }
+                      },
+                      "types": [
+                        "object"
+                      ]
+                    },
+                    "optional": true,
+                    "types": [
+                      "array"
+                    ]
+                  },
+                  "match": {
+                    "types": [
+                      "string"
+                    ]
+                  },
+                  "name": {
+                    "types": [
+                      "string"
+                    ]
+                  },
+                  "options": {
+                    "items": {
+                      "fields": {
+                        "label": {
+                          "types": [
+                            "string"
+                          ]
+                        },
+                        "value": {
+                          "types": [
+                            "number"
+                          ]
+                        }
+                      },
+                      "types": [
+                        "object"
+                      ]
+                    },
+                    "optional": true,
+                    "types": [
+                      "array"
+                    ]
+                  },
+                  "path": {
+                    "types": [
+                      "string"
+                    ]
+                  },
+                  "type": {
+                    "optional": true,
+                    "types": [
+                      "string"
+                    ],
+                    "words": [
+                      "bool",
+                      "color",
+                      "enum",
+                      "gradient",
+                      "scalar",
+                      "string",
+                      "text",
+                      "vec2",
+                      "vec3"
+                    ]
+                  },
+                  "uid": {
+                    "types": [
+                      "number"
+                    ]
+                  },
+                  "value": {
+                    "fields": {
+                      "t": {
+                        "types": [
+                          "string"
+                        ],
+                        "words": [
+                          "Gradient"
+                        ]
+                      },
+                      "v": {
+                        "fields": {
+                          "colors": {
+                            "items": {
+                              "items": {
+                                "items": {
+                                  "types": [
+                                    "number"
+                                  ]
+                                },
+                                "types": [
+                                  "array",
+                                  "number"
+                                ]
+                              },
+                              "types": [
+                                "array"
+                              ]
+                            },
+                            "types": [
+                              "array"
+                            ]
+                          },
+                          "opacities": {
+                            "items": {
+                              "items": {
+                                "types": [
+                                  "number"
+                                ]
+                              },
+                              "types": [
+                                "array"
+                              ]
+                            },
+                            "types": [
+                              "array"
+                            ]
+                          }
+                        },
+                        "types": [
+                          "object"
+                        ]
+                      }
+                    },
+                    "items": {
+                      "types": [
+                        "number"
+                      ]
+                    },
+                    "optional": true,
+                    "types": [
+                      "array",
+                      "boolean",
+                      "number",
+                      "object",
+                      "string"
+                    ]
+                  }
+                },
+                "types": [
+                  "object"
+                ]
+              },
+              "start": {
+                "types": [
+                  "number"
+                ]
+              },
+              "stretch": {
+                "types": [
+                  "number"
+                ]
+              },
+              "switches": {
+                "fields": {
+                  "adjustment": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "audio": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "collapse": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "effects": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "frame_blend": {
+                    "types": [
+                      "string"
+                    ],
+                    "words": [
+                      "Off"
+                    ]
+                  },
+                  "guide": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "locked": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "motion_blur": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "quality": {
+                    "types": [
+                      "string"
+                    ],
+                    "words": [
+                      "Best"
+                    ]
+                  },
+                  "sampling": {
+                    "types": [
+                      "string"
+                    ],
+                    "words": [
+                      "Bilinear"
+                    ]
+                  },
+                  "shy": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "solo": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "three_d": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "video": {
+                    "types": [
+                      "boolean"
+                    ]
+                  }
+                },
+                "types": [
+                  "object"
+                ]
+              },
+              "time": {
+                "types": [
+                  "number"
+                ]
+              },
+              "trackMatte": {
+                "types": [
+                  "null"
+                ]
+              },
+              "type": {
+                "types": [
+                  "string"
+                ],
+                "words": [
+                  "Camera",
+                  "Composition",
+                  "Footage",
+                  "Light",
+                  "Null",
+                  "Shape",
+                  "Solid",
+                  "Text"
+                ]
+              }
+            },
+            "types": [
+              "object"
+            ]
+          }
+        },
+        {
+          "arguments": {
+            "flat": true
+          },
+          "shape": {
+            "fields": {
+              "blendMode": {
+                "types": [
+                  "string"
+                ],
+                "words": [
+                  "Add",
+                  "Normal"
+                ]
+              },
+              "id": {
+                "types": [
+                  "number"
+                ]
+              },
+              "in": {
+                "types": [
+                  "number"
+                ]
+              },
+              "index": {
+                "types": [
+                  "number"
+                ]
+              },
+              "label": {
+                "types": [
+                  "string"
+                ]
+              },
+              "name": {
+                "types": [
+                  "string"
+                ]
+              },
+              "out": {
+                "types": [
+                  "number"
+                ]
+              },
+              "parent": {
+                "types": [
+                  "null",
+                  "number"
+                ]
+              },
+              "properties": {
+                "items": {
+                  "fields": {
+                    "expression": {
+                      "optional": true,
+                      "types": [
+                        "string"
+                      ]
+                    },
+                    "keys": {
+                      "optional": true,
+                      "types": [
+                        "number"
+                      ]
+                    },
+                    "options": {
+                      "items": {
+                        "fields": {
+                          "label": {
+                            "types": [
+                              "string"
+                            ]
+                          },
+                          "value": {
+                            "types": [
+                              "number"
+                            ]
+                          }
+                        },
+                        "types": [
+                          "object"
+                        ]
+                      },
+                      "optional": true,
+                      "types": [
+                        "array"
+                      ]
+                    },
+                    "path": {
+                      "types": [
+                        "string"
+                      ]
+                    },
+                    "type": {
+                      "types": [
+                        "string"
+                      ],
+                      "words": [
+                        "bool",
+                        "color",
+                        "enum",
+                        "gradient",
+                        "scalar",
+                        "string",
+                        "text",
+                        "vec2",
+                        "vec3"
+                      ]
+                    },
+                    "value": {
+                      "fields": {
+                        "t": {
+                          "types": [
+                            "string"
+                          ],
+                          "words": [
+                            "Gradient"
+                          ]
+                        },
+                        "v": {
+                          "fields": {
+                            "colors": {
+                              "items": {
+                                "items": {
+                                  "items": {
+                                    "types": [
+                                      "number"
+                                    ]
+                                  },
+                                  "types": [
+                                    "array",
+                                    "number"
+                                  ]
+                                },
+                                "types": [
+                                  "array"
+                                ]
+                              },
+                              "types": [
+                                "array"
+                              ]
+                            },
+                            "opacities": {
+                              "items": {
+                                "items": {
+                                  "types": [
+                                    "number"
+                                  ]
+                                },
+                                "types": [
+                                  "array"
+                                ]
+                              },
+                              "types": [
+                                "array"
+                              ]
+                            }
+                          },
+                          "types": [
+                            "object"
+                          ]
+                        }
+                      },
+                      "items": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "types": [
+                        "array",
+                        "boolean",
+                        "number",
+                        "object",
+                        "string"
+                      ]
+                    }
+                  },
+                  "types": [
+                    "object"
+                  ]
+                },
+                "types": [
+                  "array"
+                ]
+              },
+              "start": {
+                "types": [
+                  "number"
+                ]
+              },
+              "stretch": {
+                "types": [
+                  "number"
+                ]
+              },
+              "switches": {
+                "fields": {
+                  "adjustment": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "audio": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "collapse": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "effects": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "frame_blend": {
+                    "types": [
+                      "string"
+                    ],
+                    "words": [
+                      "Off"
+                    ]
+                  },
+                  "guide": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "locked": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "motion_blur": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "quality": {
+                    "types": [
+                      "string"
+                    ],
+                    "words": [
+                      "Best"
+                    ]
+                  },
+                  "sampling": {
+                    "types": [
+                      "string"
+                    ],
+                    "words": [
+                      "Bilinear"
+                    ]
+                  },
+                  "shy": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "solo": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "three_d": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "video": {
+                    "types": [
+                      "boolean"
+                    ]
+                  }
+                },
+                "types": [
+                  "object"
+                ]
+              },
+              "time": {
+                "types": [
+                  "number"
+                ]
+              },
+              "trackMatte": {
+                "types": [
+                  "null"
+                ]
+              },
+              "type": {
+                "types": [
+                  "string"
+                ],
+                "words": [
+                  "Camera",
+                  "Composition",
+                  "Footage",
+                  "Light",
+                  "Null",
+                  "Shape",
+                  "Solid",
+                  "Text"
+                ]
+              }
+            },
+            "types": [
+              "object"
+            ]
+          }
+        }
+      ]
     },
     {
       "bridgeOnly": false,
@@ -25368,7 +26421,188 @@
         "type": "object"
       },
       "name": "get_project",
-      "refusedUnderConfinement": false
+      "refusedUnderConfinement": false,
+      "replies": [
+        {
+          "arguments": {},
+          "shape": {
+            "fields": {
+              "activeComp": {
+                "types": [
+                  "null",
+                  "number"
+                ]
+              },
+              "bitDepth": {
+                "types": [
+                  "string"
+                ]
+              },
+              "dirty": {
+                "types": [
+                  "boolean"
+                ]
+              },
+              "items": {
+                "items": {
+                  "fields": {
+                    "duration": {
+                      "optional": true,
+                      "types": [
+                        "number"
+                      ]
+                    },
+                    "frameRate": {
+                      "optional": true,
+                      "types": [
+                        "number"
+                      ]
+                    },
+                    "id": {
+                      "types": [
+                        "number"
+                      ]
+                    },
+                    "label": {
+                      "types": [
+                        "string"
+                      ]
+                    },
+                    "layers": {
+                      "optional": true,
+                      "types": [
+                        "number"
+                      ]
+                    },
+                    "missing": {
+                      "types": [
+                        "boolean"
+                      ]
+                    },
+                    "name": {
+                      "types": [
+                        "string"
+                      ]
+                    },
+                    "parent": {
+                      "types": [
+                        "null",
+                        "number"
+                      ]
+                    },
+                    "size": {
+                      "items": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "optional": true,
+                      "types": [
+                        "array"
+                      ]
+                    },
+                    "type": {
+                      "types": [
+                        "string"
+                      ],
+                      "words": [
+                        "Audio",
+                        "Composition",
+                        "Folder",
+                        "Image",
+                        "Solid"
+                      ]
+                    }
+                  },
+                  "types": [
+                    "object"
+                  ]
+                },
+                "types": [
+                  "array"
+                ]
+              },
+              "path": {
+                "types": [
+                  "null",
+                  "string"
+                ]
+              },
+              "projectEpoch": {
+                "types": [
+                  "number"
+                ]
+              },
+              "renderer": {
+                "fields": {
+                  "active": {
+                    "types": [
+                      "string"
+                    ],
+                    "words": [
+                      "cpu",
+                      "gpu"
+                    ]
+                  },
+                  "adapter": {
+                    "types": [
+                      "null",
+                      "string"
+                    ]
+                  },
+                  "gpuAcceleration": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "renderer": {
+                    "types": [
+                      "string"
+                    ]
+                  },
+                  "why": {
+                    "types": [
+                      "null",
+                      "string"
+                    ]
+                  }
+                },
+                "types": [
+                  "object"
+                ]
+              },
+              "selectedLayers": {
+                "items": {
+                  "types": [
+                    "number"
+                  ]
+                },
+                "types": [
+                  "array"
+                ]
+              },
+              "time": {
+                "types": [
+                  "number"
+                ]
+              },
+              "undo": {
+                "items": {
+                  "types": [
+                    "string"
+                  ]
+                },
+                "types": [
+                  "array"
+                ]
+              }
+            },
+            "types": [
+              "object"
+            ]
+          }
+        }
+      ]
     },
     {
       "bridgeOnly": false,
@@ -25407,7 +26641,223 @@
         "type": "object"
       },
       "name": "get_property",
-      "refusedUnderConfinement": false
+      "refusedUnderConfinement": false,
+      "replies": [
+        {
+          "arguments": {},
+          "shape": {
+            "fields": {
+              "animated": {
+                "types": [
+                  "boolean"
+                ]
+              },
+              "evaluated": {
+                "optional": true,
+                "types": [
+                  "number"
+                ]
+              },
+              "expression": {
+                "types": [
+                  "null",
+                  "string"
+                ]
+              },
+              "keys": {
+                "items": {
+                  "fields": {
+                    "compTime": {
+                      "types": [
+                        "number"
+                      ]
+                    },
+                    "in": {
+                      "types": [
+                        "string"
+                      ],
+                      "words": [
+                        "Bezier",
+                        "Linear"
+                      ]
+                    },
+                    "layerTime": {
+                      "types": [
+                        "number"
+                      ]
+                    },
+                    "out": {
+                      "types": [
+                        "string"
+                      ],
+                      "words": [
+                        "Bezier",
+                        "Linear"
+                      ]
+                    },
+                    "time": {
+                      "types": [
+                        "number"
+                      ]
+                    },
+                    "value": {
+                      "items": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "types": [
+                        "array",
+                        "number"
+                      ]
+                    }
+                  },
+                  "types": [
+                    "object"
+                  ]
+                },
+                "types": [
+                  "array"
+                ]
+              },
+              "layer": {
+                "types": [
+                  "number"
+                ]
+              },
+              "match": {
+                "types": [
+                  "string"
+                ]
+              },
+              "name": {
+                "types": [
+                  "string"
+                ]
+              },
+              "options": {
+                "items": {
+                  "fields": {
+                    "label": {
+                      "types": [
+                        "string"
+                      ]
+                    },
+                    "value": {
+                      "types": [
+                        "number"
+                      ]
+                    }
+                  },
+                  "types": [
+                    "object"
+                  ]
+                },
+                "optional": true,
+                "types": [
+                  "array"
+                ]
+              },
+              "time": {
+                "types": [
+                  "number"
+                ]
+              },
+              "type": {
+                "types": [
+                  "string"
+                ],
+                "words": [
+                  "bool",
+                  "color",
+                  "enum",
+                  "gradient",
+                  "scalar",
+                  "string",
+                  "text",
+                  "vec2",
+                  "vec3"
+                ]
+              },
+              "uid": {
+                "types": [
+                  "number"
+                ]
+              },
+              "value": {
+                "fields": {
+                  "t": {
+                    "types": [
+                      "string"
+                    ],
+                    "words": [
+                      "Gradient"
+                    ]
+                  },
+                  "v": {
+                    "fields": {
+                      "colors": {
+                        "items": {
+                          "items": {
+                            "items": {
+                              "types": [
+                                "number"
+                              ]
+                            },
+                            "types": [
+                              "array",
+                              "number"
+                            ]
+                          },
+                          "types": [
+                            "array"
+                          ]
+                        },
+                        "types": [
+                          "array"
+                        ]
+                      },
+                      "opacities": {
+                        "items": {
+                          "items": {
+                            "types": [
+                              "number"
+                            ]
+                          },
+                          "types": [
+                            "array"
+                          ]
+                        },
+                        "types": [
+                          "array"
+                        ]
+                      }
+                    },
+                    "types": [
+                      "object"
+                    ]
+                  }
+                },
+                "items": {
+                  "types": [
+                    "number"
+                  ]
+                },
+                "types": [
+                  "array",
+                  "boolean",
+                  "number",
+                  "object",
+                  "string"
+                ]
+              }
+            },
+            "types": [
+              "object"
+            ]
+          }
+        }
+      ]
     },
     {
       "bridgeOnly": false,
@@ -25420,7 +26870,896 @@
         "type": "object"
       },
       "name": "get_state",
-      "refusedUnderConfinement": false
+      "refusedUnderConfinement": false,
+      "replies": [
+        {
+          "arguments": {},
+          "shape": {
+            "fields": {
+              "app": {
+                "fields": {
+                  "commands": {
+                    "types": [
+                      "number"
+                    ]
+                  },
+                  "effects": {
+                    "fields": {
+                      "float": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "gpu": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "total": {
+                        "types": [
+                          "number"
+                        ]
+                      }
+                    },
+                    "types": [
+                      "object"
+                    ]
+                  },
+                  "export": {
+                    "items": {
+                      "types": [
+                        "string"
+                      ],
+                      "words": [
+                        "Aiff",
+                        "Av1",
+                        "ExrSequence",
+                        "Gif",
+                        "H264",
+                        "Hevc",
+                        "JpegSequence",
+                        "PngSequence",
+                        "ProRes",
+                        "TargaSequence",
+                        "TiffSequence",
+                        "Uncompressed",
+                        "Wav",
+                        "WebM"
+                      ]
+                    },
+                    "types": [
+                      "array"
+                    ]
+                  },
+                  "expressions": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "gpu": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "import": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "parity": {
+                    "fields": {
+                      "doc": {
+                        "types": [
+                          "string"
+                        ]
+                      },
+                      "summary": {
+                        "types": [
+                          "string"
+                        ]
+                      },
+                      "target": {
+                        "types": [
+                          "string"
+                        ]
+                      }
+                    },
+                    "types": [
+                      "object"
+                    ]
+                  },
+                  "scripting": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "version": {
+                    "types": [
+                      "string"
+                    ]
+                  }
+                },
+                "types": [
+                  "object"
+                ]
+              },
+              "projectEpoch": {
+                "types": [
+                  "number"
+                ]
+              },
+              "state": {
+                "fields": {
+                  "active_comp": {
+                    "types": [
+                      "null",
+                      "number"
+                    ]
+                  },
+                  "camera_points": {
+                    "items": {},
+                    "types": [
+                      "array"
+                    ]
+                  },
+                  "comp_selections": {
+                    "types": [
+                      "object"
+                    ]
+                  },
+                  "content_fill": {
+                    "fields": {
+                      "alphaExpansion": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "lightingCorrection": {
+                        "types": [
+                          "string"
+                        ],
+                        "words": [
+                          "none"
+                        ]
+                      },
+                      "method": {
+                        "types": [
+                          "string"
+                        ],
+                        "words": [
+                          "object"
+                        ]
+                      },
+                      "range": {
+                        "types": [
+                          "string"
+                        ],
+                        "words": [
+                          "workArea"
+                        ]
+                      },
+                      "referenceLayer": {
+                        "types": [
+                          "null"
+                        ]
+                      },
+                      "referenceTime": {
+                        "types": [
+                          "null"
+                        ]
+                      }
+                    },
+                    "types": [
+                      "object"
+                    ]
+                  },
+                  "current_track": {
+                    "types": [
+                      "null"
+                    ]
+                  },
+                  "essential_primary": {
+                    "types": [
+                      "null",
+                      "number"
+                    ]
+                  },
+                  "essential_solo": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "footage_panel": {
+                    "types": [
+                      "null"
+                    ]
+                  },
+                  "hide_locked_masks": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "last_effect": {
+                    "types": [
+                      "null"
+                    ]
+                  },
+                  "locked_viewer": {
+                    "types": [
+                      "null"
+                    ]
+                  },
+                  "mask_interp": {
+                    "fields": {
+                      "addVertices": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "addVerticesUnit": {
+                        "types": [
+                          "string"
+                        ],
+                        "words": [
+                          "pixels"
+                        ]
+                      },
+                      "bendingResistance": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "firstVerticesMatch": {
+                        "types": [
+                          "boolean"
+                        ]
+                      },
+                      "keyframeFields": {
+                        "types": [
+                          "boolean"
+                        ]
+                      },
+                      "keyframeRate": {
+                        "types": [
+                          "null"
+                        ]
+                      },
+                      "linearVertexPaths": {
+                        "types": [
+                          "boolean"
+                        ]
+                      },
+                      "matchingMethod": {
+                        "types": [
+                          "string"
+                        ],
+                        "words": [
+                          "auto"
+                        ]
+                      },
+                      "oneToOne": {
+                        "types": [
+                          "boolean"
+                        ]
+                      },
+                      "quality": {
+                        "types": [
+                          "number"
+                        ]
+                      }
+                    },
+                    "types": [
+                      "object"
+                    ]
+                  },
+                  "mask_track_method": {
+                    "types": [
+                      "string"
+                    ],
+                    "words": [
+                      "positionScaleRotation"
+                    ]
+                  },
+                  "media_browser": {
+                    "fields": {
+                      "favorites": {
+                        "items": {},
+                        "types": [
+                          "array"
+                        ]
+                      },
+                      "folder": {
+                        "types": [
+                          "null"
+                        ]
+                      },
+                      "importableOnly": {
+                        "types": [
+                          "boolean"
+                        ]
+                      }
+                    },
+                    "types": [
+                      "object"
+                    ]
+                  },
+                  "open_comps": {
+                    "items": {
+                      "types": [
+                        "number"
+                      ]
+                    },
+                    "types": [
+                      "array"
+                    ]
+                  },
+                  "paint": {
+                    "fields": {
+                      "aligned": {
+                        "types": [
+                          "boolean"
+                        ]
+                      },
+                      "angle": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "background": {
+                        "items": {
+                          "types": [
+                            "number"
+                          ]
+                        },
+                        "types": [
+                          "array"
+                        ]
+                      },
+                      "channels": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "cloneOffset": {
+                        "types": [
+                          "null"
+                        ]
+                      },
+                      "clonePoint": {
+                        "types": [
+                          "null"
+                        ]
+                      },
+                      "clonePreset": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "cloneSource": {
+                        "types": [
+                          "null"
+                        ]
+                      },
+                      "cloneTime": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "cloneTimeShift": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "color": {
+                        "items": {
+                          "types": [
+                            "number"
+                          ]
+                        },
+                        "types": [
+                          "array"
+                        ]
+                      },
+                      "customFrames": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "diameter": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "duration": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "erase": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "flow": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "flowPressure": {
+                        "types": [
+                          "boolean"
+                        ]
+                      },
+                      "hardness": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "lockSourceTime": {
+                        "types": [
+                          "boolean"
+                        ]
+                      },
+                      "minSize": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "mode": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "opacity": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "opacityPressure": {
+                        "types": [
+                          "boolean"
+                        ]
+                      },
+                      "overlayDifference": {
+                        "types": [
+                          "boolean"
+                        ]
+                      },
+                      "overlayOpacity": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "preset": {
+                        "types": [
+                          "null"
+                        ]
+                      },
+                      "roundness": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "showOverlay": {
+                        "types": [
+                          "boolean"
+                        ]
+                      },
+                      "sizePressure": {
+                        "types": [
+                          "boolean"
+                        ]
+                      },
+                      "spacing": {
+                        "types": [
+                          "number"
+                        ]
+                      }
+                    },
+                    "types": [
+                      "object"
+                    ]
+                  },
+                  "project_selection": {
+                    "items": {
+                      "types": [
+                        "number"
+                      ]
+                    },
+                    "types": [
+                      "array"
+                    ]
+                  },
+                  "puppet": {
+                    "fields": {
+                      "density": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "expansion": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "recordDraft": {
+                        "types": [
+                          "boolean"
+                        ]
+                      },
+                      "recordShowMesh": {
+                        "types": [
+                          "boolean"
+                        ]
+                      },
+                      "recordSmoothing": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "recordSpeed": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "showMesh": {
+                        "types": [
+                          "boolean"
+                        ]
+                      },
+                      "triangles": {
+                        "types": [
+                          "number"
+                        ]
+                      }
+                    },
+                    "types": [
+                      "object"
+                    ]
+                  },
+                  "recent_comps": {
+                    "items": {
+                      "types": [
+                        "number"
+                      ]
+                    },
+                    "types": [
+                      "array"
+                    ]
+                  },
+                  "region_of_interest": {
+                    "types": [
+                      "null"
+                    ]
+                  },
+                  "roto": {
+                    "fields": {
+                      "autoPropagate": {
+                        "types": [
+                          "boolean"
+                        ]
+                      },
+                      "boundaryColor": {
+                        "items": {
+                          "types": [
+                            "number"
+                          ]
+                        },
+                        "types": [
+                          "array"
+                        ]
+                      },
+                      "diameter": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "object": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "overlayColor": {
+                        "items": {
+                          "types": [
+                            "number"
+                          ]
+                        },
+                        "types": [
+                          "array"
+                        ]
+                      },
+                      "overlayOpacity": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "refineDiameter": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "view": {
+                        "types": [
+                          "string"
+                        ],
+                        "words": [
+                          "alphaBoundary"
+                        ]
+                      }
+                    },
+                    "types": [
+                      "object"
+                    ]
+                  },
+                  "selected_keys": {
+                    "items": {},
+                    "types": [
+                      "array"
+                    ]
+                  },
+                  "selected_layers": {
+                    "items": {
+                      "types": [
+                        "number"
+                      ]
+                    },
+                    "types": [
+                      "array"
+                    ]
+                  },
+                  "selected_props": {
+                    "items": {},
+                    "types": [
+                      "array"
+                    ]
+                  },
+                  "selected_vertices": {
+                    "items": {},
+                    "types": [
+                      "array"
+                    ]
+                  },
+                  "shape_tool": {
+                    "fields": {
+                      "createsMask": {
+                        "types": [
+                          "boolean"
+                        ]
+                      },
+                      "fill": {
+                        "fields": {
+                          "blend": {
+                            "types": [
+                              "string"
+                            ],
+                            "words": [
+                              "Normal"
+                            ]
+                          },
+                          "color": {
+                            "items": {
+                              "types": [
+                                "number"
+                              ]
+                            },
+                            "types": [
+                              "array"
+                            ]
+                          },
+                          "kind": {
+                            "types": [
+                              "string"
+                            ],
+                            "words": [
+                              "solid"
+                            ]
+                          },
+                          "opacity": {
+                            "types": [
+                              "number"
+                            ]
+                          }
+                        },
+                        "types": [
+                          "object"
+                        ]
+                      },
+                      "stroke": {
+                        "fields": {
+                          "blend": {
+                            "types": [
+                              "string"
+                            ],
+                            "words": [
+                              "Normal"
+                            ]
+                          },
+                          "color": {
+                            "items": {
+                              "types": [
+                                "number"
+                              ]
+                            },
+                            "types": [
+                              "array"
+                            ]
+                          },
+                          "kind": {
+                            "types": [
+                              "string"
+                            ],
+                            "words": [
+                              "solid"
+                            ]
+                          },
+                          "opacity": {
+                            "types": [
+                              "number"
+                            ]
+                          }
+                        },
+                        "types": [
+                          "object"
+                        ]
+                      },
+                      "strokeWidth": {
+                        "types": [
+                          "number"
+                        ]
+                      }
+                    },
+                    "types": [
+                      "object"
+                    ]
+                  },
+                  "share_view_options": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "snap_features": {
+                    "fields": {
+                      "collapsedFeatures": {
+                        "types": [
+                          "boolean"
+                        ]
+                      },
+                      "edgesExtended": {
+                        "types": [
+                          "boolean"
+                        ]
+                      }
+                    },
+                    "types": [
+                      "object"
+                    ]
+                  },
+                  "snapping": {
+                    "types": [
+                      "boolean"
+                    ]
+                  },
+                  "text_edit": {
+                    "types": [
+                      "null"
+                    ]
+                  },
+                  "times": {
+                    "types": [
+                      "object"
+                    ]
+                  },
+                  "view_layout": {
+                    "types": [
+                      "number"
+                    ]
+                  },
+                  "viewer": {
+                    "fields": {
+                      "channel": {
+                        "types": [
+                          "string"
+                        ],
+                        "words": [
+                          "Rgb"
+                        ]
+                      },
+                      "colorized": {
+                        "types": [
+                          "boolean"
+                        ]
+                      },
+                      "custom_simulation": {
+                        "fields": {
+                          "preserve_rgb": {
+                            "types": [
+                              "boolean"
+                            ]
+                          },
+                          "profile": {
+                            "types": [
+                              "string"
+                            ],
+                            "words": [
+                              "Linear"
+                            ]
+                          }
+                        },
+                        "types": [
+                          "object"
+                        ]
+                      },
+                      "display_color_management": {
+                        "types": [
+                          "boolean"
+                        ]
+                      },
+                      "exposure": {
+                        "types": [
+                          "number"
+                        ]
+                      },
+                      "fast_previews": {
+                        "types": [
+                          "string"
+                        ],
+                        "words": [
+                          "Off"
+                        ]
+                      },
+                      "show_snapshot": {
+                        "types": [
+                          "boolean"
+                        ]
+                      },
+                      "simulation": {
+                        "fields": {
+                          "preserve_rgb": {
+                            "types": [
+                              "boolean"
+                            ]
+                          },
+                          "profile": {
+                            "types": [
+                              "string"
+                            ],
+                            "words": [
+                              "None"
+                            ]
+                          }
+                        },
+                        "types": [
+                          "object"
+                        ]
+                      }
+                    },
+                    "types": [
+                      "object"
+                    ]
+                  },
+                  "views3d": {
+                    "types": [
+                      "object"
+                    ]
+                  },
+                  "watch_folder": {
+                    "types": [
+                      "null"
+                    ]
+                  }
+                },
+                "types": [
+                  "object"
+                ]
+              }
+            },
+            "types": [
+              "object"
+            ]
+          }
+        }
+      ]
     },
     {
       "bridgeOnly": false,
@@ -25445,7 +27784,82 @@
         "type": "object"
       },
       "name": "history",
-      "refusedUnderConfinement": false
+      "refusedUnderConfinement": false,
+      "replies": [
+        {
+          "arguments": {},
+          "shape": {
+            "fields": {
+              "branches": {
+                "types": [
+                  "number"
+                ]
+              },
+              "current": {
+                "types": [
+                  "number"
+                ]
+              },
+              "states": {
+                "items": {
+                  "fields": {
+                    "current": {
+                      "types": [
+                        "boolean"
+                      ]
+                    },
+                    "depth": {
+                      "types": [
+                        "number"
+                      ]
+                    },
+                    "future": {
+                      "types": [
+                        "boolean"
+                      ]
+                    },
+                    "id": {
+                      "types": [
+                        "string"
+                      ]
+                    },
+                    "index": {
+                      "types": [
+                        "number"
+                      ]
+                    },
+                    "label": {
+                      "types": [
+                        "string"
+                      ]
+                    },
+                    "line": {
+                      "types": [
+                        "boolean"
+                      ]
+                    },
+                    "parent": {
+                      "types": [
+                        "null",
+                        "number"
+                      ]
+                    }
+                  },
+                  "types": [
+                    "object"
+                  ]
+                },
+                "types": [
+                  "array"
+                ]
+              }
+            },
+            "types": [
+              "object"
+            ]
+          }
+        }
+      ]
     },
     {
       "bridgeOnly": false,
