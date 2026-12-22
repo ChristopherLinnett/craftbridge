@@ -8,7 +8,9 @@ import io.github.christopherlinnett.craftbridge.core.CommandFailedException
 import io.github.christopherlinnett.craftbridge.core.CraftColor
 import io.github.christopherlinnett.craftbridge.core.Folders
 import io.github.christopherlinnett.craftbridge.core.InternalErrorException
+import io.github.christopherlinnett.craftbridge.core.IoException
 import io.github.christopherlinnett.craftbridge.core.JSONValue
+import io.github.christopherlinnett.craftbridge.core.NotFoundException
 import io.github.christopherlinnett.craftbridge.core.jsonValue
 import io.github.christopherlinnett.craftbridge.ffi.core.GpuChoice
 import io.github.christopherlinnett.craftbridge.ffi.core.PixelFormat
@@ -36,22 +38,29 @@ private fun stepAnswer(
 internal fun startOn(context: Context): EffectsEngine = EffectsEngine.start(context, gpu = GpuChoice.CPU_ONLY)
 
 /**
- * The text the instance of [card] holds in its control [name], as the engine's own `essential.instance`
+ * The value the instance of [card] holds in its control [name], as the engine's own `essential.instance`
  * reads it back: the one instance layer of the card's own composition, named by its place there.
  */
-private suspend fun EffectsEngine.controlText(
+private suspend fun EffectsEngine.controlValue(
     card: TemplateInstance,
     name: String,
-): String? {
+): JSONValue? {
     val answer = essential.instance(layer = "#1".jsonValue, extra = mapOf("comp" to card.comp))
     val controls = ((answer as? JSONValue.Object)?.entries?.get("controls") as? JSONValue.Array)?.values.orEmpty()
     val control = controls.filterIsInstance<JSONValue.Object>().firstOrNull { it.entries["name"] == name.jsonValue }
-    return when (val value = control?.entries?.get("value")) {
+    return control?.entries?.get("value")
+}
+
+/** The text the instance of [card] holds in its text control [name], as [controlValue] reads it back. */
+private suspend fun EffectsEngine.controlText(
+    card: TemplateInstance,
+    name: String,
+): String? =
+    when (val value = controlValue(card, name)) {
         is JSONValue.Text -> value.value
         is JSONValue.Object -> (value.entries["text"] as? JSONValue.Text)?.value
         else -> null
     }
-}
 
 /** The bytes a PNG starts with, which is how a check knows the frame it was handed is one. */
 private val pngStart = byteArrayOf(0x89.toByte(), 'P'.code.toByte(), 'N'.code.toByte(), 'G'.code.toByte())
@@ -216,7 +225,7 @@ private suspend fun EffectsEngine.photoTemplate(
     require(template.isFile) { "the template file was not written: ${template.path}" }
 }
 
-/** What a refused media file must leave as it was: the project, the card's controls and the whole history. */
+/** What a refused call must leave as it was: the project, the card's controls and the whole history. */
 private suspend fun EffectsEngine.projectState(card: TemplateInstance): List<JSONValue?> =
     listOf(
         (request("info", JSONValue.Object(emptyMap())) as? JSONValue.Object)?.entries?.get("project"),
@@ -237,23 +246,41 @@ internal suspend fun EffectsEngine.middleOf(
     return (0 until 3).map { channel -> picture.data[at + channel].toInt() and 0xff }
 }
 
+/**
+ * Runs [check] on an engine started on the device and a card it opened from a [photoTemplate] over a red still, handing it
+ * a file of the app's cache for each name of [others], called `<tag>-<name>`, for the check to make what it needs of.
+ * Every file the card and the check use is removed before the engine starts and once it has shut down, however the check
+ * ends.
+ */
+private suspend fun withPhotoCard(
+    context: Context,
+    tag: String,
+    others: List<String>,
+    check: suspend (EffectsEngine, TemplateInstance, List<File>) -> Unit,
+) {
+    val cache = File(Folders.appDefault(context).cache)
+    val red = File(cache, "$tag-red.png")
+    val template = File(cache, "$tag.ectemplate")
+    val named = others.map { name -> File(cache, "$tag-$name") }
+    val made = listOf(red, template) + named
+    made.forEach { it.deleteRecursively() }
+    val engine = startOn(context)
+    try {
+        engine.stillInto(red, "#ff0000")
+        engine.photoTemplate(red, template)
+        check(engine, engine.templates.open(template.path), named)
+    } finally {
+        engine.shutDown()
+        made.forEach { it.deleteRecursively() }
+    }
+}
+
 /** §5's photo, set on a card the way an app sets it: a media control of a template given a file. */
 private fun mediaChecksOnDevice(): List<Case> =
     listOf(
         Case("a card's media control takes a photo file: the file imports and the card shows it") { context ->
-            val cache = File(Folders.appDefault(context).cache)
-            val red = File(cache, "and1c-red.png")
-            val blue = File(cache, "and1c-blue.png")
-            val template = File(cache, "and1c-photo.ectemplate")
-            val made = listOf(red, blue, template)
-            made.forEach { it.delete() }
-            val engine = startOn(context)
-            try {
-                engine.stillInto(red, "#ff0000")
+            withPhotoCard(context, "and1c-photo", listOf("blue.png")) { engine, card, (blue) ->
                 engine.stillInto(blue, "#0000ff")
-                engine.photoTemplate(red, template)
-
-                val card = engine.templates.open(template.path)
                 val before = engine.middleOf(card.comp)
                 require(
                     before[0] > 200 && before[2] < 50,
@@ -263,25 +290,11 @@ private fun mediaChecksOnDevice(): List<Case> =
                 require(
                     after[2] > 200 && after[0] < 50,
                 ) { "the card shows ${after.joinToString()} once its photo is set, not the blue photo" }
-            } finally {
-                engine.shutDown()
-                made.forEach { it.delete() }
             }
         },
         Case("a card refuses a media file that does not import, in the template runner's words, and keeps its project") { context ->
-            val cache = File(Folders.appDefault(context).cache)
-            val red = File(cache, "and1c-refused-red.png")
-            val template = File(cache, "and1c-refused.ectemplate")
-            val missing = File(cache, "and1c-none.png")
-            val empty = File(cache, "and1c-empty")
-            val made = listOf(red, template, missing, empty)
-            made.forEach { it.deleteRecursively() }
-            val engine = startOn(context)
-            try {
-                engine.stillInto(red, "#ff0000")
-                engine.photoTemplate(red, template)
+            withPhotoCard(context, "and1c-refused", listOf("none.png", "empty")) { engine, card, (missing, empty) ->
                 require(empty.mkdir()) { "the empty folder was not made: ${empty.path}" }
-                val card = engine.templates.open(template.path)
                 val before = engine.projectState(card)
                 val refusals =
                     listOf(
@@ -296,12 +309,73 @@ private fun mediaChecksOnDevice(): List<Case> =
                     require(file != empty || refused.detail == words) { "${file.path} was refused as \"${refused.detail}\"" }
                     require(engine.projectState(card) == before) { "the refusal of ${file.path} changed the project" }
                 }
-            } finally {
-                engine.shutDown()
-                made.forEach { it.deleteRecursively() }
+            }
+        },
+        Case("an open the engine refuses leaves a card live: its project stays as it was, and its identity still sets it") { context ->
+            withPhotoCard(context, "and1c-reopen", listOf("blue.png", "none.ecproj", "note.txt")) { engine, card, (blue, missing, note) ->
+                engine.stillInto(blue, "#0000ff")
+                note.writeText("no project")
+                val before = engine.projectState(card)
+                // A file that is not there, one whose text is no project, and one that holds no text.
+                for (file in listOf(missing, note, blue)) {
+                    val refused = runCatching { engine.file.open(path = file.path.jsonValue) }.exceptionOrNull()
+                    require(refused is IoException || (refused is CommandFailedException && refused.command == "file.open")) {
+                        "the open of ${file.path} answered $refused, not the engine's refusal of the file"
+                    }
+                    require(engine.projectState(card) == before) { "the refused open of ${file.path} changed the project" }
+                }
+                val item = engine.idOf("file.import", mapOf("paths" to JSONValue.Array(listOf(blue.path.jsonValue))), "items")
+                card.set("Photo", item)
+                val set = engine.controlValue(card, "Photo")
+                require(set == item) { "`essential.set` left the card's Photo at $set, not $item" }
+                val replaced = (card.set("Photo", blue) as? JSONValue.Object)?.entries?.get("item")
+                val shown = engine.controlValue(card, "Photo")
+                require(replaced != null && replaced != item && shown == replaced) {
+                    "`template.setMedia` answered the item $replaced, and the card's Photo shows $shown"
+                }
+            }
+        },
+    )
+
+/** The identity of the instance of an opened card, on a real engine: what names it, and how a use ends once its project is replaced. */
+private fun identityChecksOnDevice(): List<Case> =
+    listOf(
+        Case("a use of an instance whose project was replaced is refused as the engine refuses its identity") { context ->
+            withPhotoCard(context, "and1c-gone", listOf("blue.png", "none.png")) { engine, card, (blue, missing) ->
+                engine.stillInto(blue, "#0000ff")
+                // A use before the instance goes is taken: the card shows the photo.
+                card.set("Photo", blue)
+                // The identity the engine gave the instance, as the wrapper's one layer answers it.
+                val wrapper = engine.exec("comp.info", mapOf("comp" to card.comp))
+                val layer = ((wrapper as? JSONValue.Object)?.entries?.get("layers") as? JSONValue.Array)?.values?.firstOrNull()
+                val identity = (layer as? JSONValue.Object)?.entries?.get("instance")
+                require(identity is JSONValue.Number) { "the wrapper answered no instance identity: $wrapper" }
+                // The project is replaced the way an app's File > New replaces it, through the `file` namespace.
+                engine.file.newProject()
+                val history = engine.exec("edit.history.list")
+                // The engine's own refusal of that identity, asked through the generic door.
+                val goneCall = mapOf("instance" to identity, "control" to "Photo".jsonValue, "value" to JSONValue.Number(2.0))
+                val direct = runCatching { engine.exec("essential.set", goneCall) }.exceptionOrNull()
+                require(direct is NotFoundException) { "the engine took a gone instance's identity: $direct" }
+                val words = direct.detail
+                // Every door refuses a use of the gone instance with the very `NotFound` the engine answers its identity
+                // with: the instance is resolved before the file is imported, so neither a file the import would take
+                // nor one it would refuse answers in its place.
+                val refusals =
+                    listOf(
+                        "a media file" to runCatching { card.set("Photo", blue) }.exceptionOrNull(),
+                        "a value" to runCatching { card.set("Photo", JSONValue.Number(2.0)) }.exceptionOrNull(),
+                        "a file no import would take" to runCatching { card.set("Photo", missing) }.exceptionOrNull(),
+                    )
+                for ((use, refused) in refusals) {
+                    require(refused is NotFoundException && refused.detail == words) {
+                        "$use of the gone instance answered $refused, not the engine's own refusal: $words"
+                    }
+                }
+                require(engine.exec("edit.history.list") == history) { "a refused use changed the project" }
             }
         },
     )
 
 /** Wired into the run in `CraftBridgeInstrumentation`, after the boundary's own checks. */
-internal val apiChecks: List<Case> = engineChecksOnDevice() + mediaChecksOnDevice()
+internal val apiChecks: List<Case> = engineChecksOnDevice() + mediaChecksOnDevice() + identityChecksOnDevice()

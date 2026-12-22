@@ -771,3 +771,27 @@ func controls(of card: TemplateInstance, in engine: EffectsEngine) async throws 
     }
     return values
 }
+
+/// What a refused call must leave as it was: the project, the card's controls and the whole history. The
+/// wrapper composition holds the instance as its one layer, its first.
+func state(of card: TemplateInstance, in engine: EffectsEngine) async throws -> [JSONValue?] {
+    guard case .object(let info) = try await engine.request("info", [:]) else { return [] }
+    return [
+        info["project"],
+        try await engine.essential.instance(layer: "#1", extra: ["comp": card.comp.jsonValue]),
+        try await engine.exec("edit.history.list"),
+    ]
+}
+
+/// An engine started on the CPU in folders of its own carrying `name` (``Folders/isolated(_:)``), the
+/// container its files go in, and the running example's card, made there in small and opened as a live
+/// instance.
+func openedCard(_ name: String) async throws -> (engine: EffectsEngine, dir: URL, card: TemplateInstance) {
+    let folders = Folders.isolated(name)
+    let engine = try await EffectsEngine.start(folders: folders, gpu: .cpuOnly)
+    let dir = URL(filePath: folders.container, directoryHint: .isDirectory)
+    let card = try await engine.templates.open(
+        try await makeCardTemplate(engine, in: dir, width: 32, height: 18, seconds: 1)
+    )
+    return (engine, dir, card)
+}
