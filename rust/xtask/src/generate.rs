@@ -675,17 +675,20 @@ mod tests {
         assert!(!outside.is_empty(), "a folder with no generated directory above it is refused: {outside:?}");
     }
 
-    /// The real registry's own shape, as far as a reader of a generated docs file needs to trust it:
-    /// the command reference is rendered from the surface file, so the generator that writes that file
-    /// must run before the one that reads it, and the reference lives in the docs tree's generated
-    /// folder, which no other generator writes into.
+    /// The real registry's own shape, as far as a reader of a generated docs file or facade needs to trust
+    /// it: the command reference and both facades are made from the surface file, so the generator that
+    /// writes that file must run before each that reads it, and the reference lives in the docs tree's
+    /// generated folder, which no other generator writes into.
     #[test]
-    fn the_command_reference_is_rendered_after_the_surface_it_reads() {
+    fn the_command_reference_and_the_facades_are_made_after_the_surface_they_read() {
         let registry = generators();
         let place = |name: &str| registry.iter().position(|generator| generator.name == name);
-        let (surface, reference) = (place("effects-api-surface"), place("docs-commands"));
-        assert!(surface.is_some() && reference.is_some(), "both generators are in the registry");
-        assert!(surface < reference, "the reference reads the file the surface generator writes");
+        let surface = place("effects-api-surface");
+        for reader in ["docs-commands", "effects-swift-facade", "effects-kotlin-facade"] {
+            let read = place(reader);
+            assert!(surface.is_some() && read.is_some(), "the surface and {reader} are in the registry");
+            assert!(surface < read, "{reader} reads the file the surface generator writes");
+        }
         let docs = registry.iter().find(|generator| generator.name == "docs-commands").unwrap();
         assert_eq!(docs.output_dir, "docs/generated");
         assert!(registry_problems(&registry).is_empty(), "{:?}", registry_problems(&registry));

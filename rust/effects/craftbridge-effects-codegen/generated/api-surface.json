@@ -3,6 +3,7 @@
   "commands": [
     {
       "id": "anim.addKeyframe",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Add Keyframe",
@@ -13,6 +14,7 @@
     },
     {
       "id": "anim.applyBuiltinPreset",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -36,6 +38,7 @@
     },
     {
       "id": "anim.applyPreset",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -65,6 +68,7 @@
     },
     {
       "id": "anim.applyRecentPreset",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -94,6 +98,7 @@
     },
     {
       "id": "anim.browsePresets",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Browse Presets...",
@@ -104,6 +109,7 @@
     },
     {
       "id": "anim.builtinPresets",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -121,6 +127,7 @@
     },
     {
       "id": "anim.clearRecentPresets",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Clear Recent Presets",
@@ -131,6 +138,7 @@
     },
     {
       "id": "anim.reveal",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -153,6 +161,7 @@
     },
     {
       "id": "anim.savePreset",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -176,6 +185,7 @@
     },
     {
       "id": "app.about",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "About EffectCraft...",
@@ -186,6 +196,7 @@
     },
     {
       "id": "app.capabilities",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "App Capabilities",
@@ -196,6 +207,7 @@
     },
     {
       "id": "app.commandPalette",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -213,6 +225,7 @@
     },
     {
       "id": "app.find",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -241,6 +254,7 @@
     },
     {
       "id": "app.gpuInfo",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "GPU Information...",
@@ -251,6 +265,7 @@
     },
     {
       "id": "app.hide",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Hide EffectCraft",
@@ -261,6 +276,7 @@
     },
     {
       "id": "app.hideOthers",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Hide Others",
@@ -271,6 +287,7 @@
     },
     {
       "id": "app.keyboardShortcuts",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Keyboard Shortcuts",
@@ -281,6 +298,7 @@
     },
     {
       "id": "app.quit",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Quit EffectCraft",
@@ -291,6 +309,7 @@
     },
     {
       "id": "app.settings",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -308,6 +327,7 @@
     },
     {
       "id": "app.showAll",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Show All",
@@ -318,6 +338,7 @@
     },
     {
       "id": "app.templates",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -339,6 +360,7 @@
     },
     {
       "id": "cache.diskStats",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "Disk Cache Statistics",
@@ -349,6 +371,7 @@
     },
     {
       "id": "camera.analyze",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -378,6 +401,7 @@
     },
     {
       "id": "camera.cancel",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Cancel",
@@ -388,6 +412,7 @@
     },
     {
       "id": "camera.create",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -411,6 +436,7 @@
     },
     {
       "id": "camera.createFromSolve",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -458,6 +484,7 @@
     },
     {
       "id": "camera.deletePoints",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -493,6 +520,7 @@
     },
     {
       "id": "camera.dolly",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -551,6 +579,7 @@
     },
     {
       "id": "camera.exportBlender",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -610,6 +639,7 @@
     },
     {
       "id": "camera.fromModel",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -633,6 +663,7 @@
     },
     {
       "id": "camera.fromView",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -650,6 +681,7 @@
     },
     {
       "id": "camera.linkFocusToLayer",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -679,6 +711,7 @@
     },
     {
       "id": "camera.linkFocusToPoi",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -702,6 +735,7 @@
     },
     {
       "id": "camera.orbit",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -778,6 +812,7 @@
     },
     {
       "id": "camera.orbitNull",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -801,6 +836,7 @@
     },
     {
       "id": "camera.pan",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -864,6 +900,7 @@
     },
     {
       "id": "camera.points",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -893,6 +930,7 @@
     },
     {
       "id": "camera.selectPoints",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -922,6 +960,7 @@
     },
     {
       "id": "camera.setFocusToLayer",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -951,6 +990,7 @@
     },
     {
       "id": "camera.setGroundPlane",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -980,6 +1020,7 @@
     },
     {
       "id": "camera.solveStatus",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -1003,6 +1044,7 @@
     },
     {
       "id": "camera.stereoRig",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -1065,6 +1107,7 @@
     },
     {
       "id": "command.describe",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -1082,6 +1125,7 @@
     },
     {
       "id": "command.list",
+      "ignoresComp": true,
       "journal": false,
       "keys": [
         {
@@ -1111,6 +1155,7 @@
     },
     {
       "id": "comp.activateRecent",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -1128,6 +1173,7 @@
     },
     {
       "id": "comp.addMarker",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -1141,6 +1187,12 @@
           "name": "comment",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Add Marker",
@@ -1151,6 +1203,7 @@
     },
     {
       "id": "comp.close",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -1168,6 +1221,7 @@
     },
     {
       "id": "comp.copyFrame",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -1197,6 +1251,7 @@
     },
     {
       "id": "comp.cropToLayerBounds",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -1204,6 +1259,12 @@
           "name": "layers",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Crop Comp to Selected Layer(s) Bounds",
@@ -1214,6 +1275,7 @@
     },
     {
       "id": "comp.cropToRegionOfInterest",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -1231,6 +1293,7 @@
     },
     {
       "id": "comp.deleteAllMarkers",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -1248,6 +1311,7 @@
     },
     {
       "id": "comp.deletePreset",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -1265,6 +1329,7 @@
     },
     {
       "id": "comp.flowchart",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Composition Flowchart",
@@ -1275,6 +1340,7 @@
     },
     {
       "id": "comp.info",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -1292,6 +1358,7 @@
     },
     {
       "id": "comp.miniFlowchart",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Composition Mini-Flowchart",
@@ -1302,6 +1369,7 @@
     },
     {
       "id": "comp.new",
+      "ignoresComp": true,
       "journal": true,
       "keys": [
         {
@@ -1425,6 +1493,7 @@
     },
     {
       "id": "comp.open",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -1442,6 +1511,7 @@
     },
     {
       "id": "comp.openInEssentialGraphics",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -1459,6 +1529,7 @@
     },
     {
       "id": "comp.presets",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "Composition Presets",
@@ -1469,6 +1540,7 @@
     },
     {
       "id": "comp.renderer",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -1496,6 +1568,7 @@
     },
     {
       "id": "comp.responsiveTime",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -1508,6 +1581,12 @@
             "outro",
             "workArea"
           ]
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Responsive Design — Time",
@@ -1518,6 +1597,7 @@
     },
     {
       "id": "comp.revealInProject",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -1535,6 +1615,7 @@
     },
     {
       "id": "comp.saveFrameAs",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -1576,6 +1657,7 @@
     },
     {
       "id": "comp.saveFrameAsExr",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -1611,6 +1693,7 @@
     },
     {
       "id": "comp.saveFrameAsPsd",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -1646,6 +1729,7 @@
     },
     {
       "id": "comp.savePreset",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -1687,6 +1771,7 @@
     },
     {
       "id": "comp.scale",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -1722,8 +1807,16 @@
     },
     {
       "id": "comp.setPosterTime",
+      "ignoresComp": false,
       "journal": true,
-      "keys": [],
+      "keys": [
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
+        }
+      ],
       "label": "Set Poster Time",
       "params": "{}",
       "refusedInBatch": false,
@@ -1732,6 +1825,7 @@
     },
     {
       "id": "comp.setSwitch",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -1751,6 +1845,12 @@
           "name": "value",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Composition Switch",
@@ -1761,6 +1861,7 @@
     },
     {
       "id": "comp.settings",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -1884,6 +1985,7 @@
     },
     {
       "id": "comp.trimToWorkArea",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -1901,6 +2003,7 @@
     },
     {
       "id": "comp.vr.createEnvironment",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -1930,6 +2033,7 @@
     },
     {
       "id": "comp.vr.environments",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "VR Environments",
@@ -1940,6 +2044,7 @@
     },
     {
       "id": "comp.vr.extractCubemap",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -1963,6 +2068,7 @@
     },
     {
       "id": "comp.vr.setView",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2004,6 +2110,7 @@
     },
     {
       "id": "comp.workArea",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2037,6 +2144,7 @@
     },
     {
       "id": "comp.workAreaToSelection",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2060,6 +2168,7 @@
     },
     {
       "id": "contentFill.generate",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2140,6 +2249,7 @@
     },
     {
       "id": "contentFill.set",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2202,6 +2312,7 @@
     },
     {
       "id": "edit.clear",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2219,6 +2330,7 @@
     },
     {
       "id": "edit.copy",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2236,6 +2348,7 @@
     },
     {
       "id": "edit.copyExpressionOnly",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Copy Expression Only",
@@ -2246,6 +2359,7 @@
     },
     {
       "id": "edit.copyWithPropertyLinks",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2263,6 +2377,7 @@
     },
     {
       "id": "edit.copyWithRelativePropertyLinks",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2280,6 +2395,7 @@
     },
     {
       "id": "edit.cut",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2297,6 +2413,7 @@
     },
     {
       "id": "edit.deselectAll",
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Deselect All",
@@ -2307,6 +2424,7 @@
     },
     {
       "id": "edit.duplicate",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2330,6 +2448,7 @@
     },
     {
       "id": "edit.editOriginal",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Edit Original...",
@@ -2340,6 +2459,7 @@
     },
     {
       "id": "edit.extractWorkArea",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2357,6 +2477,7 @@
     },
     {
       "id": "edit.history",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2386,6 +2507,7 @@
     },
     {
       "id": "edit.history.goto",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2421,6 +2543,7 @@
     },
     {
       "id": "edit.history.list",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "History",
@@ -2431,6 +2554,7 @@
     },
     {
       "id": "edit.label",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2466,6 +2590,7 @@
     },
     {
       "id": "edit.liftWorkArea",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2483,6 +2608,7 @@
     },
     {
       "id": "edit.paste",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Paste",
@@ -2493,6 +2619,7 @@
     },
     {
       "id": "edit.pasteReversedKeyframes",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2528,6 +2655,7 @@
     },
     {
       "id": "edit.pasteSvg",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2557,6 +2685,7 @@
     },
     {
       "id": "edit.pasteTextFormattingOnly",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2574,6 +2703,7 @@
     },
     {
       "id": "edit.pasteTextMatchFormatting",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2591,6 +2721,7 @@
     },
     {
       "id": "edit.purge",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2608,6 +2739,7 @@
     },
     {
       "id": "edit.purgeUndo",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Undo",
@@ -2618,6 +2750,7 @@
     },
     {
       "id": "edit.redo",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2641,6 +2774,7 @@
     },
     {
       "id": "edit.selectAll",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Select All",
@@ -2651,6 +2785,7 @@
     },
     {
       "id": "edit.selectLabelGroup",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Select Label Group",
@@ -2661,6 +2796,7 @@
     },
     {
       "id": "edit.splitLayer",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2678,6 +2814,7 @@
     },
     {
       "id": "edit.undo",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2701,6 +2838,7 @@
     },
     {
       "id": "editor.state",
+      "ignoresComp": true,
       "journal": false,
       "keys": [],
       "label": "Editor State",
@@ -2711,6 +2849,7 @@
     },
     {
       "id": "effect.apply",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2734,6 +2873,7 @@
     },
     {
       "id": "effect.applyLast",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2751,6 +2891,7 @@
     },
     {
       "id": "effect.copy",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2780,6 +2921,7 @@
     },
     {
       "id": "effect.cryptomatteAt",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -2833,6 +2975,7 @@
     },
     {
       "id": "effect.duplicate",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2856,6 +2999,7 @@
     },
     {
       "id": "effect.editDropdown",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2891,6 +3035,7 @@
     },
     {
       "id": "effect.helpers.list",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "List Effect Helpers",
@@ -2901,6 +3046,7 @@
     },
     {
       "id": "effect.helpers.load",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2918,6 +3064,7 @@
     },
     {
       "id": "effect.helpers.scan",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2935,6 +3082,7 @@
     },
     {
       "id": "effect.list",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -2952,6 +3100,7 @@
     },
     {
       "id": "effect.manage",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Manage Effects...",
@@ -2962,6 +3111,7 @@
     },
     {
       "id": "effect.paste",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -2979,6 +3129,7 @@
     },
     {
       "id": "effect.pickColor",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -3032,6 +3183,7 @@
     },
     {
       "id": "effect.pickCryptomatte",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -3096,6 +3248,7 @@
     },
     {
       "id": "effect.plugins.install",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -3125,6 +3278,7 @@
     },
     {
       "id": "effect.plugins.list",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "List Effect Plug-ins",
@@ -3135,6 +3289,7 @@
     },
     {
       "id": "effect.plugins.load",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -3158,6 +3313,7 @@
     },
     {
       "id": "effect.remove",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -3181,6 +3337,7 @@
     },
     {
       "id": "effect.removeAll",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -3198,6 +3355,7 @@
     },
     {
       "id": "effect.reorder",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -3227,6 +3385,7 @@
     },
     {
       "id": "effect.reset",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -3250,6 +3409,7 @@
     },
     {
       "id": "effect.setLabel",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -3279,6 +3439,7 @@
     },
     {
       "id": "effect.swapTintColors",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -3308,6 +3469,7 @@
     },
     {
       "id": "effect.toggle",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -3337,6 +3499,7 @@
     },
     {
       "id": "effect.warning",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -3366,6 +3529,7 @@
     },
     {
       "id": "effects.copyPresetsFolderPath",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Copy Presets Folder Path",
@@ -3376,6 +3540,7 @@
     },
     {
       "id": "engine.batch",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -3405,6 +3570,7 @@
     },
     {
       "id": "essential.addComment",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -3434,6 +3600,7 @@
     },
     {
       "id": "essential.addGroup",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -3463,6 +3630,7 @@
     },
     {
       "id": "essential.addMedia",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -3492,6 +3660,7 @@
     },
     {
       "id": "essential.addMirror",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -3533,6 +3702,7 @@
     },
     {
       "id": "essential.addProperty",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -3598,6 +3768,7 @@
     },
     {
       "id": "essential.canAdd",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -3633,6 +3804,7 @@
     },
     {
       "id": "essential.exportTemplate",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -3662,6 +3834,7 @@
     },
     {
       "id": "essential.importTemplate",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -3691,6 +3864,7 @@
     },
     {
       "id": "essential.instance",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -3714,6 +3888,7 @@
     },
     {
       "id": "essential.linkProperty",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -3755,6 +3930,7 @@
     },
     {
       "id": "essential.list",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -3778,6 +3954,7 @@
     },
     {
       "id": "essential.move",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -3813,6 +3990,7 @@
     },
     {
       "id": "essential.pushToComp",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -3842,6 +4020,7 @@
     },
     {
       "id": "essential.remove",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -3865,6 +4044,7 @@
     },
     {
       "id": "essential.rename",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -3894,6 +4074,7 @@
     },
     {
       "id": "essential.revert",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -3923,6 +4104,7 @@
     },
     {
       "id": "essential.set",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -3964,6 +4146,7 @@
     },
     {
       "id": "essential.setName",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -3987,6 +4170,7 @@
     },
     {
       "id": "essential.setPrimary",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -4004,6 +4188,7 @@
     },
     {
       "id": "essential.soloSupported",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -4021,6 +4206,7 @@
     },
     {
       "id": "essential.templateInfo",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -4038,6 +4224,7 @@
     },
     {
       "id": "essential.unlinkProperty",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -4079,6 +4266,7 @@
     },
     {
       "id": "expr.errors",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -4102,6 +4290,7 @@
     },
     {
       "id": "expr.languageMenu",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "Expression Language menu",
@@ -4112,6 +4301,7 @@
     },
     {
       "id": "face.model.download",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -4135,6 +4325,7 @@
     },
     {
       "id": "face.model.install",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -4164,6 +4355,7 @@
     },
     {
       "id": "face.model.remove",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -4181,6 +4373,7 @@
     },
     {
       "id": "face.model.select",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -4204,6 +4397,7 @@
     },
     {
       "id": "face.models",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "Face Tracking Models",
@@ -4214,6 +4408,7 @@
     },
     {
       "id": "file.applyInterpretation",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -4237,6 +4432,7 @@
     },
     {
       "id": "file.autoSave",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Auto-Save Now",
@@ -4247,6 +4443,7 @@
     },
     {
       "id": "file.checkOutput",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -4264,6 +4461,7 @@
     },
     {
       "id": "file.clearRecent",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Clear Recent Projects",
@@ -4274,6 +4472,7 @@
     },
     {
       "id": "file.clearRecentFootage",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Clear Recent Footage",
@@ -4284,6 +4483,7 @@
     },
     {
       "id": "file.close",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -4301,6 +4501,7 @@
     },
     {
       "id": "file.closeProject",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Close Project",
@@ -4311,6 +4512,7 @@
     },
     {
       "id": "file.collectFiles",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -4328,6 +4530,7 @@
     },
     {
       "id": "file.consolidateFootage",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Consolidate All Footage",
@@ -4338,6 +4541,7 @@
     },
     {
       "id": "file.createProxy",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -4389,6 +4593,7 @@
     },
     {
       "id": "file.cycleBitDepth",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Cycle Project Bit Depth",
@@ -4399,6 +4604,7 @@
     },
     {
       "id": "file.executeFile",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -4422,6 +4628,7 @@
     },
     {
       "id": "file.exportAep",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -4451,6 +4658,7 @@
     },
     {
       "id": "file.exportLottie",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -4486,6 +4694,7 @@
     },
     {
       "id": "file.exportTimeline",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -4550,6 +4759,7 @@
     },
     {
       "id": "file.findMissing",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -4572,6 +4782,7 @@
     },
     {
       "id": "file.import",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -4660,6 +4871,7 @@
     },
     {
       "id": "file.importAep",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -4695,6 +4907,7 @@
     },
     {
       "id": "file.importLottie",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -4712,6 +4925,7 @@
     },
     {
       "id": "file.importMultiple",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -4729,6 +4943,7 @@
     },
     {
       "id": "file.importPlaceholder",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -4770,6 +4985,7 @@
     },
     {
       "id": "file.importProject",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -4787,6 +5003,7 @@
     },
     {
       "id": "file.importRecent",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -4810,6 +5027,7 @@
     },
     {
       "id": "file.importSolid",
+      "ignoresComp": true,
       "journal": true,
       "keys": [
         {
@@ -4845,6 +5063,7 @@
     },
     {
       "id": "file.importTimeline",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -4883,6 +5102,7 @@
     },
     {
       "id": "file.importVanishingPoint",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Vanishing Point (.vpe)...",
@@ -4893,6 +5113,7 @@
     },
     {
       "id": "file.incrementAndSave",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Increment and Save",
@@ -4903,6 +5124,7 @@
     },
     {
       "id": "file.installScript",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -4920,6 +5142,7 @@
     },
     {
       "id": "file.installScriptUIPanel",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -4937,6 +5160,7 @@
     },
     {
       "id": "file.interpretFootage",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -5116,6 +5340,7 @@
     },
     {
       "id": "file.interpretProxy",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -5277,6 +5502,7 @@
     },
     {
       "id": "file.newCompFromSelection",
+      "ignoresComp": true,
       "journal": true,
       "keys": [
         {
@@ -5341,6 +5567,7 @@
     },
     {
       "id": "file.newFromTemplate",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "New Project from Template...",
@@ -5351,6 +5578,7 @@
     },
     {
       "id": "file.newProject",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "New Project",
@@ -5361,6 +5589,7 @@
     },
     {
       "id": "file.open",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -5378,6 +5607,7 @@
     },
     {
       "id": "file.openDemoProject",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Open Demo Project",
@@ -5388,6 +5618,7 @@
     },
     {
       "id": "file.openRecent",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -5411,6 +5642,7 @@
     },
     {
       "id": "file.projectSettings",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -5518,6 +5750,7 @@
     },
     {
       "id": "file.recoveryInfo",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "Auto-Save Status",
@@ -5528,6 +5761,7 @@
     },
     {
       "id": "file.reduceProject",
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Reduce Project",
@@ -5538,6 +5772,7 @@
     },
     {
       "id": "file.relinkFootage",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -5567,6 +5802,7 @@
     },
     {
       "id": "file.reloadFootage",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -5590,6 +5826,7 @@
     },
     {
       "id": "file.rememberInterpretation",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -5607,6 +5844,7 @@
     },
     {
       "id": "file.removeUnusedFootage",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Remove Unused Footage",
@@ -5617,6 +5855,7 @@
     },
     {
       "id": "file.replaceFootage",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -5652,6 +5891,7 @@
     },
     {
       "id": "file.replaceWithLayeredComp",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -5669,6 +5909,7 @@
     },
     {
       "id": "file.replaceWithPlaceholder",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -5710,6 +5951,7 @@
     },
     {
       "id": "file.replaceWithPrecomp",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -5727,6 +5969,7 @@
     },
     {
       "id": "file.replaceWithSolid",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -5762,6 +6005,7 @@
     },
     {
       "id": "file.revealInFinder",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -5779,6 +6023,7 @@
     },
     {
       "id": "file.revert",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Revert",
@@ -5789,6 +6034,7 @@
     },
     {
       "id": "file.runScript",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -5818,6 +6064,7 @@
     },
     {
       "id": "file.runShutdownScripts",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Run Shutdown Scripts",
@@ -5828,6 +6075,7 @@
     },
     {
       "id": "file.runStartupScripts",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Run Startup Scripts",
@@ -5838,6 +6086,7 @@
     },
     {
       "id": "file.save",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -5855,6 +6104,7 @@
     },
     {
       "id": "file.saveAs",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -5872,6 +6122,7 @@
     },
     {
       "id": "file.saveCopy",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -5889,6 +6140,7 @@
     },
     {
       "id": "file.saveCopyAsXml",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -5906,6 +6158,7 @@
     },
     {
       "id": "file.scripts.list",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "List Scripts",
@@ -5916,6 +6169,7 @@
     },
     {
       "id": "file.setProxy",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -5945,6 +6199,7 @@
     },
     {
       "id": "file.setProxyNone",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -5968,6 +6223,7 @@
     },
     {
       "id": "file.timelineFormats",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Timeline Interchange Formats",
@@ -5978,6 +6234,7 @@
     },
     {
       "id": "file.uninstallScript",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -5995,6 +6252,7 @@
     },
     {
       "id": "file.useProxy",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -6024,6 +6282,7 @@
     },
     {
       "id": "file.watchFolder",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -6047,6 +6306,7 @@
     },
     {
       "id": "file.watchFolder.poll",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -6064,6 +6324,7 @@
     },
     {
       "id": "footage.check",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -6087,6 +6348,7 @@
     },
     {
       "id": "footage.clearInOut",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Clear In and Out",
@@ -6097,6 +6359,7 @@
     },
     {
       "id": "footage.info",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "Footage Panel State",
@@ -6107,6 +6370,7 @@
     },
     {
       "id": "footage.missing",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "Missing Footage",
@@ -6117,6 +6381,7 @@
     },
     {
       "id": "footage.open",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -6134,6 +6399,7 @@
     },
     {
       "id": "footage.overlayEdit",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -6175,6 +6441,7 @@
     },
     {
       "id": "footage.relink",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -6198,6 +6465,7 @@
     },
     {
       "id": "footage.reloadChanged",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Reload Changed Footage",
@@ -6208,6 +6476,7 @@
     },
     {
       "id": "footage.rippleInsertEdit",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -6249,6 +6518,7 @@
     },
     {
       "id": "footage.setIn",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -6272,6 +6542,7 @@
     },
     {
       "id": "footage.setOut",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -6295,6 +6566,7 @@
     },
     {
       "id": "footage.setTime",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -6318,6 +6590,7 @@
     },
     {
       "id": "help.appPage",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "EffectCraft Home Page",
@@ -6328,6 +6601,7 @@
     },
     {
       "id": "help.discord",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Join the ArtCraft Discord...",
@@ -6338,6 +6612,7 @@
     },
     {
       "id": "help.docs",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -6362,6 +6637,7 @@
     },
     {
       "id": "help.enableLogging",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -6379,6 +6655,7 @@
     },
     {
       "id": "help.exportRepro",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -6396,6 +6673,7 @@
     },
     {
       "id": "help.github",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "EffectCraft on GitHub",
@@ -6406,6 +6684,7 @@
     },
     {
       "id": "help.inAppTutorials",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "In-App Tutorials...",
@@ -6416,6 +6695,7 @@
     },
     {
       "id": "help.onlineTutorials",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Online Tutorials...",
@@ -6426,6 +6706,7 @@
     },
     {
       "id": "help.reportIssue",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Provide Feedback...",
@@ -6436,6 +6717,7 @@
     },
     {
       "id": "help.revealLogFile",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Reveal Logging File",
@@ -6446,6 +6728,7 @@
     },
     {
       "id": "help.sibling",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -6481,6 +6764,7 @@
     },
     {
       "id": "help.systemInfo",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "System Information",
@@ -6491,6 +6775,7 @@
     },
     {
       "id": "help.systemReport",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -6508,6 +6793,7 @@
     },
     {
       "id": "help.website",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "ArtCraft Website",
@@ -6518,6 +6804,7 @@
     },
     {
       "id": "item.metadata",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -6535,6 +6822,7 @@
     },
     {
       "id": "jobs.cancel",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -6552,6 +6840,7 @@
     },
     {
       "id": "jobs.list",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "Background Jobs",
@@ -6562,6 +6851,7 @@
     },
     {
       "id": "jobs.wait",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "Wait for Background Jobs",
@@ -6572,6 +6862,7 @@
     },
     {
       "id": "journal.export",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -6589,6 +6880,7 @@
     },
     {
       "id": "keys.audioToKeyframes",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -6606,6 +6898,7 @@
     },
     {
       "id": "keys.copy",
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Copy Keyframes",
@@ -6616,6 +6909,7 @@
     },
     {
       "id": "keys.delete",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -6649,6 +6943,7 @@
     },
     {
       "id": "keys.deselectAll",
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Deselect All Keyframes and Properties",
@@ -6659,6 +6954,7 @@
     },
     {
       "id": "keys.easyEase",
+      "ignoresComp": true,
       "journal": true,
       "keys": [
         {
@@ -6681,6 +6977,7 @@
     },
     {
       "id": "keys.easyEaseIn",
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Easy Ease In",
@@ -6691,6 +6988,7 @@
     },
     {
       "id": "keys.easyEaseOut",
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Easy Ease Out",
@@ -6701,6 +6999,7 @@
     },
     {
       "id": "keys.exponentialScale",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Exponential Scale",
@@ -6711,6 +7010,7 @@
     },
     {
       "id": "keys.info",
+      "ignoresComp": true,
       "journal": false,
       "keys": [
         {
@@ -6728,6 +7028,7 @@
     },
     {
       "id": "keys.interpolation",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -6816,6 +7117,7 @@
     },
     {
       "id": "keys.move",
+      "ignoresComp": true,
       "journal": true,
       "keys": [
         {
@@ -6839,6 +7141,7 @@
     },
     {
       "id": "keys.nudge",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -6862,6 +7165,7 @@
     },
     {
       "id": "keys.nudgeBackward",
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Move Keyframes 1 Frame Earlier",
@@ -6872,6 +7176,7 @@
     },
     {
       "id": "keys.nudgeBackward10",
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Move Keyframes 10 Frames Earlier",
@@ -6882,6 +7187,7 @@
     },
     {
       "id": "keys.nudgeForward",
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Move Keyframes 1 Frame Later",
@@ -6892,6 +7198,7 @@
     },
     {
       "id": "keys.nudgeForward10",
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Move Keyframes 10 Frames Later",
@@ -6902,6 +7209,7 @@
     },
     {
       "id": "keys.paste",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -6937,6 +7245,7 @@
     },
     {
       "id": "keys.quickOffset",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -6966,6 +7275,7 @@
     },
     {
       "id": "keys.rpfCameraImport",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -6989,6 +7299,7 @@
     },
     {
       "id": "keys.select",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -7040,6 +7351,7 @@
     },
     {
       "id": "keys.selectAll",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -7063,6 +7375,7 @@
     },
     {
       "id": "keys.selectEqual",
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Select Equal Keyframes",
@@ -7073,6 +7386,7 @@
     },
     {
       "id": "keys.selectFollowing",
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Select Following Keyframes",
@@ -7083,6 +7397,7 @@
     },
     {
       "id": "keys.selectLabelGroup",
+      "ignoresComp": true,
       "journal": true,
       "keys": [
         {
@@ -7112,6 +7427,7 @@
     },
     {
       "id": "keys.selectPrevious",
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Select Previous Keyframes",
@@ -7122,6 +7438,7 @@
     },
     {
       "id": "keys.set",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -7185,6 +7502,7 @@
     },
     {
       "id": "keys.setEase",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -7254,6 +7572,7 @@
     },
     {
       "id": "keys.setLabel",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -7271,6 +7590,7 @@
     },
     {
       "id": "keys.setMuted",
+      "ignoresComp": true,
       "journal": true,
       "keys": [
         {
@@ -7288,6 +7608,7 @@
     },
     {
       "id": "keys.setSpatialTangents",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -7347,6 +7668,7 @@
     },
     {
       "id": "keys.smooth",
+      "ignoresComp": true,
       "journal": true,
       "keys": [
         {
@@ -7364,6 +7686,7 @@
     },
     {
       "id": "keys.timeReverse",
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Time-Reverse Keyframes",
@@ -7374,6 +7697,7 @@
     },
     {
       "id": "keys.toggleHold",
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Toggle Hold Keyframe",
@@ -7384,6 +7708,7 @@
     },
     {
       "id": "keys.toggleTransform",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -7407,6 +7732,7 @@
     },
     {
       "id": "keys.transform",
+      "ignoresComp": true,
       "journal": true,
       "keys": [
         {
@@ -7478,6 +7804,7 @@
     },
     {
       "id": "keys.velocity",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -7541,6 +7868,7 @@
     },
     {
       "id": "keys.wiggle",
+      "ignoresComp": true,
       "journal": true,
       "keys": [
         {
@@ -7607,6 +7935,7 @@
     },
     {
       "id": "layer.addItem",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -7666,6 +7995,7 @@
     },
     {
       "id": "layer.addMarker",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -7685,6 +8015,12 @@
           "name": "comment",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Add Marker",
@@ -7695,6 +8031,7 @@
     },
     {
       "id": "layer.addMask",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -7739,6 +8076,12 @@
           "name": "mode",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "New Mask",
@@ -7749,6 +8092,7 @@
     },
     {
       "id": "layer.addShapeItem",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -7784,6 +8128,7 @@
     },
     {
       "id": "layer.addTextAnimator",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -7813,6 +8158,7 @@
     },
     {
       "id": "layer.addTextAnimatorProperty",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -7842,6 +8188,7 @@
     },
     {
       "id": "layer.addTextSelector",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -7876,6 +8223,7 @@
     },
     {
       "id": "layer.align",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -7907,6 +8255,12 @@
           "name": "layers",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Align Layers",
@@ -7917,6 +8271,7 @@
     },
     {
       "id": "layer.alignVideoToData",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -7958,6 +8313,7 @@
     },
     {
       "id": "layer.applyTextPreset",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -7991,6 +8347,7 @@
     },
     {
       "id": "layer.arrange",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8032,6 +8389,7 @@
     },
     {
       "id": "layer.autoOrient",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8061,6 +8419,7 @@
     },
     {
       "id": "layer.autoTrace",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8143,6 +8502,7 @@
     },
     {
       "id": "layer.cameraSettings",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8238,6 +8598,7 @@
     },
     {
       "id": "layer.castsShadows",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8261,6 +8622,7 @@
     },
     {
       "id": "layer.centerAnchor",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8278,6 +8640,7 @@
     },
     {
       "id": "layer.channels",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -8295,6 +8658,7 @@
     },
     {
       "id": "layer.create",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8325,6 +8689,7 @@
     },
     {
       "id": "layer.deleteAllMarkers",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8342,6 +8707,7 @@
     },
     {
       "id": "layer.distribute",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8373,6 +8739,7 @@
     },
     {
       "id": "layer.enablePerChar3D",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8402,6 +8769,7 @@
     },
     {
       "id": "layer.enableTimeRemap",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8425,6 +8793,7 @@
     },
     {
       "id": "layer.environment",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8438,6 +8807,12 @@
           "name": "on",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Environment Layer",
@@ -8448,6 +8823,7 @@
     },
     {
       "id": "layer.expressions",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8471,6 +8847,7 @@
     },
     {
       "id": "layer.extendSelectionNext",
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Extend Selection to Next Layer",
@@ -8481,6 +8858,7 @@
     },
     {
       "id": "layer.extendSelectionPrevious",
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Extend Selection to Previous Layer",
@@ -8491,6 +8869,7 @@
     },
     {
       "id": "layer.frameBlending",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8519,6 +8898,7 @@
     },
     {
       "id": "layer.freezeFrame",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8536,6 +8916,7 @@
     },
     {
       "id": "layer.freezeOnLastFrame",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8553,6 +8934,7 @@
     },
     {
       "id": "layer.hideOtherVideo",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8570,6 +8952,7 @@
     },
     {
       "id": "layer.lightSettings",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8678,6 +9061,7 @@
     },
     {
       "id": "layer.markersLock",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8691,6 +9075,12 @@
           "name": "value",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Lock Markers",
@@ -8701,6 +9091,7 @@
     },
     {
       "id": "layer.mask.featherFalloff",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8734,6 +9125,7 @@
     },
     {
       "id": "layer.mask.hideLocked",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8751,6 +9143,7 @@
     },
     {
       "id": "layer.mask.invert",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8780,6 +9173,7 @@
     },
     {
       "id": "layer.mask.lock",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8809,6 +9203,7 @@
     },
     {
       "id": "layer.mask.lockOthers",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8832,6 +9227,7 @@
     },
     {
       "id": "layer.mask.mode",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8870,6 +9266,7 @@
     },
     {
       "id": "layer.mask.motionBlur",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8904,6 +9301,7 @@
     },
     {
       "id": "layer.mask.remove",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8927,6 +9325,7 @@
     },
     {
       "id": "layer.mask.removeAll",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8944,6 +9343,7 @@
     },
     {
       "id": "layer.mask.reset",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8967,6 +9367,7 @@
     },
     {
       "id": "layer.mask.selectNext",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -8984,6 +9385,7 @@
     },
     {
       "id": "layer.mask.selectPrevious",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -9001,6 +9403,7 @@
     },
     {
       "id": "layer.mask.set",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -9041,6 +9444,7 @@
     },
     {
       "id": "layer.mask.shape",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -9080,6 +9484,7 @@
     },
     {
       "id": "layer.mask.unlockAll",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -9097,6 +9502,7 @@
     },
     {
       "id": "layer.moveEarlier",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -9104,6 +9510,18 @@
           "name": "layers",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
+        },
+        {
+          "doc": "a word to fold the step under: consecutive edits made under the same word are one undo step",
+          "name": "merge",
+          "required": false,
+          "type": "string"
         }
       ],
       "label": "Move Layers 1 Frame Earlier",
@@ -9114,6 +9532,7 @@
     },
     {
       "id": "layer.moveEarlier10",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -9121,6 +9540,18 @@
           "name": "layers",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
+        },
+        {
+          "doc": "a word to fold the step under: consecutive edits made under the same word are one undo step",
+          "name": "merge",
+          "required": false,
+          "type": "string"
         }
       ],
       "label": "Move Layers 10 Frames Earlier",
@@ -9131,6 +9562,7 @@
     },
     {
       "id": "layer.moveInToStart",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -9148,6 +9580,7 @@
     },
     {
       "id": "layer.moveLater",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -9155,6 +9588,18 @@
           "name": "layers",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
+        },
+        {
+          "doc": "a word to fold the step under: consecutive edits made under the same word are one undo step",
+          "name": "merge",
+          "required": false,
+          "type": "string"
         }
       ],
       "label": "Move Layers 1 Frame Later",
@@ -9165,6 +9610,7 @@
     },
     {
       "id": "layer.moveLater10",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -9172,6 +9618,18 @@
           "name": "layers",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
+        },
+        {
+          "doc": "a word to fold the step under: consecutive edits made under the same word are one undo step",
+          "name": "merge",
+          "required": false,
+          "type": "string"
         }
       ],
       "label": "Move Layers 10 Frames Later",
@@ -9182,6 +9640,7 @@
     },
     {
       "id": "layer.moveOutToEnd",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -9199,6 +9658,7 @@
     },
     {
       "id": "layer.new3dPrimitive",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -9320,6 +9780,7 @@
     },
     {
       "id": "layer.newAdjustment",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -9337,6 +9798,7 @@
     },
     {
       "id": "layer.newCamera",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -9436,6 +9898,7 @@
     },
     {
       "id": "layer.newContentAwareFill",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -9516,6 +9979,7 @@
     },
     {
       "id": "layer.newLight",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -9618,6 +10082,7 @@
     },
     {
       "id": "layer.newModel",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -9665,6 +10130,7 @@
     },
     {
       "id": "layer.newNull",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -9682,6 +10148,7 @@
     },
     {
       "id": "layer.newPrimitive",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -9803,6 +10270,7 @@
     },
     {
       "id": "layer.newShape",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -9900,6 +10368,7 @@
     },
     {
       "id": "layer.newSolid",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -9941,6 +10410,7 @@
     },
     {
       "id": "layer.newText",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -10192,6 +10662,7 @@
     },
     {
       "id": "layer.nudge",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -10227,6 +10698,7 @@
     },
     {
       "id": "layer.openLayer",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -10244,6 +10716,7 @@
     },
     {
       "id": "layer.openSource",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -10261,6 +10734,7 @@
     },
     {
       "id": "layer.precompose",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -10306,6 +10780,7 @@
     },
     {
       "id": "layer.quality",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -10334,6 +10809,7 @@
     },
     {
       "id": "layer.quickOffset",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -10369,6 +10845,7 @@
     },
     {
       "id": "layer.quickSetAnchor",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -10393,6 +10870,12 @@
           "name": "layers",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Quick Set Anchor",
@@ -10403,6 +10886,7 @@
     },
     {
       "id": "layer.rename",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -10426,6 +10910,7 @@
     },
     {
       "id": "layer.replaceSource",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -10467,6 +10952,7 @@
     },
     {
       "id": "layer.resetCameraPose",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -10502,6 +10988,7 @@
     },
     {
       "id": "layer.revealExpressionErrors",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -10519,6 +11006,7 @@
     },
     {
       "id": "layer.revealInFinder",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -10536,6 +11024,7 @@
     },
     {
       "id": "layer.revealSource",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -10543,6 +11032,12 @@
           "name": "layers",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Reveal Layer Source in Project",
@@ -10553,6 +11048,7 @@
     },
     {
       "id": "layer.sampling",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -10586,6 +11082,7 @@
     },
     {
       "id": "layer.sceneEditDetection",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -10626,6 +11123,7 @@
     },
     {
       "id": "layer.select",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -10655,6 +11153,7 @@
     },
     {
       "id": "layer.selectNext",
+      "ignoresComp": true,
       "journal": true,
       "keys": [
         {
@@ -10672,6 +11171,7 @@
     },
     {
       "id": "layer.selectPrevious",
+      "ignoresComp": true,
       "journal": true,
       "keys": [
         {
@@ -10689,6 +11189,7 @@
     },
     {
       "id": "layer.sequence",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -10729,6 +11230,7 @@
     },
     {
       "id": "layer.setBlendMode",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -10758,6 +11260,7 @@
     },
     {
       "id": "layer.setComment",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -10781,6 +11284,7 @@
     },
     {
       "id": "layer.setMask",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -10816,6 +11320,7 @@
     },
     {
       "id": "layer.setParent",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -10845,6 +11350,7 @@
     },
     {
       "id": "layer.setSwitch",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -10892,6 +11398,12 @@
           "name": "others",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Layer Switch",
@@ -10902,6 +11414,7 @@
     },
     {
       "id": "layer.setText",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -11394,6 +11907,7 @@
     },
     {
       "id": "layer.setTrackMatte",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -11436,6 +11950,7 @@
     },
     {
       "id": "layer.setTransform",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -11465,6 +11980,7 @@
     },
     {
       "id": "layer.settings",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -11508,6 +12024,12 @@
           "name": "affectAll",
           "required": false,
           "type": "bool"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Layer Settings...",
@@ -11518,6 +12040,7 @@
     },
     {
       "id": "layer.showAllVideo",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -11535,6 +12058,7 @@
     },
     {
       "id": "layer.slip",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -11570,6 +12094,7 @@
     },
     {
       "id": "layer.slipBack",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -11587,6 +12112,7 @@
     },
     {
       "id": "layer.slipForward",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -11604,6 +12130,7 @@
     },
     {
       "id": "layer.stretchInToTime",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -11611,6 +12138,12 @@
           "name": "layers",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Stretch Layer In Point to Current Time",
@@ -11621,6 +12154,7 @@
     },
     {
       "id": "layer.stretchOutToTime",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -11628,6 +12162,12 @@
           "name": "layers",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Stretch Layer Out Point to Current Time",
@@ -11638,6 +12178,7 @@
     },
     {
       "id": "layer.style.add",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -11673,6 +12214,7 @@
     },
     {
       "id": "layer.style.bevelEmboss",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -11680,6 +12222,12 @@
           "name": "layers",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "a word to fold the step under: consecutive edits made under the same word are one undo step",
+          "name": "merge",
+          "required": false,
+          "type": "string"
         }
       ],
       "label": "Bevel and Emboss",
@@ -11690,6 +12238,7 @@
     },
     {
       "id": "layer.style.colorOverlay",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -11697,6 +12246,12 @@
           "name": "layers",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "a word to fold the step under: consecutive edits made under the same word are one undo step",
+          "name": "merge",
+          "required": false,
+          "type": "string"
         }
       ],
       "label": "Color Overlay",
@@ -11707,6 +12262,7 @@
     },
     {
       "id": "layer.style.convertToEditable",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -11724,6 +12280,7 @@
     },
     {
       "id": "layer.style.dropShadow",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -11731,6 +12288,12 @@
           "name": "layers",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "a word to fold the step under: consecutive edits made under the same word are one undo step",
+          "name": "merge",
+          "required": false,
+          "type": "string"
         }
       ],
       "label": "Drop Shadow",
@@ -11741,6 +12304,7 @@
     },
     {
       "id": "layer.style.globalLight",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -11776,6 +12340,7 @@
     },
     {
       "id": "layer.style.gradientOverlay",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -11783,6 +12348,12 @@
           "name": "layers",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "a word to fold the step under: consecutive edits made under the same word are one undo step",
+          "name": "merge",
+          "required": false,
+          "type": "string"
         }
       ],
       "label": "Gradient Overlay",
@@ -11793,6 +12364,7 @@
     },
     {
       "id": "layer.style.innerGlow",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -11800,6 +12372,12 @@
           "name": "layers",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "a word to fold the step under: consecutive edits made under the same word are one undo step",
+          "name": "merge",
+          "required": false,
+          "type": "string"
         }
       ],
       "label": "Inner Glow",
@@ -11810,6 +12388,7 @@
     },
     {
       "id": "layer.style.innerShadow",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -11817,6 +12396,12 @@
           "name": "layers",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "a word to fold the step under: consecutive edits made under the same word are one undo step",
+          "name": "merge",
+          "required": false,
+          "type": "string"
         }
       ],
       "label": "Inner Shadow",
@@ -11827,6 +12412,7 @@
     },
     {
       "id": "layer.style.list",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -11844,6 +12430,7 @@
     },
     {
       "id": "layer.style.options",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -11867,6 +12454,7 @@
     },
     {
       "id": "layer.style.outerGlow",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -11874,6 +12462,12 @@
           "name": "layers",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "a word to fold the step under: consecutive edits made under the same word are one undo step",
+          "name": "merge",
+          "required": false,
+          "type": "string"
         }
       ],
       "label": "Outer Glow",
@@ -11884,6 +12478,7 @@
     },
     {
       "id": "layer.style.remove",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -11907,6 +12502,7 @@
     },
     {
       "id": "layer.style.removeAll",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -11924,6 +12520,7 @@
     },
     {
       "id": "layer.style.satin",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -11931,6 +12528,12 @@
           "name": "layers",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "a word to fold the step under: consecutive edits made under the same word are one undo step",
+          "name": "merge",
+          "required": false,
+          "type": "string"
         }
       ],
       "label": "Satin",
@@ -11941,6 +12544,7 @@
     },
     {
       "id": "layer.style.showAll",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -11948,6 +12552,12 @@
           "name": "layers",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "a word to fold the step under: consecutive edits made under the same word are one undo step",
+          "name": "merge",
+          "required": false,
+          "type": "string"
         }
       ],
       "label": "Show All",
@@ -11958,6 +12568,7 @@
     },
     {
       "id": "layer.style.stroke",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -11965,6 +12576,12 @@
           "name": "layers",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "a word to fold the step under: consecutive edits made under the same word are one undo step",
+          "name": "merge",
+          "required": false,
+          "type": "string"
         }
       ],
       "label": "Stroke",
@@ -11975,6 +12592,7 @@
     },
     {
       "id": "layer.style.toggle",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -12004,6 +12622,7 @@
     },
     {
       "id": "layer.timeReverse",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -12011,6 +12630,12 @@
           "name": "layers",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Time-Reverse Layer",
@@ -12021,6 +12646,7 @@
     },
     {
       "id": "layer.timeStretch",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -12067,6 +12693,7 @@
     },
     {
       "id": "layer.timing",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -12130,6 +12757,12 @@
           "name": "merge",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Layer Timing",
@@ -12140,6 +12773,7 @@
     },
     {
       "id": "layer.trackMatte",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -12172,6 +12806,7 @@
     },
     {
       "id": "layer.transform",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -12213,6 +12848,12 @@
           "name": "merge",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Transform",
@@ -12223,6 +12864,7 @@
     },
     {
       "id": "layer.tree",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -12258,6 +12900,7 @@
     },
     {
       "id": "layer.unlockAll",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -12275,6 +12918,7 @@
     },
     {
       "id": "layer.unprecompose",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -12304,6 +12948,7 @@
     },
     {
       "id": "layer.updateMarkersFromSource",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -12321,6 +12966,7 @@
     },
     {
       "id": "learn.list",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "Learn Tutorials",
@@ -12331,6 +12977,7 @@
     },
     {
       "id": "learn.start",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -12348,6 +12995,7 @@
     },
     {
       "id": "learn.state",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "Tutorial State",
@@ -12358,6 +13006,7 @@
     },
     {
       "id": "learn.step",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -12387,6 +13036,7 @@
     },
     {
       "id": "learn.stop",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Close Tutorial",
@@ -12397,6 +13047,7 @@
     },
     {
       "id": "library.install",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -12426,6 +13077,7 @@
     },
     {
       "id": "library.list",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -12455,6 +13107,7 @@
     },
     {
       "id": "library.loadInstalled",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Load Installed Plug-ins",
@@ -12465,6 +13118,7 @@
     },
     {
       "id": "library.missing",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "Missing Effects in the Plug-in Library",
@@ -12475,6 +13129,7 @@
     },
     {
       "id": "library.preview",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -12504,6 +13159,7 @@
     },
     {
       "id": "library.refresh",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -12527,6 +13183,7 @@
     },
     {
       "id": "library.uninstall",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -12544,6 +13201,7 @@
     },
     {
       "id": "library.update",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -12567,6 +13225,7 @@
     },
     {
       "id": "light.controlWithCamera",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -12602,6 +13261,7 @@
     },
     {
       "id": "light.environmentBackground",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -12625,6 +13285,7 @@
     },
     {
       "id": "light.fromModel",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -12648,6 +13309,7 @@
     },
     {
       "id": "liquify.clear",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -12671,6 +13333,7 @@
     },
     {
       "id": "liquify.stroke",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -12756,6 +13419,7 @@
     },
     {
       "id": "markers.convert",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -12791,6 +13455,7 @@
     },
     {
       "id": "markers.delete",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -12820,6 +13485,7 @@
     },
     {
       "id": "markers.list",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -12837,6 +13503,7 @@
     },
     {
       "id": "markers.nested",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -12860,6 +13527,7 @@
     },
     {
       "id": "markers.set",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -12949,6 +13617,7 @@
     },
     {
       "id": "mask.addVertex",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -12996,6 +13665,7 @@
     },
     {
       "id": "mask.convertVertex",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -13031,6 +13701,7 @@
     },
     {
       "id": "mask.deleteVertices",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -13048,6 +13719,7 @@
     },
     {
       "id": "mask.featherPoint.add",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -13101,6 +13773,7 @@
     },
     {
       "id": "mask.featherPoint.list",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -13124,6 +13797,7 @@
     },
     {
       "id": "mask.featherPoint.remove",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -13159,6 +13833,7 @@
     },
     {
       "id": "mask.featherPoint.set",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -13230,6 +13905,7 @@
     },
     {
       "id": "mask.insertVertex",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -13265,6 +13941,7 @@
     },
     {
       "id": "mask.interpolate",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -13364,6 +14041,7 @@
     },
     {
       "id": "mask.interpolationOptions",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -13445,6 +14123,7 @@
     },
     {
       "id": "mask.moveVertices",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -13474,6 +14153,7 @@
     },
     {
       "id": "mask.new",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -13521,6 +14201,7 @@
     },
     {
       "id": "mask.remove",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -13544,6 +14225,7 @@
     },
     {
       "id": "mask.removeAll",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -13561,6 +14243,7 @@
     },
     {
       "id": "mask.selectVertices",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -13590,6 +14273,7 @@
     },
     {
       "id": "mask.setClosed",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -13619,6 +14303,7 @@
     },
     {
       "id": "mask.setRoundness",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -13648,6 +14333,7 @@
     },
     {
       "id": "mask.setVertex",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -13701,6 +14387,7 @@
     },
     {
       "id": "material.duplicateAssign",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -13718,6 +14405,7 @@
     },
     {
       "id": "material.reset",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -13725,6 +14413,12 @@
           "name": "layers",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Reset Material",
@@ -13735,6 +14429,7 @@
     },
     {
       "id": "material.revealSource",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -13752,6 +14447,7 @@
     },
     {
       "id": "material.set",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -13869,6 +14565,7 @@
     },
     {
       "id": "mediaBrowser.action",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -13886,6 +14583,7 @@
     },
     {
       "id": "mediaBrowser.addFavorite",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -13903,6 +14601,7 @@
     },
     {
       "id": "mediaBrowser.fileInfo",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -13920,6 +14619,7 @@
     },
     {
       "id": "mediaBrowser.go",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -13943,6 +14643,7 @@
     },
     {
       "id": "mediaBrowser.import",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -13990,6 +14691,7 @@
     },
     {
       "id": "mediaBrowser.list",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -14019,6 +14721,7 @@
     },
     {
       "id": "mediaBrowser.removeFavorite",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -14036,6 +14739,7 @@
     },
     {
       "id": "motion.sketch",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -14077,6 +14781,7 @@
     },
     {
       "id": "objectMatte.apply",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -14136,6 +14841,7 @@
     },
     {
       "id": "objectMatte.freeze",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -14165,6 +14871,7 @@
     },
     {
       "id": "objectMatte.propagate",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -14205,6 +14912,7 @@
     },
     {
       "id": "objectMatte.status",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -14228,6 +14936,7 @@
     },
     {
       "id": "objectMatte.unfreeze",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -14251,6 +14960,7 @@
     },
     {
       "id": "paint.brushPreset",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -14268,6 +14978,7 @@
     },
     {
       "id": "paint.options",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -14465,6 +15176,7 @@
     },
     {
       "id": "paint.presets",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "Brush Presets",
@@ -14475,6 +15187,7 @@
     },
     {
       "id": "paint.removeStroke",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -14498,6 +15211,7 @@
     },
     {
       "id": "paint.setCloneSource",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -14521,6 +15235,7 @@
     },
     {
       "id": "paint.stroke",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -14721,6 +15436,7 @@
     },
     {
       "id": "path.convertToBezier",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -14756,6 +15472,7 @@
     },
     {
       "id": "path.freeTransform",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -14809,6 +15526,7 @@
     },
     {
       "id": "path.groupShapes",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -14832,6 +15550,7 @@
     },
     {
       "id": "path.rotoBezier",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -14861,6 +15580,7 @@
     },
     {
       "id": "path.setFirstVertex",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -14890,6 +15610,7 @@
     },
     {
       "id": "path.toggleClosed",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Closed",
@@ -14900,6 +15621,7 @@
     },
     {
       "id": "path.ungroupShapes",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -14923,6 +15645,7 @@
     },
     {
       "id": "paths.nullsFollowPoints",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -14958,6 +15681,7 @@
     },
     {
       "id": "paths.pointsFollowNulls",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -14993,6 +15717,7 @@
     },
     {
       "id": "paths.tracePath",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -15028,6 +15753,7 @@
     },
     {
       "id": "playback.audio",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -15045,6 +15771,7 @@
     },
     {
       "id": "playback.cacheWhenIdle",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -15062,6 +15789,7 @@
     },
     {
       "id": "playback.scrubAudio",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -15079,6 +15807,7 @@
     },
     {
       "id": "playback.settings.get",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -15103,6 +15832,7 @@
     },
     {
       "id": "playback.settings.set",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -15258,6 +15988,7 @@
     },
     {
       "id": "playback.toggle",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -15282,6 +16013,7 @@
     },
     {
       "id": "prefs.get",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -15299,6 +16031,7 @@
     },
     {
       "id": "prefs.open",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -15316,6 +16049,7 @@
     },
     {
       "id": "prefs.pages",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "Settings Pages",
@@ -15326,6 +16060,7 @@
     },
     {
       "id": "prefs.reset",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -15343,6 +16078,7 @@
     },
     {
       "id": "prefs.set",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -15372,6 +16108,7 @@
     },
     {
       "id": "project.delete",
+      "ignoresComp": true,
       "journal": true,
       "keys": [
         {
@@ -15389,6 +16126,7 @@
     },
     {
       "id": "project.deleteWithoutConfirmation",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Delete Project Items Without Confirmation",
@@ -15399,6 +16137,7 @@
     },
     {
       "id": "project.duplicate",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -15416,6 +16155,7 @@
     },
     {
       "id": "project.move",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -15439,6 +16179,7 @@
     },
     {
       "id": "project.newFolder",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -15468,6 +16209,7 @@
     },
     {
       "id": "project.rename",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -15491,6 +16233,7 @@
     },
     {
       "id": "project.select",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -15514,6 +16257,7 @@
     },
     {
       "id": "project.setComment",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -15537,6 +16281,7 @@
     },
     {
       "id": "project.setLabel",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -15560,6 +16305,7 @@
     },
     {
       "id": "project.setProjectComment",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -15577,6 +16323,7 @@
     },
     {
       "id": "project.summary",
+      "ignoresComp": true,
       "journal": false,
       "keys": [],
       "label": "Project Summary",
@@ -15587,6 +16334,7 @@
     },
     {
       "id": "project.usage",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -15604,6 +16352,7 @@
     },
     {
       "id": "project.usedIn",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -15621,6 +16370,7 @@
     },
     {
       "id": "prop.addKey",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -15662,6 +16412,12 @@
           "name": "value",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Add Keyframe",
@@ -15672,6 +16428,7 @@
     },
     {
       "id": "prop.convertExpressionToKeyframes",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -15691,6 +16448,12 @@
           "name": "prop",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Convert Expression to Keyframes",
@@ -15701,6 +16464,7 @@
     },
     {
       "id": "prop.deselect",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -15730,6 +16494,7 @@
     },
     {
       "id": "prop.duplicateGroup",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -15753,6 +16518,7 @@
     },
     {
       "id": "prop.editGradient",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -15788,6 +16554,7 @@
     },
     {
       "id": "prop.get",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -15813,6 +16580,12 @@
           "name": "time",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Get Property",
@@ -15823,6 +16596,7 @@
     },
     {
       "id": "prop.moveGroup",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -15858,6 +16632,7 @@
     },
     {
       "id": "prop.pickWhip",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -15911,6 +16686,7 @@
     },
     {
       "id": "prop.removeGroup",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -15934,6 +16710,7 @@
     },
     {
       "id": "prop.renameGroup",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -15963,6 +16740,7 @@
     },
     {
       "id": "prop.reset",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -15988,6 +16766,12 @@
           "name": "default",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Reset Property",
@@ -15998,6 +16782,7 @@
     },
     {
       "id": "prop.select",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -16039,6 +16824,7 @@
     },
     {
       "id": "prop.separateDimensions",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -16052,6 +16838,12 @@
           "name": "value",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Separate Dimensions",
@@ -16062,6 +16854,7 @@
     },
     {
       "id": "prop.set",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -16161,6 +16954,7 @@
     },
     {
       "id": "prop.setExpression",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -16192,6 +16986,18 @@
           "name": "enabled",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
+        },
+        {
+          "doc": "a word to fold the step under: consecutive edits made under the same word are one undo step",
+          "name": "merge",
+          "required": false,
+          "type": "string"
         }
       ],
       "label": "Add Expression",
@@ -16202,6 +17008,7 @@
     },
     {
       "id": "prop.setGroupEnabled",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -16231,6 +17038,7 @@
     },
     {
       "id": "prop.toggleAnimation",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -16268,6 +17076,12 @@
           "name": "selected",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Toggle Stopwatch",
@@ -16278,6 +17092,7 @@
     },
     {
       "id": "prop.toggleKey",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -16303,6 +17118,12 @@
           "name": "selected",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Add or Remove Keyframe at Current Time",
@@ -16313,6 +17134,7 @@
     },
     {
       "id": "puppet.addPin",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -16397,6 +17219,7 @@
     },
     {
       "id": "puppet.follow",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -16444,6 +17267,7 @@
     },
     {
       "id": "puppet.info",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -16473,6 +17297,7 @@
     },
     {
       "id": "puppet.mesh",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -16532,6 +17357,7 @@
     },
     {
       "id": "puppet.movePin",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -16591,6 +17417,7 @@
     },
     {
       "id": "puppet.recordOptions",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -16626,6 +17453,7 @@
     },
     {
       "id": "puppet.recordPin",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -16679,6 +17507,7 @@
     },
     {
       "id": "puppet.removePin",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -16708,6 +17537,7 @@
     },
     {
       "id": "puppet.selectPins",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -16743,6 +17573,7 @@
     },
     {
       "id": "puppet.setPin",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -16820,6 +17651,7 @@
     },
     {
       "id": "render.addOutputModule",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -16897,6 +17729,7 @@
     },
     {
       "id": "render.backend",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -16918,6 +17751,7 @@
     },
     {
       "id": "render.preRender",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -16947,6 +17781,7 @@
     },
     {
       "id": "render.saveCurrentPreview",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -16970,6 +17805,7 @@
     },
     {
       "id": "renderQueue.add",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -17293,6 +18129,7 @@
     },
     {
       "id": "renderQueue.applyTemplate",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -17340,6 +18177,7 @@
     },
     {
       "id": "renderQueue.deleteTemplate",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -17367,6 +18205,7 @@
     },
     {
       "id": "renderQueue.duplicate",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -17390,6 +18229,7 @@
     },
     {
       "id": "renderQueue.formats",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "Output Formats",
@@ -17400,6 +18240,7 @@
     },
     {
       "id": "renderQueue.list",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "Render Queue Items",
@@ -17410,6 +18251,7 @@
     },
     {
       "id": "renderQueue.move",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -17445,6 +18287,7 @@
     },
     {
       "id": "renderQueue.progress",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "Render Queue Progress",
@@ -17455,6 +18298,7 @@
     },
     {
       "id": "renderQueue.remove",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -17484,6 +18328,7 @@
     },
     {
       "id": "renderQueue.render",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -17507,6 +18352,7 @@
     },
     {
       "id": "renderQueue.saveTemplate",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -17564,6 +18410,7 @@
     },
     {
       "id": "renderQueue.setLog",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -17604,6 +18451,7 @@
     },
     {
       "id": "renderQueue.setNotify",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -17621,6 +18469,7 @@
     },
     {
       "id": "renderQueue.setOutput",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -17668,6 +18517,7 @@
     },
     {
       "id": "renderQueue.setOutputModule",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -17969,6 +18819,7 @@
     },
     {
       "id": "renderQueue.setOverflowFolders",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -17986,6 +18837,7 @@
     },
     {
       "id": "renderQueue.setRender",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -18021,6 +18873,7 @@
     },
     {
       "id": "renderQueue.setRenderSettings",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -18210,6 +19063,7 @@
     },
     {
       "id": "renderQueue.setTemplateDefault",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -18250,6 +19104,7 @@
     },
     {
       "id": "renderQueue.stop",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Stop Rendering",
@@ -18260,6 +19115,7 @@
     },
     {
       "id": "renderQueue.templates",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "Render Templates",
@@ -18270,6 +19126,7 @@
     },
     {
       "id": "roto.cancel",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Stop Roto Brush",
@@ -18280,6 +19137,7 @@
     },
     {
       "id": "roto.clearStrokes",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -18321,6 +19179,7 @@
     },
     {
       "id": "roto.freeze",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -18350,6 +19209,7 @@
     },
     {
       "id": "roto.model.download",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -18373,6 +19233,7 @@
     },
     {
       "id": "roto.model.install",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -18402,6 +19263,7 @@
     },
     {
       "id": "roto.model.remove",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -18419,6 +19281,7 @@
     },
     {
       "id": "roto.model.select",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -18442,6 +19305,7 @@
     },
     {
       "id": "roto.models",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "Roto Brush Models",
@@ -18452,6 +19316,7 @@
     },
     {
       "id": "roto.options",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -18517,6 +19382,7 @@
     },
     {
       "id": "roto.propagate",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -18563,6 +19429,7 @@
     },
     {
       "id": "roto.span",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -18598,6 +19465,7 @@
     },
     {
       "id": "roto.status",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -18645,6 +19513,7 @@
     },
     {
       "id": "roto.stroke",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -18704,6 +19573,7 @@
     },
     {
       "id": "roto.unfreeze",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -18727,6 +19597,7 @@
     },
     {
       "id": "scopes.analyze",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -18801,6 +19672,7 @@
     },
     {
       "id": "script.run",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -18830,6 +19702,7 @@
     },
     {
       "id": "script.runTasks",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Run Scheduled Script Tasks",
@@ -18840,6 +19713,7 @@
     },
     {
       "id": "script.settings.get",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -18863,6 +19737,7 @@
     },
     {
       "id": "script.settings.save",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -18892,6 +19767,7 @@
     },
     {
       "id": "scriptui.click",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -18915,6 +19791,7 @@
     },
     {
       "id": "scriptui.close",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -18938,6 +19815,7 @@
     },
     {
       "id": "scriptui.fileDialog",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -18967,6 +19845,7 @@
     },
     {
       "id": "scriptui.fileDialogs",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "Script File Dialogs",
@@ -18977,6 +19856,7 @@
     },
     {
       "id": "scriptui.get",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -18994,6 +19874,7 @@
     },
     {
       "id": "scriptui.list",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "List Script Windows",
@@ -19004,6 +19885,7 @@
     },
     {
       "id": "scriptui.mouse",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -19107,6 +19989,7 @@
     },
     {
       "id": "scriptui.resize",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -19130,6 +20013,7 @@
     },
     {
       "id": "scriptui.set",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -19165,6 +20049,7 @@
     },
     {
       "id": "shape.dashes.add",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -19188,6 +20073,7 @@
     },
     {
       "id": "shape.dashes.remove",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -19211,6 +20097,7 @@
     },
     {
       "id": "shape.fillStroke",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -19270,6 +20157,7 @@
     },
     {
       "id": "shape.newPath",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -19381,6 +20269,7 @@
     },
     {
       "id": "shape.newShape",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -19493,6 +20382,7 @@
     },
     {
       "id": "shape.stroke.taper",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -19562,6 +20452,7 @@
     },
     {
       "id": "shape.stroke.wave",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -19619,6 +20510,7 @@
     },
     {
       "id": "shape.toolOptions",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -19702,6 +20594,7 @@
     },
     {
       "id": "shortcuts.conflicts",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "Keyboard Shortcut Conflicts",
@@ -19712,6 +20605,7 @@
     },
     {
       "id": "shortcuts.export",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -19735,6 +20629,7 @@
     },
     {
       "id": "shortcuts.import",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -19764,6 +20659,7 @@
     },
     {
       "id": "shortcuts.list",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -19793,6 +20689,7 @@
     },
     {
       "id": "shortcuts.preset",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -19835,6 +20732,7 @@
     },
     {
       "id": "shortcuts.reset",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -19858,6 +20756,7 @@
     },
     {
       "id": "shortcuts.set",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -19887,6 +20786,7 @@
     },
     {
       "id": "storage.clear",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -19911,6 +20811,7 @@
     },
     {
       "id": "storage.info",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "Browser Storage",
@@ -19921,6 +20822,7 @@
     },
     {
       "id": "storage.persist",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Request Persistent Storage",
@@ -19931,6 +20833,7 @@
     },
     {
       "id": "templates.create",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -19966,6 +20869,7 @@
     },
     {
       "id": "templates.delete",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -19983,6 +20887,7 @@
     },
     {
       "id": "templates.list",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -20000,6 +20905,7 @@
     },
     {
       "id": "templates.saveAs",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -20047,6 +20953,7 @@
     },
     {
       "id": "templates.thumbnail",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -20064,6 +20971,7 @@
     },
     {
       "id": "text.addSelector",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -20098,6 +21006,7 @@
     },
     {
       "id": "text.animatorFontAxes",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -20127,6 +21036,7 @@
     },
     {
       "id": "text.animatorProperties",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "Text Animator Properties",
@@ -20137,6 +21047,7 @@
     },
     {
       "id": "text.delete",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -20182,6 +21093,7 @@
     },
     {
       "id": "text.deleteSurrounding",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -20223,6 +21135,7 @@
     },
     {
       "id": "text.edit",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -20258,6 +21171,7 @@
     },
     {
       "id": "text.endEdit",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Exit Text Editing",
@@ -20268,6 +21182,7 @@
     },
     {
       "id": "text.fontFeatures",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -20297,6 +21212,7 @@
     },
     {
       "id": "text.fonts",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -20326,6 +21242,7 @@
     },
     {
       "id": "text.insert",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -20361,6 +21278,7 @@
     },
     {
       "id": "text.moveCaret",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -20398,6 +21316,7 @@
     },
     {
       "id": "text.presets",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "Text Animation Presets",
@@ -20408,6 +21327,7 @@
     },
     {
       "id": "text.removeAllAnimators",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -20425,6 +21345,7 @@
     },
     {
       "id": "text.setSelection",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -20454,6 +21375,7 @@
     },
     {
       "id": "time.back10",
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Back 10 Frames",
@@ -20464,6 +21386,7 @@
     },
     {
       "id": "time.end",
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Go to End",
@@ -20474,6 +21397,7 @@
     },
     {
       "id": "time.forward10",
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Forward 10 Frames",
@@ -20484,6 +21408,7 @@
     },
     {
       "id": "time.go",
+      "ignoresComp": true,
       "journal": true,
       "keys": [
         {
@@ -20525,6 +21450,7 @@
     },
     {
       "id": "time.layerIn",
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Go to Layer In Point",
@@ -20535,6 +21461,7 @@
     },
     {
       "id": "time.layerOut",
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Go to Layer Out Point",
@@ -20545,6 +21472,7 @@
     },
     {
       "id": "time.nextFrame",
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Next Frame",
@@ -20555,6 +21483,7 @@
     },
     {
       "id": "time.nextInOut",
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Go to Next In or Out Point",
@@ -20565,6 +21494,7 @@
     },
     {
       "id": "time.nextKey",
+      "ignoresComp": true,
       "journal": true,
       "keys": [
         {
@@ -20582,6 +21512,7 @@
     },
     {
       "id": "time.previousFrame",
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Previous Frame",
@@ -20592,6 +21523,7 @@
     },
     {
       "id": "time.previousInOut",
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Go to Previous In or Out Point",
@@ -20602,6 +21534,7 @@
     },
     {
       "id": "time.previousKey",
+      "ignoresComp": true,
       "journal": true,
       "keys": [
         {
@@ -20619,6 +21552,7 @@
     },
     {
       "id": "time.set",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -20648,6 +21582,7 @@
     },
     {
       "id": "time.start",
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Go to Start",
@@ -20658,6 +21593,7 @@
     },
     {
       "id": "time.step",
+      "ignoresComp": true,
       "journal": true,
       "keys": [
         {
@@ -20675,6 +21611,7 @@
     },
     {
       "id": "time.workAreaEnd",
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Go to Work Area End",
@@ -20685,6 +21622,7 @@
     },
     {
       "id": "time.workAreaStart",
+      "ignoresComp": true,
       "journal": true,
       "keys": [],
       "label": "Go to Work Area Start",
@@ -20695,6 +21633,7 @@
     },
     {
       "id": "timeline.revealMask",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -20730,6 +21669,7 @@
     },
     {
       "id": "track.analyze",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -20783,6 +21723,7 @@
     },
     {
       "id": "track.apply",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -20817,6 +21758,7 @@
     },
     {
       "id": "track.camera",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -20887,6 +21829,7 @@
     },
     {
       "id": "track.delete",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -20910,6 +21853,7 @@
     },
     {
       "id": "track.editTargetDialog",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Edit Target...",
@@ -20920,6 +21864,7 @@
     },
     {
       "id": "track.extractFaceMeasurements",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -20937,6 +21882,7 @@
     },
     {
       "id": "track.mask",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21005,6 +21951,7 @@
     },
     {
       "id": "track.maskMethod",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21031,6 +21978,7 @@
     },
     {
       "id": "track.motion",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21048,6 +21996,7 @@
     },
     {
       "id": "track.new",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21102,6 +22051,7 @@
     },
     {
       "id": "track.options",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21190,6 +22140,7 @@
     },
     {
       "id": "track.optionsDialog",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Options...",
@@ -21200,6 +22151,7 @@
     },
     {
       "id": "track.property",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21223,6 +22175,7 @@
     },
     {
       "id": "track.reset",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21246,6 +22199,7 @@
     },
     {
       "id": "track.select",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21269,6 +22223,7 @@
     },
     {
       "id": "track.setPoint",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21340,6 +22295,7 @@
     },
     {
       "id": "track.setTarget",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21369,6 +22325,7 @@
     },
     {
       "id": "track.setType",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21423,6 +22380,7 @@
     },
     {
       "id": "track.stabilize",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21440,6 +22398,7 @@
     },
     {
       "id": "track.status",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -21463,6 +22422,7 @@
     },
     {
       "id": "track.stop",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Stop Analysis",
@@ -21473,6 +22433,7 @@
     },
     {
       "id": "track.warpStabilizer",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21496,6 +22457,7 @@
     },
     {
       "id": "view.3d.activeCamera",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21513,6 +22475,7 @@
     },
     {
       "id": "view.3d.back",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21530,6 +22493,7 @@
     },
     {
       "id": "view.3d.bottom",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21547,6 +22511,7 @@
     },
     {
       "id": "view.3d.custom1",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21564,6 +22529,7 @@
     },
     {
       "id": "view.3d.custom2",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21581,6 +22547,7 @@
     },
     {
       "id": "view.3d.custom3",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21598,6 +22565,7 @@
     },
     {
       "id": "view.3d.default",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21615,6 +22583,7 @@
     },
     {
       "id": "view.3d.front",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21632,6 +22601,7 @@
     },
     {
       "id": "view.3d.last",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21649,6 +22619,7 @@
     },
     {
       "id": "view.3d.left",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21666,6 +22637,7 @@
     },
     {
       "id": "view.3d.right",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21683,6 +22655,7 @@
     },
     {
       "id": "view.3d.top",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21700,6 +22673,7 @@
     },
     {
       "id": "view.activatePane",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21723,6 +22697,7 @@
     },
     {
       "id": "view.addGuide",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21746,6 +22721,12 @@
           "name": "percent",
           "required": false,
           "type": "bool"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Add Guide...",
@@ -21756,6 +22737,7 @@
     },
     {
       "id": "view.addPercentGuide",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21773,6 +22755,12 @@
           "name": "position",
           "required": false,
           "type": "json"
+        },
+        {
+          "doc": "the composition to act in, by id or name; the active composition when it is left out",
+          "name": "comp",
+          "required": false,
+          "type": "ref"
         }
       ],
       "label": "Add Percentage Guide...",
@@ -21783,6 +22771,7 @@
     },
     {
       "id": "view.assign3dShortcut",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21811,6 +22800,7 @@
     },
     {
       "id": "view.channel",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21848,6 +22838,7 @@
     },
     {
       "id": "view.channel.alpha",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Show Channel: Alpha",
@@ -21858,6 +22849,7 @@
     },
     {
       "id": "view.channel.blue",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Show Channel: Blue",
@@ -21868,6 +22860,7 @@
     },
     {
       "id": "view.channel.blueColorized",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Show Channel: Blue, Colorized",
@@ -21878,6 +22871,7 @@
     },
     {
       "id": "view.channel.green",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Show Channel: Green",
@@ -21888,6 +22882,7 @@
     },
     {
       "id": "view.channel.greenColorized",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Show Channel: Green, Colorized",
@@ -21898,6 +22893,7 @@
     },
     {
       "id": "view.channel.red",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Show Channel: Red",
@@ -21908,6 +22904,7 @@
     },
     {
       "id": "view.channel.redColorized",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Show Channel: Red, Colorized",
@@ -21918,6 +22915,7 @@
     },
     {
       "id": "view.channel.rgbStraight",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Show Channel: RGB Straight",
@@ -21928,6 +22926,7 @@
     },
     {
       "id": "view.clearGuides",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21945,6 +22944,7 @@
     },
     {
       "id": "view.closeLockedViewer",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Close Locked Viewer",
@@ -21955,6 +22955,7 @@
     },
     {
       "id": "view.convertGuides",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -21988,6 +22989,7 @@
     },
     {
       "id": "view.customRgb",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22059,6 +23061,7 @@
     },
     {
       "id": "view.displayColor",
+      "ignoresComp": false,
       "journal": false,
       "keys": [],
       "label": "Viewer Color State",
@@ -22069,6 +23072,7 @@
     },
     {
       "id": "view.displayColorManagement",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22086,6 +23090,7 @@
     },
     {
       "id": "view.exportGuides",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22103,6 +23108,7 @@
     },
     {
       "id": "view.exposure",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22126,6 +23132,7 @@
     },
     {
       "id": "view.extendedViewer",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22143,6 +23150,7 @@
     },
     {
       "id": "view.fastPreviewMode",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22167,6 +23175,7 @@
     },
     {
       "id": "view.fastPreviews.adaptive",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Fast Previews: Adaptive Resolution",
@@ -22177,6 +23186,7 @@
     },
     {
       "id": "view.fastPreviews.draft",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Fast Previews: Draft",
@@ -22187,6 +23197,7 @@
     },
     {
       "id": "view.fastPreviews.fastDraft",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Fast Previews: Fast Draft",
@@ -22197,6 +23208,7 @@
     },
     {
       "id": "view.fastPreviews.off",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Fast Previews: Off (Final Quality)",
@@ -22207,6 +23219,7 @@
     },
     {
       "id": "view.fastPreviews.wireframe",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Fast Previews: Wireframe",
@@ -22217,6 +23230,7 @@
     },
     {
       "id": "view.fullScreen",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Enter Full Screen",
@@ -22227,6 +23241,7 @@
     },
     {
       "id": "view.get3D",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -22244,6 +23259,7 @@
     },
     {
       "id": "view.grid",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22261,6 +23277,7 @@
     },
     {
       "id": "view.guides",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22278,6 +23295,7 @@
     },
     {
       "id": "view.importGuides",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22295,6 +23313,7 @@
     },
     {
       "id": "view.layerControls",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22312,6 +23331,7 @@
     },
     {
       "id": "view.layout",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22329,6 +23349,7 @@
     },
     {
       "id": "view.lockGuides",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22346,6 +23367,7 @@
     },
     {
       "id": "view.lookAtAll",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22363,6 +23385,7 @@
     },
     {
       "id": "view.lookAtSelected",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22386,6 +23409,7 @@
     },
     {
       "id": "view.moveGuide",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22421,6 +23445,7 @@
     },
     {
       "id": "view.newViewer",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "New Viewer",
@@ -22431,6 +23456,7 @@
     },
     {
       "id": "view.options",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "View Options...",
@@ -22441,6 +23467,7 @@
     },
     {
       "id": "view.panelBackground",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22464,6 +23491,7 @@
     },
     {
       "id": "view.removeGuide",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22487,6 +23515,7 @@
     },
     {
       "id": "view.res.auto",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22504,6 +23533,7 @@
     },
     {
       "id": "view.res.custom",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22527,6 +23557,7 @@
     },
     {
       "id": "view.res.full",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22544,6 +23575,7 @@
     },
     {
       "id": "view.res.half",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22561,6 +23593,7 @@
     },
     {
       "id": "view.res.quarter",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22578,6 +23611,7 @@
     },
     {
       "id": "view.res.third",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22595,6 +23629,7 @@
     },
     {
       "id": "view.reset3DView",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22612,6 +23647,7 @@
     },
     {
       "id": "view.resetExposure",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Reset Exposure",
@@ -22622,6 +23658,7 @@
     },
     {
       "id": "view.rulers",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22639,6 +23676,7 @@
     },
     {
       "id": "view.set3DView",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22675,6 +23713,7 @@
     },
     {
       "id": "view.set3DViewCamera",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22710,6 +23749,7 @@
     },
     {
       "id": "view.setPaneView",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22758,6 +23798,7 @@
     },
     {
       "id": "view.setRegionOfInterest",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22775,6 +23816,7 @@
     },
     {
       "id": "view.shareViewOptions",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22792,6 +23834,7 @@
     },
     {
       "id": "view.showSnapshot",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22809,6 +23852,7 @@
     },
     {
       "id": "view.simulateOutput",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22851,6 +23895,7 @@
     },
     {
       "id": "view.snapToGrid",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22868,6 +23913,7 @@
     },
     {
       "id": "view.snapToGuides",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22885,6 +23931,7 @@
     },
     {
       "id": "view.snapping",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22902,6 +23949,7 @@
     },
     {
       "id": "view.snappingOptions",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22931,6 +23979,7 @@
     },
     {
       "id": "view.splitLockedViewer",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22954,6 +24003,7 @@
     },
     {
       "id": "view.takeSnapshot",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -22977,6 +24027,7 @@
     },
     {
       "id": "view.zoomIn",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Zoom In",
@@ -22987,6 +24038,7 @@
     },
     {
       "id": "view.zoomOut",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Zoom Out",
@@ -22997,6 +24049,7 @@
     },
     {
       "id": "warp.analyze",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -23026,6 +24079,7 @@
     },
     {
       "id": "warp.cancel",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Cancel",
@@ -23036,6 +24090,7 @@
     },
     {
       "id": "warp.status",
+      "ignoresComp": false,
       "journal": false,
       "keys": [
         {
@@ -23059,6 +24114,7 @@
     },
     {
       "id": "window.assignWorkspaceShortcut",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -23082,6 +24138,7 @@
     },
     {
       "id": "window.editWorkspaces",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -23111,6 +24168,7 @@
     },
     {
       "id": "window.panel",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -23162,6 +24220,7 @@
     },
     {
       "id": "window.resetWorkspace",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Reset to Saved Layout",
@@ -23172,6 +24231,7 @@
     },
     {
       "id": "window.restoreScriptPanels",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Restore ScriptUI Panels",
@@ -23182,6 +24242,7 @@
     },
     {
       "id": "window.saveWorkspace",
+      "ignoresComp": false,
       "journal": true,
       "keys": [],
       "label": "Save Changes to this Workspace",
@@ -23192,6 +24253,7 @@
     },
     {
       "id": "window.saveWorkspaceAs",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -23209,6 +24271,7 @@
     },
     {
       "id": "window.scriptPanel",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {
@@ -23226,6 +24289,7 @@
     },
     {
       "id": "window.workspace",
+      "ignoresComp": false,
       "journal": true,
       "keys": [
         {

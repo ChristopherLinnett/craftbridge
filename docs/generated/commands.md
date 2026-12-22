@@ -6,6 +6,8 @@ Every command of the EffectCraft engine at the pinned revision — 769 of them �
 
 The Swift and Kotlin facades are generated from the same surface, so each command below is what the facade method of the same name sends. The line after a command's title is the engine's own description of what it takes. A key is required when a call that leaves it out is refused before the command runs; `enum` types list the words they accept after a colon. A command marked *refused* or *withheld* is one no app can call: the confined engine, or the plugin's own door before it, answers every call of it with that refusal, so no facade method sends it.
 
+A command's keys are the ones its parameter line names, then `comp` where the codegen's probe, which runs each command on a confined session of two compositions, found that the command acts in the composition `comp` names, and `merge` where it found that the command's steps fold under one `merge` key, each where the line does not name it already: the engine accepts both keys on every command and leaves it to the command to read them. A command marked *acts in the active composition* acts there whatever `comp` names.
+
 ## anim
 
 9 commands.
@@ -412,6 +414,8 @@ Takes no keys.
 
 `{filter?, enabledOnly?, schemas? (add each command's params JSON Schema)}`
 
+*Acts in the active composition, whatever `comp` names.*
+
 | key | type | required | what it is |
 |---|---|---|---|
 | `filter` | `json` | no | filter? |
@@ -438,6 +442,7 @@ Takes no keys.
 |---|---|---|---|
 | `time` | `json` | no | time? |
 | `comment` | `json` | no | comment? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `comp.close` — Close Composition
 
@@ -464,6 +469,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `layers` | `json` | no | layers? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `comp.cropToRegionOfInterest` — Crop Comp to Region of Interest
 
@@ -512,6 +518,8 @@ Takes no keys.
 ### `comp.new` — New Composition...
 
 `{name?, width?, height?, frameRate?, duration? (s), startTime? (s) | startTimecode?, background? [r,g,b]|#hex, pixelAspect?, shutterAngle?, shutterPhase?, motionBlurSamples?, adaptiveSampleLimit? (16–256), preserveFrameRate?: bool, preserveResolution?: bool, renderer?: classic3D|advanced3D, anchor?, open?}`
+
+*Acts in the active composition, whatever `comp` names.*
 
 | key | type | required | what it is |
 |---|---|---|---|
@@ -572,6 +580,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `op` | `enum`: intro, outro, workArea | yes | op: intro\|outro\|workArea |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `comp.revealInProject` — Reveal Composition in Project
 
@@ -642,7 +651,9 @@ Takes no keys.
 
 `{}`
 
-Takes no keys.
+| key | type | required | what it is |
+|---|---|---|---|
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `comp.setSwitch` — Composition Switch
 
@@ -652,6 +663,7 @@ Takes no keys.
 |---|---|---|---|
 | `switch` | `enum`: hideShy, motionBlur, frameBlending, draft3d | yes | switch: hideShy\|motionBlur\|frameBlending\|draft3d |
 | `value` | `json` | no | value? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `comp.settings` — Composition Settings...
 
@@ -831,6 +843,8 @@ Takes no keys.
 
 `{}`
 
+*Acts in the active composition, whatever `comp` names.*
+
 Takes no keys.
 
 ### `edit.duplicate` — Duplicate
@@ -1006,6 +1020,8 @@ Takes no keys.
 ### `editor.state` — Editor State
 
 `{}`
+
+*Acts in the active composition, whatever `comp` names.*
 
 Takes no keys.
 
@@ -1795,6 +1811,8 @@ Takes no keys.
 
 `{name?, color?, width?, height?}`
 
+*Acts in the active composition, whatever `comp` names.*
+
 | key | type | required | what it is |
 |---|---|---|---|
 | `name` | `json` | no | name? |
@@ -1912,6 +1930,8 @@ Takes no keys.
 
 `{duration? (s, for stills), single?: bool (one comp for all), dimensionsFrom?: index, sequence?: bool, overlap?: bool, overlapDuration? (s), transition?: off|dissolveFront|crossDissolve, addToRenderQueue?: bool} → {comps}`
 
+*Acts in the active composition, whatever `comp` names.*
+
 | key | type | required | what it is |
 |---|---|---|---|
 | `duration` | `json` | no | duration? (s, for stills) |
@@ -1985,6 +2005,8 @@ Takes no keys.
 ### `file.reduceProject` — Reduce Project
 
 `{} (keeps the selected comps and what they use)`
+
+*Acts in the active composition, whatever `comp` names.*
 
 Takes no keys.
 
@@ -2489,6 +2511,8 @@ Takes no keys.
 
 `{}`
 
+*Acts in the active composition, whatever `comp` names.*
+
 Takes no keys.
 
 ### `keys.delete` — Delete Keyframes
@@ -2505,11 +2529,15 @@ Takes no keys.
 
 `{}`
 
+*Acts in the active composition, whatever `comp` names.*
+
 Takes no keys.
 
 ### `keys.easyEase` — Easy Ease
 
 `{which?: both|in|out}`
+
+*Acts in the active composition, whatever `comp` names.*
 
 | key | type | required | what it is |
 |---|---|---|---|
@@ -2519,11 +2547,15 @@ Takes no keys.
 
 `{}`
 
+*Acts in the active composition, whatever `comp` names.*
+
 Takes no keys.
 
 ### `keys.easyEaseOut` — Easy Ease Out
 
 `{}`
+
+*Acts in the active composition, whatever `comp` names.*
 
 Takes no keys.
 
@@ -2536,6 +2568,8 @@ Takes no keys.
 ### `keys.info` — Keyframe Info
 
 `{keys?: [{layer, prop, time}]}`
+
+*Acts in the active composition, whatever `comp` names.*
 
 | key | type | required | what it is |
 |---|---|---|---|
@@ -2562,6 +2596,8 @@ Takes no keys.
 
 `{delta (s), merge?}`
 
+*Acts in the active composition, whatever `comp` names.*
+
 | key | type | required | what it is |
 |---|---|---|---|
 | `delta` | `number` | yes | delta (s) |
@@ -2580,11 +2616,15 @@ Takes no keys.
 
 `{}`
 
+*Acts in the active composition, whatever `comp` names.*
+
 Takes no keys.
 
 ### `keys.nudgeBackward10` — Move Keyframes 10 Frames Earlier
 
 `{}`
+
+*Acts in the active composition, whatever `comp` names.*
 
 Takes no keys.
 
@@ -2592,11 +2632,15 @@ Takes no keys.
 
 `{}`
 
+*Acts in the active composition, whatever `comp` names.*
+
 Takes no keys.
 
 ### `keys.nudgeForward10` — Move Keyframes 10 Frames Later
 
 `{}`
+
+*Acts in the active composition, whatever `comp` names.*
 
 Takes no keys.
 
@@ -2656,17 +2700,23 @@ Takes no keys.
 
 `{}`
 
+*Acts in the active composition, whatever `comp` names.*
+
 Takes no keys.
 
 ### `keys.selectFollowing` — Select Following Keyframes
 
 `{}`
 
+*Acts in the active composition, whatever `comp` names.*
+
 Takes no keys.
 
 ### `keys.selectLabelGroup` — Select Keyframe Label Group
 
 `{scope: selected|all|visibleSelected|visibleAll, visible?: [prop uid]}`
+
+*Acts in the active composition, whatever `comp` names.*
 
 | key | type | required | what it is |
 |---|---|---|---|
@@ -2676,6 +2726,8 @@ Takes no keys.
 ### `keys.selectPrevious` — Select Previous Keyframes
 
 `{}`
+
+*Acts in the active composition, whatever `comp` names.*
 
 Takes no keys.
 
@@ -2722,6 +2774,8 @@ Takes no keys.
 
 `{muted?: bool (default true)}`
 
+*Acts in the active composition, whatever `comp` names.*
+
 | key | type | required | what it is |
 |---|---|---|---|
 | `muted` | `bool` | no | muted?: bool (default true) |
@@ -2745,6 +2799,8 @@ Takes no keys.
 
 `{tolerance? (property units, 1)}`
 
+*Acts in the active composition, whatever `comp` names.*
+
 | key | type | required | what it is |
 |---|---|---|---|
 | `tolerance` | `json` | no | tolerance? (property units, 1) |
@@ -2753,11 +2809,15 @@ Takes no keys.
 
 `{}`
 
+*Acts in the active composition, whatever `comp` names.*
+
 Takes no keys.
 
 ### `keys.toggleHold` — Toggle Hold Keyframe
 
 `{}`
+
+*Acts in the active composition, whatever `comp` names.*
 
 Takes no keys.
 
@@ -2773,6 +2833,8 @@ Takes no keys.
 ### `keys.transform` — Transform Keyframes
 
 `{timeScale?, timeAnchor? (comp s), timeOffset? (s), valueScale?, valueAnchor?, valueOffset?, dim? | dims?: [d…], merge?, fromStart?: bool (with merge: values are the whole transform since the drag started)}`
+
+*Acts in the active composition, whatever `comp` names.*
 
 | key | type | required | what it is |
 |---|---|---|---|
@@ -2805,6 +2867,8 @@ Takes no keys.
 ### `keys.wiggle` — Wiggler
 
 ``{apply?: spatial|temporal, noise?: smooth|jagged, dimensions?: one|same|independent, dimension? (index for `one`), frequency? (keys/s, 5), magnitude?, seed?}``
+
+*Acts in the active composition, whatever `comp` names.*
 
 | key | type | required | what it is |
 |---|---|---|---|
@@ -2844,6 +2908,7 @@ Takes no keys.
 | `layers` | `json` | no | layers? |
 | `time` | `json` | no | time? |
 | `comment` | `json` | no | comment? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `layer.addMask` — New Mask
 
@@ -2857,6 +2922,7 @@ Takes no keys.
 | `fitToLayer` | `json` | no | fitToLayer? (use the full image or video layer bounds instead of rect) |
 | `roundness` | `json` | no | roundness? (a rounded rectangle's corner radius in px; default 20) |
 | `mode` | `json` | no | mode? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `layer.addShapeItem` — Add (Shape)
 
@@ -2908,6 +2974,7 @@ Takes no keys.
 | `edge` | `enum`: left, hcenter, right, top, vcenter, bottom | yes | edge: left\|hcenter\|right\|top\|vcenter\|bottom |
 | `to` | `enum`: composition, selection | no | to?: composition\|selection (default composition) |
 | `layers` | `json` | no | layers? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `layer.alignVideoToData` — Align Video to Data
 
@@ -3066,6 +3133,7 @@ Takes no keys.
 |---|---|---|---|
 | `layers` | `json` | no | layers? |
 | `on` | `json` | no | on? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `layer.expressions` — Enable/Disable Expressions
 
@@ -3080,11 +3148,15 @@ Takes no keys.
 
 `{}`
 
+*Acts in the active composition, whatever `comp` names.*
+
 Takes no keys.
 
 ### `layer.extendSelectionPrevious` — Extend Selection to Previous Layer
 
 `{}`
+
+*Acts in the active composition, whatever `comp` names.*
 
 Takes no keys.
 
@@ -3151,6 +3223,7 @@ Takes no keys.
 |---|---|---|---|
 | `layers` | `json` | no | layers? |
 | `value` | `json` | no | value? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `layer.mask.featherFalloff` — Feather Falloff
 
@@ -3298,6 +3371,8 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `layers` | `json` | no | layers? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
+| `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
 ### `layer.moveEarlier10` — Move Layers 10 Frames Earlier
 
@@ -3306,6 +3381,8 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `layers` | `json` | no | layers? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
+| `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
 ### `layer.moveInToStart` — Move Layer In Point to Beginning of Comp
 
@@ -3322,6 +3399,8 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `layers` | `json` | no | layers? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
+| `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
 ### `layer.moveLater10` — Move Layers 10 Frames Later
 
@@ -3330,6 +3409,8 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `layers` | `json` | no | layers? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
+| `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
 ### `layer.moveOutToEnd` — Move Layer Out Point to End of Comp
 
@@ -3624,6 +3705,7 @@ Takes no keys.
 |---|---|---|---|
 | `point` | `enum`: topLeft, top, topRight, left, center, right, bottomLeft, bottom, bottomRight | yes | point: topLeft\|top\|topRight\|left\|center\|right\|bottomLeft\|bottom\|bottomRight |
 | `layers` | `json` | no | layers? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `layer.rename` — Rename
 
@@ -3680,6 +3762,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `layers` | `json` | no | layers? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `layer.sampling` — Sampling
 
@@ -3716,6 +3799,8 @@ Takes no keys.
 
 `{add?}`
 
+*Acts in the active composition, whatever `comp` names.*
+
 | key | type | required | what it is |
 |---|---|---|---|
 | `add` | `json` | no | add? |
@@ -3723,6 +3808,8 @@ Takes no keys.
 ### `layer.selectPrevious` — Select Previous Layer
 
 `{add?}`
+
+*Acts in the active composition, whatever `comp` names.*
 
 | key | type | required | what it is |
 |---|---|---|---|
@@ -3790,6 +3877,7 @@ Takes no keys.
 | `value` | `json` | no | value? |
 | `merge` | `json` | no | merge? |
 | `others` | `json` | no | others? (the named layers alone: the other layers get the opposite state, or come back) |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `layer.setText` — Edit Text
 
@@ -3906,6 +3994,7 @@ Takes no keys.
 | `height` | `json` | no | height? |
 | `pixelAspect` | `json` | no | pixelAspect? |
 | `affectAll` | `bool` | no | affectAll?: bool (default true; false gives this layer its own copy of a solid other layers use) |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `layer.showAllVideo` — Show All Video
 
@@ -3949,6 +4038,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `layers` | `json` | no | layers? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `layer.stretchOutToTime` — Stretch Layer Out Point to Current Time
 
@@ -3957,6 +4047,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `layers` | `json` | no | layers? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `layer.style.add` — Add Layer Style
 
@@ -3976,6 +4067,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `layers` | `json` | no | layers? |
+| `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
 ### `layer.style.colorOverlay` — Color Overlay
 
@@ -3984,6 +4076,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `layers` | `json` | no | layers? |
+| `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
 ### `layer.style.convertToEditable` — Convert to Editable Styles
 
@@ -4000,6 +4093,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `layers` | `json` | no | layers? |
+| `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
 ### `layer.style.globalLight` — Global Light
 
@@ -4019,6 +4113,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `layers` | `json` | no | layers? |
+| `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
 ### `layer.style.innerGlow` — Inner Glow
 
@@ -4027,6 +4122,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `layers` | `json` | no | layers? |
+| `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
 ### `layer.style.innerShadow` — Inner Shadow
 
@@ -4035,6 +4131,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `layers` | `json` | no | layers? |
+| `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
 ### `layer.style.list` — List Layer Styles
 
@@ -4060,6 +4157,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `layers` | `json` | no | layers? |
+| `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
 ### `layer.style.remove` — Remove Layer Style
 
@@ -4085,6 +4183,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `layers` | `json` | no | layers? |
+| `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
 ### `layer.style.showAll` — Show All
 
@@ -4093,6 +4192,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `layers` | `json` | no | layers? |
+| `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
 ### `layer.style.stroke` — Stroke
 
@@ -4101,6 +4201,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `layers` | `json` | no | layers? |
+| `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
 ### `layer.style.toggle` — Toggle Layer Style
 
@@ -4119,6 +4220,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `layers` | `json` | no | layers? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `layer.timeStretch` — Time Stretch...
 
@@ -4147,6 +4249,7 @@ Takes no keys.
 | `inDelta` | `json` | no | inDelta? |
 | `outDelta` | `json` | no | outDelta? (seconds, per layer) |
 | `merge` | `json` | no | merge? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `layer.trackMatte` — Track Matte
 
@@ -4168,6 +4271,7 @@ Takes no keys.
 | `op` | `enum`: reset, center, fit, fitWidth, fitHeight, flipH, flipV, offsetPosition | yes | op: reset\|center\|fit\|fitWidth\|fitHeight\|flipH\|flipV\|offsetPosition |
 | `delta` | `vec3` | no | delta? [x,y,z] (offsetPosition translates Position and every key in parent space) |
 | `merge` | `json` | no | merge? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `layer.tree` — Layer Property Tree
 
@@ -4692,6 +4796,7 @@ Takes no keys.
 | key | type | required | what it is |
 |---|---|---|---|
 | `layers` | `json` | no | layers? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `material.revealSource` — Reveal Material Source in Project
 
@@ -5209,6 +5314,8 @@ Takes no keys.
 
 `{items?: [id|name] (default: selected)} (folders with their contents; layers using the items go too)`
 
+*Acts in the active composition, whatever `comp` names.*
+
 | key | type | required | what it is |
 |---|---|---|---|
 | `items` | `refList` | no | items?: [id\|name] (default: selected) |
@@ -5294,6 +5401,8 @@ Takes no keys.
 
 `{}`
 
+*Acts in the active composition, whatever `comp` names.*
+
 Takes no keys.
 
 ### `project.usage` — Project Item Usage
@@ -5328,6 +5437,7 @@ Takes no keys.
 | `time` | `json` | no | time? (layer s by default) |
 | `timeBase` | `enum`: layer, comp | no | timeBase?: layer\|comp |
 | `value` | `json` | no | value? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `prop.convertExpressionToKeyframes` — Convert Expression to Keyframes
 
@@ -5338,6 +5448,7 @@ Takes no keys.
 | `layer` | `json` | no | layer? |
 | `path` | `json` | no | path\|prop |
 | `prop` | `json` | no | path\|prop |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `prop.deselect` — Deselect Property
 
@@ -5379,6 +5490,7 @@ Takes no keys.
 | `path` | `json` | no | path\|prop |
 | `prop` | `json` | no | path\|prop |
 | `time` | `json` | no | time? (comp s) |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `prop.moveGroup` — Reorder Property Group
 
@@ -5434,6 +5546,7 @@ Takes no keys.
 | `path` | `json` | no | path\|prop |
 | `prop` | `json` | no | path\|prop |
 | `default` | `json` | no | default? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `prop.select` — Select Property
 
@@ -5455,6 +5568,7 @@ Takes no keys.
 |---|---|---|---|
 | `layer` | `json` | no | layer? |
 | `value` | `json` | no | value? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `prop.set` — Set Property Value
 
@@ -5488,6 +5602,8 @@ Takes no keys.
 | `prop` | `json` | no | path\|prop? |
 | `expression` | `json` | no | expression? |
 | `enabled` | `json` | no | enabled? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
+| `merge` | `string` | no | a word to fold the step under: consecutive edits made under the same word are one undo step |
 
 ### `prop.setGroupEnabled` — Enable Property Group
 
@@ -5511,6 +5627,7 @@ Takes no keys.
 | `value` | `json` | no | value? |
 | `merge` | `json` | no | merge? |
 | `selected` | `json` | no | selected? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `prop.toggleKey` — Add or Remove Keyframe at Current Time
 
@@ -5522,6 +5639,7 @@ Takes no keys.
 | `path` | `json` | no | path\|prop |
 | `prop` | `json` | no | path\|prop |
 | `selected` | `json` | no | selected? |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ## puppet
 
@@ -6743,11 +6861,15 @@ Takes no keys.
 
 `{}`
 
+*Acts in the active composition, whatever `comp` names.*
+
 Takes no keys.
 
 ### `time.end` — Go to End
 
 `{}`
+
+*Acts in the active composition, whatever `comp` names.*
 
 Takes no keys.
 
@@ -6755,11 +6877,15 @@ Takes no keys.
 
 `{}`
 
+*Acts in the active composition, whatever `comp` names.*
+
 Takes no keys.
 
 ### `time.go` — Go To
 
 `{to: start|end|workStart|workEnd|layerIn|layerOut|nextInOut|prevInOut|nextKey|prevKey, prop?: uid, visible?: [{layer, prop}]}`
+
+*Acts in the active composition, whatever `comp` names.*
 
 | key | type | required | what it is |
 |---|---|---|---|
@@ -6771,11 +6897,15 @@ Takes no keys.
 
 `{}`
 
+*Acts in the active composition, whatever `comp` names.*
+
 Takes no keys.
 
 ### `time.layerOut` — Go to Layer Out Point
 
 `{}`
+
+*Acts in the active composition, whatever `comp` names.*
 
 Takes no keys.
 
@@ -6783,17 +6913,23 @@ Takes no keys.
 
 `{}`
 
+*Acts in the active composition, whatever `comp` names.*
+
 Takes no keys.
 
 ### `time.nextInOut` — Go to Next In or Out Point
 
 `{}`
 
+*Acts in the active composition, whatever `comp` names.*
+
 Takes no keys.
 
 ### `time.nextKey` — Go to Next Keyframe or Marker
 
 `{visible?: [{layer, prop}] (only these properties' keys, as the Timeline shows them)}`
+
+*Acts in the active composition, whatever `comp` names.*
 
 | key | type | required | what it is |
 |---|---|---|---|
@@ -6803,17 +6939,23 @@ Takes no keys.
 
 `{}`
 
+*Acts in the active composition, whatever `comp` names.*
+
 Takes no keys.
 
 ### `time.previousInOut` — Go to Previous In or Out Point
 
 `{}`
 
+*Acts in the active composition, whatever `comp` names.*
+
 Takes no keys.
 
 ### `time.previousKey` — Go to Previous Keyframe or Marker
 
 `{visible?: [{layer, prop}]}`
+
+*Acts in the active composition, whatever `comp` names.*
 
 | key | type | required | what it is |
 |---|---|---|---|
@@ -6833,11 +6975,15 @@ Takes no keys.
 
 `{}`
 
+*Acts in the active composition, whatever `comp` names.*
+
 Takes no keys.
 
 ### `time.step` — Step Frames
 
 `{frames}`
+
+*Acts in the active composition, whatever `comp` names.*
 
 | key | type | required | what it is |
 |---|---|---|---|
@@ -6847,11 +6993,15 @@ Takes no keys.
 
 `{}`
 
+*Acts in the active composition, whatever `comp` names.*
+
 Takes no keys.
 
 ### `time.workAreaStart` — Go to Work Area Start
 
 `{}`
+
+*Acts in the active composition, whatever `comp` names.*
 
 Takes no keys.
 
@@ -7219,6 +7369,7 @@ Takes no keys.
 | `orientation` | `enum`: vertical, horizontal | no | orientation?: vertical\|horizontal |
 | `position` | `json` | no | position? (comp px, or percent with percent: true) |
 | `percent` | `bool` | no | percent?: bool |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `view.addPercentGuide` — Add Percentage Guide...
 
@@ -7228,6 +7379,7 @@ Takes no keys.
 |---|---|---|---|
 | `orientation` | `enum`: vertical, horizontal | no | orientation?: vertical\|horizontal |
 | `position` | `json` | no | position? (percent of the comp) |
+| `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
 ### `view.assign3dShortcut` — Assign Shortcut to 3D View
 

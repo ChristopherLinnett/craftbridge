@@ -61,7 +61,14 @@ pub(crate) struct Command {
     /// command is answered as any other.
     #[serde(rename = "refusedInBatch", default)]
     pub(crate) refused_in_batch: bool,
-    /// In the order the `params` text lists them, which a typed method keeps for its parameters.
+    /// Whether the command acts in the active composition whatever `comp` names, as the codegen's probe
+    /// reads it ([`crate::probe`]): the engine accepts `comp` on every command and leaves it to the command
+    /// to read it, so a call of this one that names another composition acts in the active one all the
+    /// same. Unset says nothing of where a command acts: one the probe could not decide is unset too.
+    #[serde(rename = "ignoresComp", default)]
+    pub(crate) ignores_comp: bool,
+    /// The keys the `params` text lists, in its order, which a typed method keeps for its parameters, then
+    /// the ones the probe found the command reads beyond them ([`crate::surface::keys_of`]).
     pub(crate) keys: Vec<Key>,
 }
 
@@ -219,6 +226,7 @@ impl Command {
             refused_under_confinement: false,
             withheld_by_plugin: false,
             refused_in_batch: false,
+            ignores_comp: false,
             keys,
         }
     }
@@ -295,9 +303,14 @@ mod tests {
         let read = Surface::parse(text).unwrap();
         assert_eq!(read.commands.first().and_then(|command| command.keys.first()).map(|key| key.doc.as_str()), Some(""));
         assert_eq!(
-            read.commands.first().map(|command| (command.refused_under_confinement, command.withheld_by_plugin, command.refused_in_batch)),
-            Some((false, false, false)),
-            "a file written before the refusal marks still reads"
+            read.commands.first().map(|command| (
+                command.refused_under_confinement,
+                command.withheld_by_plugin,
+                command.refused_in_batch,
+                command.ignores_comp
+            )),
+            Some((false, false, false, false)),
+            "a file written before the marks still reads"
         );
         assert_eq!(read.tools.first().map(|tool| (tool.description.as_str(), tool.bridge_only, tool.refused_under_confinement)), Some(("", false, false)));
         assert_eq!(

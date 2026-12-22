@@ -56,6 +56,7 @@ public class LayerStyleCommands internal constructor(
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layers The key `layers`: layers?
+     * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -63,12 +64,14 @@ public class LayerStyleCommands internal constructor(
     public suspend fun bevelEmboss(
         vararg namedOnly: NamedArguments,
         layers: JSONValue? = null,
+        merge: String? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "layer.style.bevelEmboss",
             extra,
             "layers" to layers?.jsonValue,
+            "merge" to merge?.jsonValue,
         )
 
     /**
@@ -78,6 +81,7 @@ public class LayerStyleCommands internal constructor(
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layers The key `layers`: layers?
+     * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -85,12 +89,14 @@ public class LayerStyleCommands internal constructor(
     public suspend fun colorOverlay(
         vararg namedOnly: NamedArguments,
         layers: JSONValue? = null,
+        merge: String? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "layer.style.colorOverlay",
             extra,
             "layers" to layers?.jsonValue,
+            "merge" to merge?.jsonValue,
         )
 
     /**
@@ -122,6 +128,7 @@ public class LayerStyleCommands internal constructor(
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layers The key `layers`: layers?
+     * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -129,12 +136,14 @@ public class LayerStyleCommands internal constructor(
     public suspend fun dropShadow(
         vararg namedOnly: NamedArguments,
         layers: JSONValue? = null,
+        merge: String? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "layer.style.dropShadow",
             extra,
             "layers" to layers?.jsonValue,
+            "merge" to merge?.jsonValue,
         )
 
     /**
@@ -176,6 +185,7 @@ public class LayerStyleCommands internal constructor(
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layers The key `layers`: layers?
+     * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -183,12 +193,14 @@ public class LayerStyleCommands internal constructor(
     public suspend fun gradientOverlay(
         vararg namedOnly: NamedArguments,
         layers: JSONValue? = null,
+        merge: String? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "layer.style.gradientOverlay",
             extra,
             "layers" to layers?.jsonValue,
+            "merge" to merge?.jsonValue,
         )
 
     /**
@@ -198,6 +210,7 @@ public class LayerStyleCommands internal constructor(
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layers The key `layers`: layers?
+     * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -205,12 +218,14 @@ public class LayerStyleCommands internal constructor(
     public suspend fun innerGlow(
         vararg namedOnly: NamedArguments,
         layers: JSONValue? = null,
+        merge: String? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "layer.style.innerGlow",
             extra,
             "layers" to layers?.jsonValue,
+            "merge" to merge?.jsonValue,
         )
 
     /**
@@ -220,6 +235,7 @@ public class LayerStyleCommands internal constructor(
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layers The key `layers`: layers?
+     * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -227,12 +243,14 @@ public class LayerStyleCommands internal constructor(
     public suspend fun innerShadow(
         vararg namedOnly: NamedArguments,
         layers: JSONValue? = null,
+        merge: String? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "layer.style.innerShadow",
             extra,
             "layers" to layers?.jsonValue,
+            "merge" to merge?.jsonValue,
         )
 
     /**
@@ -289,6 +307,7 @@ public class LayerStyleCommands internal constructor(
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layers The key `layers`: layers?
+     * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -296,12 +315,14 @@ public class LayerStyleCommands internal constructor(
     public suspend fun outerGlow(
         vararg namedOnly: NamedArguments,
         layers: JSONValue? = null,
+        merge: String? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "layer.style.outerGlow",
             extra,
             "layers" to layers?.jsonValue,
+            "merge" to merge?.jsonValue,
         )
 
     /**
@@ -358,6 +379,7 @@ public class LayerStyleCommands internal constructor(
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layers The key `layers`: layers?
+     * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -365,12 +387,14 @@ public class LayerStyleCommands internal constructor(
     public suspend fun satin(
         vararg namedOnly: NamedArguments,
         layers: JSONValue? = null,
+        merge: String? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "layer.style.satin",
             extra,
             "layers" to layers?.jsonValue,
+            "merge" to merge?.jsonValue,
         )
 
     /**
@@ -380,6 +404,7 @@ public class LayerStyleCommands internal constructor(
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layers The key `layers`: layers?
+     * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -387,12 +412,14 @@ public class LayerStyleCommands internal constructor(
     public suspend fun showAll(
         vararg namedOnly: NamedArguments,
         layers: JSONValue? = null,
+        merge: String? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "layer.style.showAll",
             extra,
             "layers" to layers?.jsonValue,
+            "merge" to merge?.jsonValue,
         )
 
     /**
@@ -402,6 +429,7 @@ public class LayerStyleCommands internal constructor(
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layers The key `layers`: layers?
+     * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -409,12 +437,14 @@ public class LayerStyleCommands internal constructor(
     public suspend fun stroke(
         vararg namedOnly: NamedArguments,
         layers: JSONValue? = null,
+        merge: String? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "layer.style.stroke",
             extra,
             "layers" to layers?.jsonValue,
+            "merge" to merge?.jsonValue,
         )
 
     /**
@@ -488,18 +518,21 @@ public class LayerStyleCommands internal constructor(
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param layers The key `layers`: layers?
+         * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
         public fun bevelEmbossStep(
             vararg namedOnly: NamedArguments,
             layers: JSONValue? = null,
+            merge: String? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
                 "layer.style.bevelEmboss",
                 extra,
                 "layers" to layers?.jsonValue,
+                "merge" to merge?.jsonValue,
             )
 
         /**
@@ -510,18 +543,21 @@ public class LayerStyleCommands internal constructor(
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param layers The key `layers`: layers?
+         * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
         public fun colorOverlayStep(
             vararg namedOnly: NamedArguments,
             layers: JSONValue? = null,
+            merge: String? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
                 "layer.style.colorOverlay",
                 extra,
                 "layers" to layers?.jsonValue,
+                "merge" to merge?.jsonValue,
             )
 
         /**
@@ -554,18 +590,21 @@ public class LayerStyleCommands internal constructor(
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param layers The key `layers`: layers?
+         * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
         public fun dropShadowStep(
             vararg namedOnly: NamedArguments,
             layers: JSONValue? = null,
+            merge: String? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
                 "layer.style.dropShadow",
                 extra,
                 "layers" to layers?.jsonValue,
+                "merge" to merge?.jsonValue,
             )
 
         /**
@@ -608,18 +647,21 @@ public class LayerStyleCommands internal constructor(
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param layers The key `layers`: layers?
+         * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
         public fun gradientOverlayStep(
             vararg namedOnly: NamedArguments,
             layers: JSONValue? = null,
+            merge: String? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
                 "layer.style.gradientOverlay",
                 extra,
                 "layers" to layers?.jsonValue,
+                "merge" to merge?.jsonValue,
             )
 
         /**
@@ -630,18 +672,21 @@ public class LayerStyleCommands internal constructor(
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param layers The key `layers`: layers?
+         * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
         public fun innerGlowStep(
             vararg namedOnly: NamedArguments,
             layers: JSONValue? = null,
+            merge: String? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
                 "layer.style.innerGlow",
                 extra,
                 "layers" to layers?.jsonValue,
+                "merge" to merge?.jsonValue,
             )
 
         /**
@@ -652,18 +697,21 @@ public class LayerStyleCommands internal constructor(
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param layers The key `layers`: layers?
+         * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
         public fun innerShadowStep(
             vararg namedOnly: NamedArguments,
             layers: JSONValue? = null,
+            merge: String? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
                 "layer.style.innerShadow",
                 extra,
                 "layers" to layers?.jsonValue,
+                "merge" to merge?.jsonValue,
             )
 
         /**
@@ -721,18 +769,21 @@ public class LayerStyleCommands internal constructor(
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param layers The key `layers`: layers?
+         * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
         public fun outerGlowStep(
             vararg namedOnly: NamedArguments,
             layers: JSONValue? = null,
+            merge: String? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
                 "layer.style.outerGlow",
                 extra,
                 "layers" to layers?.jsonValue,
+                "merge" to merge?.jsonValue,
             )
 
         /**
@@ -789,18 +840,21 @@ public class LayerStyleCommands internal constructor(
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param layers The key `layers`: layers?
+         * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
         public fun satinStep(
             vararg namedOnly: NamedArguments,
             layers: JSONValue? = null,
+            merge: String? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
                 "layer.style.satin",
                 extra,
                 "layers" to layers?.jsonValue,
+                "merge" to merge?.jsonValue,
             )
 
         /**
@@ -810,18 +864,21 @@ public class LayerStyleCommands internal constructor(
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param layers The key `layers`: layers?
+         * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
         public fun showAllStep(
             vararg namedOnly: NamedArguments,
             layers: JSONValue? = null,
+            merge: String? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
                 "layer.style.showAll",
                 extra,
                 "layers" to layers?.jsonValue,
+                "merge" to merge?.jsonValue,
             )
 
         /**
@@ -831,18 +888,21 @@ public class LayerStyleCommands internal constructor(
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param layers The key `layers`: layers?
+         * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
         public fun strokeStep(
             vararg namedOnly: NamedArguments,
             layers: JSONValue? = null,
+            merge: String? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
                 "layer.style.stroke",
                 extra,
                 "layers" to layers?.jsonValue,
+                "merge" to merge?.jsonValue,
             )
 
         /**

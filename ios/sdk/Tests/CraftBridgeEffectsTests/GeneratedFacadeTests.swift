@@ -51,6 +51,18 @@ import Testing
         #expect(await requests.all.first?.params == expected)
     }
 
+    @Test func aKeyTheProbeFoundIsTypedAsTheEngineReadsItAndSentAfterTheParameterLinesOwn() async throws {
+        let requests = Requests()
+        let word: String = "drag"
+        _ = try await engine(recording: requests).layer.moveEarlier(
+            layers: ["#1"], comp: ItemReference.name("Target"), merge: word)
+        let expected: JSONValue = [
+            "command": "layer.moveEarlier",
+            "params": ["layers": ["#1"], "comp": "Target", "merge": "drag"],
+        ]
+        #expect(await requests.all.first?.params == expected)
+    }
+
     @Test func aListOfReferencesIsSentAsAJSONArrayInItsOrder() async throws {
         let requests = Requests()
         _ = try await engine(recording: requests).layer.select(layers: [.name("Title"), .number(3), "#2"])
