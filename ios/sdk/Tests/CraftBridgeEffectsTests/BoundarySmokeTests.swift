@@ -248,21 +248,26 @@ struct BoundarySmokeTests {
             }
         }
 
-        // The handled calls. Each attach into a slot of its own is refused as its default form is, and a handle
-        // no engine of this process gave out is refused by each call that names one before it reaches a slot.
+        // The handled calls. A claim no attach filled holds no slot; each attach into a slot of its own is refused as
+        // its default form is, leaving its claim empty; and a handle no engine of this process gave out is refused by
+        // each call that names one before it reaches a slot.
+        let claim = await calls.made("SlotClaim.new") { SlotClaim() }
+        await #expect(throws: CraftError.InvalidParams(detail: "this slot claim holds no slot: no attach filled it")) {
+            _ = try await calls.made("SlotClaim.preview_handle") { try claim.previewHandle() }
+        }
         await #expect(throws: CraftError.Unsupported(detail: noWindow)) {
             _ = try await calls.made("Engine.attach_window_slot") {
-                try await engine.attachWindowSlot(id: 999_999, alpha: .opaque, turn: .inOrder)
+                try await engine.attachWindowSlot(id: 999_999, alpha: .opaque, turn: .inOrder, into: SlotClaim())
             }
         }
         await #expect(throws: CraftError.InvalidParams(detail: "that pointer names no layer")) {
             _ = try await calls.made("attach_metal_layer_slot") {
-                try await attachMetalLayerSlot(engine: engine, layer: 0, turn: .inOrder)
+                try await attachMetalLayerSlot(engine: engine, layer: 0, turn: .inOrder, into: SlotClaim())
             }
         }
         await #expect(throws: CraftError.InvalidParams(detail: "that pointer names no pixel buffer")) {
             _ = try await calls.made("attach_pixel_buffer_slot") {
-                try await attachPixelBufferSlot(engine: engine, buffer: 0, turn: .inOrder)
+                try await attachPixelBufferSlot(engine: engine, buffer: 0, turn: .inOrder, into: SlotClaim())
             }
         }
         let foreign = PreviewHandle(engine: .max, slot: 0)

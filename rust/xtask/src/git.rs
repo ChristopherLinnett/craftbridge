@@ -26,6 +26,12 @@ use std::path::Path;
 use std::process::{Command, Output, Stdio};
 use std::sync::OnceLock;
 
+/// What every git this program starts is told on its own command line, which overrides every configuration
+/// file (git(1), `-c`), so it starts nothing of its own that outlives it, and holds an upstream update's lock,
+/// which every process of the update inherits, no longer than it runs. The switches are the scripts' git's
+/// too, and `craftbridge_git` in `tools/env.sh` gives the reason for each.
+pub(crate) const NO_BACKGROUND: [&str; 6] = ["-c", "core.fsmonitor=false", "-c", "gc.auto=0", "-c", "maintenance.auto=false"];
+
 /// The repository variables git itself lists, asked once. Git answers from its own build, whatever the
 /// environment holds, so the answer is right for whichever git the gate runs.
 pub(crate) fn local_env_vars() -> &'static [String] {
@@ -42,14 +48,15 @@ pub(crate) fn local_env_vars() -> &'static [String] {
     })
 }
 
-/// `git -C <dir>`, with git's repository variables removed, paths reported as stored, and every path the
-/// gate passes taken literally: a file name holding `*` or `[` names that file, not a pattern.
+/// `git -C <dir>`, with git's repository variables removed, paths reported as stored, every path the
+/// gate passes taken literally — a file name holding `*` or `[` names that file, not a pattern — and nothing
+/// of git's own left running after it ([`NO_BACKGROUND`]).
 pub(crate) fn command(dir: &Path) -> Command {
     let mut git = Command::new("git");
     for variable in local_env_vars() {
         git.env_remove(variable);
     }
-    git.arg("-c").arg("core.precomposeunicode=false").arg("--literal-pathspecs").arg("-C").arg(dir);
+    git.arg("-c").arg("core.precomposeunicode=false").arg("--literal-pathspecs").args(NO_BACKGROUND).arg("-C").arg(dir);
     git
 }
 
@@ -85,10 +92,29 @@ pub(crate) fn said(mut git: Command, args: &[&str]) -> String {
     format!("`git {}` failed: {said}", args.join(" "))
 }
 
+/// Commit every file `dir` holds, as git would add it: for a test's tree that must stand as `HEAD` holds it.
+#[cfg(test)]
+pub(crate) fn commit_all(dir: &Path, message: &str) {
+    output(dir, &["add", "-A"]).unwrap();
+    output(dir, &["-c", "user.name=xtask", "-c", "user.email=xtask@example.invalid", "commit", "-q", "-m", message]).unwrap();
+}
+
+/// Make `dir` a checkout of its own whose one commit holds every file it holds.
+#[cfg(test)]
+pub(crate) fn committed(dir: &Path) {
+    output(dir, &["init", "-q"]).unwrap();
+    commit_all(dir, "the tree as it stands");
+}
+
 /// The paths a `-z` listing printed, one per entry. The NUL separator leaves every name as stored, with no
 /// quoting of the bytes git would otherwise escape.
 pub(crate) fn listed(dir: &Path, args: &[&str]) -> Result<Vec<String>, String> {
-    Ok(String::from_utf8_lossy(&output(dir, args)?).split('\0').filter(|path| !path.is_empty()).map(str::to_string).collect())
+    Ok(names(&output(dir, args)?))
+}
+
+/// The paths a listing with a NUL after each holds, as git's `-z` prints them.
+pub(crate) fn names(listing: &[u8]) -> Vec<String> {
+    String::from_utf8_lossy(listing).split('\0').filter(|path| !path.is_empty()).map(str::to_string).collect()
 }
 
 /// The path git lists `path` by inside `dir`: its components below `dir` joined by `/`, each exactly as

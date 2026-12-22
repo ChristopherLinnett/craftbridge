@@ -185,7 +185,7 @@ pub(super) async fn attach<T>(engine: &Engine, id: i64, alpha: PreviewAlpha, tur
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::surface_tests::{a_preview_follows_the_gpu, empty_preview_keeps_the_session, engine, engine_on_a_device, held_in, holds, present_into};
+    use crate::surface_tests::{a_preview_follows_the_gpu, claimed, empty_preview_keeps_the_session, engine, engine_on_a_device, held_in, holds, present_into};
     use craftbridge_core::Presented;
     use ndk::media::image_reader::{AcquireResult, ImageFormat, ImageReader};
     use std::time::{Duration, Instant};
@@ -391,18 +391,18 @@ mod tests {
         let engine = engine_on_a_device();
         let readers = [window_reader(), window_reader()];
         let id_of = |reader: &ImageReader| WINDOWS.insert(reader.window().expect("the reader hands out its window"));
-        let attach_slot = |id| pollster::block_on(engine.attach_window_slot(id, PreviewAlpha::Opaque, PreviewTurn::InOrder));
-        let handles = readers.each_ref().map(|reader| attach_slot(id_of(reader)).expect("the window attaches in a slot of its own"));
-        for (handle, reader) in handles.into_iter().zip(&readers) {
-            assert_eq!(present_into(&engine, handle, "null"), Ok(Presented::Shown));
+        let attach_slot = |id| claimed(|into| pollster::block_on(engine.attach_window_slot(id, PreviewAlpha::Opaque, PreviewTurn::InOrder, into)));
+        let slots = readers.each_ref().map(|reader| attach_slot(id_of(reader)).expect("the window attaches in a slot of its own"));
+        for (slot, reader) in slots.iter().zip(&readers) {
+            assert_eq!(present_into(&engine, slot.handle(), "null"), Ok(Presented::Shown));
             assert_eq!(middle_pixel(reader), [255, 0, 0, 255], "the frame reached its own window");
         }
         let again = id_of(&readers[0]);
-        assert_eq!(attach_slot(again), Err(held_in(handles[0])), "one window, one slot");
+        assert_eq!(attach_slot(again), Err(held_in(slots[0].handle())), "one window, one slot");
         assert!(WINDOWS.take(again).is_some(), "the refused window is back under its id, for the app's release");
         let [released, _kept] = readers;
         drop(released);
-        assert_eq!(handles.map(|handle| holds(&engine, handle)), [Ok(false), Ok(true)], "only the released reader's window is gone");
+        assert_eq!(slots.each_ref().map(|slot| holds(&engine, slot.handle())), [Ok(false), Ok(true)], "only the released reader's window is gone");
     }
 
     /// A null `Surface` is no window: the acquire answers the zero that names none, without reading the

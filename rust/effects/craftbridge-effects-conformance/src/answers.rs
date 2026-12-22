@@ -94,17 +94,27 @@ mod tests {
         host::run(&in_folder(&plan, folder), "", folder, config_folder(folder)).expect("the plug-in side makes the step")
     }
 
-    /// The lines that make `step`'s calls over `folder`, or none for a step the request door does not make
-    /// as written: one whose app is handed plug-ins or the GPU, or that holds a call of another door.
-    fn lines(step: &Step, folder: &Path) -> Option<Vec<String>> {
-        if step.host.plugins.is_some() || step.host.gpu {
-            return None;
+    /// Whether the request door makes `step`'s calls as written: not a step whose app is handed plug-ins or
+    /// the GPU, nor one that holds a call of another door.
+    fn door_makes(step: &Step) -> bool {
+        let request = |call: &Call| matches!(call, Call::Request { files, progress: None, .. } if files.is_empty());
+        step.host.plugins.is_none() && !step.host.gpu && step.calls.iter().all(request)
+    }
+
+    /// The door's answer to the last of `step`'s calls over `folder`: each call made on one engine as
+    /// [`answer_all`] makes a line, one after another, and a call that takes a parameter from the answer
+    /// before it handed that answer's value through the plug-in side's own carry, as its runner hands it.
+    fn door_answer(step: &Step, folder: &Path) -> String {
+        let engine = start(folder).expect("the engine starts");
+        let mut before = String::new();
+        for call in &step.calls {
+            let Call::Request { method, params, from_answer, .. } = call else { continue };
+            let written: Value = serde_json::from_str(&in_folder(&params.to_string(), folder)).expect("the parameters are JSON");
+            let sent = host::taking(method, written, from_answer, &before).expect("the answer before the call holds what it takes");
+            before = answer(&engine, &format!("{method} {sent}"));
         }
-        let line = |call: &Call| match call {
-            Call::Request { method, params, files, progress: None } if files.is_empty() => Some(format!("{method} {}", in_folder(&params.to_string(), folder))),
-            _ => None,
-        };
-        step.calls.iter().map(line).collect()
+        pollster::block_on(engine.shut_down()).expect("the engine shuts down");
+        before
     }
 
     /// Every refusal the corpus holds, each step an expectation of `/kind` reads, made through the door over
@@ -128,7 +138,7 @@ mod tests {
             let scratch = tempfile::tempdir().expect("scratch");
             // Names of one length, as a refusal may name a path.
             let [door, plugin] = ["door", "plug"].map(|side| scratch.path().join(side));
-            let made: Vec<usize> = kinds.keys().copied().filter(|index| scenario.steps.get(*index).and_then(|step| lines(step, &door)).is_some()).collect();
+            let made: Vec<usize> = kinds.keys().copied().filter(|index| scenario.steps.get(*index).is_some_and(door_makes)).collect();
             unmade.extend(kinds.keys().filter(|index| !made.contains(index)).map(|index| format!("{} step {index}", scenario.id)));
             let Some(last) = made.last() else { continue };
             for folder in [&door, &plugin] {
@@ -139,7 +149,7 @@ mod tests {
             }
             for (index, step) in scenario.steps.iter().enumerate().take(last + 1) {
                 let printed = plugged(&step.host, &step.calls, &plugin);
-                let (Some(kind), Some(calls)) = (kinds.get(&index), lines(step, &door)) else {
+                let (Some(kind), true) = (kinds.get(&index), door_makes(step)) else {
                     plugged(&step.host, &step.calls, &door);
                     continue;
                 };
@@ -150,7 +160,7 @@ mod tests {
                     assert_eq!(printed["error"].as_str(), Some(words.as_str()), "{at}: the plug-in's sentence is not the corpus's");
                 }
                 let refusal = host::document([("refused", host::document([("kind", printed["kind"].clone()), ("message", printed["error"].clone())]))]);
-                let answer = answered(&calls, &door).pop().expect("the step's last call is answered");
+                let answer = door_answer(step, &door);
                 let marked = |text: &str, folder: &Path| serde_json::from_str::<Value>(&without_folder(text, folder)).ok();
                 assert_eq!(marked(&answer, &door), marked(&refusal.to_string(), &plugin), "{at}: the door's answer is not the plug-in's refusal");
                 refused += 1;
@@ -185,6 +195,7 @@ mod tests {
             params: serde_json::from_str(params).expect("JSON"),
             files: BTreeMap::new(),
             progress: None,
+            from_answer: BTreeMap::new(),
         });
         assert_eq!(answers.last(), Some(&plugged(&Host::default(), &requests, &plugin)));
         let made: Value = serde_json::from_str(answers.last().expect("the last reply")).expect("JSON");

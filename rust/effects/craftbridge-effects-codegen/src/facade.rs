@@ -18,6 +18,7 @@
 use crate::model::Command;
 use crate::types::KeyType;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -511,6 +512,15 @@ pub(crate) struct Writing {
     pub text: &'static str,
 }
 
+/// How a form's first writing makes its JSON from what the form names, the writing both SDKs' `ItemReference`
+/// make: the number itself, the text itself, or a sign followed by the number's digits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Written {
+    Number,
+    Text,
+    Signed(&'static str),
+}
+
 /// One form of an item reference (the type [`sdk_type`] names `ItemReference`), as the engine reads it:
 /// how it is written, and its reading for each kind of item.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -518,7 +528,32 @@ pub(crate) struct ReferenceForm {
     pub word: &'static str,
     pub doc: &'static str,
     pub writings: &'static [Writing],
+    /// The first of [`Self::writings`], in the terms a program writes it by.
+    pub written: Written,
     pub readings: [Reading; 5],
+}
+
+/// The word of the form whose first writing makes `value`, and what that form names: what a facade makes
+/// `value` with. A text a signed form's first writing makes, its sign and then a whole number in decimal
+/// with no `+` and no leading zero, is that form's, though a name may be spelt so too; any other text is a
+/// name, and a whole number is the number form's. Nothing else is written by a form: a fraction, a
+/// boolean, an array or an object is no reference.
+pub(crate) fn written_form(value: &Value) -> Option<(&'static str, Value)> {
+    let by = |written: Written| REFERENCE_FORMS.iter().find(|form| form.written == written).map(|form| form.word);
+    match value {
+        Value::Number(number) => number.as_i64().and(by(Written::Number)).map(|word| (word, value.clone())),
+        Value::String(text) => REFERENCE_FORMS
+            .iter()
+            .find_map(|form| match form.written {
+                Written::Signed(sign) => text
+                    .strip_prefix(sign)
+                    .and_then(|digits| digits.parse::<u64>().ok().filter(|number| number.to_string() == digits))
+                    .map(|number| (form.word, Value::from(number))),
+                Written::Number | Written::Text => None,
+            })
+            .or_else(|| by(Written::Text).map(|word| (word, value.clone()))),
+        _ => None,
+    }
 }
 
 const fn reading(item: ItemKind, reads: Reads, otherwise: Option<Otherwise>) -> Reading {
@@ -548,6 +583,7 @@ pub(crate) const REFERENCE_FORMS: [ReferenceForm; 4] = [
         word: "number",
         doc: "An item's id as a JSON number: a composition's or a layer's id, or the uid of a tracker, an effect or a mask.",
         writings: &[Writing { shape: Shape::Number, text: "the id" }],
+        written: Written::Number,
         readings: [
             reading(ItemKind::Composition, Reads::Id, None),
             reading(ItemKind::Layer, Reads::Id, Some(Otherwise::Place)),
@@ -570,6 +606,7 @@ pub(crate) const REFERENCE_FORMS: [ReferenceForm; 4] = [
                 text: "\"#\", an optional \"+\" and the place with leading zeros, which the engine reads as it reads \"#\" and the place (\"#+2\" and \"#02\" are place 2), for the kinds that read \"#\" and a place at all",
             },
         ],
+        written: Written::Signed("#"),
         readings: [
             reading(ItemKind::Composition, Reads::Name, None),
             reading(ItemKind::Layer, Reads::Place, None),
@@ -582,6 +619,7 @@ pub(crate) const REFERENCE_FORMS: [ReferenceForm; 4] = [
         word: "name",
         doc: "An item's name. A name that is one of the ways to write the place form or the id form is read as that form first by the kinds whose reading lists it in `shadowedBy`, so it names nothing for them.",
         writings: &[Writing { shape: Shape::String, text: "the name's text" }],
+        written: Written::Text,
         readings: [
             reading(ItemKind::Composition, Reads::Name, Some(Otherwise::Number)),
             reading(ItemKind::Layer, Reads::Name, Some(Otherwise::Number)),
@@ -597,6 +635,7 @@ pub(crate) const REFERENCE_FORMS: [ReferenceForm; 4] = [
             Writing { shape: Shape::String, text: "\"@\" followed by the id" },
             Writing { shape: Shape::String, text: "\"@\" followed by the id with leading zeros (\"@02\" is id 2), digits only: the engine reads no sign" },
         ],
+        written: Written::Signed("@"),
         readings: [
             reading(ItemKind::Composition, Reads::Name, None),
             reading(ItemKind::Layer, Reads::Id, None),
@@ -753,6 +792,41 @@ mod tests {
         for form in REFERENCE_FORMS {
             assert_eq!(form.readings.map(|reading| reading.item), ItemKind::EVERY, "{}", form.word);
             assert!(!form.writings.is_empty() && !form.doc.is_empty(), "{}", form.word);
+        }
+    }
+
+    /// What a form is written by in code is its first writing as the model words it: the same JSON type, and
+    /// for a signed form the same sign, so a program and a reader of the model write each form alike.
+    #[test]
+    fn a_form_is_written_by_its_first_writing() {
+        for form in REFERENCE_FORMS {
+            let first = form.writings[0];
+            match form.written {
+                Written::Number => assert_eq!(first.shape, Shape::Number, "{}", form.word),
+                Written::Text => assert_eq!(first.shape, Shape::String, "{}", form.word),
+                Written::Signed(sign) => {
+                    assert_eq!(first.shape, Shape::String, "{}", form.word);
+                    assert!(first.text.starts_with(&format!("\"{sign}\" followed by the ")), "{}: {}", form.word, first.text);
+                }
+            }
+        }
+    }
+
+    /// Each form is found from the JSON its first writing makes, with what it names. The other spellings the
+    /// engine reads as a place or an id are no form's first writing, so a facade makes them as a name, and
+    /// a value no form writes has no form.
+    #[test]
+    fn the_form_of_a_value_is_the_one_whose_first_writing_makes_it() {
+        let found = |value: Value| written_form(&value);
+        assert_eq!(found(Value::from(7)), Some(("number", Value::from(7))));
+        assert_eq!(found(Value::from("#3")), Some(("place", Value::from(3))));
+        assert_eq!(found(Value::from("Title")), Some(("name", Value::from("Title"))));
+        assert_eq!(found(Value::from("@12")), Some(("id", Value::from(12))));
+        for text in ["#+2", "#02", "@02", "#", "@", "#-1", "#1a", "@ 1", "1", ""] {
+            assert_eq!(found(Value::from(text)), Some(("name", Value::from(text))), "{text}");
+        }
+        for value in [Value::from(1.5), Value::Bool(true), Value::Null, Value::Array(vec![Value::from(1)]), Value::Object(serde_json::Map::new())] {
+            assert_eq!(found(value.clone()), None, "{value}");
         }
     }
 

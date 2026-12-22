@@ -365,6 +365,7 @@ mod tests {
     use craftbridge_core::{Engine, GpuChoice};
     use serde_json::json;
     use std::collections::BTreeMap;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
@@ -499,13 +500,79 @@ mod tests {
         assert!(refused.to_string().contains("the wrapper answers"), "{refused}");
     }
 
-    /// An engine over `app`, and the channel its listener hands each event it is told to, with the moment it
-    /// was told.
-    fn telling(app: EffectCraftApp) -> (Engine, mpsc::Receiver<(Instant, TaskEvent)>) {
+    /// An engine over `app`, and the channel its listener hands each event it is told to, with what `stamp`
+    /// answers as it is told.
+    fn telling<S: Send + 'static>(app: impl CraftApp + 'static, stamp: impl Fn() -> S + Send + 'static) -> (Engine, mpsc::Receiver<(S, TaskEvent)>) {
         let engine = Engine::start(app, GpuChoice::CpuOnly).expect("the engine starts");
         let (told, heard) = mpsc::channel();
-        engine.listen_for_tasks(Some(Box::new(move |event| drop(told.send((Instant::now(), event)))))).expect("the listener is set");
+        engine.listen_for_tasks(Some(Box::new(move |event| drop(told.send((stamp(), event)))))).expect("the listener is set");
         (engine, heard)
+    }
+
+    /// What the ticks of a [`Counted`] app leave for the test to read, in the order the engine ran them: how
+    /// many have begun, whether the last is still running, and the first to begin with the task the app watches
+    /// finished, 0 while none has.
+    #[derive(Default)]
+    struct Beats {
+        begun: AtomicUsize,
+        running: AtomicBool,
+        first_finished: AtomicUsize,
+    }
+
+    impl Beats {
+        /// The tick begun by now, and whether it is still running.
+        fn now(&self) -> (usize, bool) {
+            (self.begun.load(Ordering::SeqCst), self.running.load(Ordering::SeqCst))
+        }
+    }
+
+    /// The effects app with its ticks counted as they begin, as the core's own test of a landing counts its
+    /// app's (`tasks.rs`): each tick counts itself, and notes whether the session lists the task `task` as
+    /// finished by then (`Session::jobs`, which lists a task as running until its work has returned), before the
+    /// app's own tick polls the session and tells what landed. It also holds the way to end the task's work, and
+    /// ends it after the first tick has looked for finished work and waited for the end: the work therefore ends
+    /// between one tick's look and the next, never inside a tick, where the counting and the app's own look
+    /// could disagree about when it ended. It takes a request as the app does, and no other call of the app's,
+    /// which the test makes none of.
+    struct Counted {
+        app: EffectCraftApp,
+        task: String,
+        beats: Arc<Beats>,
+        end_work: Option<mpsc::Sender<()>>,
+    }
+
+    impl Counted {
+        /// Whether the session lists the task as no longer running: its work has returned, whether or not a
+        /// tick has landed it yet.
+        fn work_ended(&mut self) -> bool {
+            let session = self.app.server.backend().session();
+            session.is_some_and(|session| session.jobs().iter().any(|job| job.id == self.task && !job.running))
+        }
+    }
+
+    impl CraftApp for Counted {
+        fn request(&mut self, method: &str, params: Value) -> Result<Value> {
+            self.app.request(method, params)
+        }
+
+        fn tick(&mut self, told: &mut dyn FnMut(TaskEvent)) -> bool {
+            let tick = self.beats.begun.fetch_add(1, Ordering::SeqCst) + 1;
+            if self.work_ended() {
+                let _ = self.beats.first_finished.compare_exchange(0, tick, Ordering::SeqCst, Ordering::SeqCst);
+            }
+            self.beats.running.store(true, Ordering::SeqCst);
+            let more = self.app.tick(told);
+            self.beats.running.store(false, Ordering::SeqCst);
+            if let Some(end) = self.end_work.take() {
+                let _ = end.send(());
+                let ended = Instant::now();
+                while !self.work_ended() {
+                    assert!(ended.elapsed() < DEADLINE, "the task's work never ended once the test ended it");
+                    std::thread::sleep(Duration::from_millis(1));
+                }
+            }
+            more
+        }
     }
 
     /// The record of the task `event` tells of; any other event fails the test.
@@ -529,14 +596,14 @@ mod tests {
     }
 
     /// A background import followed by no call lands by itself: the listener hears its one `done` record,
-    /// `get_project` lists the file, and `jobs.list` lists the record told under `finished`. How soon after the
-    /// task finishes is the next test's to pin, since the engine records no moment an import's work ended.
+    /// `get_project` lists the file, and `jobs.list` lists the record told under `finished`. Which tick tells a
+    /// task is the next test's to pin, with a task whose work the test ends.
     #[test]
     fn a_background_import_lands_with_no_call_and_is_told_once() {
         let scratch = Scratch::new(false, None);
         let app = scratch.app(Platform::Host);
         let photo = photo(&scratch, "photo.png");
-        let (engine, heard) = telling(app);
+        let (engine, heard) = telling(app, || ());
         let started = engine.request("exec", import_in_the_background(&photo)).expect("the import starts");
         let record = record_of(heard.recv_timeout(DEADLINE).expect("the import was never told").1);
         assert_eq!((record.get("id"), record.get("status")), (started.get("job"), Some(&json!("done"))), "{record}");
@@ -548,30 +615,33 @@ mod tests {
         assert!(heard.try_recv().is_err(), "the import was told twice");
     }
 
-    /// A task is told within 200 ms of its work ending, with no call. The task is the session's own, run as an
-    /// import's is, and its work notes the moment it ends, just before the session marks it finished: the
-    /// engine records no such moment itself (a task's state keeps only whether it finished,
-    /// `crates/engine/src/background/jobs.rs`:30-38 at the pin, and a record's `seconds` is read as the task is
-    /// applied, `:196`), so the time is measured from the work's end, which comes first.
+    /// A task is told by the first tick to begin after its work ended, while that tick runs, with no call. The
+    /// beat is read in the order of the app's ticks, never timed, as the core's test of a landing reads it: the
+    /// app is [`Counted`], which ends the work itself after the first tick has looked for finished work and
+    /// waited for the end, so the work ends between one tick's look and the next and never in a gap where the
+    /// count and the app's own look could read it differently; the listener notes the tick begun when it is
+    /// told and whether that tick still runs. A machine that stretches every beat slows the test and cannot
+    /// fail it; an app that lands a task only at a later tick, or at a later call, is caught.
     #[test]
-    fn a_task_is_told_within_200_ms_of_its_work_ending() {
+    fn a_task_is_told_by_the_first_tick_to_begin_after_its_work_ended() {
         let scratch = Scratch::new(false, None);
         let mut app = scratch.app(Platform::Host);
         let session = app.server.backend().session().expect("a headless session");
-        let (go, waiting) = mpsc::channel::<()>();
-        let (ending, ended) = mpsc::channel();
+        let (end_work, waiting) = mpsc::channel::<()>();
         let work = move |_: &effectcraft_engine::jobs::TaskCtl| {
             waiting.recv().map_err(|_| "the test went away".to_string())?;
-            let _ = ending.send(Instant::now());
             let apply: effectcraft_engine::jobs::Apply = Box::new(|_| Ok(json!({})));
             Ok(apply)
         };
         let started = session.spawn_task("probe", "Lands", false, work).expect("a task starts");
-        let (_engine, heard) = telling(app);
-        go.send(()).expect("the task waits for the test");
-        let ended = ended.recv_timeout(DEADLINE).expect("the work never ended");
-        let (told, event) = heard.recv_timeout(DEADLINE).expect("the task was never told");
-        assert!(told - ended <= Duration::from_millis(200), "the task was told {:?} after its work ended", told - ended);
+        let task = started["job"].as_str().expect("the task is named").to_string();
+        let beats = Arc::new(Beats::default());
+        let read = beats.clone();
+        let (_engine, heard) = telling(Counted { app, task, beats: beats.clone(), end_work: Some(end_work) }, move || read.now());
+        let ((tick, while_it_ran), event) = heard.recv_timeout(DEADLINE).expect("the task was never told");
+        let first = beats.first_finished.load(Ordering::SeqCst);
+        assert!(tick <= first, "the task had finished when tick {first} began and was told at tick {tick}");
+        assert!(while_it_ran, "the task was told once tick {tick}, which landed it, had ended");
         let record = record_of(event);
         assert_eq!((record.get("id"), record.get("status")), (started.get("job"), Some(&json!("done"))), "{record}");
     }
@@ -592,7 +662,7 @@ mod tests {
             Err("stopped".to_string())
         };
         let cancelled = session.spawn_task("probe", "Waits", false, waits).expect("a task starts");
-        let (engine, heard) = telling(app);
+        let (engine, heard) = telling(app, || ());
         engine.request("exec", json!({"command": "jobs.cancel", "params": {"job": cancelled["job"]}})).expect("jobs.cancel answers");
         let ends: BTreeMap<String, (Value, Value)> = (0..2)
             .map(|_| {
@@ -618,7 +688,7 @@ mod tests {
     fn a_burst_past_the_job_log_is_told_as_missed_once_before_the_records_it_kept() {
         let scratch = Scratch::new(false, None);
         let app = scratch.app(Platform::Host);
-        let (engine, heard) = telling(app);
+        let (engine, heard) = telling(app, || ());
         let mut named = 0..;
         let mut burst = |imports: usize| {
             let imports = named.by_ref().take(imports).map(|n| import_in_the_background(&photo(&scratch, &format!("photo-{n}.png"))));
@@ -647,7 +717,7 @@ mod tests {
     fn a_first_read_of_a_full_log_is_told_as_missed_once_before_the_records_it_kept() {
         let scratch = Scratch::new(false, None);
         let app = scratch.app(Platform::Host);
-        let (engine, heard) = telling(app);
+        let (engine, heard) = telling(app, || ());
         let steps: Vec<Value> = (0..JOB_LOG_KEEPS)
             .map(|n| import_in_the_background(&photo(&scratch, &format!("photo-first-{n}.png"))))
             .chain([json!({"command": "jobs.wait"})])

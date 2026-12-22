@@ -137,22 +137,29 @@ pub(crate) fn read_messages(input: impl BufRead) -> Result<Vec<Artifact>, String
     read_reported(input).map(|reported| reported.artifacts)
 }
 
-/// Read cargo's messages: print what a person reads (each diagnostic as cargo renders it, and every line
-/// that is not a message, such as a test's output), and keep each built unit and each diagnostic's text.
+/// Read cargo's messages as [`read_reported_to`] does, printing on the standard output.
 pub(crate) fn read_reported(input: impl BufRead) -> Result<Reported, String> {
+    read_reported_to(input, &mut std::io::stdout())
+}
+
+/// Read cargo's messages: print to `out` what a person reads (each diagnostic as cargo renders it, and every
+/// line that is not a message, such as a test's output), and keep each built unit and each diagnostic's text.
+/// What `out` cannot take ends the reading with an error, never a panic: an update builds through this
+/// reading while it holds a tree to put back.
+fn read_reported_to(input: impl BufRead, out: &mut dyn std::io::Write) -> Result<Reported, String> {
     let mut reported = Reported { artifacts: Vec::new(), diagnostics: Vec::new() };
     for line in input.lines() {
         let line = line.map_err(|error| format!("cannot read cargo's messages: {error}"))?;
         let message = serde_json::from_str::<serde_json::Value>(&line).ok().filter(|value| value.get("reason").is_some());
         let Some(message) = message else {
-            println!("{line}");
+            crate::written(out, &format!("{line}\n"))?;
             continue;
         };
         match message.get("reason").and_then(serde_json::Value::as_str) {
             Some("compiler-message") => {
                 let diagnostic = message.get("message");
                 if let Some(rendered) = diagnostic.and_then(|inner| inner.get("rendered")).and_then(serde_json::Value::as_str) {
-                    print!("{rendered}");
+                    crate::written(out, rendered)?;
                 }
                 if let Some(text) = diagnostic.and_then(|inner| inner.get("message")).and_then(serde_json::Value::as_str) {
                     reported.diagnostics.push(text.to_string());
@@ -764,6 +771,18 @@ mod tests {
         assert!(found[0].starts_with("README.md: never-crash-lints's compilation reads it"), "{found:?}");
     }
 
+    /// A line the output cannot take, one that is no message or a diagnostic as cargo renders it, ends the
+    /// reading with an error naming it, never a panic as `println!`'s is: an update builds through this
+    /// reading while it holds a tree to put back, and the error puts it back.
+    #[test]
+    fn a_line_the_output_cannot_take_ends_the_reading_with_an_error() {
+        let rendered = "{\"reason\":\"compiler-message\",\"message\":{\"message\":\"x\",\"rendered\":\"warning: x\\n\"}}\n";
+        for (input, unwritten) in [("a line of a build script\n", "a line of a build script"), (rendered, "warning: x")] {
+            let refused = read_reported_to(input.as_bytes(), &mut crate::Refuses).map(drop).unwrap_err();
+            assert!(refused.starts_with(&format!("could not write {unwritten:?}: ")), "{refused}");
+        }
+    }
+
     #[test]
     fn cargo_s_messages_are_printed_and_its_units_kept() {
         let input = concat!(
@@ -776,8 +795,14 @@ mod tests {
             "test a ... ok\n",
             "{\"reason\":\"build-finished\",\"success\":true}\n"
         );
-        assert_eq!(read_reported(input.as_bytes()).unwrap().diagnostics, ["x"], "each diagnostic's own text, not cargo's rendering");
-        let artifacts = read_messages(input.as_bytes()).unwrap();
+        let mut printed = Vec::new();
+        let Reported { artifacts, diagnostics } = read_reported_to(input.as_bytes(), &mut printed).unwrap();
+        assert_eq!(diagnostics, ["x"], "each diagnostic's own text, not cargo's rendering");
+        assert_eq!(
+            String::from_utf8(printed).unwrap(),
+            "warning: x\nwarning: rendered alone\ntest a ... ok\n",
+            "each diagnostic as cargo renders it, and each line that is no message"
+        );
         let [lib, bin] = artifacts.as_slice() else { panic!("two units: {}", artifacts.len()) };
         assert_eq!(lib.package_id, "path+file:///r/core/x#0.1.0");
         assert_eq!((lib.target_name.as_str(), lib.target_kinds.as_slice()), ("x", ["lib".to_string()].as_slice()));
