@@ -1058,6 +1058,7 @@ enum SlotPreview: Sendable, CaseIterable {
         try await target.attach(own)
         let slot = try await engine.attachMetalLayerSlot(slotted)
         await #expect(throws: heldIn(slot)) { try await target.attach(slotted) }
+        withExtendedLifetime(slot) {}
         try await drawsOn(own) {
             try await target.attach(own)
             try await engine.present(params: "{}")

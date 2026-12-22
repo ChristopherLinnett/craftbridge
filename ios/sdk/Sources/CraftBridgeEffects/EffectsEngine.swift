@@ -20,7 +20,8 @@ public final class EffectsEngine: Sendable {
     let previewTurns = Turns()
 
     /// What the engine does with the GPU and with a running export when the app leaves the foreground:
-    /// the policy ``start(folders:gpu:background:)`` was given, applied for as long as the engine lives.
+    /// the policy ``start(folders:gpu:background:)`` was given, applied for as long as the engine lives
+    /// and for as long as any preview slot the engine attached lives, as ``PreviewSlot`` says.
     public let background: BackgroundController
 
     /// An engine over the UniFFI handle `engine`. ``start`` makes the handle from the folders and GPU the

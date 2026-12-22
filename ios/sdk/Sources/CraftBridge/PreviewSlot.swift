@@ -29,8 +29,12 @@ import CraftBridgeFFI
 /// place of its suspension or resume the moment it hears the app leave or return. So an attach or a present asked
 /// once the app is heard back waits for the GPU the controller asks back, and one asked as the app leaves waits for
 /// the suspension and is refused for want of a device, never drawn on the GPU about to go. A slot's detach and
-/// holding check send the GPU no work and take no turn. ``Engine/attachMetalLayerSlot(_:turn:)`` and
-/// ``Engine/attachPixelBufferSlot(_:turn:)`` take no such turn, nor do the presents of the slot either answers.
+/// holding check send the GPU no work and take no turn. A slot the effects engine attached keeps that engine's
+/// controller alive for as long as the slot lives, so its presents follow the background policy even once the app
+/// has let go of the effects engine; letting go of every slot and of the engine frees them all.
+/// ``Engine/attachMetalLayerSlot(_:turn:)`` and ``Engine/attachPixelBufferSlot(_:turn:)`` take no such turn, nor do
+/// the presents of the slot either answers, and a slot either answers, or a target with no controller attaches, has
+/// no background policy of its own.
 ///
 /// The engine keeps a retain of its own on the layer or buffer while the slot holds it, so a layer the app lets go
 /// of is still held, and drawn on unseen, until its slot lets it go. A slot the app lets go of without a detach
@@ -49,13 +53,20 @@ public final class PreviewSlot: Sendable {
     private let engine: Engine
     /// The target whose turn the slot's presents take, the one that attached it, if one did.
     private let target: PreviewTarget?
+    /// The controller whose background policy hands the target's GPU over, kept alive for as long as the slot is: it
+    /// takes the places the slot's presents wait behind, which it takes only while it lives, so a slot that could
+    /// outlive it could draw on a GPU about to go. It holds no slot, so the two hold no cycle.
+    private let policy: BackgroundController?
 
-    /// The slot `handle` names, of `engine`, which answered it, attached through `target` when one attached it: what
-    /// an attach into a slot answers.
-    package init(engine: Engine, handle: PreviewHandle, target: PreviewTarget? = nil) {
+    /// The slot `handle` names, of `engine`, which answered it, attached through `target` when one attached it, under
+    /// the background policy of `policy` when one hands that target's GPU over: what an attach into a slot answers.
+    package init(
+        engine: Engine, handle: PreviewHandle, target: PreviewTarget? = nil, policy: BackgroundController? = nil
+    ) {
         self.engine = engine
         self.handle = handle
         self.target = target
+        self.policy = policy
     }
 
     /// Draws the frame of the engine's `present` request `params`, that request's own keys as JSON text, into this

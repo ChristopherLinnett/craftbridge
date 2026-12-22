@@ -235,21 +235,24 @@ extension EffectsEngine {
     /// Attaches `layer` into a preview slot of its own beside the default slot, which the previews into a layer or
     /// buffer take, and answers the slot, which ``preview(_:into:at:turn:)-(_,PreviewSlot,_,_)`` draws into. It is
     /// attached through the engine's preview target, ``PreviewTarget/attachSlot(_:turn:)-(CAMetalLayer,_)``, in the
-    /// turn the ``background`` controller's hand-overs of the GPU take, as ``PreviewSlot`` says.
+    /// turn the ``background`` controller's hand-overs of the GPU take, and keeps that controller alive for as long
+    /// as the slot lives, so its presents follow the engine's background policy even once the app has let go of the
+    /// engine, as ``PreviewSlot`` says.
     ///
     /// - Throws: what ``Engine/attachMetalLayerSlot(_:turn:)`` throws.
     @MainActor
     public func attachPreviewSlot(_ layer: CAMetalLayer, turn: PreviewTurn = .inOrder) async throws -> PreviewSlot {
-        try await previewTarget.attachSlot(layer, turn: turn)
+        try await previewTarget.attachSlot(.layer(layer), turn: turn, policy: background)
     }
 
     /// Attaches `buffer` into a preview slot of its own, as ``attachPreviewSlot(_:turn:)-(CAMetalLayer,_)``
-    /// attaches a layer: through ``PreviewTarget/attachSlot(_:turn:)-(CVPixelBuffer,_)``.
+    /// attaches a layer, keeping the ``background`` controller alive as that slot does: through
+    /// ``PreviewTarget/attachSlot(_:turn:)-(CVPixelBuffer,_)``.
     ///
     /// - Throws: what ``Engine/attachPixelBufferSlot(_:turn:)`` throws.
     @MainActor
     public func attachPreviewSlot(_ buffer: CVPixelBuffer, turn: PreviewTurn = .inOrder) async throws -> PreviewSlot {
-        try await previewTarget.attachSlot(buffer, turn: turn)
+        try await previewTarget.attachSlot(.buffer(buffer), turn: turn, policy: background)
     }
 
     /// Draws the frame of `comp` — the active composition when left out — at `time` — the current time when left

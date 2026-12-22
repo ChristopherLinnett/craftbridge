@@ -41,6 +41,20 @@ private func previewing(on host: FakeHost = FakeHost()) -> (engine: EffectsEngin
     return (EffectsEngine(engine: fake, host: host, previewTarget: target), host, fake)
 }
 
+/// What a test attaches into a slot of its own: a layer, or a pixel buffer.
+enum SlotObject: Sendable, CaseIterable {
+    case layer, buffer
+
+    /// Attaches a new layer or buffer into a slot of its own through `engine`, when there is one.
+    @MainActor
+    func attach(through engine: EffectsEngine?) async throws -> PreviewSlot? {
+        switch self {
+        case .layer: try await engine?.attachPreviewSlot(CAMetalLayer())
+        case .buffer: try await engine?.attachPreviewSlot(try pixelBuffer(width: 4, height: 4))
+        }
+    }
+}
+
 /// A flag set once, from any thread: whether it was taken already.
 private final class Once: Sendable {
     private let state = OSAllocatedUnfairLock(initialState: false)
@@ -195,6 +209,42 @@ private final class Redraw {
         }
         await engine.background.settled()
         #expect(await fake.asked.all.map(\.method) == ["attachSlot", "suspendGpu"])
+        withExtendedLifetime(slot) {}
+    }
+
+    /// A slot attached through the effects engine keeps the engine's background policy alive: with the effects engine
+    /// let go and only the slot kept, the controller still hears the app leave and gives the GPU up, and a present into
+    /// the slot made then is refused for want of a device, nothing drawn.
+    @Test(arguments: SlotObject.allCases)
+    func aSlotKeepsItsEnginesBackgroundPolicyOnceTheEngineIsLetGo(_ object: SlotObject) async throws {
+        var engine: EffectsEngine?
+        let host: FakeHost
+        let fake: FakeEngine
+        (engine, host, fake) = previewing()
+        let slot = try #require(try await object.attach(through: engine))
+        weak var controller = engine?.background
+        engine = nil
+        try #require(controller != nil, "the controller went with the effects engine, the slot still drawing")
+        host.post(entering)
+        await controller?.settled()
+        let refused = await #expect(throws: CraftError.self) { try await slot.presentShown(params: "{}") }
+        #expect(refused?.gpuRefusal == .noDevice)
+        #expect(await fake.asked.all.map(\.method) == ["attachSlot", "suspendGpu"])
+        withExtendedLifetime(slot) {}
+    }
+
+    /// A slot keeps its engine's policy alive and no longer: once the app lets go of the slot and the effects engine,
+    /// the controller and the engine handle are freed, so a slot and the controller hold no cycle.
+    @Test func aSlotAndItsEngineLetGoFreeTheControllerAndTheEngineHandle() async throws {
+        weak var controller: BackgroundController?
+        weak var handle: FakeEngine?
+        do {
+            let (engine, _, fake) = previewing()
+            let slot = try await engine.attachPreviewSlot(CAMetalLayer())
+            (controller, handle) = (engine.background, fake)
+            withExtendedLifetime((engine, slot)) {}
+        }
+        #expect(await eventually { controller == nil && handle == nil }, "a slot let go keeps its controller or engine")
     }
 
     /// A preview made the moment the app is heard to leave waits for the GPU's suspension, which took its place in

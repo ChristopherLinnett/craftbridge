@@ -34,7 +34,8 @@ extension Engine {
     /// ``attachMetalLayer(_:turn:)`` passes and holds it, and refused as that call refuses it, the default slot's
     /// own layer included, and a refused attach makes no slot. Neither it nor the slot's presents take a turn of a
     /// ``PreviewTarget``, which a ``BackgroundController``'s hand-overs of the GPU take: where one hands the GPU over,
-    /// a layer is attached through the target's ``PreviewTarget/attachSlot(_:turn:)-(CAMetalLayer,_)``.
+    /// a layer is attached through the target's ``PreviewTarget/attachSlot(_:turn:)-(CAMetalLayer,_)``. The slot has
+    /// no background policy of its own.
     ///
     /// - Throws: what ``attachMetalLayer(_:turn:)`` throws.
     @MainActor

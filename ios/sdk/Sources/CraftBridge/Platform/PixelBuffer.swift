@@ -42,7 +42,8 @@ extension Engine {
     /// ``attachPixelBuffer(_:turn:)`` passes and holds it, and refused as that call refuses it, the default slot's
     /// own buffer included, and a refused attach makes no slot. Like ``attachMetalLayerSlot(_:turn:)``'s, neither it
     /// nor the slot's presents take a turn of a ``PreviewTarget``: where a ``BackgroundController`` hands the GPU
-    /// over, a buffer is attached through the target's ``PreviewTarget/attachSlot(_:turn:)-(CVPixelBuffer,_)``.
+    /// over, a buffer is attached through the target's ``PreviewTarget/attachSlot(_:turn:)-(CVPixelBuffer,_)``. The
+    /// slot has no background policy of its own.
     ///
     /// - Throws: what ``attachPixelBuffer(_:turn:)`` throws.
     @MainActor

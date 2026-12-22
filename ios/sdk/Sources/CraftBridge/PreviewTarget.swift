@@ -149,13 +149,13 @@ public final class PreviewTarget {
     /// Attaches `layer` into a ``PreviewSlot`` of its own beside the target's slot, as
     /// ``Engine/attachMetalLayerSlot(_:turn:)`` does, as a step of the target's turn, and answers a slot whose
     /// presents are steps of it too: one asked once the ``BackgroundController`` has heard the app return waits for
-    /// the GPU it asks back, as ``PreviewSlot`` says. The target remembers nothing of the slot. Its call of the
-    /// engine takes `turn`, as ``PreviewTurn`` says, and so does its wait for the target's turn.
+    /// the GPU it asks back, as ``PreviewSlot`` says. The slot keeps no controller alive, so it has no background
+    /// policy of its own. The target remembers nothing of the slot. Its call of the engine takes `turn`, as
+    /// ``PreviewTurn`` says, and so does its wait for the target's turn.
     ///
     /// - Throws: what ``Engine/attachMetalLayerSlot(_:turn:)`` throws.
     public func attachSlot(_ layer: CAMetalLayer, turn: PreviewTurn = .inOrder) async throws -> PreviewSlot {
-        let handle = try await inTurn(turn) { try await self.attachSlotToEngine(.layer(layer), turn) }
-        return PreviewSlot(engine: engine, handle: handle, target: self)
+        try await attachSlot(.layer(layer), turn: turn, policy: nil)
     }
 
     /// Attaches `buffer` into a ``PreviewSlot`` of its own, as ``attachSlot(_:turn:)-(CAMetalLayer,_)`` attaches a
@@ -163,8 +163,20 @@ public final class PreviewTarget {
     ///
     /// - Throws: what ``Engine/attachPixelBufferSlot(_:turn:)`` throws.
     public func attachSlot(_ buffer: CVPixelBuffer, turn: PreviewTurn = .inOrder) async throws -> PreviewSlot {
-        let handle = try await inTurn(turn) { try await self.attachSlotToEngine(.buffer(buffer), turn) }
-        return PreviewSlot(engine: engine, handle: handle, target: self)
+        try await attachSlot(.buffer(buffer), turn: turn, policy: nil)
+    }
+
+    /// Attaches `attachment` into a ``PreviewSlot`` of its own as a step of the target's turn, as
+    /// ``attachSlot(_:turn:)-(CAMetalLayer,_)`` says, and answers a slot that keeps `policy` alive, the controller
+    /// that hands this target's GPU over, if any: the one slot attach of the target, which its public attaches and the
+    /// effects engine's make.
+    ///
+    /// - Throws: what ``Engine/attachMetalLayerSlot(_:turn:)`` throws.
+    package func attachSlot(
+        _ attachment: Attachment, turn: PreviewTurn, policy: BackgroundController?
+    ) async throws -> PreviewSlot {
+        let handle = try await inTurn(turn) { try await self.attachSlotToEngine(attachment, turn) }
+        return PreviewSlot(engine: engine, handle: handle, target: self, policy: policy)
     }
 
     /// Draws the frame of the engine's `present` request `params` into `slot`, through this target's engine, as a
