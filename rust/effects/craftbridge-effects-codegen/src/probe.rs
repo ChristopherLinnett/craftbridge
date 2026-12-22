@@ -5,11 +5,12 @@
 //! reads a key its params text says nothing of the type of, is decided inside the command's own code, so
 //! the probe asks the command, as [`crate::refused`] asks the confinement.
 //!
-//! - **The session.** Two compositions made through the engine's own commands, each with a solid layer
-//!   whose opacity is keyed, that layer and its keys selected, and the playhead inside the layer. They
-//!   differ in name, size and keys, so what a command reads or makes in one differs from what it reads
-//!   or makes in the other. The *target* is made first and the *other* last, so the other is active,
-//!   and the setup's last step sets the other's rotation under the key [`MERGE_KEY`].
+//! - **The session.** Two compositions made through the engine's own commands, each with two layers whose
+//!   opacity is keyed: a solid at the top, and under it a text layer holding the first two effects the
+//!   engine lists. The solid and its keys are selected, and the playhead stands inside both layers. The
+//!   compositions differ in name, size and keys, so what a command reads or makes in one differs from what
+//!   it reads or makes in the other. The *target* is made first and the *other* last, so the other is
+//!   active, and the setup's last step sets the other's rotation under the key [`MERGE_KEY`].
 //! - **The sends.** Each command is sent from that snapshot, each time on a session of its own: the
 //!   *named* send, where `comp` names the target while the other is active; the *active* send, where
 //!   the target is active and no `comp` is given; and the *control*, where the other is active and no
@@ -29,16 +30,17 @@
 //!   does what the control did and making it active does something else; and in neither when all three
 //!   sends read alike. Any other outcome is undecided, with the reason, and so is a command every send
 //!   of which fails, which needs something the session lacks, and one that changed and answered
-//!   nothing.
+//!   nothing, once the arguments below are spent.
 //! - **`merge`** ([`Fold`]): after the active send, one undo takes back that send's own step. Sent again
-//!   with `merge` naming the key the setup's last step was made under, a command that folds its steps
-//!   by the key folds its step into that one, and the same undo takes back the setup's step too.
+//!   with `merge` naming the key the setup's last step was made under, and with the arguments the
+//!   command's verdict was read with, a command that folds its steps by the key folds its step into that
+//!   one, and the same undo takes back the setup's step too.
 //! - **The keys** ([`Taken`]): each key whose piece of the `params` text names no forms
-//!   ([`crate::types::names_no_forms`]) is sent, on the snapshot with the other composition active, as a
-//!   name no item has and as every form of a reference the facade model lists
-//!   ([`crate::facade::REFERENCE_FORMS`]), each written as that model says a layer reads it, naming the
-//!   other's layer, then as a composition reads it, naming the target; first as a list of one reference,
-//!   then as one. The command reads the key as a reference to a layer, or to a composition, when every
+//!   ([`crate::types::names_no_forms`]) is sent, with the first sends' arguments for the command's other
+//!   keys, on the snapshot with the other composition active, as a name no item has and as every form of a
+//!   reference the facade model lists ([`crate::facade::REFERENCE_FORMS`]), each written as that model
+//!   says a layer reads it, naming the other's layer, then as a composition reads it, naming the target;
+//!   first as a list of one reference, then as one. The command reads the key as a reference to a layer, or to a composition, when every
 //!   form naming that item reads alike and the name no item has reads otherwise: a key the command reads
 //!   some other way (an id alone, a name alone, a number) reads one form otherwise than another, and a key
 //!   it does not read reads every form as it reads nothing. Every other key is read otherwise, with the
@@ -66,13 +68,23 @@
 //!   for a task it does not wait for, and `Session::poll_jobs`) — and no send of the probe leaves one
 //!   running: Scene Edit Detection fails at the snapshot's solid layer before spawning
 //!   (`crates/engine/src/cmd/scene_detect.rs`, `run`'s refusal of a layer with no source item),
-//!   `file.import` and `file.relinkFootage` fail on keys the probe never gives before a task of either
-//!   starts, and `file.exportTimeline`'s task waits within its own send unless given a `background` key
-//!   [`arguments`] leaves out. So the readings, and every verdict read from them, follow from the engine's
-//!   answers alone.
-//! - **The arguments.** A command is given only what [`arguments`] names for the keys it lists, so one
-//!   that needs more fails in every send and is undecided, with the engine's own words for what it
-//!   lacks.
+//!   `file.import` and `file.relinkFootage` fail before a task of either starts, given no path or one the
+//!   confinement refuses, and `file.exportTimeline`'s task waits within its own send unless given a
+//!   `background` key [`arguments`] leaves out. So the readings, and every verdict read from them, follow
+//!   from the engine's answers alone.
+//! - **The arguments** ([`arguments`], [`Given`]). A command's first sends give it the least its keys can
+//!   name: the snapshot's first layer, the keyed property, a small `delta` and the first word of a required
+//!   `enum`. A command those sends leave undecided for want of more, every send failing or none changing or
+//!   answering anything, is sent again with an argument for every key its params text says it requires, of
+//!   the type the text gives the key, and for each key that names what the session holds, the layer, the
+//!   property, the effect, a value and a text, whether it requires it or not. A key the text leaves untyped
+//!   is given a number, then, if the command still wants more, a text ([`Untyped`]), naming the first
+//!   layer and then the second, until a reading wants nothing more. Its verdict and folding are read from
+//!   the last sends made: one that wants more to the end is undecided with what it read given a text on
+//!   the second layer, and the engine words a value of a kind it does not read, a text where it reads a
+//!   number, as a key that is missing. A command whose first sends tell anything is never sent again, and
+//!   every command's keys are read with the first sends' arguments, so what more arguments read never takes
+//!   the place of what fewer read.
 //! - **The bound.** Every send goes through the confined backend, as an app's call does, confined to no
 //!   folder: a command the confinement refuses outright is never sent, and one given a path, or writing
 //!   where the confinement looks it up, fails in every send. The confinement checks the writes
@@ -88,6 +100,8 @@
 //!   folder is the one place outside its roots a run of the probe was measured to write to.
 
 use crate::facade::{ItemKind, REFERENCE_FORMS, Reads, ReferenceForm, Written};
+use crate::model::Key;
+use crate::types::KeyType;
 use effectcraft_automation::Backend;
 use effectcraft_engine::offload::{Inbox, Offload, WorkerRequest};
 use effectcraft_engine::project::{ItemId, Project};
@@ -463,11 +477,8 @@ fn classify(idle: &Reading, sends: &Sends) -> Verdict {
     if !repeated {
         return Verdict::Undecided(UNREPEATED.to_string());
     }
-    if let (Err(error), Err(_), Err(_)) = (&control.answer, &named.answer, &active.answer) {
-        return Verdict::Undecided(format!("every send failed, so it needs what the probe session lacks: {error}"));
-    }
-    if [control, named, active].iter().all(|reading| *reading == idle) {
-        return Verdict::Undecided("no send of it changed or answered anything".to_string());
+    if let Some(why) = wanting(idle, sends) {
+        return Verdict::Undecided(why);
     }
     if let Some(verdict) = place(|left, right| left == right, control, named, active) {
         return verdict;
@@ -481,6 +492,20 @@ fn classify(idle: &Reading, sends: &Sends) -> Verdict {
             word(place(|left, right| left.state == right.state, control, named, active))
         ),
     })
+}
+
+/// Why readings that repeat show nothing for want of what the command was given, compared with `idle`, the
+/// reading of a send of nothing: every send failed, or none changed or answered anything. `None` where
+/// they show something, or do not repeat, which more arguments cannot mend.
+fn wanting(idle: &Reading, sends: &Sends) -> Option<String> {
+    let Sends { control, named, active, repeated, .. } = sends;
+    if !repeated {
+        return None;
+    }
+    if let (Err(error), Err(_), Err(_)) = (&control.answer, &named.answer, &active.answer) {
+        return Some(format!("every send failed, so it needs what the probe session lacks: {error}"));
+    }
+    [control, named, active].iter().all(|reading| *reading == idle).then(|| "no send of it changed or answered anything".to_string())
 }
 
 /// Where the three readings put a command, compared by `same` (module docs): `None` where they fit no
@@ -584,27 +609,40 @@ struct Snapshot {
     /// The composition a key's sends name as a composition: the target, which is not active as they are
     /// made, so a command that reads the key some other way acts in the active one instead.
     comp: Named,
+    /// The id of the last effect each composition's text layer holds, which the widened sends name it by.
+    effect: String,
+    /// How many layers each composition holds, which the widened sends name in turn by place.
+    layers: u64,
 }
 
 impl Snapshot {
     fn make() -> Result<Self, String> {
         let mut backend = confined(Session::default())?;
-        let (target, _) = composition(&mut backend, TARGET, [32, 18], &[(0.0, 25), (1.0, 40)])?;
-        let (other, layer) = composition(&mut backend, OTHER, [48, 27], &[(0.0, 75), (0.25, 60), (1.0, 90)])?;
+        let effects = first_effects(&mut backend)?;
+        let (target, _) = composition(&mut backend, TARGET, [32, 18], &[(0.0, 25), (1.0, 40)], &effects)?;
+        let (other, layer) = composition(&mut backend, OTHER, [48, 27], &[(0.0, 75), (0.25, 60), (1.0, 90)], &effects)?;
         let rotated = [("layer", "#1".into()), ("path", "transform/rotation".into()), ("value", 15.into()), (MERGE, MERGE_KEY.into())];
         step(&mut backend, "prop.set", params(rotated))?;
         let session = backend.session().ok_or(NO_SESSION)?;
         let before = serialized(&session.project)?;
+        let held = session.project.comp(target).map_or(0, |comp| comp.layers.len());
+        // Applying the text layer's effects also records the last of them as the effect Apply Last Effect
+        // applies again. The snapshot holds the effects alone, the last effect left unrecorded, so the first
+        // sends of `effect.applyLast` read as they do on a session that holds no effect, and the type its
+        // `layers` key is read with stays the one an app already calls it with.
+        let state = EditorState { last_effect: None, ..session.state.clone() };
         Ok(Snapshot {
             project: session.project.clone(),
             saved: session.saved_project.clone(),
             history: session.history.clone(),
-            state: session.state.clone(),
+            state,
             target,
             other,
             before,
-            layer: Named { id: layer, place: Some(1), name: layer_name(OTHER) },
+            layer: Named { id: layer, place: Some(ONE), name: layer_name(OTHER) },
             comp: Named { id: target.0, place: None, name: TARGET.to_string() },
+            effect: effects.last().cloned().ok_or("the probe's session holds no effect")?,
+            layers: u64::try_from(held).map_err(|error| format!("the probe's session holds {held} layers: {error}"))?,
         })
     }
 
@@ -634,14 +672,14 @@ impl Snapshot {
         Ok((backend, reading))
     }
 
-    /// The three sends of `spec` (module docs), [`ROUNDS`] times over: the first round's readings and its
-    /// active send's backend, and whether every round after it read the same, which the first that does
-    /// not ends.
-    fn sends(&self, door: Door, spec: &CommandSpec) -> Result<Sends, String> {
-        let ([control, named, active], backend) = self.round(door, spec)?;
+    /// The three sends of `spec` with the arguments `given` names (module docs), [`ROUNDS`] times over: the
+    /// first round's readings and its active send's backend, and whether every round after it read the
+    /// same, which the first that does not ends.
+    fn sends(&self, door: Door, spec: &CommandSpec, given: Given) -> Result<Sends, String> {
+        let ([control, named, active], backend) = self.round(door, spec, given)?;
         let mut repeated = true;
         for _ in 1..ROUNDS {
-            let (again, _) = self.round(door, spec)?;
+            let (again, _) = self.round(door, spec, given)?;
             repeated = again.iter().eq([&control, &named, &active]);
             if !repeated {
                 break;
@@ -650,10 +688,10 @@ impl Snapshot {
         Ok(Sends { control, named, active, repeated, backend })
     }
 
-    /// One round of the three sends of `spec`, read in the order control, named, active, and the active
-    /// send's backend.
-    fn round(&self, door: Door, spec: &CommandSpec) -> Result<([Reading; 3], Backend), String> {
-        let args = arguments(spec);
+    /// One round of the three sends of `spec` with the arguments `given` names, read in the order control,
+    /// named, active, and the active send's backend.
+    fn round(&self, door: Door, spec: &CommandSpec, given: Given) -> Result<([Reading; 3], Backend), String> {
+        let args = arguments(spec, given);
         let mut named_args = args.clone();
         named_args.insert(COMP.to_string(), Value::from(self.target.0));
         let (_, control) = self.send(door, spec, self.other, Value::Object(args.clone()))?;
@@ -662,16 +700,40 @@ impl Snapshot {
         Ok(([control, named, active], backend))
     }
 
+    /// The sends of `spec` the probe reads its verdict and folding by (module docs, The arguments), given its
+    /// `first` sends, and the arguments they were made with: the first sends, or, where those leave it
+    /// undecided for want of more, the widened sends naming each layer of the session in turn, each with
+    /// each [`Untyped`] value, until a reading wants nothing more or the tries run out.
+    fn widened(&self, door: Door, spec: &CommandSpec, idle: &Reading, first: Sends) -> Result<(Sends, Given<'_>), String> {
+        let every = (1..=self.layers).flat_map(|place| Untyped::EACH.map(|untyped| Given::Every { place, effect: &self.effect, untyped }));
+        let mut read = (first, Given::Least);
+        for given in every {
+            if wanting(idle, &read.0).is_none() {
+                break;
+            }
+            read = (self.sends(door, spec, given)?, given);
+        }
+        Ok(read)
+    }
+
     /// What the probe reads of `spec`, given the reading of a send of nothing.
     fn finding(&self, door: Door, spec: &CommandSpec, idle: &Reading) -> Result<Finding, String> {
-        let sends = self.sends(door, spec)?;
+        let first = self.sends(door, spec, Given::Least)?;
+        // The keys are read with the first sends' arguments however many more the verdict takes, so how many
+        // arguments a verdict took never changes the type a key is read with, which an app's call is typed by.
+        let keys_repeat = first.repeated;
+        let (sends, given) = self.widened(door, spec, idle, first)?;
         let verdict = classify(idle, &sends);
         // Readings that do not repeat show nothing of `merge` or of a key either: a fold or a reference read
         // from them could list a command that only seemed to fold, or a key that only seemed to be read.
         let Sends { active, backend, repeated, .. } = sends;
-        let (fold, keys) = match repeated {
-            true => (self.fold(door, spec, &active, backend)?, self.keys(door, spec)?),
-            false => (Fold::Undecided(UNREPEATED.to_string()), unread_keys(spec, UNREPEATED)),
+        let fold = match repeated {
+            true => self.fold(door, spec, given, &active, backend)?,
+            false => Fold::Undecided(UNREPEATED.to_string()),
+        };
+        let keys = match keys_repeat {
+            true => self.keys(door, spec)?,
+            false => unread_keys(spec, UNREPEATED),
         };
         Ok(Finding { id: spec.id.to_string(), verdict, fold, keys })
     }
@@ -715,16 +777,16 @@ impl Snapshot {
         Ok((Taken::Otherwise(otherwise(&one, failure)), sends.readings))
     }
 
-    /// Whether `spec`'s step folds under the setup's key (module docs), given its active send's reading
-    /// and backend.
-    fn fold(&self, door: Door, spec: &CommandSpec, active: &Reading, mut backend: Backend) -> Result<Fold, String> {
+    /// Whether `spec`'s step folds under the setup's key (module docs), given the arguments its verdict was
+    /// read with and its active send's reading and backend.
+    fn fold(&self, door: Door, spec: &CommandSpec, given: Given, active: &Reading, mut backend: Backend) -> Result<Fold, String> {
         if let Err(error) = &active.answer {
             return Ok(Fold::Undecided(format!("its send failed: {error}")));
         }
         if active.project == self.before {
             return Ok(Fold::Undecided("its send changed nothing in the project, so it made no step to fold".to_string()));
         }
-        let mut args = arguments(spec);
+        let mut args = arguments(spec, given);
         args.insert(MERGE.to_string(), Value::from(MERGE_KEY));
         let (mut merged, reading) = self.send(door, spec, self.target, Value::Object(args))?;
         if !reading.same_document(active) {
@@ -773,7 +835,7 @@ impl KeySends<'_> {
     /// a command that takes both reads one before the other (`layers` before `layer`), whose argument would
     /// stand in for the key sent.
     fn send(&mut self, value: Value) -> Result<Reading, String> {
-        let mut args = arguments(self.spec);
+        let mut args = arguments(self.spec, Given::Least);
         if [LAYER, LAYERS].contains(&self.key) {
             args.retain(|name, _| name == self.key || ![LAYER, LAYERS].contains(&name.as_str()));
         }
@@ -869,10 +931,24 @@ fn step(backend: &mut Backend, id: &str, params: Value) -> Result<Value, String>
 /// composition's playhead for the one `comp` names acts alike in either.
 const PLAYHEAD: f64 = 0.5;
 
-/// Make a composition of `size` with a solid layer named as [`layer_name`] names it, whose opacity has a key
-/// at each of `keys` (time, value), select that layer and those keys, and stand its playhead at
-/// [`PLAYHEAD`]; it is active once made. Its id, and its layer's.
-fn composition(backend: &mut Backend, name: &str, size: [u32; 2], keys: &[(f64, u32)]) -> Result<(ItemId, u64), String> {
+/// How many effects each composition's text layer holds: two, so the last can be moved before the first.
+const EFFECTS: usize = 2;
+
+/// The ids of the first [`EFFECTS`] effects `effect.list` answers, in its order.
+fn first_effects(backend: &mut Backend) -> Result<Vec<String>, String> {
+    let listed = step(backend, "effect.list", params([]))?;
+    let ids: Vec<String> = listed.as_array().into_iter().flatten().filter_map(|effect| effect.get("id")?.as_str().map(str::to_string)).take(EFFECTS).collect();
+    match ids.len() == EFFECTS {
+        true => Ok(ids),
+        false => Err(format!("`effect.list` answered {} effects with an id, and the probe's session holds {EFFECTS}", ids.len())),
+    }
+}
+
+/// Make a composition of `size` with two layers, each with a key of its opacity at each of `keys` (time,
+/// value): a text layer holding `effects`, and above it a solid named as [`layer_name`] names it. Select the
+/// solid and its keys, and stand the playhead at [`PLAYHEAD`]; the composition is active once made. Its id,
+/// and the solid's.
+fn composition(backend: &mut Backend, name: &str, size: [u32; 2], keys: &[(f64, u32)], effects: &[String]) -> Result<(ItemId, u64), String> {
     let [width, height] = size;
     let made = step(
         backend,
@@ -880,13 +956,23 @@ fn composition(backend: &mut Backend, name: &str, size: [u32; 2], keys: &[(f64, 
         params([("name", name.into()), ("width", width.into()), ("height", height.into()), ("frameRate", 10.into()), ("duration", 1.into())]),
     )?;
     let id = made.get("comp").and_then(Value::as_u64).map(ItemId).ok_or_else(|| format!("`comp.new` answered {made}, with no `comp`"))?;
+    let key = |time: f64| [("layer", "#1".into()), ("path", OPACITY.into()), ("time", time.into())];
+    let keyed = |backend: &mut Backend| {
+        keys.iter().try_for_each(|(time, value)| {
+            let [layer, path, time] = key(*time);
+            step(backend, "prop.addKey", params([layer, path, time, ("value", (*value).into())])).map(drop)
+        })
+    };
+    // The text layer is made first and is `#1` until the solid is made above it, the selected layer, so
+    // `#1` names the solid in every send, as it names a composition's one layer, and `#2` the text layer.
+    step(backend, "layer.newText", params([]))?;
+    keyed(backend)?;
+    for effect in effects {
+        step(backend, "effect.apply", params([("layers", vec!["#1"].into()), ("effect", effect.as_str().into())]))?;
+    }
     let solid = step(backend, "layer.newSolid", params([("name", layer_name(name).into())]))?;
     let layer = solid.get("layer").and_then(Value::as_u64).ok_or_else(|| format!("`layer.newSolid` answered {solid}, with no `layer`"))?;
-    let key = |time: f64| [("layer", "#1".into()), ("path", OPACITY.into()), ("time", time.into())];
-    for (time, value) in keys {
-        let [layer, path, time] = key(*time);
-        step(backend, "prop.addKey", params([layer, path, time, ("value", (*value).into())]))?;
-    }
+    keyed(backend)?;
     step(backend, "layer.select", params([("layers", vec!["#1"].into())]))?;
     let selected: Vec<Value> = keys.iter().map(|(time, _)| params(key(*time))).collect();
     step(backend, "keys.select", params([("keys", selected.into())]))?;
@@ -923,34 +1009,119 @@ fn undone(backend: &mut Backend) -> Result<Value, String> {
 const LAYER: &str = "layer";
 /// The key the probe's own arguments name a list of layers under ([`arguments`]).
 const LAYERS: &str = "layers";
+/// The key the probe's own arguments name the keyed property under ([`arguments`]).
+const PATH: &str = "path";
+/// The key a command shifts by, which the probe's own arguments give a small step ([`arguments`]).
+const DELTA: &str = "delta";
+/// The key the probe's widened arguments name the session's effect under ([`arguments`]).
+const EFFECT: &str = "effect";
+/// The key the probe's widened arguments give a property's value under ([`arguments`]).
+const VALUE: &str = "value";
+/// The key the probe's widened arguments give a text under ([`arguments`]).
+const TEXT: &str = "text";
 
-/// The probe's own arguments for the keys `spec`'s `params` text names, as the surface types them, never
-/// for the keys the surface adds from what the probe reads, which are what the sends read: the first
-/// layer, by its place, which names a layer in either composition where an id names one in one only; the
-/// opacity, which every layer has and whose keys the session holds; a small `delta`, without
-/// which a command that shifts by it changes nothing; and the first word of a required `enum`. `comp`
-/// and `merge` are the sends' own.
-fn arguments(spec: &CommandSpec) -> Map<String, Value> {
+/// The number the widened arguments give a key whose piece types it a number or a reference, and first a
+/// key it leaves untyped and a value ([`Untyped`]): one counts a first place and a first index, a time of a
+/// key both compositions hold (the keys of [`Snapshot::make`] at one second), and an opacity no layer of
+/// the session holds.
+const ONE: u64 = 1;
+
+/// What the probe gives a command's keys (module docs, The arguments).
+#[derive(Clone, Copy, Debug)]
+enum Given<'a> {
+    /// The first sends': the least the keys can name.
+    Least,
+    /// The widened sends': every key the command requires, and each key that names what the session holds,
+    /// the layer at `place` and the session's `effect` among them, a key its piece leaves untyped given as
+    /// `untyped` says.
+    Every { place: u64, effect: &'a str, untyped: Untyped },
+}
+
+/// What the widened sends give a key whose piece leaves it untyped, and `value`: a number, then a text, the
+/// two kinds of value such a key most often takes, since the engine reads a value of another kind as no
+/// value at all.
+#[derive(Clone, Copy, Debug)]
+enum Untyped {
+    Number,
+    Text,
+}
+
+impl Untyped {
+    /// Each, in the order the widened sends give them.
+    const EACH: [Untyped; 2] = [Untyped::Number, Untyped::Text];
+
+    /// The value: [`ONE`], or [`NOWHERE`], a text no item of the session is named.
+    fn value(self) -> Value {
+        match self {
+            Untyped::Number => Value::from(ONE),
+            Untyped::Text => Value::from(NOWHERE),
+        }
+    }
+}
+
+/// The probe's own arguments for the keys `spec`'s `params` text names, as `given` says, never for the keys
+/// the surface adds from what the probe reads, which are what the sends read: `comp` and `merge` are the
+/// sends' own.
+///
+/// Every send names a layer by its place, which names a layer in either composition where an id names one
+/// in one only; the keyed property as opacity, which every layer has and whose keys the session holds; and a
+/// small `delta`, without which a command that shifts by it changes nothing. The first sends name the first
+/// layer and give a required key only the first word of its `enum`. The widened sends give every required
+/// key a value of the type its piece gives ([`of_type`]), or as [`Untyped`] says where it gives none, and
+/// the keys that name what the session holds whether a command requires them or not, since one that edits a
+/// key or a text by optional keys alone does nothing without them: the effect, a value and a text
+/// ([`NOWHERE`], which no text of the session is).
+fn arguments(spec: &CommandSpec, given: Given) -> Map<String, Value> {
+    let (place, widened) = match given {
+        Given::Least => (ONE, None),
+        Given::Every { place, effect, untyped } => (place, Some((effect, untyped))),
+    };
+    let layer = || Value::from(format!("#{place}"));
     crate::surface::named_keys(spec)
         .into_iter()
         .filter_map(|key| {
-            let value = match (key.name.as_str(), &key.values) {
-                (LAYER, _) => "#1".into(),
-                (LAYERS, _) => vec!["#1"].into(),
-                ("path", _) => OPACITY.into(),
-                ("delta", _) => 0.1.into(),
-                (_, Some(words)) if key.required => Value::from(words.first()?.as_str()),
-                _ => return None,
+            let value = match (key.name.as_str(), widened) {
+                (COMP | MERGE, _) => return None,
+                (LAYER, _) => layer(),
+                (LAYERS, _) => Value::Array(vec![layer()]),
+                (PATH, _) => OPACITY.into(),
+                (DELTA, _) => 0.1.into(),
+                (EFFECT, Some((effect, _))) => effect.into(),
+                (VALUE, Some((_, untyped))) => untyped.value(),
+                (TEXT, Some(_)) => NOWHERE.into(),
+                // The first sends give a required key only where its piece lists the words to pick from.
+                (_, None) if key.values.is_none() => return None,
+                _ if !key.required => return None,
+                _ => of_type(&key).or(widened.map(|(_, untyped)| untyped.value()))?,
             };
             Some((key.name, value))
         })
         .collect()
 }
 
+/// A value of the type `key`'s piece gives it ([`crate::types`]), `None` where the piece leaves it untyped:
+/// an `enum`'s first word, a switch turned on, a string naming nothing ([`NOWHERE`]), and [`ONE`] for a
+/// number and a reference, alone or as each item of a list, a point or a colour.
+fn of_type(key: &Key) -> Option<Value> {
+    let one = || Value::from(ONE);
+    let ones = |count: usize| Value::Array(std::iter::repeat_with(one).take(count).collect());
+    Some(match KeyType::named(&key.key_type, key.values.as_deref()).ok()? {
+        KeyType::Enum(words) => Value::from(words.first()?.as_str()),
+        KeyType::Bool => Value::Bool(true),
+        KeyType::Str => Value::from(NOWHERE),
+        KeyType::RefList => ones(1),
+        KeyType::Vec2 => ones(2),
+        KeyType::Vec3 | KeyType::Color => ones(3),
+        KeyType::Number | KeyType::Ref => one(),
+        KeyType::Json => return None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use effectcraft_engine::EngineError;
+    use effectcraft_engine::project::{Layer, LayerSource};
     use serde_json::json;
 
     /// The test registry's door: its commands are not the engine's, so each runs as its spec says.
@@ -994,13 +1165,15 @@ mod tests {
     /// Set the first layer's rotation, handing on from `given` the keys `kept` names: with `comp`, in the
     /// composition it names, else in the active one; with `merge`, under that key.
     fn rotate(session: &mut Session, given: &Value, kept: &[&str]) -> effectcraft_engine::Result<Value> {
-        let mut params = json!({"layer": "#1", "path": "transform/rotation", "value": 30});
-        for key in kept {
-            if let (Some(value), Some(params)) = (given.get(key), params.as_object_mut()) {
-                params.insert(key.to_string(), value.clone());
-            }
-        }
-        session.execute("prop.set", params)
+        let mut params = handed(given, kept);
+        params.extend([("layer".to_string(), json!("#1")), ("path".to_string(), json!("transform/rotation")), ("value".to_string(), json!(30))]);
+        session.execute("prop.set", Value::Object(params))
+    }
+
+    /// The keys `kept` names that `given` gives, to hand on to a command of the engine, which reads a key
+    /// given as `null` otherwise than one left out.
+    fn handed(given: &Value, kept: &[&str]) -> Map<String, Value> {
+        kept.iter().filter_map(|key| Some((key.to_string(), given.get(key)?.clone()))).collect()
     }
 
     /// Set the rotation of the layer selected in the composition `comp` names, or the active one: the
@@ -1086,8 +1259,9 @@ mod tests {
 
     /// One command of each kind the rule must tell apart; one of each kind it leaves undecided, for its
     /// reason; one with the id of a command the confinement refuses outright, which must never be sent;
-    /// and one for each way a command reads a key its text names with no forms.
-    fn registry() -> [CommandSpec; 24] {
+    /// one for each way a command reads a key its text names with no forms; and one for each way the
+    /// arguments are widened, or not.
+    fn registry() -> [CommandSpec; 28] {
         [
             command("probe.named", |session, params| rotate(session, params, &["comp", "merge"])),
             command("probe.active", |session, params| rotate(session, params, &[])),
@@ -1138,6 +1312,26 @@ mod tests {
                 Some(name) if name == layer_name(OTHER) => Ok(Value::from(KEY_DRIFTED.replace(KEY_DRIFTED.get() + 1))),
                 _ => layer_tree(session, Value::Null, given(params, "layer")),
             }),
+            // Fails without the `value` it requires, which only the widened sends give.
+            keyed("probe.valued", "{layer?, value}", |session, params| match params.get("value") {
+                Some(_) => rotate(session, params, &["comp", "merge"]),
+                None => Err(EngineError::Other("missing `value`".to_string())),
+            }),
+            // Edits the text of the layers it is given through the engine's own `layer.setText`, which changes
+            // nothing on a layer that holds no text: of the session's layers, only the second does.
+            keyed("probe.texted", "{layers?, text?}", |session, params| {
+                session.execute("layer.setText", Value::Object(handed(params, &["comp", "layers", "text"])))
+            }),
+            // Acts in the composition `comp` names, but in the active one when given a `value`.
+            keyed("probe.optional", "{layer?, value?}", |session, params| match params.get("value") {
+                Some(_) => rotate(session, params, &[]),
+                None => rotate(session, params, &["comp"]),
+            }),
+            // Requires a `name` its text leaves untyped, and reads it as a text alone.
+            keyed("probe.titled", "{layer?, name}", |session, params| match params.get("name").and_then(Value::as_str) {
+                Some(_) => rotate(session, params, &["comp"]),
+                None => Err(EngineError::Other("missing `name`".to_string())),
+            }),
         ]
     }
 
@@ -1154,7 +1348,7 @@ mod tests {
     /// The three readings of the test registry's command `id`.
     fn sends_of(id: &str) -> Sends {
         let spec = registry().into_iter().find(|spec| spec.id == id).unwrap();
-        Snapshot::make().unwrap().sends(test_door, &spec).unwrap()
+        Snapshot::make().unwrap().sends(test_door, &spec, Given::Least).unwrap()
     }
 
     #[test]
@@ -1280,7 +1474,7 @@ mod tests {
     fn the_named_send_of_a_command_that_acts_in_the_active_composition_leaves_the_named_one_unchanged() {
         let snapshot = Snapshot::make().unwrap();
         let spec = registry().into_iter().find(|spec| spec.id == "probe.active").unwrap();
-        let sends = snapshot.sends(test_door, &spec).unwrap();
+        let sends = snapshot.sends(test_door, &spec, Given::Least).unwrap();
         let item = |project: &Value, id: ItemId| project.pointer(&format!("/items/{}", id.0)).cloned().unwrap();
         assert_eq!(item(&sends.named.project, snapshot.target), item(&snapshot.before, snapshot.target), "the named composition changed");
         assert_ne!(item(&sends.named.project, snapshot.other), item(&snapshot.before, snapshot.other), "the active composition did not change");
@@ -1597,7 +1791,7 @@ mod tests {
         let idle = snapshot.idle().unwrap();
         for id in ["track.warpStabilizer", "track.camera"] {
             let spec = command_specs().iter().find(|spec| spec.id == id).unwrap();
-            let (mut backend, reading) = snapshot.send(engine_door, spec, snapshot.other, Value::Object(arguments(spec))).unwrap();
+            let (mut backend, reading) = snapshot.send(engine_door, spec, snapshot.other, Value::Object(arguments(spec, Given::Least))).unwrap();
             assert!(reading.answer.as_ref().is_ok_and(|answer| answer["running"] == true), "{id} started no analysis: {:?}", reading.answer);
             let session = backend.session().unwrap();
             assert!(session.warp_job.is_none() && session.camera_job.is_none(), "{id} runs its analysis on a thread of the session's own");
@@ -1618,5 +1812,95 @@ mod tests {
         assert_eq!(taken("probe.keyDrifting"), only(UNREPEATED));
         assert_eq!(taken("script.run"), only(REFUSED));
         assert_eq!(taken("probe.named"), Vec::new());
+    }
+
+    /// Each composition holds two layers, each with its opacity keyed as the composition's keys say: the
+    /// solid the first sends name, at the top and holding no effect, and under it a text layer holding the
+    /// first two effects the engine lists, the last of which the widened sends name. The snapshot keeps no
+    /// record of the last of them as the effect last applied.
+    #[test]
+    fn each_composition_holds_a_keyed_solid_above_a_keyed_text_layer_holding_the_engines_first_two_effects() {
+        let snapshot = Snapshot::make().unwrap();
+        let listed = Session::default().execute("effect.list", json!({})).unwrap();
+        let first: Vec<String> = listed.as_array().unwrap().iter().take(2).map(|effect| effect["id"].as_str().unwrap().to_string()).collect();
+        assert_eq!((&snapshot.effect, snapshot.layers, &snapshot.state.last_effect), (&first[1], 2, &None));
+        let effects = |layer: &Layer| layer.effects().map(|effects| effects.groups().map(|effect| effect.match_id.clone()).collect::<Vec<_>>()).unwrap();
+        let keyed = |layer: &Layer| layer.props.prop(OPACITY).unwrap().keys.len();
+        for (comp, name, keys) in [(snapshot.target, TARGET, 2), (snapshot.other, OTHER, 3)] {
+            let layers: Vec<&Layer> = snapshot.project.comp(comp).unwrap().layers.iter().collect();
+            let [solid, text] = layers[..] else { panic!("{name} holds {} layers", layers.len()) };
+            assert_eq!((solid.name.clone(), effects(solid), keyed(solid)), (layer_name(name), Vec::new(), keys), "{name}'s first layer");
+            assert!(matches!(text.source, LayerSource::Text), "{name}'s second layer holds no text");
+            assert_eq!((effects(text), keyed(text)), (first.clone(), keys), "{name}'s second layer");
+        }
+    }
+
+    /// A command that fails without a key it requires, which the first sends leave out, is sent again with
+    /// every key it requires, and its verdict and folding are read from those sends: it acts in the
+    /// composition `comp` names, and folds its steps under `merge`.
+    #[test]
+    fn a_command_that_needs_a_key_it_requires_is_read_from_the_widened_sends() {
+        let valued = finding_of("probe.valued");
+        assert_eq!((valued.verdict, valued.fold), (Verdict::Named, Fold::Folds));
+    }
+
+    /// A command that reads a key its text leaves untyped as a text alone, which the number the widened
+    /// sends give it first is not, is sent again with a text.
+    #[test]
+    fn a_command_that_reads_an_untyped_key_as_a_text_is_read_given_a_text() {
+        assert_eq!(verdict_of("probe.titled"), Verdict::Named);
+    }
+
+    /// The widened sends give each key a command requires a value of the type its piece gives, and one of
+    /// each [`Untyped`] kind where it gives none; a key the command does not require is left out unless it
+    /// names what the session holds.
+    #[test]
+    fn the_widened_arguments_give_each_required_key_a_value_of_its_type() {
+        let spec = keyed(
+            "probe.typed",
+            "{a: bool, b: string, c: [x,y], d: [x,y,z], e: [r,g,b]|#hex, f: n, g: on|off, h: id|name, i: [id|name], j, k?, value?, text?, effect?}",
+            |_, _| Ok(Value::Null),
+        );
+        let typed = json!({"a": true, "b": NOWHERE, "c": [1, 1], "d": [1, 1, 1], "e": [1, 1, 1], "f": 1, "g": "on", "h": 1, "i": [1], "effect": "an effect", "text": NOWHERE});
+        for (untyped, value) in [(Untyped::Number, json!(1)), (Untyped::Text, json!(NOWHERE))] {
+            let mut expected = typed.as_object().unwrap().clone();
+            expected.extend([("j".to_string(), value.clone()), ("value".to_string(), value)]);
+            assert_eq!(arguments(&spec, Given::Every { place: ONE, effect: "an effect", untyped }), expected, "{untyped:?}");
+        }
+        assert_eq!(Value::Object(arguments(&spec, Given::Least)), json!({"g": "on"}), "the first sends give a required key only an enum's word");
+    }
+
+    /// A command that changes nothing on the session's first layer, which holds no text, is sent again
+    /// naming the second, which does.
+    #[test]
+    fn a_command_that_acts_only_on_the_second_layer_is_read_naming_it() {
+        assert_eq!(verdict_of("probe.texted"), Verdict::Named);
+    }
+
+    /// A command its first sends decide is never sent again, so what wider arguments read never takes the
+    /// place of what fewer read: given a `value`, the command would act in the active composition.
+    #[test]
+    fn a_command_its_first_sends_decide_is_not_sent_again() {
+        assert_eq!(verdict_of("probe.optional"), Verdict::Named);
+    }
+
+    /// The keys of a command the widened sends decide are read with the first sends' arguments, as every
+    /// command's are, so how many arguments a verdict took never changes a key's type.
+    #[test]
+    fn the_keys_of_a_command_the_widened_sends_decide_are_read_with_the_first_arguments() {
+        let why = "it fails alike whatever the key names: missing `value`";
+        assert_eq!(finding_of("probe.valued").key("layer"), Some(&Taken::Otherwise(why.to_string())));
+    }
+
+    /// The widened sends give every key a command's text requires, but `comp` and `merge`, which are the
+    /// sends' own, whichever kind of value they give a key its piece leaves untyped.
+    #[test]
+    fn the_widened_arguments_give_every_key_a_command_requires() {
+        for (spec, untyped) in command_specs().iter().flat_map(|spec| Untyped::EACH.map(|untyped| (spec, untyped))) {
+            let given = arguments(spec, Given::Every { place: ONE, effect: "an effect", untyped });
+            for key in crate::surface::named_keys(spec).into_iter().filter(|key| key.required && ![COMP, MERGE].contains(&key.name.as_str())) {
+                assert!(given.contains_key(&key.name), "the widened sends given {untyped:?} leave out `{}`, which `{}` requires", key.name, spec.id);
+            }
+        }
     }
 }

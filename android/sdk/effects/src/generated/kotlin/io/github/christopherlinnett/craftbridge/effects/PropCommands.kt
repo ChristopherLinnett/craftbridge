@@ -507,6 +507,7 @@ public class PropCommands internal constructor(
      * @param factor The key `factor`: factor? (with selected, a typed `*` or `/`: the other layers take their own value times it, in the
      *  dims components of a vector)
      * @param addend The key `addend`: addend? (the same for a typed `+`: their own value plus it)
+     * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -527,6 +528,7 @@ public class PropCommands internal constructor(
         follow: JSONValue? = null,
         factor: JSONValue? = null,
         addend: JSONValue? = null,
+        comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
@@ -546,6 +548,7 @@ public class PropCommands internal constructor(
             "follow" to follow?.jsonValue,
             "factor" to factor?.jsonValue,
             "addend" to addend?.jsonValue,
+            "comp" to comp?.jsonValue,
         )
 
     /**
@@ -1138,6 +1141,7 @@ public class PropCommands internal constructor(
          * @param factor The key `factor`: factor? (with selected, a typed `*` or `/`: the other layers take their own value times it, in
          *  the dims components of a vector)
          * @param addend The key `addend`: addend? (the same for a typed `+`: their own value plus it)
+         * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
@@ -1157,6 +1161,7 @@ public class PropCommands internal constructor(
             follow: JSONValue? = null,
             factor: JSONValue? = null,
             addend: JSONValue? = null,
+            comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
@@ -1176,6 +1181,7 @@ public class PropCommands internal constructor(
                 "follow" to follow?.jsonValue,
                 "factor" to factor?.jsonValue,
                 "addend" to addend?.jsonValue,
+                "comp" to comp?.jsonValue,
             )
 
         /**

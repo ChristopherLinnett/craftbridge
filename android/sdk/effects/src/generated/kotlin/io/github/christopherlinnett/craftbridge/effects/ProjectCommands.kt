@@ -239,6 +239,7 @@ public class ProjectCommands internal constructor(
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param comment The key `comment`: comment
+     * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
      * @throws kotlin.Throwable Whatever the engine refuses the call with.
@@ -246,12 +247,14 @@ public class ProjectCommands internal constructor(
     public suspend fun setProjectComment(
         vararg namedOnly: NamedArguments,
         comment: JSONValue,
+        merge: String? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
         this.engine.command(
             "project.setProjectComment",
             extra,
             "comment" to comment.jsonValue,
+            "merge" to merge?.jsonValue,
         )
 
     /**
@@ -544,18 +547,21 @@ public class ProjectCommands internal constructor(
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param comment The key `comment`: comment
+         * @param merge The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
          */
         public fun setProjectCommentStep(
             vararg namedOnly: NamedArguments,
             comment: JSONValue,
+            merge: String? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
             RunStep.typed(
                 "project.setProjectComment",
                 extra,
                 "comment" to comment.jsonValue,
+                "merge" to merge?.jsonValue,
             )
 
         /**
