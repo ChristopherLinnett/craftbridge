@@ -113,13 +113,15 @@ fn written_surface(written: &crate::generate::Written) -> Result<String, String>
 /// on the plug-in to read them, and holds a field of words to the most words an enum key of the engine's
 /// commands offers, which the codegen reads from the pinned registry as the surface types its keys. The
 /// surface carries the descriptions, so they read no other generator's output and are made before it. A step
-/// of the corpus asks for the GPU, so on a machine that gives none the folder is kept as the repository holds it
-/// ([`made_or_kept`]), and the surface carries the descriptions it holds: the hosted macOS job, which has a GPU,
-/// makes them again, and its `generated` stage fails on a file that parts from what it makes.
-pub(crate) fn generate_replies(out_dir: &Path, _written: &crate::generate::Written) -> Result<(), String> {
+/// of the corpus asks for the GPU, so on a machine that gives none a plain regeneration keeps the folder as the
+/// repository holds it ([`made_or_kept`]), and the surface carries the descriptions it holds: the hosted macOS job,
+/// which has a GPU, makes them again, and its `generated` stage fails on a file that parts from what it makes. A pin
+/// move keeps nothing so, and stops there.
+pub(crate) fn generate_replies(out_dir: &Path, written: &crate::generate::Written) -> Result<(), String> {
     let largest = String::from_utf8_lossy(&run_built(CODEGEN, &[LARGEST_ENUM], None)?).trim().to_string();
     let output = output_of(CONFORMANCE, &["--largest-enum", &largest, "--replies"], Some(out_dir))?;
-    made_or_kept(output.status.code(), &output.stderr, &crate::repository_root()?.join(REPLIES_OUTPUT_DIR), out_dir)
+    let committed = crate::repository_root()?.join(REPLIES_OUTPUT_DIR);
+    made_or_kept(output.status.code(), &output.stderr, &committed, out_dir, written.keeping())
 }
 
 /// The conformance runner's status for `--replies` on a machine that gives no GPU, where a step of the corpus
@@ -128,11 +130,17 @@ const NO_GPU: i32 = 3;
 
 /// The descriptions the runner was asked for, judged from how it ended: written into `out_dir`; or, on a machine
 /// that gives no GPU, the files of `committed`, the folder as the repository holds it, copied there unchanged and
-/// the runner's reason said on one line, so the other generators still put theirs in place; or its failure.
-fn made_or_kept(code: Option<i32>, stderr: &[u8], committed: &Path, out_dir: &Path) -> Result<(), String> {
+/// the runner's reason said on one line, so the other generators still put theirs in place; or its failure. A run
+/// that keeps nothing as the tree holds it, as a pin move's, stops on a machine that gives no GPU: its surface is
+/// judged against the revision before, and descriptions kept from that revision say nothing of the new one's
+/// replies, so no verdict on them may stand.
+fn made_or_kept(code: Option<i32>, stderr: &[u8], committed: &Path, out_dir: &Path, keeping: crate::generate::Keeping) -> Result<(), String> {
     let said = String::from_utf8_lossy(stderr).trim().to_string();
     match code {
         Some(0) => Ok(()),
+        Some(NO_GPU) if keeping == crate::generate::Keeping::Refused => Err(format!(
+            "the descriptions of the read tools' replies need a GPU host to be made fresh for the new revision, and this machine gives none: run the move where one is ({said})"
+        )),
         Some(NO_GPU) => {
             crate::bindings::copy_into(committed, &crate::bindings::files_under(committed)?, out_dir)?;
             crate::say(
@@ -214,6 +222,7 @@ fn build_binary(rust_dir: &Path, package: &str) -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::generate::Keeping;
 
     #[test]
     fn a_diff_is_breaking_only_when_the_codegen_says_so() {
@@ -233,14 +242,34 @@ mod tests {
         let (committed, out_dir) = (scratch.0.join("committed"), scratch.0.join("out"));
         std::fs::create_dir_all(&committed).unwrap();
         std::fs::write(committed.join(REPLIES_FILE_NAME), "{\"reads\": []}\n").unwrap();
-        assert_eq!(made_or_kept(Some(0), b"", &committed, &out_dir), Ok(()));
+        assert_eq!(made_or_kept(Some(0), b"", &committed, &out_dir, Keeping::Allowed), Ok(()));
         assert!(!out_dir.exists(), "the runner's own file is the one that stands");
         let said = b"craftbridge-effects-conformance: T8 asks for the GPU, and this machine gives none (cpu)\n";
-        assert_eq!(made_or_kept(Some(NO_GPU), said, &committed, &out_dir), Ok(()));
+        assert_eq!(made_or_kept(Some(NO_GPU), said, &committed, &out_dir, Keeping::Allowed), Ok(()));
         assert_eq!(std::fs::read(out_dir.join(REPLIES_FILE_NAME)).unwrap(), std::fs::read(committed.join(REPLIES_FILE_NAME)).unwrap());
-        let failed = made_or_kept(Some(2), b"T8: step 0 failed", &committed, &out_dir).unwrap_err();
+        let failed = made_or_kept(Some(2), b"T8: step 0 failed", &committed, &out_dir, Keeping::Allowed).unwrap_err();
         assert!(failed.contains("ended with Some(2): T8: step 0 failed"), "{failed}");
-        assert!(made_or_kept(None, b"", &committed, &out_dir).is_err(), "nor one a signal ended");
+        assert!(made_or_kept(None, b"", &committed, &out_dir, Keeping::Allowed).is_err(), "nor one a signal ended");
+    }
+
+    /// A pin move keeps no descriptions on a machine that gives no GPU, as the runner's status for it says: the move
+    /// stops there, saying that the descriptions need a GPU host to be made fresh and that the move must run where one
+    /// is, and nothing is copied for the surface to carry, so no verdict on replies it did not see is ever reached.
+    /// Where the runner made them, the move goes on.
+    #[test]
+    fn a_pin_move_stops_where_the_machine_gives_no_gpu_to_make_the_descriptions_fresh() {
+        let scratch = crate::scratch::Scratch::new("replies-move");
+        let (committed, out_dir) = (scratch.0.join("committed"), scratch.0.join("out"));
+        std::fs::create_dir_all(&committed).unwrap();
+        std::fs::write(committed.join(REPLIES_FILE_NAME), "{\"reads\": []}\n").unwrap();
+        let said = b"craftbridge-effects-conformance: T8 asks for the GPU, and this machine gives none (cpu)\n";
+        assert_eq!(
+            made_or_kept(Some(NO_GPU), said, &committed, &out_dir, Keeping::Refused),
+            Err("the descriptions of the read tools' replies need a GPU host to be made fresh for the new revision, and this machine gives none: run the move where one is (craftbridge-effects-conformance: T8 asks for the GPU, and this machine gives none (cpu))".to_string())
+        );
+        assert!(!out_dir.exists(), "nothing kept for the surface to carry");
+        assert_eq!(made_or_kept(Some(0), b"", &committed, &out_dir, Keeping::Refused), Ok(()), "descriptions made fresh");
+        assert!(made_or_kept(Some(2), b"T8: step 0 failed", &committed, &out_dir, Keeping::Refused).is_err());
     }
 
     #[test]

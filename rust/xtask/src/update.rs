@@ -928,7 +928,10 @@ impl Steps for Live {
     }
 
     fn surface(&self, turn: &Turn, baseline: &Path) -> Result<SurfaceDiff, String> {
-        if crate::generate::write_under(turn) != ExitCode::SUCCESS {
+        // The surface is judged against the revision before, so every output must be the new revision's own: an
+        // output kept as the tree holds it, as a plain regeneration may keep one this machine cannot make, would
+        // be judged as the new revision's and say nothing of it.
+        if crate::generate::write_under(turn, crate::generate::Keeping::Refused) != ExitCode::SUCCESS {
             return Err("cargo xtask generate failed on the new revision: the API surface and the facades are not regenerated".to_string());
         }
         crate::effects_api::diff(&self.root, baseline, &self.root.join(crate::effects_api::SURFACE_FILE))
@@ -2448,6 +2451,12 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
         assert_eq!(update(&fake, "2").unwrap_err(), format!("the surface step failed\n{}", put_back_said(&fake.head(), &both_pin_files())));
         assert_eq!(said(&hears), [format!("put back {facade}, which a stopped run had moved aside"), PINNED.to_string()]);
         assert_eq!(fake.changed(), Vec::<String>::new(), "the facade stands as HEAD holds it, and no entry of the swap is left");
+        assert_eq!(
+            *fake.calls.borrow(),
+            ["before", "pin", "adaptations", "surface"],
+            "a surface step that stops ends the run there: no gate, no record, no versions"
+        );
+        assert!(fake.recorded.borrow().is_empty(), "nothing stands in the record of a turn whose surface was never made");
     }
 
     /// The line `tools/update-upstream.sh` builds xtask with, where a test plants a stand-in.

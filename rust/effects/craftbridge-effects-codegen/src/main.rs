@@ -589,6 +589,16 @@ mod tests {
             };
             assert!(exit_of_change(name, described, after) == ExitCode::from(code), "{name}");
         }
+        // A reply that could be an object or null and can now be null alone holds none of its fields to a reader.
+        let nullable = |s: &mut model::Surface| {
+            described(s);
+            s.tools[0].replies[0].shape.types.insert(model::JsonType::Null);
+        };
+        let null_alone = |s: &mut model::Surface| {
+            described(s);
+            s.tools[0].replies[0].shape = serde_json::from_value(serde_json::json!({"types": ["null"]})).unwrap();
+        };
+        assert!(exit_of_change("reply-no-longer-an-object", nullable, null_alone) == ExitCode::SUCCESS, "a narrowing to null breaks no reader");
     }
 
     #[test]

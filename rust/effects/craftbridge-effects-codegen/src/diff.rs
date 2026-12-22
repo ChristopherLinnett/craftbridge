@@ -51,7 +51,9 @@
 //!   gave every reply that is gone, or that a reply may now leave out; items of a list, or entries of an
 //!   object keyed by ids, it described none of; and a form of the reply it described that is described no
 //!   more. A reader counts on what the description says and on nothing else. A recursive node is judged as
-//!   the object it stands for.
+//!   the object it stands for, read in its item's place without the presence of the field that holds it, since
+//!   no list leaves an item out. Words, fields, entries and items are judged only while the new reply can still
+//!   be text, an object or a list: once it cannot, the types' narrowing alone is judged, and breaks no reader.
 //! - The engine's tick (`ticksPerSecond`) changed or gone: a reader counts the replies' times in it.
 //!
 //! Everything else is compatible and still listed: a new command, a new optional key wherever it stands, a
@@ -454,7 +456,11 @@ fn shape_changes(old: Place, new: Place, at: &str, changes: &mut Vec<(String, St
     if !lost.is_empty() || !gained.is_empty() {
         push(format!("types{}{}", signed('-', &lost), signed('+', &gained)), !gained.is_empty());
     }
-    if was.words != is.words {
+    // A part of a description that describes one kind of value (a text's words, an object's fields and entries, a
+    // list's items) asks nothing of a reader once the new reply can no longer be a value of that kind: the types
+    // say all that changed, and taking a type away breaks no reader.
+    let takes = |kind: JsonType| is.types.contains(&kind);
+    if takes(JsonType::String) && was.words != is.words {
         let (lost, gained): (Vec<&String>, Vec<&String>) =
             (was.words.iter().filter(|word| !is.words.contains(word)).collect(), is.words.iter().filter(|word| !was.words.contains(word)).collect());
         // Words that only came in another order are the same words: a reader that took one of them takes it
@@ -462,29 +468,35 @@ fn shape_changes(old: Place, new: Place, at: &str, changes: &mut Vec<(String, St
         if !lost.is_empty() || !gained.is_empty() {
             match (was.words.is_empty(), is.words.is_empty()) {
                 (false, false) => push(format!("words{}{}", signed('-', &lost), signed('+', &gained)), !gained.is_empty()),
-                // Any text where it took only words breaks a reader that took one of them; with no text taken, the
-                // types say what changed.
-                (false, true) => push(format!("words {} -> none", listed(&was.words)), is.types.contains(&JsonType::String)),
+                // Any text where it took only words breaks a reader that took one of them.
+                (false, true) => push(format!("words {} -> none", listed(&was.words)), true),
                 (true, _) => push(format!("words none -> {}", listed(&is.words)), false),
             }
         }
     }
-    if was.optional != is.optional {
-        push((if is.optional { "optional" } else { "required" }).to_string(), is.optional);
-    }
-    let names: BTreeSet<&String> = was.fields.keys().chain(is.fields.keys()).collect();
-    for name in names {
-        let place = format!("{at}/fields/{}", craftbridge_read_replies::token(name));
-        match (was.fields.get(name), is.fields.get(name)) {
-            (Some(field), None) => changes.push((escaped(&place), "removed".to_string(), !field.optional)),
-            (None, Some(_)) => changes.push((escaped(&place), "added".to_string(), false)),
-            (Some(before), Some(after)) => shape_changes(Place { shape: before, holder: was }, Place { shape: after, holder: is }, &place, changes),
-            (None, None) => {}
+    if takes(JsonType::Object) {
+        let names: BTreeSet<&String> = was.fields.keys().chain(is.fields.keys()).collect();
+        for name in names {
+            let place = format!("{at}/fields/{}", craftbridge_read_replies::token(name));
+            match (was.fields.get(name), is.fields.get(name)) {
+                (Some(field), None) => changes.push((escaped(&place), "removed".to_string(), !field.optional)),
+                (None, Some(_)) => changes.push((escaped(&place), "added".to_string(), false)),
+                (Some(before), Some(after)) => {
+                    // Whether a reply may leave a field out is the field's own word, judged here, where it is a
+                    // field: the object a recursive node stands for is read in an item's place, which no list
+                    // leaves out, so the presence of the field that holds it is no part of it.
+                    if before.optional != after.optional {
+                        changes.push((escaped(&place), (if after.optional { "optional" } else { "required" }).to_string(), after.optional));
+                    }
+                    shape_changes(Place { shape: before, holder: was }, Place { shape: after, holder: is }, &place, changes);
+                }
+                (None, None) => {}
+            }
         }
     }
     // An object's entries are held by the object, a list's items by what holds the list, as the runner reads them.
-    let parts = [("entries", &was.entries, &is.entries, was, is), ("items", &was.items, &is.items, old.holder, new.holder)];
-    for (part, before, after, held_then, held_now) in parts {
+    let parts = [(JsonType::Object, "entries", &was.entries, &is.entries, was, is), (JsonType::Array, "items", &was.items, &is.items, old.holder, new.holder)];
+    for (_, part, before, after, held_then, held_now) in parts.into_iter().filter(|part| takes(part.0)) {
         let place = format!("{at}/{part}");
         match (before, after) {
             // A reader of the old description knows nothing of what the new one's holds.
@@ -1173,9 +1185,10 @@ mod tests {
             ("t", Verb::Changed, "reply {} /fields/note: words none -> [Draft]", false)
         );
         // A field that takes no text any more takes none of its words either: its types say what changed.
-        let numbers = sample_reply_edited(|r| r["fields"]["kind"] = json!({"types": ["number"]}));
-        assert!(numbers.iter().any(|change| change.detail == "reply {} /fields/kind: types -string +number" && change.breaking), "{numbers:?}");
-        assert!(numbers.iter().any(|change| change.detail == "reply {} /fields/kind: words [Solid,Text] -> none" && !change.breaking), "{numbers:?}");
+        assert_eq!(
+            only(&sample_reply_edited(|r| r["fields"]["kind"] = json!({"types": ["number"]}))),
+            ("t", Verb::Changed, "reply {} /fields/kind: types -string +number", true)
+        );
     }
 
     #[test]
@@ -1222,6 +1235,48 @@ mod tests {
     /// The recursive node stands for the object that holds the list it lies in: a description that spells that
     /// object out where the other stands for it is judged against the object, and two that both stand for theirs
     /// are judged where those objects stand.
+    /// An item of a list is no field and is never left out of its list, so the object a recursive node stands for
+    /// is read without the presence its own field has: spelling that object out as the list's item, an object no
+    /// reply leaves out, is no change, under an optional field as under any.
+    #[test]
+    fn a_recursive_node_under_an_optional_field_is_read_without_the_field_s_presence() {
+        let node = |children: Value| {
+            json!({"types": ["object"], "fields": {
+                "name": {"types": ["string"]},
+                "children": {"types": ["array"], "optional": true, "items": children},
+            }})
+        };
+        let held = |node: Value| {
+            let mut field = node;
+            field["optional"] = json!(true);
+            json!({"types": ["object"], "fields": {"properties": field}})
+        };
+        let (recursive, spelt_out) = (held(node(json!({"recursive": true}))), held(node(node(json!({"recursive": true})))));
+        assert_eq!(reply_changes(recursive.clone(), spelt_out.clone()), Vec::<Change>::new(), "the node spelt out as an item");
+        assert_eq!(reply_changes(spelt_out, recursive), Vec::<Change>::new(), "the item read as the node again");
+    }
+
+    /// The parts of a description that describe a kind of value (an object's fields and entries, a list's items, a
+    /// text's words) ask nothing of a reader once the new reply can no longer be a value of that kind: the types say
+    /// all that changed, and a narrowing breaks no reader. While the reply can still be one, they are judged.
+    #[test]
+    fn a_reply_that_can_no_longer_be_an_object_a_list_or_text_is_judged_by_its_types_alone() {
+        let object = json!({"types": ["object", "null"], "fields": {"x": {"types": ["number"]}}, "entries": {"types": ["number"]}});
+        assert_eq!(only(&reply_changes(object.clone(), json!({"types": ["null"]}))), ("t", Verb::Changed, "reply {}: types -object", false));
+        assert_eq!(
+            only(&reply_changes(object, json!({"types": ["object", "null"], "entries": {"types": ["number"]}}))),
+            ("t", Verb::Changed, "reply {} /fields/x: removed", true),
+            "a field every reply held is still required while the reply can be an object"
+        );
+        let list = json!({"types": ["array", "null"], "items": {"types": ["number"]}});
+        assert_eq!(
+            only(&reply_changes(list, json!({"types": ["null"], "items": {"types": ["string"]}}))),
+            ("t", Verb::Changed, "reply {}: types -array", false)
+        );
+        let text = json!({"types": ["null", "string"], "words": ["A", "B"]});
+        assert_eq!(only(&reply_changes(text, json!({"types": ["null"]}))), ("t", Verb::Changed, "reply {}: types -string", false));
+    }
+
     #[test]
     fn a_recursive_node_is_judged_as_the_object_it_stands_for() {
         let spelt_out = |edit: fn(&mut Value)| {
