@@ -830,20 +830,17 @@ mod tests {
         }
     }
 
-    /// The outputs go in together by the one publish of `crate::swap`. Where the second of three cannot go in,
-    /// the first, which had gone in, is put back, the third never goes in, and the run says so once and names
-    /// no output as written.
+    /// The outputs go in together by the one publish of `crate::swap`. Where the second of three cannot go in, here
+    /// since its folder takes no change, the first, which had gone in, is put back, the third never goes in, and
+    /// the run says so once and names no output as written.
     #[test]
     fn an_output_that_cannot_go_in_leaves_every_output_as_it_was() {
-        fn takes_its_folder_back(out_dir: &Path, _written: &Written) -> Result<(), String> {
-            // Succeeds without leaving the folder it was given to write, so the move that would put its
-            // output in place has nothing to move and fails, as a blocked rename does.
-            fs::remove_dir_all(out_dir).map_err(|error| error.to_string())
-        }
         let root = Scratch::new("publish-all-or-none");
-        let registry = over_committed(&root, takes_its_folder_back);
+        let registry = over_committed(&root, fake_generator);
         let (before, said) = (collect_tree(&root.0).unwrap(), Said::default());
+        let closed = crate::scratch::Withheld::new(root.0.join("docs"), 0o500);
         assert_eq!(code(write_in_a_turn(&root.0, &registry, &|line| said.line(line))), 1);
+        drop(closed);
         assert_eq!(collect_tree(&root.0).unwrap(), before);
         let lines = said.lines();
         assert!(
