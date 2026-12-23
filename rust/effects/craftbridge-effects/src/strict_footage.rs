@@ -11,6 +11,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::thread::{self, ThreadId};
 
 use effectcraft_engine::project::{Footage, FootageKind, Item, ItemId};
 use effectcraft_model::Model;
@@ -31,50 +32,90 @@ use crate::hardware::Failure;
 /// that cannot be read is left out of the frame, as a strict export leaves it. EffectCraft's rule sees only
 /// the pictures its renderer draws, and this sees every read, so a picture that only an expression samples
 /// (`sampleImage`) is required here too, where a strict export takes one that cannot be read as transparent.
+///
+/// Whether a picture stands for a vector that could not be drawn is a matter of the layer that asks for it: two
+/// layers may show one item, and only one of them be continuously rasterised. No call names its layer, but a
+/// layer's draw and the read of what it shows instead are made one after the other, by one thread and into one
+/// [`ReadLog`], or both into none. The frames of a blend are read into a log of its own, but in a render that
+/// keeps nothing, such as `sampleImage`'s, where the first of them counts as what the layer shows. So a draw
+/// that failed is kept for its thread and its log until that read ([`Undrawn`]).
 pub(crate) struct StrictFootage<'a> {
     inner: &'a dyn FootageSource,
     failure: &'a Failure,
-    /// The file of each continuously rasterised vector that could not be drawn at its layer's scale, by its
-    /// item. EffectCraft shows such a layer's ordinary picture instead, or its proxy's, and fails only when
-    /// that cannot be read either, in words that name both.
-    undrawn: Mutex<HashMap<ItemId, String>>,
+    readings: Mutex<HashMap<ThreadId, Reading>>,
+}
+
+/// Where one thread is in its reads.
+#[derive(Default)]
+struct Reading {
+    /// The log its reads are noted in now, by its address, which is only ever compared.
+    log: Option<usize>,
+    /// One for each log at most: a layer's own expression may sample another layer between its draw and the
+    /// read that follows.
+    undrawn: Vec<Undrawn>,
+}
+
+/// A continuously rasterised vector that could not be drawn at its layer's scale. EffectCraft shows the layer's
+/// ordinary picture instead, or its proxy's, and fails when that cannot be read either, in words that name
+/// both, and whatever kind of file the proxy is.
+///
+/// The read of that picture takes it, whether it gives one or not. A blend that has a frame to show gives the
+/// layer its picture without that read. It then ends as EffectCraft keeps what it made of the layer, for which
+/// it first asks [`FootageSource::called_off`].
+struct Undrawn {
+    item: ItemId,
+    file: String,
+    log: Option<usize>,
 }
 
 impl<'a> StrictFootage<'a> {
     /// `inner`, with the first picture it cannot give kept in `failure`.
     pub(crate) fn new(inner: &'a dyn FootageSource, failure: &'a Failure) -> Self {
-        Self { inner, failure, undrawn: Mutex::default() }
+        Self { inner, failure, readings: Mutex::default() }
+    }
+
+    /// `change`, made to where this thread is in its reads.
+    fn here<R>(&self, change: impl FnOnce(&mut Reading) -> R) -> R {
+        change(self.readings.lock().unwrap_or_else(PoisonError::into_inner).entry(thread::current().id()).or_default())
+    }
+
+    /// `read`, handed the log it is noted in and the vectors this thread has not drawn. They are out of the
+    /// thread's reach until it ends, since a read that waits may have the thread do another frame's work.
+    fn reading<R>(&self, read: impl FnOnce(Option<usize>, &mut Vec<Undrawn>) -> R) -> R {
+        let (log, mut undrawn) = self.here(|reading| (reading.log, std::mem::take(&mut reading.undrawn)));
+        let answer = read(log, &mut undrawn);
+        self.here(|reading| reading.undrawn = undrawn);
+        answer
     }
 
     /// `read`, made once more when it gives nothing, and `failed` when it gives nothing again. A read that was
-    /// called off is no failure.
+    /// called off, the first or the second, is no failure.
     fn required(&self, read: impl Fn() -> Option<Arc<Image>>, failed: impl FnOnce()) -> Option<Arc<Image>> {
-        let first = read();
-        if first.is_some() || self.inner.called_off() {
-            return first;
-        }
-        let second = read();
-        if second.is_none() {
+        let picture = read().or_else(|| (!self.inner.called_off()).then(&read).flatten());
+        if picture.is_none() && !self.inner.called_off() {
             failed();
         }
-        second
+        picture
     }
 
     /// `read`, which reads the picture `footage` gives for `item`.
     fn picture(&self, item: ItemId, footage: &Footage, read: impl Fn() -> Option<Arc<Image>>) -> Option<Arc<Image>> {
-        self.required(read, || {
-            if let Some(words) = self.refusal(item, footage) {
-                self.failure.set(words);
-            }
+        self.reading(|log, undrawn| {
+            let own = undrawn.iter().position(|vector| (vector.item, vector.log) == (item, log)).map(|at| undrawn.remove(at));
+            self.required(read, || {
+                if let Some(words) = self.refusal(footage, own) {
+                    self.failure.set(words);
+                }
+            })
         })
     }
 
-    /// What a strict export says of a picture of `footage` that cannot be read for `item`, or `None` where it
-    /// goes on without the picture.
-    fn refusal(&self, item: ItemId, footage: &Footage) -> Option<String> {
+    /// What a strict export says of a picture of `footage` that cannot be read, shown in place of `undrawn`
+    /// where that is a vector, or `None` where it goes on without the picture.
+    fn refusal(&self, footage: &Footage, undrawn: Option<Undrawn>) -> Option<String> {
         let file = &footage.path;
-        if let Some(vector) = self.undrawn.lock().unwrap_or_else(PoisonError::into_inner).get(&item) {
-            return Some(if vector == file {
+        if let Some(Undrawn { file: vector, .. }) = undrawn {
+            return Some(if vector == *file {
                 format!("Could not draw or decode {file}")
             } else {
                 format!("Could not draw {vector} or decode its proxy {file}")
@@ -104,12 +145,10 @@ impl FootageSource for StrictFootage<'_> {
         self.picture(item, footage, || self.inner.frame_rows(item, footage, t, size, float, rows))
     }
     fn vector_frame(&self, item: ItemId, footage: &Footage, scale: f64) -> Option<Arc<Image>> {
-        self.required(
-            || self.inner.vector_frame(item, footage, scale),
-            || {
-                self.undrawn.lock().unwrap_or_else(PoisonError::into_inner).insert(item, footage.path.clone());
-            },
-        )
+        self.reading(|log, undrawn| {
+            undrawn.retain(|vector| vector.log != log);
+            self.required(|| self.inner.vector_frame(item, footage, scale), || undrawn.push(Undrawn { item, file: footage.path.clone(), log }))
+        })
     }
     /// Nothing is no failure here: the source then has no cheaper picture than [`FootageSource::frame_with`]'s,
     /// which the renderer asks for next.
@@ -170,11 +209,16 @@ impl FootageSource for StrictFootage<'_> {
     fn cancellable(&self, cancel: &Arc<AtomicBool>, f: &mut dyn FnMut()) {
         self.inner.cancellable(cancel, f);
     }
+    /// EffectCraft asks this as it keeps what it made of a layer, so the layer's own read is over ([`Undrawn`]).
     fn called_off(&self) -> bool {
+        self.here(|reading| reading.undrawn.clear());
         self.inner.called_off()
     }
     fn recording(&self, reads: &ReadLog, f: &mut dyn FnMut()) {
+        let log = Some(std::ptr::from_ref(reads).addr());
+        let outer = self.here(|reading| std::mem::replace(&mut reading.log, log));
         self.inner.recording(reads, f);
+        self.here(|reading| reading.log = outer);
     }
     fn clock_problem(&self, footage: &Footage) -> Option<String> {
         self.inner.clock_problem(footage)
@@ -397,5 +441,83 @@ mod tests {
             assert!(StrictFootage::new(&source, &failure).frame(ITEM, &footage, AT).is_none());
             assert_eq!(failure.take(), expected, "called off: {called_off}");
         }
+    }
+
+    /// Footage that gives nothing, whose next read has its thread do the work held here while it waits.
+    #[derive(Default)]
+    struct Waits(Mutex<Option<Box<dyn FnOnce() + Send>>>);
+
+    impl FootageSource for Waits {
+        fn frame(&self, _: ItemId, _: &Footage, _: Tick) -> Option<Arc<Image>> {
+            let work = self.0.lock().expect("the work").take();
+            if let Some(work) = work {
+                work();
+            }
+            None
+        }
+    }
+
+    #[test]
+    fn a_vector_that_was_not_drawn_waits_for_its_own_layers_read_whatever_is_read_meanwhile() {
+        let vector = Footage { path: "art.svg".into(), kind: FootageKind::Still, codec: "SVG".into(), ..Footage::default() };
+        let shot = Footage { path: "shot.png".into(), kind: FootageKind::Sequence, ..Footage::default() };
+        // The work a read does while it waits asks the very footage that waits, so all three outlive it.
+        let (source, failure): (&'static Waits, &'static Failure) = (Box::leak(Box::default()), Box::leak(Box::default()));
+        let watched: &'static StrictFootage = Box::leak(Box::new(StrictFootage::new(source, failure)));
+        let draw = || assert!(watched.vector_frame(ITEM, &vector, 1.0).is_none());
+        let read = |item| assert!(watched.frame(item, &shot, AT).is_none());
+        let keep = || assert!(!watched.called_off());
+        let elsewhere = |work: &(dyn Fn() + Sync)| thread::scope(|threads| threads.spawn(work).join().expect("the other thread"));
+        let into_another_log = |work: &dyn Fn()| watched.recording(&ReadLog::new(), &mut || work());
+        let words = || Some("Could not draw art.svg or decode its proxy shot.png".to_string());
+        let meanwhile: [(&str, &dyn Fn(), Option<String>); 9] = [
+            ("nothing", &|| (), None),
+            ("another item's read", &|| read(ItemId(5)), None),
+            ("its layer's draw at another moment", &draw, None),
+            ("another thread's read of the item", &|| elsewhere(&|| read(ITEM)), None),
+            ("another thread's layer, kept", &|| elsewhere(&keep), None),
+            (
+                "another thread's own vector",
+                &|| {
+                    elsewhere(&|| {
+                        draw();
+                        read(ITEM);
+                    });
+                },
+                words(),
+            ),
+            ("a blend's read", &|| into_another_log(&|| read(ITEM)), None),
+            (
+                "another frame's layer, kept while a blend's read waits",
+                &|| {
+                    *source.0.lock().expect("the work") = Some(Box::new(|| assert!(!watched.called_off())));
+                    into_another_log(&|| read(ITEM));
+                },
+                None,
+            ),
+            (
+                "a vector its expression samples",
+                &|| {
+                    into_another_log(&|| {
+                        draw();
+                        read(ITEM);
+                    });
+                },
+                words(),
+            ),
+        ];
+        for (what, work, said) in meanwhile {
+            draw();
+            work();
+            assert_eq!(failure.take(), said, "{what}");
+            read(ITEM);
+            assert_eq!(failure.take(), words(), "{what}: the layer's own read");
+            read(ITEM);
+            assert_eq!(failure.take(), None, "{what}: a read after the layer's own");
+        }
+        draw();
+        keep();
+        read(ITEM);
+        assert_eq!(failure.take(), None, "a read after the layer was kept");
     }
 }

@@ -492,8 +492,10 @@ impl Exporter for HardwareExporter {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::AtomicUsize;
+
     use effectcraft_engine::project::render_queue::{AudioFormat, OutputModule, ProxyUse};
-    use effectcraft_engine::project::{Comp, Footage, FootageKind, FrameBlend, ItemId, ItemKind, LayerSource, Project, Proxy};
+    use effectcraft_engine::project::{Comp, Footage, FootageKind, FrameBlend, ItemId, ItemKind, LayerId, LayerSource, Project, Proxy};
     use effectcraft_render::Image;
     use effectcraft_time::{FrameRate, Tick};
     use image::ImageEncoder;
@@ -758,28 +760,44 @@ mod tests {
     /// A frame no test's movie reaches.
     const NEVER: i64 = 100;
 
-    /// Footage that gives a white picture up to the frame `from` of a test's ten and none from it on, `why` being
-    /// its reason, and that draws no vector at a layer's own scale. With `once`, a read that fails gives its
-    /// picture the second time.
+    /// Footage that gives a white picture but at the times of the frames `gone` of a test's ten, where it gives
+    /// none, `why` being its reason, and that draws no vector at a layer's own scale. With `once`, a read that
+    /// fails gives its picture the second time.
     struct Fails {
-        from: i64,
+        gone: std::ops::Range<i64>,
         why: Option<&'static str>,
         once: Option<Mutex<std::collections::HashSet<Tick>>>,
     }
 
     impl Fails {
+        /// Footage that gives none from the frame `from` on.
         fn from(from: i64, why: Option<&'static str>) -> Self {
-            Self { from, why, once: None }
+            Self { gone: from..NEVER, why, once: None }
         }
     }
 
     impl FootageSource for Fails {
         fn frame(&self, _: ItemId, footage: &Footage, t: Tick) -> Option<Arc<Image>> {
-            let fails = t >= TEN_A_SECOND.tick_of(self.from) && self.once.as_ref().is_none_or(|read| read.lock().unwrap().insert(t));
+            let gone = TEN_A_SECOND.tick_of(self.gone.start)..TEN_A_SECOND.tick_of(self.gone.end);
+            let fails = gone.contains(&t) && self.once.as_ref().is_none_or(|read| read.lock().unwrap().insert(t));
             (!fails).then(|| Arc::new(Image::filled(footage.width, footage.height, [1.0; 4])))
         }
         fn problem(&self, _: &Footage) -> Option<String> {
             self.why.map(str::to_string)
+        }
+    }
+
+    /// Footage that gives nothing, whose reads are called off once two were made: as the first is made again.
+    #[derive(Default)]
+    struct CalledOff(AtomicUsize);
+
+    impl FootageSource for CalledOff {
+        fn frame(&self, _: ItemId, _: &Footage, _: Tick) -> Option<Arc<Image>> {
+            self.0.fetch_add(1, Ordering::Relaxed);
+            None
+        }
+        fn called_off(&self) -> bool {
+            self.0.load(Ordering::Relaxed) >= 2
         }
     }
 
@@ -862,6 +880,16 @@ mod tests {
         });
     }
 
+    /// Holds the frames of a job for `item` to the whole movie EffectCraft's own encoders make of it, each of
+    /// the two over a source of its own, `theirs` and `ours`. Whether every frame shows the footage.
+    fn renders_on_past(what: &str, [theirs, ours]: [&dyn FootageSource; 2], strict: bool, (project, item): &(Project, RenderQueueItem)) -> bool {
+        with_footage(project, item, theirs, strict, |job| assert_eq!(effectcrafts_refusal(job), None, "{what}"));
+        let (whole, _) = with_footage(project, item, &Fails::from(NEVER, None), strict, frames_of);
+        let (frames, why) = with_footage(project, item, ours, strict, frames_of);
+        assert_eq!((frames.len(), why), (10, None), "{what}: a frame is missing");
+        frames == whole
+    }
+
     #[test]
     fn a_strict_jobs_frames_stop_at_the_picture_and_in_the_words_effectcrafts_encoders_stop_with() {
         let movie = |path| file(path, FootageKind::Video, "ProRes");
@@ -909,18 +937,72 @@ mod tests {
         let clip = || file("clip.mov", FootageKind::Video, "ProRes");
         let damaged = Fails::from(5, Some("it is damaged"));
         let [flaky, again] = [(); 2].map(|()| Fails { once: Some(Mutex::default()), ..Fails::from(5, None) });
-        for (what, footage, enters, source, retried, strict) in [
-            ("a picture that cannot be read", file("photo.png", FootageKind::Still, "PNG"), 5, &damaged, &damaged, true),
-            ("a sequence's frame that cannot be read", file("shot.png", FootageKind::Sequence, "PNG"), 0, &damaged, &damaged, true),
-            ("a movie's read that fails once", clip(), 0, &flaky, &again, true),
-            ("a damaged movie, in a job that is not strict", clip(), 0, &damaged, &damaged, false),
+        let [stopped, stopped_again] = [(); 2].map(|()| CalledOff::default());
+        let cases: [(&str, Footage, i64, [&dyn FootageSource; 2], bool, bool); 5] = [
+            ("a picture that cannot be read", file("photo.png", FootageKind::Still, "PNG"), 5, [&damaged, &damaged], true, false),
+            ("a sequence's frame that cannot be read", file("shot.png", FootageKind::Sequence, "PNG"), 0, [&damaged, &damaged], true, false),
+            ("a movie's read that fails once", clip(), 0, [&flaky, &again], true, true),
+            ("a movie's read that is called off as it is made again", clip(), 9, [&stopped, &stopped_again], true, false),
+            ("a damaged movie, in a job that is not strict", clip(), 0, [&damaged, &damaged], false, false),
+        ];
+        for (what, footage, enters, sources, strict, whole) in cases {
+            let shown = showing(footage, enters, false, None);
+            assert_eq!(renders_on_past(what, sources, strict, &shown), whole, "{what}: whether every frame shows the footage");
+        }
+    }
+
+    /// A project whose layer, which starts `late` seconds, shows a continuously rasterised vector by the
+    /// blended frames of its proxy, `proxy`.
+    fn blended(proxy: Footage, late: f64) -> (Project, RenderQueueItem) {
+        let mut shown = showing(file("art.svg", FootageKind::Still, "SVG"), 0, true, Some(proxy));
+        let layer = &mut shown.0.comp_mut(shown.1.comp).unwrap().layers[0];
+        layer.switches.frame_blend = FrameBlend::FrameMix;
+        layer.start_time = Tick::from_seconds_f64(late);
+        shown
+    }
+
+    /// `shown`, whose layer leaves at the fifth frame, with a second layer over it that shows the same item five
+    /// frames further on in it, neither continuously rasterised nor blended, from the frame `enters` through the
+    /// fifth, which is its own alone.
+    fn beside(mut shown: (Project, RenderQueueItem), enters: i64) -> (Project, RenderQueueItem) {
+        let layers = &mut shown.0.comp_mut(shown.1.comp).unwrap().layers;
+        layers[0].out_point = TEN_A_SECOND.tick_of(4);
+        let mut plain = layers[0].clone();
+        plain.id = LayerId(plain.id.0 + 1);
+        plain.switches.collapse = false;
+        plain.switches.frame_blend = FrameBlend::Off;
+        plain.start_time = TEN_A_SECOND.tick_of(-5);
+        (plain.in_point, plain.out_point) = (TEN_A_SECOND.tick_of(enters), TEN_A_SECOND.tick_of(5));
+        layers.insert(0, plain);
+        shown
+    }
+
+    #[test]
+    fn a_vector_that_was_not_drawn_counts_only_where_its_own_layer_has_no_picture() {
+        let vector = || file("art.svg", FootageKind::Still, "SVG");
+        let at = |rate, footage| Footage { frame_rate: FrameRate { num: rate, den: 1 }, ..footage };
+        let shot = |rate| at(rate, file("shot.png", FootageKind::Sequence, "PNG"));
+        // What a blend can read of its frames is white, as all of them are.
+        for (what, gone, whole, shown) in [
+            ("a missing frame another layer shows", 7..NEVER, false, beside(showing(vector(), 0, true, Some(shot(10))), 0)),
+            ("the same beside a whole blend", 7..NEVER, false, beside(blended(shot(8), 0.0), 0)),
+            ("a blend with the later of its two frames missing, then the earlier", 8..9, true, blended(shot(8), 0.0)),
+            ("a mix of many frames with some missing", 9..NEVER, true, blended(shot(40), 0.05)),
         ] {
-            let (project, item) = showing(footage, enters, false, None);
-            with_footage(&project, &item, source, strict, |job| assert_eq!(effectcrafts_refusal(job), None, "{what}"));
-            let (whole, _) = with_footage(&project, &item, &Fails::from(NEVER, None), strict, frames_of);
-            let (frames, why) = with_footage(&project, &item, retried, strict, frames_of);
-            assert_eq!((frames.len(), why), (10, None), "{what}: a frame is missing");
-            assert_eq!(frames == whole, retried.once.is_some(), "{what}: whether every frame shows the footage");
+            let missing = Fails { gone, ..Fails::from(NEVER, None) };
+            assert_eq!(renders_on_past(what, [&missing, &missing], true, &shown), whole, "{what}: whether every frame shows the footage");
+        }
+        for (what, from, words, shown) in [
+            ("a blend with both its frames missing", 8, "Could not draw art.svg or decode its proxy shot.png", blended(shot(8), 0.0)),
+            (
+                "a blend of a damaged movie's frames",
+                9,
+                "Could not decode proxy.mov: it is damaged",
+                blended(at(8, file("proxy.mov", FootageKind::Video, "ProRes")), 0.0),
+            ),
+            ("another layer's own picture of the vector", 7, "Could not decode art.svg: it is damaged", beside(showing(vector(), 0, true, None), 3)),
+        ] {
+            stops_with(words, from, what, &shown);
         }
     }
 
