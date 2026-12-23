@@ -4,10 +4,19 @@
 //!
 //! A field the schema marks optional defaults when absent, so an older file still reads; a field the
 //! schema requires is required here too, and a file without it is refused with the field named.
+//!
+//! The descriptions of the reads' replies the surface carries ([`Shape`]) are the conformance runner's: it
+//! writes them into a file of its own, and the surface takes each as that file gives it
+//! ([`crate::replies`]). Neither tool may depend on the other, so the model of a description — its types,
+//! its reading and its writing — is defined once in `craftbridge-read-replies`, which both take: a key the
+//! runner comes to write that the model does not read fails the regeneration, naming it, rather than reach
+//! the surface in part.
+
+pub(crate) use craftbridge_read_replies::{JsonType, Shape};
 
 use crate::types::KeyType;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Map, Value};
 use std::collections::BTreeSet;
 
 /// The whole surface of one pinned engine.
@@ -17,6 +26,11 @@ pub(crate) struct Surface {
     pub(crate) app: String,
     pub(crate) engine_version: String,
     pub(crate) pin: String,
+    /// How many ticks the engine counts in a second, the unit some of its replies count time in: EffectCraft's
+    /// own constant, as the engine the codegen links defines it. A file written before the field existed
+    /// lacks it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) ticks_per_second: Option<i64>,
     pub(crate) commands: Vec<Command>,
     pub(crate) tools: Vec<Tool>,
     /// The methods the plugin's `request` and `request_with_progress` answer, which a file written before
@@ -70,6 +84,9 @@ pub(crate) struct Command {
     /// The keys the `params` text lists, in its order, which a typed method keeps for its parameters, then
     /// the ones the probe found the command reads beyond them ([`crate::surface::keys_of`]).
     pub(crate) keys: Vec<Key>,
+    /// What each form of the command's reply holds, where an app reads the document through it ([`Reply`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) replies: Vec<Reply>,
 }
 
 impl Command {
@@ -149,6 +166,26 @@ pub(crate) struct Tool {
     #[serde(default = "can_change")]
     pub(crate) changes_document: bool,
     pub(crate) input_schema: Value,
+    /// What each form of the tool's reply holds, where an app reads the document through it ([`Reply`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) replies: Vec<Reply>,
+}
+
+/// One form of the reply of a read an app makes of the document, described: the arguments that pick the form,
+/// beside those that name what is read (none for a read of one form, `{"flat": true}` for `get_layer`'s flat
+/// one), and what its replies hold. Only those reads carry any, and a file written before them carries none.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Reply {
+    pub(crate) arguments: Map<String, Value>,
+    pub(crate) shape: Shape,
+}
+
+impl Reply {
+    /// The form's arguments as compact JSON, its keys in order: what tells two forms of one read apart.
+    pub(crate) fn form(&self) -> String {
+        Value::Object(self.arguments.clone()).to_string()
+    }
 }
 
 /// The mark of a tool no file says anything of: it can change the document.
@@ -203,6 +240,13 @@ impl Surface {
                 return Err(format!("`{}` has two keys named `{name}`: a command needs every key name once", command.id));
             }
         }
+        let tools = self.tools.iter().map(|tool| ("tool", &tool.name, &tool.replies));
+        for (kind, name, replies) in tools.chain(self.commands.iter().map(|command| ("command", &command.id, &command.replies))) {
+            let forms: Vec<String> = replies.iter().map(Reply::form).collect();
+            if let Some(form) = first_repeat(forms.iter().map(String::as_str)) {
+                return Err(format!("the {kind} `{name}` describes two replies of the arguments {form}: a read needs every form described once"));
+            }
+        }
         Ok(())
     }
 }
@@ -228,6 +272,7 @@ impl Command {
             refused_in_batch: false,
             ignores_comp: false,
             keys,
+            replies: Vec::new(),
         }
     }
 }
@@ -257,7 +302,15 @@ impl Surface {
     /// here, and the test writes only the commands and tools. Every test module builds its surfaces here,
     /// so a field the surface gains is given its test value once, as [`Command::of`] does for commands.
     pub(crate) fn of(commands: Vec<Command>, tools: Vec<Tool>) -> Self {
-        Surface { app: "effectcraft".to_string(), engine_version: "1.2.3".to_string(), pin: "0123abcd".to_string(), commands, tools, methods: Vec::new() }
+        Surface {
+            app: "effectcraft".to_string(),
+            engine_version: "1.2.3".to_string(),
+            pin: "0123abcd".to_string(),
+            ticks_per_second: None,
+            commands,
+            tools,
+            methods: Vec::new(),
+        }
     }
 
     /// The same surface with `methods` in it.
@@ -273,7 +326,15 @@ impl Tool {
     /// confinement refuses says so on the tool it built. Every test module builds its tools here, so a
     /// field the surface gains is given its test value once, as [`Command::of`] does for commands.
     pub(crate) fn of(name: &str, input_schema: Value) -> Self {
-        Tool { name: name.to_string(), description: String::new(), bridge_only: false, refused_under_confinement: false, changes_document: true, input_schema }
+        Tool {
+            name: name.to_string(),
+            description: String::new(),
+            bridge_only: false,
+            refused_under_confinement: false,
+            changes_document: true,
+            input_schema,
+            replies: Vec::new(),
+        }
     }
 }
 
@@ -318,6 +379,11 @@ mod tests {
             (Some(true), 0),
             "a file written before the marks and the methods reads a tool that can change the document and no methods"
         );
+        assert_eq!(
+            (read.ticks_per_second, read.tools.first().map(|tool| tool.replies.len()), read.commands.first().map(|command| command.replies.len())),
+            (None, Some(0), Some(0)),
+            "a file written before the tick and the replies reads as giving neither"
+        );
         for missing in ["engineVersion", "pin", "commands", "tools", "app"] {
             let mut value: Value = serde_json::from_str(text).unwrap();
             value.as_object_mut().unwrap().remove(missing);
@@ -348,5 +414,37 @@ mod tests {
             vec![Tool::of("t", json!({"type": "object"}))],
         );
         assert!(apart.ensure_unique().is_ok());
+    }
+
+    /// A read is compared form by form, by the arguments that pick each, so a form described twice is refused,
+    /// as it is read, naming the tool or the command and the arguments; two forms of one read, and one form of
+    /// two reads, are not.
+    #[test]
+    fn a_form_of_a_reply_described_twice_is_refused() {
+        let reply = |arguments: Value| Reply { arguments: serde_json::from_value(arguments).unwrap(), shape: Shape::default() };
+        let tool = |replies: Vec<Reply>| Tool { replies, ..Tool::of("get_layer", json!({})) };
+        let command = |replies: Vec<Reply>| Command { replies, ..Command::of("jobs.list", "Jobs", vec![]) };
+        let twice = Surface::of(vec![], vec![tool(vec![reply(json!({"flat": true})), reply(json!({"flat": true}))])]);
+        let error = Surface::parse(&twice.render().unwrap()).unwrap_err();
+        assert!(error.contains("the tool `get_layer` describes two replies of the arguments {\"flat\":true}"), "{error}");
+        let twice = Surface::of(vec![command(vec![reply(json!({})), reply(json!({}))])], vec![]);
+        assert!(twice.ensure_unique().unwrap_err().contains("the command `jobs.list` describes two replies of the arguments {}"));
+        let apart = Surface::of(vec![command(vec![reply(json!({}))])], vec![tool(vec![reply(json!({})), reply(json!({"flat": true}))])]);
+        assert_eq!(Surface::parse(&apart.render().unwrap()), Ok(apart));
+    }
+
+    /// A description is taken whole or not at all: a key no field of [`Shape`] or [`Reply`] reads is refused,
+    /// naming it, wherever it stands in the description.
+    #[test]
+    fn a_description_of_a_reply_with_a_key_the_surface_does_not_read_is_refused_naming_it() {
+        let surface = |reply: Value| json!({"app": "effectcraft", "engineVersion": "1", "pin": "0123abcd", "commands": [], "tools": [{"name": "t", "inputSchema": {}, "replies": [reply]}]});
+        let whole = json!({"arguments": {}, "shape": {"types": ["object"], "fields": {"kind": {"types": ["string"], "words": ["A"]}}}});
+        assert!(Surface::parse(&surface(whole.clone()).to_string()).is_ok());
+        for (at, key) in [("/shape/fields/kind", "kinds"), ("/shape", "nullable"), ("", "form")] {
+            let mut more = whole.clone();
+            more.pointer_mut(at).unwrap().as_object_mut().unwrap().insert(key.to_string(), json!(true));
+            let error = Surface::parse(&surface(more).to_string()).unwrap_err();
+            assert!(error.contains(&format!("unknown field `{key}`")), "{at}: {error}");
+        }
     }
 }

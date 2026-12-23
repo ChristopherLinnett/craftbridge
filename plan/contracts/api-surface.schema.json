@@ -7,6 +7,7 @@
     "app": { "const": "effectcraft" },
     "engineVersion": { "type": "string" },
     "pin": { "type": "string", "pattern": "^[0-9a-f]{8,40}$" },
+    "ticksPerSecond": { "type": "integer", "minimum": 1 },
     "commands": {
       "type": "array",
       "items": {
@@ -35,7 +36,8 @@
                 "aliases": { "type": "array", "items": { "type": "object", "required": ["name", "of"], "properties": { "name": { "type": "string" }, "of": { "type": "string" } } } }
               }
             }
-          }
+          },
+          "replies": { "$ref": "#/$defs/replies" }
         }
       }
     },
@@ -49,7 +51,8 @@
           "description": { "type": "string" },
           "bridgeOnly": { "type": "boolean" },
           "refusedUnderConfinement": { "type": "boolean" },
-          "changesDocument": { "type": "boolean" }
+          "changesDocument": { "type": "boolean" },
+          "replies": { "$ref": "#/$defs/replies" }
         }
       }
     },
@@ -78,6 +81,33 @@
             }
           }
         }
+      }
+    }
+  },
+  "$defs": {
+    "replies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["arguments", "shape"],
+        "additionalProperties": false,
+        "properties": {
+          "arguments": { "type": "object" },
+          "shape": { "$ref": "#/$defs/shape" }
+        }
+      }
+    },
+    "shape": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "types": { "type": "array", "items": { "enum": ["array", "boolean", "null", "number", "object", "string"] } },
+        "optional": { "type": "boolean" },
+        "words": { "type": "array", "items": { "type": "string" } },
+        "fields": { "type": "object", "additionalProperties": { "$ref": "#/$defs/shape" } },
+        "entries": { "$ref": "#/$defs/shape" },
+        "items": { "$ref": "#/$defs/shape" },
+        "recursive": { "type": "boolean" }
       }
     }
   }

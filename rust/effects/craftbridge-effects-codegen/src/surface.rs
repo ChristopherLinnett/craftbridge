@@ -12,8 +12,14 @@
 //! EffectCraft keeps private; and
 //! the plugin's mark is its door's own answer (`craftbridge_effects::withheld_outright`), never a list
 //! kept here. The door withholds no tool by name: it reads the commands a tool call runs. The output is
-//! a pure function of the pinned engine, the plugin and the pin, so a regeneration is byte for byte the
-//! file that was committed.
+//! a pure function of the pinned engine, the plugin, the pin and the descriptions of the reads' replies
+//! below, so a regeneration is byte for byte the file that was committed.
+//!
+//! Each tool and command an app reads the document through carries what each form of its reply holds, as
+//! the conformance runner describes it from the corpus into the file it writes before the surface is built
+//! ([`crate::replies`]), and the surface gives the engine's tick, `ticksPerSecond`, EffectCraft's own
+//! `TICKS_PER_SECOND` (`crates/time/src/lib.rs`) as the engine the codegen links defines it, which a pin
+//! that moves it changes with no edit here.
 //!
 //! The same registry is probed before the surface is built ([`build_and_probe`], [`crate::probe`]): in a
 //! child process of the codegen's own, each command is run on a confined headless session of two
@@ -27,6 +33,7 @@
 
 use crate::model::{Command, Key, Method, Surface, Tool};
 use crate::probe::{COMP, Finding, Fold, MERGE, Probe, Taken, Verdict};
+use crate::replies::Entry;
 use crate::types::{KeyType, names_no_forms, type_key};
 use effectcraft_automation::confine::Confinement;
 use effectcraft_automation::tools;
@@ -49,28 +56,48 @@ pub(crate) const TEST_PIN: &str = "0123abcd";
 pub(crate) const ENGINE_VERSION: &str = effectcraft_engine::project::APP_VERSION;
 
 /// The surface of the pinned engine, `pin` being the commit the workspace's pin names, with what `probe`
-/// read of the same registry: the one reading of the registry that the surface file, and the facades,
-/// the facade model and the reference made from that file, all share. A registry that named one command
-/// twice is refused here ([`Surface::ensure_unique`]).
-pub(crate) fn build(pin: &str, probe: &Probe) -> Result<Surface, String> {
+/// read of the same registry and the descriptions of the reads' replies, `reads`: the one reading of the
+/// registry that the surface file, and the facades, the facade model and the reference made from that file,
+/// all share. A registry that named one command twice is refused here ([`Surface::ensure_unique`]).
+pub(crate) fn build(pin: &str, probe: &Probe, reads: Vec<Entry>) -> Result<Surface, String> {
     check_pin(pin)?;
-    surface_of(pin, ENGINE_VERSION, command_specs(), tools::catalogue(), probe)
+    surface_of(pin, ENGINE_VERSION, command_specs(), tools::catalogue(), probe, reads)
 }
 
 /// What the probe reads of the pinned registry ([`crate::probe`]), in a child process of its own, and
 /// [`build`] with it.
-pub(crate) fn build_and_probe(pin: &str) -> Result<(Surface, Probe), String> {
+pub(crate) fn build_and_probe(pin: &str, reads: Vec<Entry>) -> Result<(Surface, Probe), String> {
     let probe = crate::probe::contained(&mut crate::probe::child()?, &std::env::temp_dir())?;
-    Ok((build(pin, &probe)?, probe))
+    Ok((build(pin, &probe, reads)?, probe))
 }
 
-/// The surface of the pinned engine at [`TEST_PIN`] and what the probe read of it, built once for every
-/// test of the crate: the probe runs the whole registry in a child of its own, which each test that built
-/// the surface would otherwise run again.
+/// How many words the largest enum key of the pinned registry's commands offers, as the surface types their
+/// keys: an enum's words are the ones its key's piece of the `params` text lists ([`named_keys`]), and nothing
+/// the probe reads types a key as an enum ([`keys_of`]), so the count is read without the probe and before
+/// the surface, which carries the reads' replies whose words the conformance runner holds to it.
+pub(crate) fn largest_enum() -> usize {
+    command_specs().iter().flat_map(named_keys).filter_map(|key| key.values.map(|words| words.len())).max().unwrap_or(0)
+}
+
+/// The descriptions of the reads' replies the repository holds, where the conformance runner writes them.
+#[cfg(test)]
+pub(crate) fn committed_replies() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../craftbridge-effects-conformance/generated").join(craftbridge_read_replies::FILE_NAME)
+}
+
+/// The reads [`committed_replies`] describes.
+#[cfg(test)]
+pub(crate) fn committed_reads() -> Vec<Entry> {
+    crate::replies::parse(&std::fs::read_to_string(committed_replies()).unwrap()).unwrap()
+}
+
+/// The surface of the pinned engine at [`TEST_PIN`], with the replies the repository describes, and what the
+/// probe read of it, built once for every test of the crate: the probe runs the whole registry in a child of
+/// its own, which each test that built the surface would otherwise run again.
 #[cfg(test)]
 pub(crate) fn pinned() -> &'static (Surface, Probe) {
     static PINNED: std::sync::OnceLock<(Surface, Probe)> = std::sync::OnceLock::new();
-    PINNED.get_or_init(|| build_and_probe(TEST_PIN).unwrap())
+    PINNED.get_or_init(|| build_and_probe(TEST_PIN, committed_reads()).unwrap())
 }
 
 /// The commands of the given registry, by id, each marked as the confined engine and the plugin's door
@@ -90,15 +117,31 @@ fn commands_of(specs: &[CommandSpec], probe: &Probe) -> Result<Vec<Command>, Str
     Ok(commands)
 }
 
-/// The surface of the given registry: kept apart from [`build`] so a test can hand it a registry, and what
-/// the probe read of it, of its own.
-fn surface_of(pin: &str, engine_version: &str, specs: &[CommandSpec], catalogue: &[tools::ToolDef], probe: &Probe) -> Result<Surface, String> {
-    let commands = commands_of(specs, probe)?;
+/// The surface of the given registry: kept apart from [`build`] so a test can hand it a registry, what the
+/// probe read of it and descriptions of replies, of its own.
+fn surface_of(
+    pin: &str,
+    engine_version: &str,
+    specs: &[CommandSpec],
+    catalogue: &[tools::ToolDef],
+    probe: &Probe,
+    reads: Vec<Entry>,
+) -> Result<Surface, String> {
+    let mut commands = commands_of(specs, probe)?;
     let mut prober = crate::refused::Tools::open()?;
     let mut tools = catalogue.iter().map(|tool| tool_of(tool, &mut prober)).collect::<Result<Vec<_>, _>>()?;
     tools.sort_by(|left, right| left.name.cmp(&right.name));
+    crate::replies::attach(reads, &mut commands, &mut tools)?;
     let methods = methods_of(probe)?;
-    let surface = Surface { app: "effectcraft".to_string(), engine_version: engine_version.to_string(), pin: pin.to_string(), commands, tools, methods };
+    let surface = Surface {
+        app: "effectcraft".to_string(),
+        engine_version: engine_version.to_string(),
+        pin: pin.to_string(),
+        ticks_per_second: Some(effectcraft_engine::time::TICKS_PER_SECOND),
+        commands,
+        tools,
+        methods,
+    };
     surface.ensure_unique()?;
     Ok(surface)
 }
@@ -123,6 +166,7 @@ fn command_of(spec: &CommandSpec, finding: &Finding, confinement: &Confinement, 
         refused_in_batch: batch.refuses(spec.id)?,
         ignores_comp: finding.verdict == Verdict::Active,
         keys: keys_of(spec, finding),
+        replies: Vec::new(),
     })
 }
 
@@ -236,6 +280,7 @@ fn tool_of(tool: &tools::ToolDef, prober: &mut crate::refused::Tools) -> Result<
         refused_under_confinement: prober.refused(tool)?,
         changes_document: craftbridge_effects::tool_changes_document(tool),
         input_schema: tool.input_schema(),
+        replies: Vec::new(),
     })
 }
 
@@ -252,7 +297,9 @@ pub(crate) fn type_counts(surface: &Surface) -> BTreeMap<String, usize> {
 mod tests {
     use super::*;
     use crate::facade::ItemKind;
+    use crate::model::Shape;
     use crate::probe::{Fold, KeyFinding, Verdict};
+    use crate::replies::Door;
     use serde_json::json;
     use std::collections::BTreeSet;
 
@@ -407,7 +454,7 @@ mod tests {
             })
             .unwrap();
         let keys = |probe: &Probe| {
-            let surface = surface_of(TEST_PIN, "1.2.3", &[], &[], probe).unwrap();
+            let surface = surface_of(TEST_PIN, "1.2.3", &[], &[], probe, Vec::new()).unwrap();
             let method = surface.methods.into_iter().find(|each| each.name == method).unwrap();
             method.keys.into_iter().map(|key| (key.name, key.key_type)).collect::<Vec<_>>()
         };
@@ -519,6 +566,87 @@ mod tests {
         assert_eq!(surface.engine_version, effectcraft_engine::project::APP_VERSION);
     }
 
+    /// The generated surface file the repository holds, as its reader reads it.
+    fn committed_surface() -> Surface {
+        Surface::parse(&std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("generated").join(FILE)).unwrap()).unwrap()
+    }
+
+    /// The tick is EffectCraft's own constant, in the surface built here and in the generated file.
+    #[test]
+    fn the_tick_is_the_engines_own_constant() {
+        let tick = Some(effectcraft_engine::time::TICKS_PER_SECOND);
+        assert_eq!((surface().ticks_per_second, committed_surface().ticks_per_second), (tick, tick));
+    }
+
+    /// The generated surface file holds a description of each of the eight reads an app makes of the
+    /// document, each on the tool or the command it is made through, under the arguments that pick its form,
+    /// and each as the descriptions file gives it — one per described read and no other; `get_project`'s
+    /// item `type` with its words, and the property tree's `children` as the recursive node, among them.
+    /// Both files read through the one shared model ([`craftbridge_read_replies`]), so what the runner wrote
+    /// and what the surface carries are the same description, not a copy of it.
+    #[test]
+    fn the_generated_surface_holds_a_description_for_each_described_read() {
+        let described = committed_reads();
+        assert_eq!(described.len(), 8, "the reads an app makes of the document");
+        let surface = committed_surface();
+        let form = |arguments: &serde_json::Map<String, Value>| Value::Object(arguments.clone()).to_string();
+        for read in &described {
+            let replies = match read.kind {
+                Door::Tool => surface.tools.iter().find(|tool| tool.name == read.name).map(|tool| &tool.replies),
+                Door::Command => surface.commands.iter().find(|command| command.id == read.name).map(|command| &command.replies),
+            }
+            .unwrap_or_else(|| panic!("the surface holds no {} `{}`", read.kind.word(), read.name));
+            let same: Vec<&crate::model::Reply> = replies.iter().filter(|reply| reply.form() == form(&read.arguments)).collect();
+            let [only] = same.as_slice() else {
+                panic!("the {} `{}` holds no one description at {}", read.kind.word(), read.name, form(&read.arguments));
+            };
+            assert_eq!(&only.shape, &read.shape, "the {} `{}` at {} is held as the file gives it", read.kind.word(), read.name, form(&read.arguments));
+        }
+        let total =
+            surface.tools.iter().map(|tool| tool.replies.len()).sum::<usize>() + surface.commands.iter().map(|command| command.replies.len()).sum::<usize>();
+        assert_eq!(total, described.len(), "the surface holds the descriptions, and no other");
+        let shape_of = |name: &str, at: &str| -> Shape {
+            described
+                .iter()
+                .find(|read| read.name == name && form(&read.arguments) == at)
+                .unwrap_or_else(|| panic!("the file describes no `{name}` at {at}"))
+                .shape
+                .clone()
+        };
+        let words = shape_of("get_project", "{}")
+            .fields
+            .get("items")
+            .and_then(|items| items.items.as_ref())
+            .and_then(|item| item.fields.get("type"))
+            .map(|kind| kind.words.clone())
+            .unwrap_or_default();
+        assert!(words.iter().any(|word| word == "Composition"), "the project's item type: {words:?}");
+        let children = shape_of("get_layer", "{}")
+            .fields
+            .get("properties")
+            .and_then(|properties| properties.fields.get("children"))
+            .and_then(|children| children.items.clone());
+        assert_eq!(children, Some(Box::new(Shape { recursive: true, ..Shape::default() })), "the property tree's children are recursive nodes");
+        let layer = surface.tools.iter().find(|tool| tool.name == "get_layer").unwrap();
+        assert_eq!(layer.replies.iter().map(crate::model::Reply::form).collect::<Vec<_>>(), ["{}", "{\"flat\":true}"], "in the order the runner wrote them");
+    }
+
+    /// The largest enum read from the registry before the surface is built is the most words a key of the
+    /// surface offers: nothing the surface adds to the keys a command's text names is an enum.
+    #[test]
+    fn the_largest_enum_of_the_registry_is_the_most_words_a_key_of_the_surface_offers() {
+        let most = surface().commands.iter().flat_map(|command| &command.keys).filter_map(|key| key.values.as_ref().map(Vec::len)).max();
+        assert_eq!(Some(largest_enum()), most);
+        assert!(largest_enum() > 2, "no enum of the registry offers more than two words");
+    }
+
+    /// A read the descriptions give of an entry the registry lacks builds no surface, and says which.
+    #[test]
+    fn a_description_of_a_read_the_registry_lacks_builds_no_surface() {
+        let error = surface_of(TEST_PIN, "1.2.3", &[], &[], &Probe::undecided([]), committed_reads()).unwrap_err();
+        assert_eq!(error, "the replies of the tool `get_state` are described, and the engine has no such tool");
+    }
+
     #[test]
     fn the_written_text_carries_every_field_the_schema_requires() {
         let text = surface().render().unwrap();
@@ -545,6 +673,11 @@ mod tests {
             for field in ["name", "progress", "changesDocument", "keys"] {
                 assert!(method.get(field).is_some(), "{method} lacks {field}");
             }
+        }
+        assert!(written.get("ticksPerSecond").is_some_and(Value::is_i64), "the surface gives the tick as a whole number");
+        let jobs = written.get("commands").and_then(Value::as_array).and_then(|commands| commands.iter().find(|c| c.get("id") == Some(&json!("jobs.list"))));
+        for reply in jobs.and_then(|jobs| jobs.get("replies")).and_then(Value::as_array).unwrap() {
+            assert!(reply.get("arguments").is_some_and(Value::is_object) && reply.get("shape").is_some_and(Value::is_object), "{reply}");
         }
         assert_eq!(Surface::parse(&text).unwrap(), surface());
     }
@@ -605,7 +738,7 @@ mod tests {
 
     #[test]
     fn the_surface_is_the_same_every_time_it_is_built() {
-        assert_eq!(build(TEST_PIN, probe()).unwrap().render().unwrap(), surface().render().unwrap());
+        assert_eq!(build(TEST_PIN, probe(), committed_reads()).unwrap().render().unwrap(), surface().render().unwrap());
     }
 
     #[test]
@@ -616,7 +749,7 @@ mod tests {
         for bad in ["", "1037605", "1037605G", "10376058A", "main", &"a".repeat(41)] {
             assert!(check_pin(bad).is_err(), "{bad:?}");
         }
-        assert!(build("main", probe()).is_err());
+        assert!(build("main", probe(), committed_reads()).is_err());
     }
 
     fn query(id: &'static str, params: &'static str) -> CommandSpec {
@@ -635,7 +768,7 @@ mod tests {
 
     /// A surface of a registry of the test's own, of which the probe decided nothing.
     fn undecided_surface(specs: &[CommandSpec]) -> Result<Surface, String> {
-        surface_of(TEST_PIN, "1.2.3", specs, &[], &Probe::undecided(specs.iter().map(|spec| spec.id)))
+        surface_of(TEST_PIN, "1.2.3", specs, &[], &Probe::undecided(specs.iter().map(|spec| spec.id)), Vec::new())
     }
 
     #[test]
@@ -682,7 +815,7 @@ mod tests {
         ]) {
             (finding.verdict, finding.fold) = (verdict, fold);
         }
-        let surface = surface_of(TEST_PIN, "1.2.3", &specs, &[], &probe).unwrap();
+        let surface = surface_of(TEST_PIN, "1.2.3", &specs, &[], &probe, Vec::new()).unwrap();
         let keys = |id: &str| command(&surface, id).keys.iter().map(|key| (key.name.as_str(), key.key_type.as_str(), key.required)).collect::<Vec<_>>();
         assert_eq!(keys("a.named"), [("layer", "ref", false), ("comp", "ref", false), ("merge", "string", false)]);
         assert_eq!(keys("b.named"), [("comp", "json", false), ("merge", "json", false)], "a key its text names is listed once, as its piece types it");
@@ -714,7 +847,7 @@ mod tests {
         for finding in &mut probe.findings {
             finding.keys = read.iter().map(|(name, taken)| KeyFinding { name: name.to_string(), taken: taken.clone() }).collect();
         }
-        let surface = surface_of(TEST_PIN, "1.2.3", &[spec], &[], &probe).unwrap();
+        let surface = surface_of(TEST_PIN, "1.2.3", &[spec], &[], &probe, Vec::new()).unwrap();
         let keys: Vec<(&str, &str)> = command(&surface, "a.keys").keys.iter().map(|key| (key.name.as_str(), key.key_type.as_str())).collect();
         assert_eq!(keys, [("layer", "ref"), ("layers", "refList"), ("comp", "ref"), ("time", "json"), ("item", "ref"), ("at", "number")]);
     }
@@ -726,7 +859,7 @@ mod tests {
     #[test]
     fn the_surface_diff_names_every_key_the_probe_reads_as_a_reference() {
         let (surface, probe) = pinned();
-        let unread = build(TEST_PIN, &probe.keeping(|read, _| Finding { keys: Vec::new(), ..read })).unwrap();
+        let unread = build(TEST_PIN, &probe.keeping(|read, _| Finding { keys: Vec::new(), ..read }), committed_reads()).unwrap();
         let line = |subject: &str, from: &str, to: &str, breaking: bool| format!("Key Changed {subject} type {from} -> {to} {breaking}");
         let named: BTreeSet<String> = crate::diff::compare(&unread, surface)
             .into_iter()
@@ -752,7 +885,7 @@ mod tests {
 
     #[test]
     fn a_command_the_probe_read_nothing_of_is_refused() {
-        let error = surface_of(TEST_PIN, "1.2.3", &[query("a.first", "{}")], &[], &Probe::undecided([])).unwrap_err();
+        let error = surface_of(TEST_PIN, "1.2.3", &[query("a.first", "{}")], &[], &Probe::undecided([]), Vec::new()).unwrap_err();
         assert_eq!(error, "the probe read nothing of `a.first`, which the surface keys by what the probe read");
     }
 

@@ -1034,7 +1034,7 @@ mod tests {
     #[test]
     fn a_command_undecided_at_the_pin_keeps_just_the_keys_its_text_names_in_both_models() {
         let (_, probe) = crate::surface::pinned();
-        let undecided = crate::surface::build(crate::surface::TEST_PIN, &verdicts_undecided(probe)).unwrap();
+        let undecided = crate::surface::build(crate::surface::TEST_PIN, &verdicts_undecided(probe), crate::surface::committed_reads()).unwrap();
         let state = |read: &str| Verdict::Undecided(format!("its answer and project read named, its editor state {read}"));
         for (id, why) in [("edit.splitLayer", state("active")), ("layer.newText", state("active")), ("effect.apply", state("no verdict"))] {
             let finding = probe.findings.iter().find(|finding| finding.id == id).unwrap();
@@ -1109,7 +1109,7 @@ mod tests {
     #[test]
     fn the_probes_verdicts_only_add_keys_and_marks_to_both_models() {
         let (surface, probe) = crate::surface::pinned();
-        let undecided = crate::surface::build(crate::surface::TEST_PIN, &verdicts_undecided(probe)).unwrap();
+        let undecided = crate::surface::build(crate::surface::TEST_PIN, &verdicts_undecided(probe), crate::surface::committed_reads()).unwrap();
         assert!(undecided.commands.iter().any(|command| command.keys.iter().any(|key| key.name == "merge")), "no `params` text names `merge`");
         let every = BTreeSet::from(["comp", "ignoresComp", "merge"].map(String::from));
         let mut stripped = surface.clone();
