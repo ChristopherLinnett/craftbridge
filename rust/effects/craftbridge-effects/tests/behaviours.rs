@@ -620,10 +620,7 @@ fn the_property_and_file_methods_check_their_own_parameters() {
         ("props", json!({"comp": 1, "layer": 1, "bogus": 1}), format!("`props`: {unknown}bogus`")),
         ("props", json!({"comp": 1, "layer": 1, "flat": "yes"}), "`props`: `flat` must be a bool".to_string()),
         ("props", json!({"comp": 1, "layer": 1, "time": "now"}), format!("`props`: `time` {not_a_number}")),
-        ("props", json!({"comp": 1, "layer": 1, "depth": "deep"}), "`props`: `depth` must be a whole number".to_string()),
-        // The tool ignores a depth that is no whole number, so it is refused rather than ignored.
-        ("props", json!({"comp": 1, "layer": 1, "depth": 1.5}), "`props`: `depth` must be a whole number".to_string()),
-        ("props", json!({"comp": 1, "layer": 1, "depth": -1}), "`props`: `depth` must be a whole number".to_string()),
+        ("props", json!({"comp": 1, "layer": 1, "depth": "deep"}), format!("`props`: `depth` {not_a_number}")),
         ("props", json!([1, 2]), format!("`props`: {not_an_object}")),
         ("get", json!({"comp": 1, "layer": 1, "path": 5}), format!("`get`: `path` {not_a_string}")),
         ("get", json!({"comp": 1, "layer": 1, "path": "transform/opacity", "time": "now"}), format!("`get`: `time` {not_a_number}")),

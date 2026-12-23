@@ -384,6 +384,9 @@ pub(crate) fn stream_info(entry: &SampleEntry) -> Option<Result<StreamInfo>> {
     }
 }
 
+// FilmCraft asks this decoder and never the one inside, so a method FilmCraft adds must be answered here for
+// both engines. The lint names one left to the trait, whose answer would hide the engine's.
+#[deny(clippy::missing_trait_methods)]
 impl<D: Draining> VideoDecoder for Fallback<D> {
     fn decode(&mut self, sample: &[u8], pts: i64) -> Result<Vec<DecodedFrame>> {
         let outcome = match &mut self.engine {
@@ -455,6 +458,16 @@ impl<D: Draining> VideoDecoder for Fallback<D> {
 
     fn thread_limited(&self) -> bool {
         self.active().thread_limited()
+    }
+
+    fn awaits_keyframe(&self) -> bool {
+        self.active().awaits_keyframe()
+    }
+
+    // FilmCraft answers this for a decoder, by how its factory is registered. This crate registers its factory
+    // as one of exact pictures ([`crate::register`]), so neither engine has a tolerance.
+    fn tolerance(&self) -> bool {
+        false
     }
 }
 

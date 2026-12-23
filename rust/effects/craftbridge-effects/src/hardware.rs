@@ -27,7 +27,7 @@ use effectcraft_engine::project::render_queue::{
     AudioOutput, Channels, CodecProfile, OutputFormat, RateControlMode, RenderLog, RenderQueueItem, RenderSettings, sequence_path,
 };
 use effectcraft_engine::project::{ColorSpace, ProjectSettings};
-use effectcraft_engine::render_queue::{CANCELLED, ExportJob, ExportResult, Exporter};
+use effectcraft_engine::render_queue::{CANCELLED, ExportJob, ExportResult, Exporter, LocalFuture};
 use effectcraft_host::FileExporter;
 use symphonia::core::audio::SampleBuffer;
 use symphonia::core::codecs::DecoderOptions;
@@ -457,6 +457,11 @@ impl Exporter for HardwareExporter {
             return done;
         }
         self.pooled.export(job, progress)
+    }
+
+    /// Both paths render on the pool's threads while this one waits, so there is nothing to await.
+    fn export_async<'a>(&'a self, job: &'a ExportJob<'a>, progress: &'a mut dyn FnMut(u64, u64) -> bool) -> LocalFuture<'a, Result<ExportResult, String>> {
+        Box::pin(async move { self.export(job, progress) })
     }
 }
 

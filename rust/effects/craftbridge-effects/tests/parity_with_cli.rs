@@ -641,15 +641,6 @@ impl Documents {
         cli(self.scratch.root(), &args)
     }
 
-    /// The command line's answer of `tool` called with `arguments` through its confined `mcp` door,
-    /// on its own copy of the document, as the document the tool answered.
-    fn tool(&self, tool: &str, arguments: &Value) -> std::result::Result<Value, String> {
-        match cli_mcp_confined(self.scratch.root(), Some(&self.scratch.root().join("doc.ecproj")), tools_call(tool, arguments))? {
-            Value::String(text) => serde_json::from_str(&text).map_err(|e| format!("`{tool}` answered no document: {e}: {text}")),
-            other => Err(format!("`{tool}` answered {other}")),
-        }
-    }
-
     /// The file each side has saved, as whole documents: the plugin's session is saved in place, as
     /// the command line saved its own copy after each change.
     fn files(&mut self) -> std::result::Result<(Value, Value), String> {
@@ -746,6 +737,10 @@ fn props_is_the_commands_props() {
         (json!({"comp": 1, "layer": "T", "flat": false}), vec!["1", "T"]),
         (json!({"comp": 1, "layer": "T", "time": 1.5}), vec!["1", "T", "--time", "1.5"]),
         (json!({"comp": 1, "layer": "T", "flat": true, "time": 1}), vec!["1", "T", "--flat", "--time", "1"]),
+        (json!({"comp": 1, "layer": "T", "depth": 0}), vec!["1", "T", "--depth", "0"]),
+        (json!({"comp": 1, "layer": "T", "depth": 1}), vec!["1", "T", "--depth", "1"]),
+        (json!({"comp": 1, "layer": "T", "depth": 1.0}), vec!["1", "T", "--depth", "1"]),
+        (json!({"comp": "A", "layer": 27, "flat": true, "time": 1, "depth": 2.0}), vec!["A", "27", "--flat", "--time", "1", "--depth", "2"]),
     ] {
         let mut expected = documents.cli("props", &arguments).expect("the command line ran").doc().expect("the command line printed the tree");
         let mut tree = documents.app.request("props", params.clone()).expect("`props` answers");
@@ -754,22 +749,9 @@ fn props_is_the_commands_props() {
         scrub(&mut tree, &documents.dirs());
         scrub(&mut expected, &documents.dirs());
         assert!(expected["properties"].is_array() || expected["properties"].is_object(), "the command line printed no tree for {params}");
+        let limited = expected.to_string().contains("\"truncated\":true");
+        assert_eq!(limited, params.get("depth").is_some(), "a group is cut off where a depth is given, and only there: {params}");
         assert_eq!(tree, expected, "`props` {params} answered differently from the command line");
-    }
-    // `depth` against the command line's own door to the same tool: its `props --depth` parses the
-    // number as a decimal, which the tool ignores, while its `mcp` hands the tool the whole number.
-    for params in [
-        json!({"comp": 1, "layer": "T", "depth": 0}),
-        json!({"comp": 1, "layer": "T", "depth": 1}),
-        json!({"comp": "A", "layer": 27, "flat": true, "time": 1, "depth": 2}),
-    ] {
-        let mut expected = documents.tool("get_layer", &params).expect("the command line answered the tool");
-        let mut tree = documents.app.request("props", params.clone()).expect("`props` answers");
-        without(&mut tree, &["projectEpoch"]);
-        scrub(&mut tree, &documents.dirs());
-        scrub(&mut expected, &documents.dirs());
-        assert!(expected.to_string().contains("\"truncated\":true"), "the command line limited no group for {params}");
-        assert_eq!(tree, expected, "`props` {params} answered differently from the command line's tool");
     }
 }
 
@@ -936,6 +918,8 @@ fn a_property_call_that_fails_fails_in_the_commands_words() {
             ("props", json!({"comp": "nope", "layer": "T"}), Oracle::Subcommand("props", vec!["nope", "T"]), "NotFound"),
             ("props", json!({"comp": 1, "layer": "Nobody"}), Oracle::Subcommand("props", vec!["1", "Nobody"]), "NotFound"),
             ("props", json!({"comp": 1}), Oracle::Tool("get_layer", json!({"comp": 1})), "InvalidParams"),
+            ("props", json!({"comp": 1, "layer": "T", "depth": 2.5}), Oracle::Subcommand("props", vec!["1", "T", "--depth", "2.5"]), "CommandFailed"),
+            ("props", json!({"comp": 1, "layer": "T", "depth": -1.0}), Oracle::Subcommand("props", vec!["1", "T", "--depth", "-1"]), "CommandFailed"),
             ("get", json!({"comp": 1, "layer": "T", "path": "transform/nope"}), Oracle::Subcommand("get", vec!["1", "T", "transform/nope"]), "NotFound"),
             ("get", json!({"comp": 1, "layer": 99, "path": "transform/opacity"}), Oracle::Subcommand("get", vec!["1", "99", "transform/opacity"]), "NotFound"),
             ("get", json!({"comp": 1, "layer": "T"}), Oracle::Tool("get_property", json!({"comp": 1, "layer": "T"})), "InvalidParams"),

@@ -192,6 +192,12 @@ fn stats_of(counters: HwStats) -> DecodingStats {
 /// through FilmCraft opens movies through, and sets whether they may be used (`on`). Call it at engine
 /// start; calling it again, as every engine start in a process does, only changes the switch and what
 /// [`availability`] answers. A source picks the switch up when it is reopened.
+///
+/// The factory is registered as one whose pictures are the software decoder's own, sample for sample, as
+/// FilmCraft registers each of its own hardware factories (`crates/platform/src/lib.rs`, `register`). H.264,
+/// HEVC and AV1 leave a decoder no rounding to choose, and the pictures are read out of the platform's
+/// surface as they were decoded. FilmCraft's other registration, for a decoder with a tolerance, would keep
+/// the hardware out of every export, proxy and render preview.
 pub fn register(on: bool) -> Availability {
     register_video_decoder(factory);
     set_hardware_decoding(on);

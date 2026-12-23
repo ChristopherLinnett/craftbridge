@@ -29,6 +29,7 @@ use crate::methods::{FILL, execute_listed, failure, object_params};
 use crate::outputs;
 use crate::reference::given;
 use crate::runner::{Ended, ListOutputs, Progress, WriterEnd, session, started_with, wait_for_end, watching};
+use crate::services::{StandIn, Writes};
 use crate::shape::{COMP_PARAM, Param};
 
 /// The name of frame `k` of a fill's sequence, which the command numbers from zero whatever the
@@ -137,10 +138,11 @@ impl Plan {
     }
 }
 
-/// The session's file services while a fill's task starts, which the task keeps for its whole run:
-/// every call is the session's own, but for the frames the runner listed, each written straight to its
-/// own name. The session's own write puts a file down through a temporary file beside it, named for the
-/// process and a count the engine keeps to itself (`crates/engine/src/services.rs`:32-37, :99-101,
+/// How a fill's task writes: the session's file services with this in the place of their writes
+/// ([`StandIn`]) stand in the session while the task starts, and the task keeps them for its whole run.
+/// Each frame the runner listed is written straight to its own name, and every other write is the
+/// session's own. The session's own write puts a file down through a temporary file beside it, named for
+/// the process and a count the engine keeps to itself (`crates/engine/src/services.rs`:32-37, :99-101,
 /// `crates/engine/src/settings/config.rs`:196-236), which no listing can name, so a kill that lands
 /// while a frame is written would leave that file, and the folders that hold it, for good. Written in
 /// place, a frame a kill cuts short is one the journal lists. A link at a frame's name is taken away
@@ -148,32 +150,19 @@ impl Plan {
 /// The writer's end rides along with it, since the task lets go of the services it started with only as
 /// it ends (`crates/engine/src/cmd/content_fill.rs`:576, :583-598, `crates/engine/src/background/jobs.rs`:131-137).
 struct FrameWrites {
-    inner: Arc<dyn Services>,
     frames: HashSet<PathBuf>,
     /// Held for its drop alone, which is the task's end.
     _end: WriterEnd,
 }
 
-impl Services for FrameWrites {
-    fn read_file(&self, path: &str) -> std::io::Result<Vec<u8>> {
-        self.inner.read_file(path)
+impl Writes for FrameWrites {
+    fn write_file(&self, own: &dyn Services, path: &str, data: &[u8]) -> std::io::Result<()> {
+        own.write_file(path, data)
     }
-    fn read_file_bounded(&self, path: &str, max: u64) -> std::io::Result<Vec<u8>> {
-        self.inner.read_file_bounded(path, max)
-    }
-    fn write_file(&self, path: &str, data: &[u8]) -> std::io::Result<()> {
-        self.inner.write_file(path, data)
-    }
-    fn exists(&self, path: &str) -> bool {
-        self.inner.exists(path)
-    }
-    fn stamp(&self, path: &str) -> Option<(u64, u128)> {
-        self.inner.stamp(path)
-    }
-    fn store_file(&self, path: &str, data: &[u8]) -> std::io::Result<()> {
+    fn store_file(&self, own: &dyn Services, path: &str, data: &[u8]) -> std::io::Result<()> {
         let frame = Path::new(path);
         if !self.frames.contains(frame) {
-            return self.inner.store_file(path, data);
+            return own.store_file(path, data);
         }
         // As the session's own store makes the folder: a folder it cannot make fails the write itself.
         if let Some(folder) = frame.parent().filter(|folder| !folder.as_os_str().is_empty()) {
@@ -184,22 +173,13 @@ impl Services for FrameWrites {
         }
         std::fs::write(frame, data)
     }
-    fn list_dir(&self, dir: &str) -> Vec<String> {
-        self.inner.list_dir(dir)
-    }
-    fn is_dir(&self, path: &str) -> bool {
-        self.inner.is_dir(path)
-    }
-    fn full_path(&self, path: &str) -> Option<String> {
-        self.inner.full_path(path)
-    }
 }
 
-/// Start the fill's task as the plan calls it, with the session's services the [`FrameWrites`] over its
-/// own, carrying `end`, while the task starts ([`started_with`]): no other call writes the frames.
+/// Start the fill's task as the plan calls it, with the session's services writing by [`FrameWrites`],
+/// carrying `end`, while the task starts ([`started_with`]): no other call writes the frames.
 fn start(backend: &mut Backend, plan: &Plan, fields: Map<String, Value>, end: &WriterEnd) -> Result<Value> {
     let frames = plan.files().collect();
-    let writes = |own: &Arc<dyn Services>| Arc::new(FrameWrites { inner: own.clone(), frames, _end: end.clone() }) as Arc<dyn Services>;
+    let writes = |own: &Arc<dyn Services>| Arc::new(StandIn { own: own.clone(), writes: FrameWrites { frames, _end: end.clone() } }) as Arc<dyn Services>;
     started_with(backend, |session| &mut session.services, writes, FILL, plan.call(fields))
 }
 
@@ -410,6 +390,7 @@ fn outcome(session: &Session, task: &str, params: &Value) -> Result<Value> {
 mod tests {
     use super::*;
     use crate::runner::tests::{folders_in, journal_of, removed_by_a_start, removed_once_released};
+    use crate::services::tests::passes_every_call_on;
     use crate::session;
     use craftbridge_core::{CancelToken, CraftApp, Engine, GpuChoice};
     use serde_json::json;
@@ -826,6 +807,14 @@ mod tests {
         assert_eq!(*written.lock().expect("the record"), [again], "the session's own services are back");
     }
 
+    /// Every call the fill's task makes of its file services, but for the write of a frame, is answered by the
+    /// session's own: the reads, the checks and the listings, and the write of a file that is no frame of the
+    /// fill's.
+    #[test]
+    fn every_call_of_the_fills_services_but_a_frames_write_reaches_the_sessions_own() {
+        passes_every_call_on(FrameWrites { frames: HashSet::from([PathBuf::from(frame_name(0))]), _end: WriterEnd::default() });
+    }
+
     /// What the runner's writer writes straight to a name is only the frames it was given: any other
     /// path it is asked to store goes to the services it wraps, and nothing of it is written in place.
     #[test]
@@ -834,7 +823,7 @@ mod tests {
         let listed = dir.path().join(frame_name(0));
         let other = dir.path().join("not-a-frame.txt");
         let recorder = Arc::<Recorder>::default();
-        let writes = FrameWrites { inner: recorder.clone(), frames: [listed.clone()].into_iter().collect(), _end: WriterEnd::default() };
+        let writes = StandIn { own: recorder.clone(), writes: FrameWrites { frames: [listed.clone()].into_iter().collect(), _end: WriterEnd::default() } };
         writes.store_file(&listed.to_string_lossy(), b"frame").expect("the listed frame is written");
         writes.store_file(&other.to_string_lossy(), b"other").expect("the other path is passed on");
         assert_eq!(std::fs::read(&listed).expect("the frame reads"), b"frame", "the listed frame was not written in place");

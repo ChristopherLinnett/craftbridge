@@ -28,7 +28,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use craftbridge_core::available_memory;
 use effectcraft_engine::project::render_queue::{OutputFormat, RenderSettings};
-use effectcraft_engine::render_queue::{ExportJob, ExportResult, Exporter};
+use effectcraft_engine::render_queue::{ExportJob, ExportResult, Exporter, LocalFuture};
 
 /// The bytes a pixel of a frame takes in the compositors: four `f32` channels, the number EffectCraft's
 /// own rule for its frames in flight counts by.
@@ -260,6 +260,11 @@ impl Exporter for PooledExporter {
 
     fn export(&self, job: &ExportJob, progress: &mut dyn FnMut(u64, u64) -> bool) -> Result<ExportResult, String> {
         self.run(&*self.inner, job, progress)
+    }
+
+    /// The pool's threads render while this one waits for them, so there is nothing to await.
+    fn export_async<'a>(&'a self, job: &'a ExportJob<'a>, progress: &'a mut dyn FnMut(u64, u64) -> bool) -> LocalFuture<'a, Result<ExportResult, String>> {
+        Box::pin(async move { self.export(job, progress) })
     }
 }
 
