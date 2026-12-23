@@ -3893,7 +3893,7 @@
         {
           "detail": "The engine describes its parameters as: {}",
           "id": "edit.selectAll",
-          "ignoresComp": false,
+          "ignoresComp": true,
           "inBatch": true,
           "journal": true,
           "name": "selectAll",
@@ -3904,7 +3904,7 @@
         {
           "detail": "The engine describes its parameters as: {}",
           "id": "edit.selectLabelGroup",
-          "ignoresComp": false,
+          "ignoresComp": true,
           "inBatch": true,
           "journal": true,
           "name": "selectLabelGroup",
@@ -4476,6 +4476,13 @@
               "name": "effect",
               "required": true,
               "type": "ref"
+            },
+            {
+              "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
+              "key": "comp",
+              "name": "comp",
+              "required": false,
+              "type": "ref"
             }
           ],
           "step": "removeStep",
@@ -4495,6 +4502,13 @@
               "name": "layers",
               "required": false,
               "type": "refList"
+            },
+            {
+              "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
+              "key": "comp",
+              "name": "comp",
+              "required": false,
+              "type": "ref"
             }
           ],
           "step": "removeAllStep",
@@ -4528,6 +4542,13 @@
               "name": "index",
               "required": true,
               "type": "json"
+            },
+            {
+              "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
+              "key": "comp",
+              "name": "comp",
+              "required": false,
+              "type": "ref"
             }
           ],
           "step": "reorderStep",
@@ -4587,6 +4608,13 @@
               "name": "label",
               "required": true,
               "type": "json"
+            },
+            {
+              "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
+              "key": "comp",
+              "name": "comp",
+              "required": false,
+              "type": "ref"
             }
           ],
           "step": "setLabelStep",
@@ -4653,6 +4681,13 @@
               "name": "value",
               "required": false,
               "type": "json"
+            },
+            {
+              "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
+              "key": "comp",
+              "name": "comp",
+              "required": false,
+              "type": "ref"
             }
           ],
           "step": "toggleStep",
@@ -4686,6 +4721,13 @@
               "name": "time",
               "required": false,
               "type": "json"
+            },
+            {
+              "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
+              "key": "comp",
+              "name": "comp",
+              "required": false,
+              "type": "ref"
             }
           ],
           "step": "warningStep",
@@ -9310,7 +9352,7 @@
         {
           "detail": "The engine describes its parameters as: {frames, merge?}",
           "id": "keys.nudge",
-          "ignoresComp": false,
+          "ignoresComp": true,
           "inBatch": true,
           "journal": true,
           "name": "nudge",
@@ -9681,6 +9723,13 @@
               "name": "merge",
               "required": false,
               "type": "json"
+            },
+            {
+              "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
+              "key": "comp",
+              "name": "comp",
+              "required": false,
+              "type": "ref"
             }
           ],
           "step": "setStep",
@@ -9757,6 +9806,13 @@
               "name": "merge",
               "required": false,
               "type": "json"
+            },
+            {
+              "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
+              "key": "comp",
+              "name": "comp",
+              "required": false,
+              "type": "ref"
             }
           ],
           "step": "setEaseStep",
@@ -9765,7 +9821,7 @@
         {
           "detail": "The engine describes its parameters as: {label: name|none|0–16}",
           "id": "keys.setLabel",
-          "ignoresComp": false,
+          "ignoresComp": true,
           "inBatch": true,
           "journal": true,
           "name": "setLabel",
@@ -11564,6 +11620,13 @@
               "name": "name",
               "required": false,
               "type": "json"
+            },
+            {
+              "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
+              "key": "comp",
+              "name": "comp",
+              "required": false,
+              "type": "ref"
             }
           ],
           "step": "addTextAnimatorStep",
@@ -11747,6 +11810,13 @@
               "name": "preset",
               "required": true,
               "type": "enum"
+            },
+            {
+              "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
+              "key": "comp",
+              "name": "comp",
+              "required": false,
+              "type": "ref"
             }
           ],
           "step": "applyTextPresetStep",
@@ -11788,6 +11858,13 @@
               "name": "above",
               "required": false,
               "type": "json"
+            },
+            {
+              "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
+              "key": "comp",
+              "name": "comp",
+              "required": false,
+              "type": "ref"
             }
           ],
           "step": "arrangeStep",
@@ -12186,6 +12263,13 @@
               "name": "toggle",
               "required": false,
               "type": "bool"
+            },
+            {
+              "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
+              "key": "comp",
+              "name": "comp",
+              "required": false,
+              "type": "ref"
             }
           ],
           "step": "enablePerChar3DStep",
@@ -12377,6 +12461,13 @@
               "name": "layers",
               "required": false,
               "type": "refList"
+            },
+            {
+              "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
+              "key": "comp",
+              "name": "comp",
+              "required": false,
+              "type": "ref"
             }
           ],
           "step": "hideOtherVideoStep",
@@ -13953,6 +14044,13 @@
               "name": "name",
               "required": true,
               "type": "json"
+            },
+            {
+              "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
+              "key": "comp",
+              "name": "comp",
+              "required": false,
+              "type": "ref"
             }
           ],
           "step": "renameStep",
@@ -14357,6 +14455,13 @@
               "name": "comment",
               "required": true,
               "type": "json"
+            },
+            {
+              "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
+              "key": "comp",
+              "name": "comp",
+              "required": false,
+              "type": "ref"
             }
           ],
           "step": "setCommentStep",
@@ -14430,6 +14535,13 @@
               "name": "compensate",
               "required": false,
               "type": "bool"
+            },
+            {
+              "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
+              "key": "comp",
+              "name": "comp",
+              "required": false,
+              "type": "ref"
             }
           ],
           "step": "setParentStep",
@@ -15022,6 +15134,20 @@
               "name": "vertical",
               "required": false,
               "type": "json"
+            },
+            {
+              "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
+              "key": "comp",
+              "name": "comp",
+              "required": false,
+              "type": "ref"
+            },
+            {
+              "doc": "The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step",
+              "key": "merge",
+              "name": "merge",
+              "required": false,
+              "type": "string"
             }
           ],
           "step": "setTextStep",
@@ -15063,6 +15189,13 @@
               "name": "kind",
               "required": false,
               "type": "enum"
+            },
+            {
+              "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
+              "key": "comp",
+              "name": "comp",
+              "required": false,
+              "type": "ref"
             }
           ],
           "step": "setTrackMatteStep",
@@ -19554,6 +19687,13 @@
               "name": "point",
               "required": true,
               "type": "vec2"
+            },
+            {
+              "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
+              "key": "comp",
+              "name": "comp",
+              "required": false,
+              "type": "ref"
             }
           ],
           "step": "setCloneSourceStep",
@@ -20914,6 +21054,13 @@
               "name": "comment",
               "required": true,
               "type": "json"
+            },
+            {
+              "doc": "The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step",
+              "key": "merge",
+              "name": "merge",
+              "required": false,
+              "type": "string"
             }
           ],
           "step": "setProjectCommentStep",
@@ -21669,6 +21816,13 @@
               "name": "addend",
               "required": false,
               "type": "json"
+            },
+            {
+              "doc": "The key `comp`: the composition to act in, by id or name; the active composition when it is left out",
+              "key": "comp",
+              "name": "comp",
+              "required": false,
+              "type": "ref"
             }
           ],
           "step": "setStep",

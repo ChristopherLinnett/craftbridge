@@ -27,14 +27,35 @@ use std::process::ExitCode;
 /// directory, reading any other generator's output where this run wrote it ([`Written`]).
 pub(crate) type GenerateFn = fn(&Path, &Written) -> Result<(), String>;
 
-/// Where this run has written each output so far, by its path from the root. A generator that reads
-/// another's output reads it here, where this run wrote it, never the copy the tree held before: no
-/// output is in place until every generator has succeeded ([`write_registry`]), so the tree's copy may be
-/// of another revision.
+/// Where this run has written each output so far, by its path from the root, and whether the run may keep an
+/// output as the tree holds it ([`Keeping`]). A generator that reads another's output reads it here, where this
+/// run wrote it, never the copy the tree held before: no output is in place until every generator has
+/// succeeded ([`write_registry`]), so the tree's copy may be of another revision.
 #[derive(Default)]
-pub(crate) struct Written(Vec<(&'static str, PathBuf)>);
+pub(crate) struct Written(Vec<(&'static str, PathBuf)>, Keeping);
+
+/// Whether a run may keep, as the tree holds it, an output its generator cannot make on this machine.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Keeping {
+    /// A regeneration of the revision the tree holds may: what it keeps is that revision's own output.
+    #[default]
+    Allowed,
+    /// A pin move's may not: its outputs are read as what the new revision says, and an output kept from the
+    /// revision before says nothing of the new one.
+    Refused,
+}
 
 impl Written {
+    /// A run that has written nothing yet and keeps outputs as `keeping` says.
+    pub(crate) fn new(keeping: Keeping) -> Self {
+        Written(Vec::new(), keeping)
+    }
+
+    /// Whether this run may keep an output as the tree holds it.
+    pub(crate) fn keeping(&self) -> Keeping {
+        self.1
+    }
+
     /// Where this run wrote the output `output_dir`, whose generator the registry runs before the caller.
     pub(crate) fn output(&self, output_dir: &str) -> Result<&Path, String> {
         self.0
@@ -57,6 +78,7 @@ pub(crate) struct Generator {
 /// The registry. Add a generator here when its files start being generated.
 pub(crate) fn generators() -> Vec<Generator> {
     vec![
+        Generator { name: "effects-read-replies", output_dir: crate::effects_api::REPLIES_OUTPUT_DIR, generate: crate::effects_api::generate_replies },
         Generator { name: "effects-api-surface", output_dir: crate::effects_api::OUTPUT_DIR, generate: crate::effects_api::generate },
         Generator { name: "effects-swift-facade", output_dir: crate::effects_api::SWIFT_OUTPUT_DIR, generate: crate::effects_api::generate_swift },
         Generator { name: "effects-kotlin-facade", output_dir: crate::effects_api::KOTLIN_OUTPUT_DIR, generate: crate::effects_api::generate_kotlin },
@@ -67,7 +89,6 @@ pub(crate) fn generators() -> Vec<Generator> {
             output_dir: crate::effects_api::REFERENCES_OUTPUT_DIR,
             generate: crate::effects_api::generate_corpus_references,
         },
-        Generator { name: "effects-read-replies", output_dir: crate::effects_api::REPLIES_OUTPUT_DIR, generate: crate::effects_api::generate_replies },
         Generator { name: "swift-bindings", output_dir: crate::swift_bindings::OUTPUT_DIR, generate: crate::swift_bindings::generate },
         Generator { name: "kotlin-bindings-core", output_dir: crate::kotlin_bindings::CORE_OUTPUT_DIR, generate: crate::kotlin_bindings::generate_core },
         Generator {
@@ -85,7 +106,7 @@ pub(crate) fn run(root: &Path, check: bool) -> ExitCode {
         return registered().map_or(ExitCode::from(1), |registry| check_against_registry(root, &registry, &failing));
     }
     match crate::swap::Turn::take(root, &say) {
-        Ok(turn) => write_under(&turn),
+        Ok(turn) => write_under(&turn, Keeping::Allowed),
         Err(error) => {
             failing(&error);
             ExitCode::from(1)
@@ -95,9 +116,10 @@ pub(crate) fn run(root: &Path, check: bool) -> ExitCode {
 
 /// Write every generator's folder under `turn`, the checkout's turn its caller holds: an update holds its
 /// own from before it reads the tree until its last stage has answered, and a second take of the turn in one
-/// process would only add a second turn to the one it holds.
-pub(crate) fn write_under(turn: &crate::swap::Turn) -> ExitCode {
-    registered().map_or(ExitCode::from(1), |registry| write_registry(turn, &registry, &say))
+/// process would only add a second turn to the one it holds. `keeping` says whether a generator may keep its
+/// output as the tree holds it where this machine cannot make it.
+pub(crate) fn write_under(turn: &crate::swap::Turn, keeping: Keeping) -> ExitCode {
+    registered().map_or(ExitCode::from(1), |registry| write_registry(turn, &registry, keeping, &say))
 }
 
 /// What a run says, a line at a time, answering a line it cannot write.
@@ -180,11 +202,11 @@ const NOTHING_PUBLISHED: &str = "nothing was put in place: a run puts its output
 /// it: an update regenerating under its turn then puts its tree back rather than carry on unheard. `turn`,
 /// the checkout's turn (`crate::swap`), is held from before anything is staged until the last output is in
 /// place.
-fn write_registry(turn: &crate::swap::Turn, registry: &[Generator], say: &dyn Fn(&str) -> Result<(), String>) -> ExitCode {
+fn write_registry(turn: &crate::swap::Turn, registry: &[Generator], keeping: Keeping, say: &dyn Fn(&str) -> Result<(), String>) -> ExitCode {
     let failure = |line: &str| {
         let _ = say(line);
     };
-    let (mut staged, mut written) = (Vec::new(), Written::default());
+    let (mut staged, mut written) = (Vec::new(), Written::new(keeping));
     let mut rest = registry;
     while let Some((generator, later)) = rest.split_first() {
         rest = later;
@@ -496,7 +518,7 @@ mod tests {
             say(line);
             Ok(())
         };
-        write_registry(&crate::swap::Turn::take(root, &|_| Ok(())).unwrap(), registry, &heard)
+        write_registry(&crate::swap::Turn::take(root, &|_| Ok(())).unwrap(), registry, Keeping::Allowed, &heard)
     }
 
     /// Every line a run says, in order.
@@ -523,7 +545,7 @@ mod tests {
             tried.line(line);
             Err("stdout is gone".to_string())
         };
-        assert_eq!(code(write_registry(&crate::swap::Turn::take(&root.0, &|_| Ok(())).unwrap(), &three(fake_generator), &refusing)), 1);
+        assert_eq!(code(write_registry(&crate::swap::Turn::take(&root.0, &|_| Ok(())).unwrap(), &three(fake_generator), Keeping::Allowed, &refusing)), 1);
         assert_eq!(tried.lines(), ["first wrote gen/first/generated", "first: stdout is gone"]);
         assert!(root.0.join("gen/first/generated/first.txt").exists() && !root.0.join("gen/second/generated").exists());
     }
@@ -544,6 +566,33 @@ mod tests {
         assert_eq!(code(write_in_a_turn(&root.0, &three(writes_long_ago), &quiet)), 0);
         let published = fs::metadata(root.0.join("gen/second/generated/old.txt")).unwrap().modified().unwrap();
         assert!(published >= started, "the output went in with the time it was written with, {published:?}, before the run began at {started:?}");
+    }
+
+    /// A generator that can make its file only by keeping the tree's copy, which it may only where its run allows.
+    fn keeps_where_allowed(out_dir: &Path, written: &Written) -> Result<(), String> {
+        match written.keeping() {
+            Keeping::Allowed => fake_generator(out_dir, written),
+            Keeping::Refused => Err("this run keeps nothing as the tree holds it".to_string()),
+        }
+    }
+
+    /// The run's word on keeping an output reaches every generator: a run that refuses kept outputs, as a pin move
+    /// makes, ends at the generator that could only keep its output and puts nothing in place, naming it; a run
+    /// that allows them, as a plain regeneration makes, writes every output.
+    #[test]
+    fn a_run_that_refuses_kept_outputs_says_so_to_each_generator() {
+        let root = Scratch::new("write-keeping");
+        let said = Said::default();
+        let heard = |line: &str| {
+            said.line(line);
+            Ok(())
+        };
+        let turn = || crate::swap::Turn::take(&root.0, &|_| Ok(())).unwrap();
+        assert_eq!(code(write_registry(&turn(), &three(keeps_where_allowed), Keeping::Refused, &heard)), 1);
+        assert_eq!(said.lines(), ["second: this run keeps nothing as the tree holds it", "not run, since second failed: third", NOTHING_PUBLISHED]);
+        assert!(!root.0.join("gen").exists(), "nothing was put in place");
+        assert_eq!(code(write_registry(&turn(), &three(keeps_where_allowed), Keeping::Allowed, &heard)), 0);
+        assert!(root.0.join("gen/second/generated/first.txt").exists() && root.0.join("gen/third/generated/third.txt").exists());
     }
 
     /// A generator that fails as one whose crate does not build at a new revision does.
@@ -697,18 +746,20 @@ mod tests {
     }
 
     /// The real registry's own shape, as far as a reader of a generated docs file or facade needs to trust
-    /// it: the command reference, both facades and the read replies' bound are made from the surface file, so
-    /// the generator that writes that file must run before each that reads it, and the reference lives in the docs tree's
-    /// generated folder, which no other generator writes into.
+    /// it: the command reference and both facades are made from the surface file, and the surface carries the
+    /// read replies' descriptions from theirs, so the generator that writes a file must run before each that
+    /// reads it, and the reference lives in the docs tree's generated folder, which no other generator writes
+    /// into.
     #[test]
-    fn the_command_reference_and_the_facades_are_made_after_the_surface_they_read() {
+    fn each_generator_that_reads_a_file_runs_after_the_one_that_writes_it() {
         let registry = generators();
         let place = |name: &str| registry.iter().position(|generator| generator.name == name);
-        let surface = place("effects-api-surface");
-        for reader in ["docs-commands", "effects-swift-facade", "effects-kotlin-facade", "effects-read-replies"] {
-            let read = place(reader);
-            assert!(surface.is_some() && read.is_some(), "the surface and {reader} are in the registry");
-            assert!(surface < read, "{reader} reads the file the surface generator writes");
+        let surface = "effects-api-surface";
+        let reads = [("effects-read-replies", surface), (surface, "docs-commands"), (surface, "effects-swift-facade"), (surface, "effects-kotlin-facade")];
+        for (writer, reader) in reads {
+            let (wrote, read) = (place(writer), place(reader));
+            assert!(wrote.is_some() && read.is_some(), "{writer} and {reader} are in the registry");
+            assert!(wrote < read, "{reader} reads the file {writer} writes");
         }
         let docs = registry.iter().find(|generator| generator.name == "docs-commands").unwrap();
         assert_eq!(docs.output_dir, "docs/generated");

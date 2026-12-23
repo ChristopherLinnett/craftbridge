@@ -1,7 +1,10 @@
 //! The replies of the reads an app makes of the document — the tools `get_state`, `get_project`,
 //! `get_comp`, `get_layer` (its tree and its `flat` form), `get_property` and `history`, and the command
 //! `jobs.list` — described from what they answer over the corpus, and written as generated data
-//! (`--replies`, which `cargo xtask generate` runs): a [`Shape`] for each read.
+//! (`--replies`, which `cargo xtask generate` runs): a [`Shape`] for each read. The model of a description —
+//! [`Shape`], [`JsonType`], their file ([`craftbridge_read_replies::Descriptions`]), its reading and its
+//! writing — is defined once in `craftbridge-read-replies`, which the effects codegen takes too: neither tool
+//! may depend on the other, and they meet in that one definition, so no description can stand two ways.
 //!
 //! The descriptions are read by running the reads, never from EffectCraft's sources, and the corpus is run
 //! for them as it is run to be checked: each scenario that runs on the plug-in goes through
@@ -35,8 +38,9 @@
 //! wrote, which is the app's own name or text; values that differ in every list that holds the field twice
 //! or more, which identify the items of the list (the ids of the history's states); or more words than any
 //! key of the engine's commands offers, which name things (the match names of the properties) rather than
-//! choose among the engine's words. How many words that is the effects codegen reads from the API surface,
-//! which types the keys, and `cargo xtask generate` hands it to `--replies` (`--largest-enum`).
+//! choose among the engine's words. How many words that is the effects codegen reads from the engine's
+//! registry, typing its keys as the API surface does, and `cargo xtask generate` hands it to `--replies`
+//! (`--largest-enum`), before it writes the surface, which carries the descriptions.
 
 use crate::corpus::Scenario;
 use crate::host::document;
@@ -44,14 +48,12 @@ use crate::oracle::Side;
 use craftbridge_core::CraftApp;
 use craftbridge_core::gpu::GpuDevice;
 use craftbridge_effects::EffectCraftApp;
-use serde::{Deserialize, Serialize};
+pub(crate) use craftbridge_read_replies::FILE_NAME;
+use craftbridge_read_replies::{Descriptions, Door, Entry, JsonType, Shape};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
-
-/// The file `--replies` writes the descriptions to, in the folder it is given.
-pub(crate) const FILE: &str = "read-replies.json";
 
 /// The flag that makes the runner write the descriptions, given the folder to write them into.
 pub(crate) const FLAG: &str = "--replies";
@@ -62,58 +64,6 @@ pub(crate) const LARGEST_ENUM: &str = "--largest-enum";
 /// The flag that holds every reply [`FLAG`] gathers to the descriptions in a file it names ([`held_to`]) before
 /// any is written: what a check of the whole corpus asks, the repository's own file being the one it names.
 pub(crate) const HOLD: &str = "--hold";
-
-/// A reply, or one value inside it, as the replies over the corpus held it.
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub(crate) struct Shape {
-    /// The JSON types it takes, `null` among them when some reply answers it `null`; none for a value
-    /// that is [`Shape::recursive`].
-    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
-    pub(crate) types: BTreeSet<JsonType>,
-    /// For a field: some reply leaves it out.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub(crate) optional: bool,
-    /// For text: the fixed words it is one of.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub(crate) words: Vec<String>,
-    /// For an object: each field, by its name.
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub(crate) fields: BTreeMap<String, Shape>,
-    /// For an object keyed by ids rather than by the names of fields: each value.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) entries: Option<Box<Shape>>,
-    /// For an array: each item.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) items: Option<Box<Shape>>,
-    /// The value is the object that holds the field it lies under, again: the recursive node of a tree.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub(crate) recursive: bool,
-}
-
-/// A JSON type, as JSON Schema names it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub(crate) enum JsonType {
-    Array,
-    Boolean,
-    Null,
-    Number,
-    Object,
-    String,
-}
-
-impl JsonType {
-    fn of(value: &Value) -> Self {
-        match value {
-            Value::Array(_) => JsonType::Array,
-            Value::Bool(_) => JsonType::Boolean,
-            Value::Null => JsonType::Null,
-            Value::Number(_) => JsonType::Number,
-            Value::Object(_) => JsonType::Object,
-            Value::String(_) => JsonType::String,
-        }
-    }
-}
 
 /// One read an app makes of the document: a tool or a command, and the argument that picks a form of its
 /// reply, set `true`, when the read is that form.
@@ -353,37 +303,33 @@ pub(crate) fn described(replies: &Replies, most: usize) -> Result<Vec<(Read, Sha
 /// pretty-printed, keys in sorted order, one newline at the end, so a regeneration at the same pin and
 /// corpus is byte for byte the same.
 pub(crate) fn render(descriptions: &[(Read, Shape)], most: usize) -> Result<String, String> {
-    let reads = descriptions
-        .iter()
-        .map(|(read, shape)| {
-            let shape = serde_json::to_value(shape).map_err(|error| format!("`{}`: cannot write its description: {error}", read.label()))?;
-            let kind = if read.tool { "tool" } else { "command" };
-            Ok(document([(NAME, Value::from(read.name)), ("kind", Value::from(kind)), (ARGUMENTS, Value::Object(read.arguments())), (SHAPE, shape)]))
-        })
-        .collect::<Result<Vec<_>, String>>()?;
-    let file = document([(MOST, Value::from(most)), (DESCRIBED, Value::Array(reads))]);
-    let text = serde_json::to_string_pretty(&file).map_err(|error| format!("cannot write the descriptions: {error}"))?;
-    Ok(format!("{text}\n"))
+    let file = Descriptions {
+        largest_enum: Some(most),
+        reads: descriptions
+            .iter()
+            .map(|(read, shape)| Entry {
+                name: read.name.to_string(),
+                kind: if read.tool { Door::Tool } else { Door::Command },
+                arguments: read.arguments(),
+                shape: shape.clone(),
+            })
+            .collect(),
+    };
+    craftbridge_read_replies::render(&file).map_err(|error| format!("cannot write the descriptions: {error}"))
 }
 
-/// The keys of the descriptions' file that [`render`] writes and [`parsed`] reads back.
-const MOST: &str = "largestEnum";
-const DESCRIBED: &str = "reads";
-const NAME: &str = "name";
-const ARGUMENTS: &str = "arguments";
-const SHAPE: &str = "shape";
-
 /// The descriptions a file [`render`] wrote holds, each with its read, and the bound they were written with.
+/// The file reads through the shared model ([`craftbridge_read_replies::parse`]), which refuses a key it does
+/// not hold and so answers this reader exactly what its writer wrote.
 pub(crate) fn parsed(text: &str) -> Result<(Vec<(Read, Shape)>, usize), String> {
-    let file: Value = serde_json::from_str(text).map_err(|error| format!("the descriptions are no JSON: {error}"))?;
-    let most = file.get(MOST).and_then(Value::as_u64).and_then(|most| usize::try_from(most).ok()).ok_or_else(|| format!("no `{MOST}` is given"))?;
-    let entries = file.get(DESCRIBED).and_then(Value::as_array).ok_or_else(|| format!("no list `{DESCRIBED}` is given"))?;
-    let described = entries.iter().map(|entry| {
-        let arguments = entry.get(ARGUMENTS).cloned().unwrap_or_default();
-        let read = READS.into_iter().find(|read| entry.get(NAME) == Some(&Value::from(read.name)) && arguments == Value::Object(read.arguments()));
-        let read = read.ok_or_else(|| format!("{entry} describes no read"))?;
-        let shape = serde_json::from_value(entry.get(SHAPE).cloned().unwrap_or_default());
-        Ok((read, shape.map_err(|error| format!("the description of `{}` reads as none: {error}", read.label()))?))
+    let file = craftbridge_read_replies::parse(text).map_err(|error| format!("the descriptions are no JSON: {error}"))?;
+    let most = file.largest_enum.ok_or("no `largestEnum` is given")?;
+    let described = file.reads.iter().map(|entry| {
+        let read = READS
+            .into_iter()
+            .find(|read| read.name == entry.name && read.arguments() == entry.arguments)
+            .ok_or_else(|| format!("{} `{}` of {} describes no read", entry.kind.word(), entry.name, Value::Object(entry.arguments.clone())))?;
+        Ok((read, entry.shape.clone()))
     });
     Ok((described.collect::<Result<Vec<_>, String>>()?, most))
 }
@@ -424,7 +370,7 @@ struct Tally {
 
 impl Tally {
     fn observe(&mut self, value: &Value) {
-        self.types.insert(JsonType::of(value));
+        self.types.insert(type_of(value));
         match value {
             Value::String(text) => {
                 self.texts.insert(text.clone());
@@ -538,9 +484,21 @@ fn is_word(text: &str) -> bool {
     text.chars().next().is_some_and(|first| first.is_ascii_alphabetic()) && text.chars().all(|letter| letter.is_ascii_alphanumeric())
 }
 
-/// A JSON type as JSON Schema spells it.
+/// The JSON type a value is, as a description names it.
+fn type_of(value: &Value) -> JsonType {
+    match value {
+        Value::Array(_) => JsonType::Array,
+        Value::Bool(_) => JsonType::Boolean,
+        Value::Null => JsonType::Null,
+        Value::Number(_) => JsonType::Number,
+        Value::Object(_) => JsonType::Object,
+        Value::String(_) => JsonType::String,
+    }
+}
+
+/// A JSON type as JSON Schema spells it, quoted as the file spells it.
 fn spelt(kind: JsonType) -> String {
-    serde_json::to_string(&kind).unwrap_or_default()
+    format!("\"{}\"", kind.name())
 }
 
 /// Hold every reply of `replies` to the description of its read among `descriptions`; the first that
@@ -567,7 +525,7 @@ fn check(shape: &Shape, holder: &Shape, value: &Value, at: &str) -> Result<(), S
             false => check(holder, holder, value, at),
         };
     }
-    let kind = JsonType::of(value);
+    let kind = type_of(value);
     if !shape.types.contains(&kind) {
         return Err(format!("`{at}` is {}, which its description does not take", spelt(kind)));
     }
@@ -597,7 +555,7 @@ fn check(shape: &Shape, holder: &Shape, value: &Value, at: &str) -> Result<(), S
 
 /// The JSON pointer to the field `name` of the object at `at`.
 fn pointer(at: &str, name: &str) -> String {
-    format!("{at}/{}", name.replace('~', "~0").replace('/', "~1"))
+    format!("{at}/{}", crate::pointer::token(name))
 }
 
 #[cfg(test)]
@@ -656,7 +614,7 @@ mod tests {
 
     /// The repository's file of the descriptions.
     fn committed_file() -> PathBuf {
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("generated").join(FILE)
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("generated").join(craftbridge_read_replies::FILE_NAME)
     }
 
     /// The descriptions as the repository holds them, and the bound they were written with.
@@ -1101,7 +1059,10 @@ mod tests {
         let text = render(&descriptions, most).unwrap();
         assert_eq!(text, std::fs::read_to_string(committed_file()).unwrap(), "the repository's file is as it is written");
         assert_eq!(parsed(&text).unwrap(), (descriptions, most));
-        assert_eq!(parsed("{\"largestEnum\": 3, \"reads\": [{\"name\": \"get_nothing\"}]}").unwrap_err(), "{\"name\":\"get_nothing\"} describes no read");
+        assert_eq!(
+            parsed("{\"largestEnum\": 3, \"reads\": [{\"name\": \"get_nothing\", \"kind\": \"tool\", \"shape\": {}}]}").unwrap_err(),
+            "tool `get_nothing` of {} describes no read"
+        );
     }
 
     /// Every reply every read answered over the corpus, of the scenarios one process can make again, fits the

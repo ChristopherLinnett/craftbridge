@@ -21,6 +21,9 @@ serde_json = { workspace = true, features = ["float_roundtrip"] }
 toml.workspace = true
 tempfile.workspace = true
 craftbridge-process.workspace = true
+# The one definition of the descriptions of the reads' replies: this runner writes them, and the effects
+# codegen reads them onto the surface; neither tool may depend on the other, so they share the crate.
+craftbridge-read-replies.workspace = true
 effectcraft-engine.workspace = true
 effectcraft-media.workspace = true
 effectcraft-time.workspace = true

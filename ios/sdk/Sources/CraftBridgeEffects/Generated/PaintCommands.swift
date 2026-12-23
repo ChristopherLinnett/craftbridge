@@ -443,12 +443,14 @@ extension EffectsEngine.PaintCommands {
     /// - Parameters:
     ///   - layer: The key `layer`: layer?
     ///   - point: The key `point`: point: [x,y]
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func setCloneSource(
         layer: JSONValue? = nil,
         point: Vec2,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -456,6 +458,7 @@ extension EffectsEngine.PaintCommands {
             [
                 "layer": layer?.jsonValue,
                 "point": point.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -468,11 +471,13 @@ extension EffectsEngine.PaintCommands {
     /// - Parameters:
     ///   - layer: The key `layer`: layer?
     ///   - point: The key `point`: point: [x,y]
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setCloneSourceStep(
         layer: JSONValue? = nil,
         point: Vec2,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -480,6 +485,7 @@ extension EffectsEngine.PaintCommands {
             [
                 "layer": layer?.jsonValue,
                 "point": point.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )

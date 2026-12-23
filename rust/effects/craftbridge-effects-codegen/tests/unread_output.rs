@@ -38,6 +38,8 @@ fn output_no_one_reads_ends_in_an_exit_code_not_a_panic() -> std::io::Result<()>
     std::fs::create_dir_all(&out)?;
     std::fs::write(&was, ONE_COMMAND)?;
     std::fs::write(&gone, ONE_COMMAND_LESS)?;
+    let replies = out.join("replies.json");
+    std::fs::write(&replies, r#"{"reads": []}"#)?;
     let (surface, missing, folder) = (surface.as_os_str(), missing.as_os_str(), out.as_os_str());
     let (was, gone) = (was.as_os_str(), gone.as_os_str());
     assert_eq!(exit_unread(&[arg("diff"), surface, surface])?, Some(1), "a report no one can read is a diff that failed");
@@ -47,7 +49,12 @@ fn output_no_one_reads_ends_in_an_exit_code_not_a_panic() -> std::io::Result<()>
     assert_eq!(exit_with(&[arg("diff"), was, gone], Stdio::null(), Stdio::null())?, Some(2), "the same two files, read by someone, are a breaking change");
     assert_eq!(exit_unread(&[arg("diff"), surface, missing])?, Some(1), "a file that cannot be read");
     assert_eq!(exit_unread(&[arg("no-such-command")])?, Some(1), "a command line that is no command");
-    assert_eq!(exit_unread(&[arg("surface"), arg("--pin"), arg("0123abcd"), folder])?, Some(0), "the surface is written; only the word saying so is lost");
+    let replies = replies.as_os_str();
+    assert_eq!(
+        exit_unread(&[arg("surface"), arg("--pin"), arg("0123abcd"), replies, folder])?,
+        Some(0),
+        "the surface is written; only the word saying so is lost"
+    );
     assert!(out.join("api-surface.json").is_file());
     assert_eq!(
         exit_unread(&[arg("facade-model"), surface, folder])?,

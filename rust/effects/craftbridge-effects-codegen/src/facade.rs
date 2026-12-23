@@ -240,9 +240,10 @@ fn method_of(command: &Command, last: &str, namespace: &str) -> Result<Method, S
     // Read whole, so a field the surface gains stops this build until the facade says what it does with
     // it, as the diff must; `journal` and `ignoresComp` change nothing a call is typed by — the emitters
     // write nothing of them, and only the facade model repeats them as the surface words them — the refusal
-    // marks were read by `plan`, which makes no method of a command they keep from apps, and the batch's
-    // refusal of a step says where the step goes.
-    let Command { id, label, params, journal, refused_under_confinement: _, withheld_by_plugin: _, refused_in_batch, ignores_comp, keys } = command;
+    // marks were read by `plan`, which makes no method of a command they keep from apps, the batch's
+    // refusal of a step says where the step goes, and the descriptions of a command's replies type no
+    // method: every method answers the `json` type.
+    let Command { id, label, params, journal, refused_under_confinement: _, withheld_by_plugin: _, refused_in_batch, ignores_comp, keys, replies: _ } = command;
     let name = member_name(last, namespace).map_err(|error| format!("command `{id}`: {error}"))?;
     let typed = keys.iter().map(|key| param_of(id, &name, key)).collect::<Result<Vec<_>, _>>()?;
     let mut seen = BTreeSet::new();

@@ -98,6 +98,9 @@ const MACHINERY: &[&str] = &[
     // The runner stops the processes it starts through it, and xtask's tests rerun one of their own in a
     // changed environment through it.
     "rust/craftbridge-process/",
+    // The runner writes the descriptions of the reads' replies, and holds every reply of the corpus to them,
+    // through the one definition of their file and its reading this crate holds.
+    "rust/craftbridge-read-replies/",
     LINT_LIBRARY,
     CARGO_CONFIGURATION,
     "android/sdk/settings.gradle.kts",

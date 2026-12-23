@@ -1067,6 +1067,7 @@ extension EffectsEngine.LayerCommands {
     ///   - layer: The key `layer`: layer?
     ///   - properties: The key `properties`: properties: [anchor|position|scale|skew|rotation|opacity|transformAll|lineAnchor|lineSpacing|characterOffset|characterValue|blur|fillColor|fillHue|fillSaturation|fillBrightness|fillOpacity|strokeColor|strokeHue|strokeSaturation|strokeBrightness|strokeOpacity|strokeWidth|tracking|frontColor|bevelColor|sideColor|backColor|perChar3d]
     ///   - name: The key `name`: name?
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
@@ -1074,6 +1075,7 @@ extension EffectsEngine.LayerCommands {
         layer: ItemReference? = nil,
         properties: JSONValue,
         name: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -1082,6 +1084,7 @@ extension EffectsEngine.LayerCommands {
                 "layer": layer?.jsonValue,
                 "properties": properties.jsonValue,
                 "name": name?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -1095,12 +1098,14 @@ extension EffectsEngine.LayerCommands {
     ///   - layer: The key `layer`: layer?
     ///   - properties: The key `properties`: properties: [anchor|position|scale|skew|rotation|opacity|transformAll|lineAnchor|lineSpacing|characterOffset|characterValue|blur|fillColor|fillHue|fillSaturation|fillBrightness|fillOpacity|strokeColor|strokeHue|strokeSaturation|strokeBrightness|strokeOpacity|strokeWidth|tracking|frontColor|bevelColor|sideColor|backColor|perChar3d]
     ///   - name: The key `name`: name?
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func addTextAnimatorStep(
         layer: ItemReference? = nil,
         properties: JSONValue,
         name: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -1109,6 +1114,7 @@ extension EffectsEngine.LayerCommands {
                 "layer": layer?.jsonValue,
                 "properties": properties.jsonValue,
                 "name": name?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -1359,12 +1365,14 @@ extension EffectsEngine.LayerCommands {
     /// - Parameters:
     ///   - layer: The key `layer`: layer?
     ///   - preset: The key `preset`: preset: typewriter|fadeUpCharacters|bounceInWords|trackingIn|scramble|blurIn|jitter|dropInLines
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func applyTextPreset(
         layer: ItemReference? = nil,
         preset: ApplyTextPresetPreset,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -1372,6 +1380,7 @@ extension EffectsEngine.LayerCommands {
             [
                 "layer": layer?.jsonValue,
                 "preset": preset.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -1384,11 +1393,13 @@ extension EffectsEngine.LayerCommands {
     /// - Parameters:
     ///   - layer: The key `layer`: layer?
     ///   - preset: The key `preset`: preset: typewriter|fadeUpCharacters|bounceInWords|trackingIn|scramble|blurIn|jitter|dropInLines
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func applyTextPresetStep(
         layer: ItemReference? = nil,
         preset: ApplyTextPresetPreset,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -1396,6 +1407,7 @@ extension EffectsEngine.LayerCommands {
             [
                 "layer": layer?.jsonValue,
                 "preset": preset.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -1410,6 +1422,7 @@ extension EffectsEngine.LayerCommands {
     ///   - to: The key `to`: to: front|forward|backward|back
     ///   - index: The key `index`: index?
     ///   - above: The key `above`: above?: layer
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
@@ -1418,6 +1431,7 @@ extension EffectsEngine.LayerCommands {
         to: ArrangeTo,
         index: JSONValue? = nil,
         above: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -1427,6 +1441,7 @@ extension EffectsEngine.LayerCommands {
                 "to": to.jsonValue,
                 "index": index?.jsonValue,
                 "above": above?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -1441,6 +1456,7 @@ extension EffectsEngine.LayerCommands {
     ///   - to: The key `to`: to: front|forward|backward|back
     ///   - index: The key `index`: index?
     ///   - above: The key `above`: above?: layer
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func arrangeStep(
@@ -1448,6 +1464,7 @@ extension EffectsEngine.LayerCommands {
         to: ArrangeTo,
         index: JSONValue? = nil,
         above: JSONValue? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -1457,6 +1474,7 @@ extension EffectsEngine.LayerCommands {
                 "to": to.jsonValue,
                 "index": index?.jsonValue,
                 "above": above?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -2019,6 +2037,7 @@ extension EffectsEngine.LayerCommands {
     ///   - layer: The key `layer`: layer?
     ///   - enabled: The key `enabled`: enabled?: bool
     ///   - toggle: The key `toggle`: toggle?: bool
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
@@ -2026,6 +2045,7 @@ extension EffectsEngine.LayerCommands {
         layer: ItemReference? = nil,
         enabled: Bool? = nil,
         toggle: Bool? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -2034,6 +2054,7 @@ extension EffectsEngine.LayerCommands {
                 "layer": layer?.jsonValue,
                 "enabled": enabled?.jsonValue,
                 "toggle": toggle?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -2047,12 +2068,14 @@ extension EffectsEngine.LayerCommands {
     ///   - layer: The key `layer`: layer?
     ///   - enabled: The key `enabled`: enabled?: bool
     ///   - toggle: The key `toggle`: toggle?: bool
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func enablePerChar3DStep(
         layer: ItemReference? = nil,
         enabled: Bool? = nil,
         toggle: Bool? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -2061,6 +2084,7 @@ extension EffectsEngine.LayerCommands {
                 "layer": layer?.jsonValue,
                 "enabled": enabled?.jsonValue,
                 "toggle": toggle?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -2426,17 +2450,20 @@ extension EffectsEngine.LayerCommands {
     ///
     /// - Parameters:
     ///   - layers: The key `layers`: layers?
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func hideOtherVideo(
         layers: [ItemReference]? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.hideOtherVideo",
             [
-                "layers": layers?.jsonValue
+                "layers": layers?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -2448,16 +2475,19 @@ extension EffectsEngine.LayerCommands {
     ///
     /// - Parameters:
     ///   - layers: The key `layers`: layers?
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func hideOtherVideoStep(
         layers: [ItemReference]? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.hideOtherVideo",
             [
-                "layers": layers?.jsonValue
+                "layers": layers?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -4432,12 +4462,14 @@ extension EffectsEngine.LayerCommands {
     /// - Parameters:
     ///   - layer: The key `layer`: layer?
     ///   - name: The key `name`: name
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func rename(
         layer: ItemReference? = nil,
         name: JSONValue,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -4445,6 +4477,7 @@ extension EffectsEngine.LayerCommands {
             [
                 "layer": layer?.jsonValue,
                 "name": name.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -4457,11 +4490,13 @@ extension EffectsEngine.LayerCommands {
     /// - Parameters:
     ///   - layer: The key `layer`: layer?
     ///   - name: The key `name`: name
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func renameStep(
         layer: ItemReference? = nil,
         name: JSONValue,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -4469,6 +4504,7 @@ extension EffectsEngine.LayerCommands {
             [
                 "layer": layer?.jsonValue,
                 "name": name.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -5123,12 +5159,14 @@ extension EffectsEngine.LayerCommands {
     /// - Parameters:
     ///   - layers: The key `layers`: layers?
     ///   - comment: The key `comment`: comment
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func setComment(
         layers: [ItemReference]? = nil,
         comment: JSONValue,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -5136,6 +5174,7 @@ extension EffectsEngine.LayerCommands {
             [
                 "layers": layers?.jsonValue,
                 "comment": comment.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -5148,11 +5187,13 @@ extension EffectsEngine.LayerCommands {
     /// - Parameters:
     ///   - layers: The key `layers`: layers?
     ///   - comment: The key `comment`: comment
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setCommentStep(
         layers: [ItemReference]? = nil,
         comment: JSONValue,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -5160,6 +5201,7 @@ extension EffectsEngine.LayerCommands {
             [
                 "layers": layers?.jsonValue,
                 "comment": comment.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -5234,6 +5276,7 @@ extension EffectsEngine.LayerCommands {
     ///   - layers: The key `layers`: layers?
     ///   - parent: The key `parent`: parent: layer|null
     ///   - compensate: The key `compensate`: compensate?: bool
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
@@ -5241,6 +5284,7 @@ extension EffectsEngine.LayerCommands {
         layers: [ItemReference]? = nil,
         parent: JSONValue,
         compensate: Bool? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -5249,6 +5293,7 @@ extension EffectsEngine.LayerCommands {
                 "layers": layers?.jsonValue,
                 "parent": parent.jsonValue,
                 "compensate": compensate?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -5262,12 +5307,14 @@ extension EffectsEngine.LayerCommands {
     ///   - layers: The key `layers`: layers?
     ///   - parent: The key `parent`: parent: layer|null
     ///   - compensate: The key `compensate`: compensate?: bool
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setParentStep(
         layers: [ItemReference]? = nil,
         parent: JSONValue,
         compensate: Bool? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -5276,6 +5323,7 @@ extension EffectsEngine.LayerCommands {
                 "layers": layers?.jsonValue,
                 "parent": parent.jsonValue,
                 "compensate": compensate?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -5433,6 +5481,8 @@ extension EffectsEngine.LayerCommands {
     ///   - lineJoin: The key `lineJoin`: lineJoin?: miter|round|bevel
     ///   - box: The key `box`: box?: [x,y,w,h]|null (layer space)
     ///   - vertical: The key `vertical`: vertical?
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
+    ///   - merge: The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
@@ -5511,6 +5561,8 @@ extension EffectsEngine.LayerCommands {
         lineJoin: SetTextLineJoin? = nil,
         box: JSONValue? = nil,
         vertical: JSONValue? = nil,
+        comp: ItemReference? = nil,
+        merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -5590,6 +5642,8 @@ extension EffectsEngine.LayerCommands {
                 "lineJoin": lineJoin?.jsonValue,
                 "box": box?.jsonValue,
                 "vertical": vertical?.jsonValue,
+                "comp": comp?.jsonValue,
+                "merge": merge?.jsonValue,
             ],
             extra: extra
         )
@@ -5674,6 +5728,8 @@ extension EffectsEngine.LayerCommands {
     ///   - lineJoin: The key `lineJoin`: lineJoin?: miter|round|bevel
     ///   - box: The key `box`: box?: [x,y,w,h]|null (layer space)
     ///   - vertical: The key `vertical`: vertical?
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
+    ///   - merge: The key `merge`: a word to fold the step under: consecutive edits made under the same word are one undo step
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setTextStep(
@@ -5751,6 +5807,8 @@ extension EffectsEngine.LayerCommands {
         lineJoin: SetTextLineJoin? = nil,
         box: JSONValue? = nil,
         vertical: JSONValue? = nil,
+        comp: ItemReference? = nil,
+        merge: String? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -5830,6 +5888,8 @@ extension EffectsEngine.LayerCommands {
                 "lineJoin": lineJoin?.jsonValue,
                 "box": box?.jsonValue,
                 "vertical": vertical?.jsonValue,
+                "comp": comp?.jsonValue,
+                "merge": merge?.jsonValue,
             ],
             extra: extra
         )
@@ -5844,6 +5904,7 @@ extension EffectsEngine.LayerCommands {
     ///   - layer: The key `layer`: layers? | layer?
     ///   - matte: The key `matte`: matte: layer|null
     ///   - kind: The key `kind`: kind?: alpha|alphaInverted|luma|lumaInverted|preserve
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
@@ -5852,6 +5913,7 @@ extension EffectsEngine.LayerCommands {
         layer: JSONValue? = nil,
         matte: JSONValue,
         kind: SetTrackMatteKind? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -5861,6 +5923,7 @@ extension EffectsEngine.LayerCommands {
                 "layer": layer?.jsonValue,
                 "matte": matte.jsonValue,
                 "kind": kind?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )
@@ -5875,6 +5938,7 @@ extension EffectsEngine.LayerCommands {
     ///   - layer: The key `layer`: layers? | layer?
     ///   - matte: The key `matte`: matte: layer|null
     ///   - kind: The key `kind`: kind?: alpha|alphaInverted|luma|lumaInverted|preserve
+    ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func setTrackMatteStep(
@@ -5882,6 +5946,7 @@ extension EffectsEngine.LayerCommands {
         layer: JSONValue? = nil,
         matte: JSONValue,
         kind: SetTrackMatteKind? = nil,
+        comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -5891,6 +5956,7 @@ extension EffectsEngine.LayerCommands {
                 "layer": layer?.jsonValue,
                 "matte": matte.jsonValue,
                 "kind": kind?.jsonValue,
+                "comp": comp?.jsonValue,
             ],
             extra: extra
         )

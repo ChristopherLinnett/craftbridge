@@ -16,6 +16,9 @@ effectcraft-automation.workspace = true
 craftbridge-effects.workspace = true
 # The probe's child runs guarded, in a process group of its own, so it never outlives the codegen.
 craftbridge-process.workspace = true
+# The one definition of the descriptions of the reads' replies, which the conformance runner writes and
+# this codegen reads onto the surface: neither tool may depend on the other, so they share the crate.
+craftbridge-read-replies.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 # The conformance corpus is TOML: its item references are listed from it (`corpus-references`).

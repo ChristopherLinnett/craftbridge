@@ -47,10 +47,9 @@ pub(crate) fn index(token: &str) -> Option<usize> {
     if digits { token.parse().ok() } else { None }
 }
 
-/// `key` as a token of a pointer writes it: the tilde escaped first, so the slash's escape is not escaped again.
-pub(crate) fn token(key: &str) -> String {
-    key.replace('~', "~0").replace('/', "~1")
-}
+// A key is written as a token of a pointer by the one writer the runner and the effects codegen both name a place
+// of a reply or of its description with.
+pub(crate) use craftbridge_read_replies::token;
 
 #[cfg(test)]
 mod tests {
