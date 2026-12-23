@@ -1,7 +1,7 @@
 {
   "app": "effectcraft",
   "engine": "engine",
-  "engineVersion": "0.26.0",
+  "engineVersion": "0.27.1",
   "extra": "extra",
   "extraDoc": "Keys the typed parameters do not cover, passed through as they are; the engine checks every key.",
   "fromWordDoc": "The value of a word, one listed here or one the engine added since; the engine checks it.",
@@ -3828,7 +3828,7 @@
           "summary": "Paste Text and Match Formatting."
         },
         {
-          "detail": "The engine describes its parameters as: {what?: all|memoryAndDisk|memory|disk|3d|image|snapshot}",
+          "detail": "The engine describes its parameters as: {what?: all|memoryAndDisk|memory|disk|3d|image|snapshot, wait?: bool (until deleted)}",
           "id": "edit.purge",
           "ignoresComp": false,
           "inBatch": true,
@@ -3841,6 +3841,13 @@
               "name": "what",
               "required": false,
               "type": "json"
+            },
+            {
+              "doc": "The key `wait`: wait?: bool (until deleted)",
+              "key": "wait",
+              "name": "wait",
+              "required": false,
+              "type": "bool"
             }
           ],
           "step": "purgeStep",
@@ -6055,6 +6062,26 @@
               "value": "p3"
             },
             {
+              "doc": "The value `acescg`.",
+              "name": "acescg",
+              "value": "acescg"
+            },
+            {
+              "doc": "The value `aces2065`.",
+              "name": "aces2065",
+              "value": "aces2065"
+            },
+            {
+              "doc": "The value `rec2100pq`.",
+              "name": "rec2100pq",
+              "value": "rec2100pq"
+            },
+            {
+              "doc": "The value `rec2100hlg`.",
+              "name": "rec2100hlg",
+              "value": "rec2100hlg"
+            },
+            {
               "doc": "The value `auto`.",
               "name": "auto",
               "value": "auto"
@@ -6937,7 +6964,7 @@
           "summary": "Increment and Save."
         },
         {
-          "detail": "The engine describes its parameters as: {items?|item?, frameRate?: fps|\"file\", alpha?: straight|premultiplied|ignore|guess, guessAlpha?, matteColor?|premulColor?, invertAlpha?, loop?, pixelAspect?, fields?: off|upper|lower, colorProfile?: srgb|rec709|rec2020|p3|auto, linearLight?, preserveRgb? (the file's values unconverted), overrideStart?: bool (false: Use Source File Timecode), startTimecode?: timecode|frame (Override Start), logConversion? (Cineon Settings of DPX and Cineon files), cineonUnits?: 10bit|8bit|float, convertedBlack?, convertedWhite?, pointUnits?: 10bit|8bit|float (the units of convertedBlack and convertedWhite; default cineonUnits, else the footage's Units), tenBitBlack?, tenBitWhite? (0..1023), currentGamma? (0.1..10), highlightRolloff? (0..100)}",
+          "detail": "The engine describes its parameters as: {items?|item?, frameRate?: fps|\"file\", alpha?: straight|premultiplied|ignore|guess, guessAlpha?, matteColor?|premulColor?, invertAlpha?, loop?, pixelAspect?, fields?: off|upper|lower, colorProfile?: srgb|rec709|rec2020|p3|acescg|aces2065|rec2100pq|rec2100hlg|auto, linearLight?, preserveRgb? (the file's values unconverted), toneMapHdr? (Tone Map HDR to SDR: Rec. 2100 HLG footage shown as on an SDR display, unless the working space or, with one, the output space is HDR; on for HLG imports, and when colorProfile moves other footage to rec2100hlg), overrideStart?: bool (false: Use Source File Timecode), startTimecode?: timecode|frame (Override Start), logConversion? (Cineon Settings of DPX and Cineon files), cineonUnits?: 10bit|8bit|float, convertedBlack?, convertedWhite?, pointUnits?: 10bit|8bit|float (the units of convertedBlack and convertedWhite; default cineonUnits, else the footage's Units), tenBitBlack?, tenBitWhite? (0..1023), currentGamma? (0.1..10), highlightRolloff? (0..100)}",
           "id": "file.interpretFootage",
           "ignoresComp": false,
           "inBatch": true,
@@ -7024,7 +7051,7 @@
               "type": "enum"
             },
             {
-              "doc": "The key `colorProfile`: colorProfile?: srgb|rec709|rec2020|p3|auto",
+              "doc": "The key `colorProfile`: colorProfile?: srgb|rec709|rec2020|p3|acescg|aces2065|rec2100pq|rec2100hlg|auto",
               "enumName": "InterpretFootageColorProfile",
               "key": "colorProfile",
               "name": "colorProfile",
@@ -7042,6 +7069,13 @@
               "doc": "The key `preserveRgb`: preserveRgb? (the file's values unconverted)",
               "key": "preserveRgb",
               "name": "preserveRgb",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `toneMapHdr`: toneMapHdr? (Tone Map HDR to SDR: Rec. 2100 HLG footage shown as on an SDR display, unless the working space or, with one, the output space is HDR; on for HLG imports, and when colorProfile moves other footage to rec2100hlg)",
+              "key": "toneMapHdr",
+              "name": "toneMapHdr",
               "required": false,
               "type": "json"
             },
@@ -7127,7 +7161,7 @@
           "summary": "Main."
         },
         {
-          "detail": "The engine describes its parameters as: {items?|item?, alpha?, guessAlpha?, matteColor?|premulColor?, invertAlpha?, frameRate?, loop?, pixelAspect?, fields?, colorProfile?, linearLight?, preserveRgb?, overrideStart?, startTimecode? (as file.interpretFootage), logConversion?, cineonUnits?, convertedBlack?, convertedWhite?, pointUnits?, tenBitBlack?, tenBitWhite?, currentGamma?, highlightRolloff? (Cineon Settings of DPX and Cineon proxies)}",
+          "detail": "The engine describes its parameters as: {items?|item?, alpha?, guessAlpha?, matteColor?|premulColor?, invertAlpha?, frameRate?, loop?, pixelAspect?, fields?, colorProfile?, linearLight?, preserveRgb?, toneMapHdr?, overrideStart?, startTimecode? (as file.interpretFootage), logConversion?, cineonUnits?, convertedBlack?, convertedWhite?, pointUnits?, tenBitBlack?, tenBitWhite?, currentGamma?, highlightRolloff? (Cineon Settings of DPX and Cineon proxies)}",
           "id": "file.interpretProxy",
           "ignoresComp": false,
           "inBatch": true,
@@ -7229,6 +7263,13 @@
               "doc": "The key `preserveRgb`: preserveRgb?",
               "key": "preserveRgb",
               "name": "preserveRgb",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `toneMapHdr`: toneMapHdr?",
+              "key": "toneMapHdr",
+              "name": "toneMapHdr",
               "required": false,
               "type": "json"
             },
@@ -8051,7 +8092,7 @@
       "enums": [],
       "methods": [
         {
-          "detail": "The engine describes its parameters as: {items?: [id], wait?} — look for every footage file (in the background unless `wait`) and flag missing items",
+          "detail": "The engine describes its parameters as: {items?: [id], wait?} — look for every footage file (in the background unless `wait`), flag missing items and probe those saved without metadata; `errors` lists files that are there but can't be read, `unverified` sources the check could not verify or repair",
           "id": "footage.check",
           "ignoresComp": false,
           "inBatch": true,
@@ -8086,6 +8127,32 @@
           "params": [],
           "step": "clearInOutStep",
           "summary": "Clear In and Out."
+        },
+        {
+          "detail": "The engine describes its parameters as: {command, params?} → {reads: [{path, sequence, alphabetical}]}: the files whose folders file.reloadFootage, footage.reloadChanged, footage.check, file.importTimeline or file.replaceFootage would list with those params, and how it would group each",
+          "id": "footage.folderReads",
+          "ignoresComp": false,
+          "inBatch": true,
+          "journal": false,
+          "name": "folderReads",
+          "params": [
+            {
+              "doc": "The key `command`: command",
+              "key": "command",
+              "name": "command",
+              "required": true,
+              "type": "json"
+            },
+            {
+              "doc": "The key `params`: params?",
+              "key": "params",
+              "name": "params",
+              "required": false,
+              "type": "json"
+            }
+          ],
+          "step": "folderReadsStep",
+          "summary": "Footage Folder Reads."
         },
         {
           "detail": "The engine describes its parameters as: {}",
@@ -10440,6 +10507,21 @@
               "doc": "The value `instance3d`.",
               "name": "instance3d",
               "value": "instance3d"
+            },
+            {
+              "doc": "The value `nullsPathPoints`.",
+              "name": "nullsPathPoints",
+              "value": "nullsPathPoints"
+            },
+            {
+              "doc": "The value `nullsFollowing`.",
+              "name": "nullsFollowing",
+              "value": "nullsFollowing"
+            },
+            {
+              "doc": "The value `nullTracing`.",
+              "name": "nullTracing",
+              "value": "nullTracing"
             }
           ],
           "command": "layer.create",
@@ -12074,7 +12156,7 @@
           "summary": "Layer Channels."
         },
         {
-          "detail": "The engine describes its parameters as: {op: editableText|shapesFromText|masksFromText|shapesFromVector|instance3d, layers?}",
+          "detail": "The engine describes its parameters as: {op: editableText|shapesFromText|masksFromText|shapesFromVector|instance3d|nullsPathPoints|nullsFollowing|nullTracing, layers?, loop?} (nullsPathPoints = paths.pointsFollowNulls, nullsFollowing = paths.nullsFollowPoints, nullTracing = paths.tracePath, which also takes loop: they use the path selected on layers[0] (else the selection), else its first path; extra layers are ignored, an empty layers is refused; they return the paths command's result: {nulls, layer, prop}, or {null, layer, prop} for nullTracing, not {layers, skipped})",
           "id": "layer.create",
           "ignoresComp": false,
           "inBatch": true,
@@ -12082,7 +12164,7 @@
           "name": "create",
           "params": [
             {
-              "doc": "The key `op`: op: editableText|shapesFromText|masksFromText|shapesFromVector|instance3d",
+              "doc": "The key `op`: op: editableText|shapesFromText|masksFromText|shapesFromVector|instance3d|nullsPathPoints|nullsFollowing|nullTracing",
               "enumName": "CreateOp",
               "key": "op",
               "name": "op",
@@ -12095,6 +12177,13 @@
               "name": "layers",
               "required": false,
               "type": "refList"
+            },
+            {
+              "doc": "The key `loop`: loop?",
+              "key": "loop",
+              "name": "loop",
+              "required": false,
+              "type": "json"
             }
           ],
           "step": "createStep",
@@ -14194,7 +14283,7 @@
           "summary": "Scene Edit Detection."
         },
         {
-          "detail": "The engine describes its parameters as: {layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or toggle appends), add?, toggle?}",
+          "detail": "The engine describes its parameters as: {layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or toggle appends), add?, toggle?, keepProperties? (selected property rows stay, except on a layer toggled off)}",
           "id": "layer.select",
           "ignoresComp": false,
           "inBatch": true,
@@ -14219,6 +14308,13 @@
               "doc": "The key `toggle`: toggle?",
               "key": "toggle",
               "name": "toggle",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `keepProperties`: keepProperties? (selected property rows stay, except on a layer toggled off)",
+              "key": "keepProperties",
+              "name": "keepProperties",
               "required": false,
               "type": "json"
             }
@@ -15831,6 +15927,11 @@
               "doc": "The value `ellipse`.",
               "name": "ellipse",
               "value": "ellipse"
+            },
+            {
+              "doc": "The value `keep`.",
+              "name": "keep",
+              "value": "keep"
             }
           ],
           "command": "layer.mask.shape",
@@ -15840,6 +15941,39 @@
         }
       ],
       "methods": [
+        {
+          "detail": "The engine describes its parameters as: {comp?, layer?, mask?} → {comp, layer, mask, left, top, right, bottom}: the mask path's bounding box at the current time (layer px)",
+          "id": "layer.mask.bounds",
+          "ignoresComp": false,
+          "inBatch": true,
+          "journal": false,
+          "name": "bounds",
+          "params": [
+            {
+              "doc": "The key `comp`: comp?",
+              "key": "comp",
+              "name": "comp",
+              "required": false,
+              "type": "ref"
+            },
+            {
+              "doc": "The key `layer`: layer?",
+              "key": "layer",
+              "name": "layer",
+              "required": false,
+              "type": "ref"
+            },
+            {
+              "doc": "The key `mask`: mask?",
+              "key": "mask",
+              "name": "mask",
+              "required": false,
+              "type": "json"
+            }
+          ],
+          "step": "boundsStep",
+          "summary": "Mask Bounds."
+        },
         {
           "detail": "The engine describes its parameters as: {layer?, mask?, mode: smooth|linear}",
           "id": "layer.mask.featherFalloff",
@@ -16204,7 +16338,7 @@
           "summary": "Mask Settings."
         },
         {
-          "detail": "The engine describes its parameters as: {layer?, mask?, rect: [x, y, w, h], shape?: rect|ellipse}",
+          "detail": "The engine describes its parameters as: {comp?, layer?, mask?, bounds?: [left, top, right, bottom], rect?: [x, y, w, h], shape?: rect|ellipse|keep (default rect; keep fits the path into the box)}: give bounds or rect",
           "id": "layer.mask.shape",
           "ignoresComp": false,
           "inBatch": true,
@@ -16212,11 +16346,18 @@
           "name": "shape",
           "params": [
             {
+              "doc": "The key `comp`: comp?",
+              "key": "comp",
+              "name": "comp",
+              "required": false,
+              "type": "ref"
+            },
+            {
               "doc": "The key `layer`: layer?",
               "key": "layer",
               "name": "layer",
               "required": false,
-              "type": "json"
+              "type": "ref"
             },
             {
               "doc": "The key `mask`: mask?",
@@ -16226,14 +16367,21 @@
               "type": "json"
             },
             {
-              "doc": "The key `rect`: rect: [x, y, w, h]",
-              "key": "rect",
-              "name": "rect",
-              "required": true,
+              "doc": "The key `bounds`: bounds?: [left, top, right, bottom]",
+              "key": "bounds",
+              "name": "bounds",
+              "required": false,
               "type": "json"
             },
             {
-              "doc": "The key `shape`: shape?: rect|ellipse",
+              "doc": "The key `rect`: rect?: [x, y, w, h]",
+              "key": "rect",
+              "name": "rect",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `shape`: shape?: rect|ellipse|keep (default rect; keep fits the path into the box)",
               "enumName": "ShapeShape",
               "key": "shape",
               "name": "shape",
@@ -21014,7 +21162,7 @@
       ],
       "methods": [
         {
-          "detail": "The engine describes its parameters as: {layer?, path|prop, time? (layer s by default), timeBase?: layer|comp, value?}",
+          "detail": "The engine describes its parameters as: {layer?, path|prop, time? (layer s by default), timeBase?: layer|comp, snapToFrame?: bool (default true), value?}",
           "id": "prop.addKey",
           "ignoresComp": false,
           "inBatch": true,
@@ -21056,6 +21204,13 @@
               "name": "timeBase",
               "required": false,
               "type": "enum"
+            },
+            {
+              "doc": "The key `snapToFrame`: snapToFrame?: bool (default true)",
+              "key": "snapToFrame",
+              "name": "snapToFrame",
+              "required": false,
+              "type": "bool"
             },
             {
               "doc": "The key `value`: value?",
@@ -21549,7 +21704,7 @@
           "summary": "Separate Dimensions."
         },
         {
-          "detail": "The engine describes its parameters as: {layer?, path|prop, value, time? (layer s by default), timeBase?: layer|comp, merge?, selected? (also the other selected layers), offset? (them by the same change), proportional? (with offset: Proportional Scrubbing, each layer by its share in selection order, the first none, the last all), dims? (with selected, a typed value: the components edited, e.g. [2] for Z; the other layers keep the rest of their own value), follow? (with dims: components that move on each other layer by the change its first typed component takes), factor? (with selected, a typed `*` or `/`: the other layers take their own value times it, in the dims components of a vector), addend? (the same for a typed `+`: their own value plus it)}",
+          "detail": "The engine describes its parameters as: {layer?, path|prop, value, time? (layer s by default), timeBase?: layer|comp, merge?, selected? (also the other selected layers), offset? (them by the same change), editAllSelected? (with the CTI on a selected key: offset the other selected keys too), proportional? (with offset: Proportional Scrubbing, each layer by its share in selection order, the first none, the last all), dims? (with selected, a typed value: the components edited, e.g. [2] for Z; the other layers keep the rest of their own value), follow? (with dims: components that move on each other layer by the change its first typed component takes), factor? (with selected, a typed `*` or `/`: the other layers take their own value times it, in the dims components of a vector), addend? (the same for a typed `+`: their own value plus it)}",
           "id": "prop.set",
           "ignoresComp": false,
           "inBatch": true,
@@ -21617,6 +21772,13 @@
               "doc": "The key `offset`: offset? (them by the same change)",
               "key": "offset",
               "name": "offset",
+              "required": false,
+              "type": "json"
+            },
+            {
+              "doc": "The key `editAllSelected`: editAllSelected? (with the CTI on a selected key: offset the other selected keys too)",
+              "key": "editAllSelected",
+              "name": "editAllSelected",
               "required": false,
               "type": "json"
             },
@@ -30110,7 +30272,7 @@
           "summary": "Show Rulers."
         },
         {
-          "detail": "The engine describes its parameters as: {view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, comp?}",
+          "detail": "The engine describes its parameters as: {view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, layer? (camera layer for activeCamera), comp?}",
           "id": "view.set3DView",
           "ignoresComp": false,
           "inBatch": true,
@@ -30124,6 +30286,13 @@
               "name": "view",
               "required": true,
               "type": "enum"
+            },
+            {
+              "doc": "The key `layer`: layer? (camera layer for activeCamera)",
+              "key": "layer",
+              "name": "layer",
+              "required": false,
+              "type": "json"
             },
             {
               "doc": "The key `comp`: comp?",
@@ -30177,7 +30346,7 @@
           "summary": "Set 3D View Camera."
         },
         {
-          "detail": "The engine describes its parameters as: {pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1), position?: 0..3 (top-left, top-right, bottom-left, bottom-right; instead of pane), view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, comp?} → {position, view, views, positions, activePosition, pane (when given)}",
+          "detail": "The engine describes its parameters as: {pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1), position?: 0..3 (top-left, top-right, bottom-left, bottom-right; instead of pane), view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, layer? (camera layer for activeCamera), comp?} → {position, view, views, positions, activePosition, pane (when given)}",
           "id": "view.setPaneView",
           "ignoresComp": false,
           "inBatch": true,
@@ -30205,6 +30374,13 @@
               "name": "view",
               "required": true,
               "type": "enum"
+            },
+            {
+              "doc": "The key `layer`: layer? (camera layer for activeCamera)",
+              "key": "layer",
+              "name": "layer",
+              "required": false,
+              "type": "json"
             },
             {
               "doc": "The key `comp`: comp?",
@@ -31406,7 +31582,7 @@
       "typeName": "WindowCommands"
     }
   ],
-  "pin": "c466af1130f08336da8545949154e0c1af0bbfb6",
+  "pin": "a9827ab7cd514ea118e6c209c739337e0542e087",
   "referenceForms": [
     {
       "doc": "An item's id as a JSON number: a composition's or a layer's id, or the uid of a tracker, an effect or a mask.",

@@ -1746,16 +1746,18 @@ extension EffectsEngine.ViewCommands {
 
     /// Switch 3D View.
     ///
-    /// The engine describes its parameters as: {view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, comp?}
+    /// The engine describes its parameters as: {view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, layer? (camera layer for activeCamera), comp?}
     ///
     /// - Parameters:
     ///   - view: The key `view`: view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3
+    ///   - layer: The key `layer`: layer? (camera layer for activeCamera)
     ///   - comp: The key `comp`: comp?
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func set3DView(
         view: Set3DViewView,
+        layer: JSONValue? = nil,
         comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -1763,6 +1765,7 @@ extension EffectsEngine.ViewCommands {
             "view.set3DView",
             [
                 "view": view.jsonValue,
+                "layer": layer?.jsonValue,
                 "comp": comp?.jsonValue,
             ],
             extra: extra
@@ -1771,15 +1774,17 @@ extension EffectsEngine.ViewCommands {
 
     /// Switch 3D View. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
-    /// The engine describes its parameters as: {view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, comp?}
+    /// The engine describes its parameters as: {view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, layer? (camera layer for activeCamera), comp?}
     ///
     /// - Parameters:
     ///   - view: The key `view`: view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3
+    ///   - layer: The key `layer`: layer? (camera layer for activeCamera)
     ///   - comp: The key `comp`: comp?
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func set3DViewStep(
         view: Set3DViewView,
+        layer: JSONValue? = nil,
         comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -1787,6 +1792,7 @@ extension EffectsEngine.ViewCommands {
             "view.set3DView",
             [
                 "view": view.jsonValue,
+                "layer": layer?.jsonValue,
                 "comp": comp?.jsonValue,
             ],
             extra: extra
@@ -1856,12 +1862,13 @@ extension EffectsEngine.ViewCommands {
 
     /// Set View of Pane.
     ///
-    /// The engine describes its parameters as: {pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1), position?: 0..3 (top-left, top-right, bottom-left, bottom-right; instead of pane), view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, comp?} → {position, view, views, positions, activePosition, pane (when given)}
+    /// The engine describes its parameters as: {pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1), position?: 0..3 (top-left, top-right, bottom-left, bottom-right; instead of pane), view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, layer? (camera layer for activeCamera), comp?} → {position, view, views, positions, activePosition, pane (when given)}
     ///
     /// - Parameters:
     ///   - pane: The key `pane`: pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1)
     ///   - position: The key `position`: position?: 0..3 (top-left, top-right, bottom-left, bottom-right; instead of pane)
     ///   - view: The key `view`: view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3
+    ///   - layer: The key `layer`: layer? (camera layer for activeCamera)
     ///   - comp: The key `comp`: comp?
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
@@ -1870,6 +1877,7 @@ extension EffectsEngine.ViewCommands {
         pane: JSONValue? = nil,
         position: JSONValue? = nil,
         view: SetPaneViewView,
+        layer: JSONValue? = nil,
         comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
@@ -1879,6 +1887,7 @@ extension EffectsEngine.ViewCommands {
                 "pane": pane?.jsonValue,
                 "position": position?.jsonValue,
                 "view": view.jsonValue,
+                "layer": layer?.jsonValue,
                 "comp": comp?.jsonValue,
             ],
             extra: extra
@@ -1887,12 +1896,13 @@ extension EffectsEngine.ViewCommands {
 
     /// Set View of Pane. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
-    /// The engine describes its parameters as: {pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1), position?: 0..3 (top-left, top-right, bottom-left, bottom-right; instead of pane), view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, comp?} → {position, view, views, positions, activePosition, pane (when given)}
+    /// The engine describes its parameters as: {pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1), position?: 0..3 (top-left, top-right, bottom-left, bottom-right; instead of pane), view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, layer? (camera layer for activeCamera), comp?} → {position, view, views, positions, activePosition, pane (when given)}
     ///
     /// - Parameters:
     ///   - pane: The key `pane`: pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1)
     ///   - position: The key `position`: position?: 0..3 (top-left, top-right, bottom-left, bottom-right; instead of pane)
     ///   - view: The key `view`: view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3
+    ///   - layer: The key `layer`: layer? (camera layer for activeCamera)
     ///   - comp: The key `comp`: comp?
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
@@ -1900,6 +1910,7 @@ extension EffectsEngine.ViewCommands {
         pane: JSONValue? = nil,
         position: JSONValue? = nil,
         view: SetPaneViewView,
+        layer: JSONValue? = nil,
         comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
@@ -1909,6 +1920,7 @@ extension EffectsEngine.ViewCommands {
                 "pane": pane?.jsonValue,
                 "position": position?.jsonValue,
                 "view": view.jsonValue,
+                "layer": layer?.jsonValue,
                 "comp": comp?.jsonValue,
             ],
             extra: extra

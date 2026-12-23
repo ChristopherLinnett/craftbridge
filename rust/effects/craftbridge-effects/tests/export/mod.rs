@@ -760,9 +760,9 @@ fn a_request_the_command_line_refuses_fails_in_the_command_lines_words() {
     let request = json!({"output": scratch.path().join("x.mp4").display().to_string(), "format": "mpeg"});
     let error = export(&engine, request, &CancelToken::new(), None).answer.expect_err("the format is refused");
     engine.close().expect("the engine closes");
-    // The command line's wrapper of an invalid parameter names the command twice; the plan's §14 shape
-    // is the plain `{command}: {message}` (AD10), as `run` words it.
-    let plain = command_line.replace("invalid parameters for `renderQueue.add`: ", "");
+    // The command line words an invalid format as an invalid parameter of its own `render` subcommand;
+    // the plan's §14 shape is the plain `{command}: {message}` (AD10), as `run` words it.
+    let plain = command_line.replace("render: invalid parameters: ", "");
     assert_eq!(error.to_string(), format!("renderQueue.add: {plain}"), "the refusal is not in the command line's words");
     // The row is a command's refusal of a value its own schema passes, as for the same call under `exec`.
     assert!(matches!(&error, CraftError::CommandFailed { command, step: None, .. } if command == "renderQueue.add"), "{error:?}");
@@ -973,11 +973,12 @@ const MOVIE_CHILD: &str = "CRAFTBRIDGE_MOVIE_THE_DISK_STOPS";
 /// larger than the journal it has to keep.
 const MOVIE_LIMIT_BLOCKS: u32 = 256;
 
-/// What the movie the limit stops writes over when a file is already at its output.
+/// A file an earlier export finished at the output of the movie the limit stops.
 const EARLIER_MOVIE: &[u8] = b"a movie an earlier export finished";
 
 /// The child of the test below: a real H.264 export the file-size limit stops part way, with and
-/// without a file at its output. Passes at once unless the parent started it.
+/// without a file at its output, which it leaves as it found it. Passes at once unless the parent
+/// started it.
 #[test]
 fn the_movie_the_disk_stops() {
     if std::env::var_os(MOVIE_CHILD).is_none() {
@@ -994,7 +995,8 @@ fn the_movie_the_disk_stops() {
         let request = json!({"output": output.display().to_string(), "format": "h264", "end": 4, "resolution": "half"});
         let answer = engine.request_with_progress("export", request, |_, _, _| {}, &CancelToken::new());
         assert!(matches!(answer, Err(CraftError::CommandFailed { .. })), "earlier {earlier}: the limit did not fail the movie: {answer:?}");
-        assert!(!output.exists(), "earlier {earlier}: a movie cut short was left at the output");
+        let left = std::fs::read(&output).ok();
+        assert_eq!(left.as_deref(), earlier.then_some(EARLIER_MOVIE), "earlier {earlier}: the output is not as the movie found it");
         let (files, folders) = contents_in(&scratch).expect("the container reads");
         let without_output = |listed: &[PathBuf]| listed.iter().filter(|file| !file.ends_with("movie.mp4")).cloned().collect::<Vec<_>>();
         assert_eq!((without_output(&files), folders), (without_output(&before.0), before.1), "earlier {earlier}: the failed movie left something else");
@@ -1002,8 +1004,9 @@ fn the_movie_the_disk_stops() {
     }
 }
 
-/// A single movie whose muxer the disk stops part way leaves no truncated file, whether or not a file
-/// stood at its output: the export had begun to write over that one, so it is no finished render.
+/// A single movie the disk stops part way leaves no truncated file, and a file that stood at its output
+/// stays as it was: EffectCraft's exporter renders a movie into a file of its own, and writes over the
+/// output only once the render has finished, so the disk stops it before it reaches the earlier file.
 /// The limit is the shell's, on the child alone, with the signal it raises ignored so the write fails
 /// as a full disk fails it.
 #[cfg(unix)]

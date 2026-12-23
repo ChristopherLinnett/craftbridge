@@ -20,6 +20,11 @@
 //! folder, so a killed export leaves the container as it found it: a folder that holds anything the
 //! export did not write stays, as does every folder that was there before the export.
 //!
+//! Beyond the journal's own files, a start touches nothing the journal does not list. A writer that
+//! keeps a file or folder of its own beside its outputs, under a name it draws as it makes it, leaves
+//! it after a kill, and the start leaves it too: no listing can name it, and nothing at the start
+//! tells it from one another writer, or the app, made under a name of the same form.
+//!
 //! These rules keep this from doing harm:
 //!
 //! * **Every write is atomic.** The journal is written to a temporary file in its own folder and

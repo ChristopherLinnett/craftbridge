@@ -65,7 +65,8 @@ public class PropCommands internal constructor(
     /**
      * Add Keyframe.
      *
-     * The engine describes its parameters as: {layer?, path|prop, time? (layer s by default), timeBase?: layer|comp, value?}
+     * The engine describes its parameters as: {layer?, path|prop, time? (layer s by default), timeBase?: layer|comp, snapToFrame?: bool
+     *  (default true), value?}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layer The key `layer`: layer?
@@ -73,6 +74,7 @@ public class PropCommands internal constructor(
      * @param prop The key `prop`: path|prop
      * @param time The key `time`: time? (layer s by default)
      * @param timeBase The key `timeBase`: timeBase?: layer|comp
+     * @param snapToFrame The key `snapToFrame`: snapToFrame?: bool (default true)
      * @param value The key `value`: value?
      * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
@@ -86,6 +88,7 @@ public class PropCommands internal constructor(
         prop: JSONValue? = null,
         time: JSONValue? = null,
         timeBase: AddKeyTimeBase? = null,
+        snapToFrame: Boolean? = null,
         value: JSONValue? = null,
         comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
@@ -98,6 +101,7 @@ public class PropCommands internal constructor(
             "prop" to prop?.jsonValue,
             "time" to time?.jsonValue,
             "timeBase" to timeBase?.jsonValue,
+            "snapToFrame" to snapToFrame?.jsonValue,
             "value" to value?.jsonValue,
             "comp" to comp?.jsonValue,
         )
@@ -482,11 +486,12 @@ public class PropCommands internal constructor(
      * Set Property Value.
      *
      * The engine describes its parameters as: {layer?, path|prop, value, time? (layer s by default), timeBase?: layer|comp, merge?,
-     *  selected? (also the other selected layers), offset? (them by the same change), proportional? (with offset: Proportional
-     *  Scrubbing, each layer by its share in selection order, the first none, the last all), dims? (with selected, a typed value: the
-     *  components edited, e.g. [2] for Z; the other layers keep the rest of their own value), follow? (with dims: components that move
-     *  on each other layer by the change its first typed component takes), factor? (with selected, a typed `*` or `/`: the other layers
-     *  take their own value times it, in the dims components of a vector), addend? (the same for a typed `+`: their own value plus it)}
+     *  selected? (also the other selected layers), offset? (them by the same change), editAllSelected? (with the CTI on a selected key:
+     *  offset the other selected keys too), proportional? (with offset: Proportional Scrubbing, each layer by its share in selection
+     *  order, the first none, the last all), dims? (with selected, a typed value: the components edited, e.g. [2] for Z; the other
+     *  layers keep the rest of their own value), follow? (with dims: components that move on each other layer by the change its first
+     *  typed component takes), factor? (with selected, a typed `*` or `/`: the other layers take their own value times it, in the dims
+     *  components of a vector), addend? (the same for a typed `+`: their own value plus it)}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param layer The key `layer`: layer?
@@ -498,6 +503,8 @@ public class PropCommands internal constructor(
      * @param merge The key `merge`: merge?
      * @param selected The key `selected`: selected? (also the other selected layers)
      * @param offset The key `offset`: offset? (them by the same change)
+     * @param editAllSelected The key `editAllSelected`: editAllSelected? (with the CTI on a selected key: offset the other selected keys
+     *  too)
      * @param proportional The key `proportional`: proportional? (with offset: Proportional Scrubbing, each layer by its share in selection
      *  order, the first none, the last all)
      * @param dims The key `dims`: dims? (with selected, a typed value: the components edited, e.g. [2] for Z; the other layers keep the
@@ -523,6 +530,7 @@ public class PropCommands internal constructor(
         merge: JSONValue? = null,
         selected: JSONValue? = null,
         offset: JSONValue? = null,
+        editAllSelected: JSONValue? = null,
         proportional: JSONValue? = null,
         dims: JSONValue? = null,
         follow: JSONValue? = null,
@@ -543,6 +551,7 @@ public class PropCommands internal constructor(
             "merge" to merge?.jsonValue,
             "selected" to selected?.jsonValue,
             "offset" to offset?.jsonValue,
+            "editAllSelected" to editAllSelected?.jsonValue,
             "proportional" to proportional?.jsonValue,
             "dims" to dims?.jsonValue,
             "follow" to follow?.jsonValue,
@@ -698,7 +707,8 @@ public class PropCommands internal constructor(
          * Add Keyframe. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
          *  made.
          *
-         * The engine describes its parameters as: {layer?, path|prop, time? (layer s by default), timeBase?: layer|comp, value?}
+         * The engine describes its parameters as: {layer?, path|prop, time? (layer s by default), timeBase?: layer|comp, snapToFrame?:
+         *  bool (default true), value?}
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param layer The key `layer`: layer?
@@ -706,6 +716,7 @@ public class PropCommands internal constructor(
          * @param prop The key `prop`: path|prop
          * @param time The key `time`: time? (layer s by default)
          * @param timeBase The key `timeBase`: timeBase?: layer|comp
+         * @param snapToFrame The key `snapToFrame`: snapToFrame?: bool (default true)
          * @param value The key `value`: value?
          * @param comp The key `comp`: the composition to act in, by id or name; the active composition when it is left out
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
@@ -718,6 +729,7 @@ public class PropCommands internal constructor(
             prop: JSONValue? = null,
             time: JSONValue? = null,
             timeBase: AddKeyTimeBase? = null,
+            snapToFrame: Boolean? = null,
             value: JSONValue? = null,
             comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
@@ -730,6 +742,7 @@ public class PropCommands internal constructor(
                 "prop" to prop?.jsonValue,
                 "time" to time?.jsonValue,
                 "timeBase" to timeBase?.jsonValue,
+                "snapToFrame" to snapToFrame?.jsonValue,
                 "value" to value?.jsonValue,
                 "comp" to comp?.jsonValue,
             )
@@ -1115,12 +1128,12 @@ public class PropCommands internal constructor(
          *  call made.
          *
          * The engine describes its parameters as: {layer?, path|prop, value, time? (layer s by default), timeBase?: layer|comp, merge?,
-         *  selected? (also the other selected layers), offset? (them by the same change), proportional? (with offset: Proportional
-         *  Scrubbing, each layer by its share in selection order, the first none, the last all), dims? (with selected, a typed value:
-         *  the components edited, e.g. [2] for Z; the other layers keep the rest of their own value), follow? (with dims: components
-         *  that move on each other layer by the change its first typed component takes), factor? (with selected, a typed `*` or `/`:
-         *  the other layers take their own value times it, in the dims components of a vector), addend? (the same for a typed `+`:
-         *  their own value plus it)}
+         *  selected? (also the other selected layers), offset? (them by the same change), editAllSelected? (with the CTI on a selected
+         *  key: offset the other selected keys too), proportional? (with offset: Proportional Scrubbing, each layer by its share in
+         *  selection order, the first none, the last all), dims? (with selected, a typed value: the components edited, e.g. [2] for Z;
+         *  the other layers keep the rest of their own value), follow? (with dims: components that move on each other layer by the
+         *  change its first typed component takes), factor? (with selected, a typed `*` or `/`: the other layers take their own value
+         *  times it, in the dims components of a vector), addend? (the same for a typed `+`: their own value plus it)}
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param layer The key `layer`: layer?
@@ -1132,6 +1145,8 @@ public class PropCommands internal constructor(
          * @param merge The key `merge`: merge?
          * @param selected The key `selected`: selected? (also the other selected layers)
          * @param offset The key `offset`: offset? (them by the same change)
+         * @param editAllSelected The key `editAllSelected`: editAllSelected? (with the CTI on a selected key: offset the other selected
+         *  keys too)
          * @param proportional The key `proportional`: proportional? (with offset: Proportional Scrubbing, each layer by its share in
          *  selection order, the first none, the last all)
          * @param dims The key `dims`: dims? (with selected, a typed value: the components edited, e.g. [2] for Z; the other layers keep the
@@ -1156,6 +1171,7 @@ public class PropCommands internal constructor(
             merge: JSONValue? = null,
             selected: JSONValue? = null,
             offset: JSONValue? = null,
+            editAllSelected: JSONValue? = null,
             proportional: JSONValue? = null,
             dims: JSONValue? = null,
             follow: JSONValue? = null,
@@ -1176,6 +1192,7 @@ public class PropCommands internal constructor(
                 "merge" to merge?.jsonValue,
                 "selected" to selected?.jsonValue,
                 "offset" to offset?.jsonValue,
+                "editAllSelected" to editAllSelected?.jsonValue,
                 "proportional" to proportional?.jsonValue,
                 "dims" to dims?.jsonValue,
                 "follow" to follow?.jsonValue,

@@ -61,13 +61,20 @@ do {
 
 **iOS 17 to 25.** There is no continued processing task; the export continues for the short time iOS grants a backgrounded app, which `EffectsEngine` covers with a background task of its own for every export, on every version. Nothing is reported to the system; when the system is about to stop the app before the export ends, the engine cancels the export. A simulator has no continued processing task — `BGTaskScheduler.submit` refuses the sample's request for one as unavailable — so a run on a simulator is an iOS 17-to-25 run whatever the simulator's version: what the continued processing recipe does is proved on devices only, and no simulator log stands for a phone.
 
-**The journal (every version, both platforms).** While an export runs, the engine keeps a journal of every file it is about to write. An export that is cancelled or fails deletes those files itself before it answers, so a file at an output path always means a finished render; the one exception is a queue that fails at one item or is cancelled, which keeps the files of the items it finished, as `renderQueue.list` reports them; a panic keeps none. A file the disk will not let go of stays in the journal, and the next `start` deletes it. When the *system* ends the process mid-export — its time ran out, or it was killed — the next `start` removes the half-written movie and reports what it removed:
+**The journal (every version, both platforms).** While an export runs, the engine keeps a journal of every file it is about to write. An export that is cancelled or fails deletes those files itself before it answers, so a file at an output path always means a finished render; the one exception is a queue that fails at one item or is cancelled, which keeps the files of the items it finished, as `renderQueue.list` reports them; a panic keeps none. A file the disk will not let go of stays in the journal, and the next `start` deletes it. When the *system* ends the process mid-export — its time ran out, or it was killed — the next `start` removes the half-written movie at the output and reports what it removed:
 
 ```swift
 let stopped = try engine.recovery().removed
 ```
 
 The sample reads this at start and offers to export again: the movie the killed export was writing is gone, so the app's job after `start` is to offer a retry, not to look for the file.
+
+The journal lists only what the export is about to write, and the start touches nothing else. EffectCraft's exporter keeps two things of its own beside an output, under names it draws as it makes them, and removes each as the export ends, which a kill prevents; no listing can name them, and nothing at the start tells them from what another export or the app made under such a name, so the start leaves them as the kill left them and `recovery()` names neither:
+
+- an empty folder, `.effectcraft-cleanup-` and six letters, in the folder of an output the export was making where no file stood. Where the export made that folder itself, as a segmented sequence makes each segment's, the start leaves it too, since it holds the exporter's folder, and names it among `untouched`;
+- where a file already stood at the output, the exporter's recovery file, `effectcraft-recovery-` and six letters, in the folder above the output's folder, or in the output's own folder where the exporter cannot write above it on the same volume. It holds what the export had rendered and, once the exporter had begun writing over the earlier file, that file's bytes.
+
+The earlier file stays as it was, among the paths `untouched` names, when the kill came before the exporter began writing over it; once it had begun, the start deletes the file with the rest. An app that renders each export to a path where nothing stands, as both samples do, meets only the empty folder, in the folder it renders into.
 
 ## Android: a foreground service, and a wake lock beside it
 
@@ -191,7 +198,7 @@ Because the lock ends with the coroutine, a stop needs nothing special: the canc
 
 ### If the system kills anyway
 
-A service is still killable — low memory ends even foreground services on small phones, and its timeout makes the service a foreground service no more. The engine's journal is the same on Android: the next start of the engine removes the partial movie and reports it through `engine.core.recovery()`. Postcard Studio for Android does not read that report; it deletes the movie it is about to write before every export (`movie.delete()`, in the service's `exportCard`), and the user taps Export again.
+A service is still killable — low memory ends even foreground services on small phones, and its timeout makes the service a foreground service no more. The engine's journal is the same on Android: the next start of the engine removes the partial movie at the output and reports it through `engine.core.recovery()`, and leaves what the journal cannot list, as [the journal's paragraphs](#ios-continued-processing-and-the-journal) say. Postcard Studio for Android does not read that report; it deletes the movie it is about to write before every export (`movie.delete()`, in the service's `exportCard`), and the user taps Export again.
 
 ## Cross-checks
 

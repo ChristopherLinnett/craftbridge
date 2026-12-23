@@ -214,6 +214,12 @@ extension EffectsEngine.LayerCommands {
         public static let shapesFromVector = CreateOp(rawValue: "shapesFromVector")
         /// The value `instance3d`.
         public static let instance3d = CreateOp(rawValue: "instance3d")
+        /// The value `nullsPathPoints`.
+        public static let nullsPathPoints = CreateOp(rawValue: "nullsPathPoints")
+        /// The value `nullsFollowing`.
+        public static let nullsFollowing = CreateOp(rawValue: "nullsFollowing")
+        /// The value `nullTracing`.
+        public static let nullTracing = CreateOp(rawValue: "nullTracing")
     }
 
     /// The values the engine accepts for the key `mode` of `layer.distribute`.
@@ -1878,17 +1884,19 @@ extension EffectsEngine.LayerCommands {
 
     /// Create.
     ///
-    /// The engine describes its parameters as: {op: editableText|shapesFromText|masksFromText|shapesFromVector|instance3d, layers?}
+    /// The engine describes its parameters as: {op: editableText|shapesFromText|masksFromText|shapesFromVector|instance3d|nullsPathPoints|nullsFollowing|nullTracing, layers?, loop?} (nullsPathPoints = paths.pointsFollowNulls, nullsFollowing = paths.nullsFollowPoints, nullTracing = paths.tracePath, which also takes loop: they use the path selected on layers[0] (else the selection), else its first path; extra layers are ignored, an empty layers is refused; they return the paths command's result: {nulls, layer, prop}, or {null, layer, prop} for nullTracing, not {layers, skipped})
     ///
     /// - Parameters:
-    ///   - op: The key `op`: op: editableText|shapesFromText|masksFromText|shapesFromVector|instance3d
+    ///   - op: The key `op`: op: editableText|shapesFromText|masksFromText|shapesFromVector|instance3d|nullsPathPoints|nullsFollowing|nullTracing
     ///   - layers: The key `layers`: layers?
+    ///   - loop: The key `loop`: loop?
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func create(
         op: CreateOp,
         layers: [ItemReference]? = nil,
+        loop: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -1896,6 +1904,7 @@ extension EffectsEngine.LayerCommands {
             [
                 "op": op.jsonValue,
                 "layers": layers?.jsonValue,
+                "loop": loop?.jsonValue,
             ],
             extra: extra
         )
@@ -1903,16 +1912,18 @@ extension EffectsEngine.LayerCommands {
 
     /// Create. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
-    /// The engine describes its parameters as: {op: editableText|shapesFromText|masksFromText|shapesFromVector|instance3d, layers?}
+    /// The engine describes its parameters as: {op: editableText|shapesFromText|masksFromText|shapesFromVector|instance3d|nullsPathPoints|nullsFollowing|nullTracing, layers?, loop?} (nullsPathPoints = paths.pointsFollowNulls, nullsFollowing = paths.nullsFollowPoints, nullTracing = paths.tracePath, which also takes loop: they use the path selected on layers[0] (else the selection), else its first path; extra layers are ignored, an empty layers is refused; they return the paths command's result: {nulls, layer, prop}, or {null, layer, prop} for nullTracing, not {layers, skipped})
     ///
     /// - Parameters:
-    ///   - op: The key `op`: op: editableText|shapesFromText|masksFromText|shapesFromVector|instance3d
+    ///   - op: The key `op`: op: editableText|shapesFromText|masksFromText|shapesFromVector|instance3d|nullsPathPoints|nullsFollowing|nullTracing
     ///   - layers: The key `layers`: layers?
+    ///   - loop: The key `loop`: loop?
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func createStep(
         op: CreateOp,
         layers: [ItemReference]? = nil,
+        loop: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -1920,6 +1931,7 @@ extension EffectsEngine.LayerCommands {
             [
                 "op": op.jsonValue,
                 "layers": layers?.jsonValue,
+                "loop": loop?.jsonValue,
             ],
             extra: extra
         )
@@ -4879,12 +4891,13 @@ extension EffectsEngine.LayerCommands {
 
     /// Select Layers.
     ///
-    /// The engine describes its parameters as: {layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or toggle appends), add?, toggle?}
+    /// The engine describes its parameters as: {layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or toggle appends), add?, toggle?, keepProperties? (selected property rows stay, except on a layer toggled off)}
     ///
     /// - Parameters:
     ///   - layers: The key `layers`: layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or toggle appends)
     ///   - add: The key `add`: add?
     ///   - toggle: The key `toggle`: toggle?
+    ///   - keepProperties: The key `keepProperties`: keepProperties? (selected property rows stay, except on a layer toggled off)
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
@@ -4892,6 +4905,7 @@ extension EffectsEngine.LayerCommands {
         layers: [ItemReference],
         add: JSONValue? = nil,
         toggle: JSONValue? = nil,
+        keepProperties: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
@@ -4900,6 +4914,7 @@ extension EffectsEngine.LayerCommands {
                 "layers": layers.jsonValue,
                 "add": add?.jsonValue,
                 "toggle": toggle?.jsonValue,
+                "keepProperties": keepProperties?.jsonValue,
             ],
             extra: extra
         )
@@ -4907,18 +4922,20 @@ extension EffectsEngine.LayerCommands {
 
     /// Select Layers. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
-    /// The engine describes its parameters as: {layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or toggle appends), add?, toggle?}
+    /// The engine describes its parameters as: {layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or toggle appends), add?, toggle?, keepProperties? (selected property rows stay, except on a layer toggled off)}
     ///
     /// - Parameters:
     ///   - layers: The key `layers`: layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or toggle appends)
     ///   - add: The key `add`: add?
     ///   - toggle: The key `toggle`: toggle?
+    ///   - keepProperties: The key `keepProperties`: keepProperties? (selected property rows stay, except on a layer toggled off)
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func selectStep(
         layers: [ItemReference],
         add: JSONValue? = nil,
         toggle: JSONValue? = nil,
+        keepProperties: JSONValue? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
@@ -4927,6 +4944,7 @@ extension EffectsEngine.LayerCommands {
                 "layers": layers.jsonValue,
                 "add": add?.jsonValue,
                 "toggle": toggle?.jsonValue,
+                "keepProperties": keepProperties?.jsonValue,
             ],
             extra: extra
         )

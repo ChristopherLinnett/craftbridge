@@ -105,6 +105,63 @@ extension EffectsEngine.LayerMaskCommands {
         public static let rect = ShapeShape(rawValue: "rect")
         /// The value `ellipse`.
         public static let ellipse = ShapeShape(rawValue: "ellipse")
+        /// The value `keep`.
+        public static let keep = ShapeShape(rawValue: "keep")
+    }
+
+    /// Mask Bounds.
+    ///
+    /// The engine describes its parameters as: {comp?, layer?, mask?} → {comp, layer, mask, left, top, right, bottom}: the mask path's bounding box at the current time (layer px)
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - layer: The key `layer`: layer?
+    ///   - mask: The key `mask`: mask?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The engine's reply.
+    /// - Throws: Whatever the engine refuses the call with.
+    public func bounds(
+        comp: ItemReference? = nil,
+        layer: ItemReference? = nil,
+        mask: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) async throws -> JSONValue {
+        try await self.engine.command(
+            "layer.mask.bounds",
+            [
+                "comp": comp?.jsonValue,
+                "layer": layer?.jsonValue,
+                "mask": mask?.jsonValue,
+            ],
+            extra: extra
+        )
+    }
+
+    /// Mask Bounds. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
+    ///
+    /// The engine describes its parameters as: {comp?, layer?, mask?} → {comp, layer, mask, left, top, right, bottom}: the mask path's bounding box at the current time (layer px)
+    ///
+    /// - Parameters:
+    ///   - comp: The key `comp`: comp?
+    ///   - layer: The key `layer`: layer?
+    ///   - mask: The key `mask`: mask?
+    ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+    /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
+    public static func boundsStep(
+        comp: ItemReference? = nil,
+        layer: ItemReference? = nil,
+        mask: JSONValue? = nil,
+        extra: [String: JSONValue] = [:]
+    ) -> RunStep {
+        RunStep(
+            "layer.mask.bounds",
+            [
+                "comp": comp?.jsonValue,
+                "layer": layer?.jsonValue,
+                "mask": mask?.jsonValue,
+            ],
+            extra: extra
+        )
     }
 
     /// Feather Falloff.
@@ -764,29 +821,35 @@ extension EffectsEngine.LayerMaskCommands {
 
     /// Mask Shape.
     ///
-    /// The engine describes its parameters as: {layer?, mask?, rect: [x, y, w, h], shape?: rect|ellipse}
+    /// The engine describes its parameters as: {comp?, layer?, mask?, bounds?: [left, top, right, bottom], rect?: [x, y, w, h], shape?: rect|ellipse|keep (default rect; keep fits the path into the box)}: give bounds or rect
     ///
     /// - Parameters:
+    ///   - comp: The key `comp`: comp?
     ///   - layer: The key `layer`: layer?
     ///   - mask: The key `mask`: mask?
-    ///   - rect: The key `rect`: rect: [x, y, w, h]
-    ///   - shape: The key `shape`: shape?: rect|ellipse
+    ///   - bounds: The key `bounds`: bounds?: [left, top, right, bottom]
+    ///   - rect: The key `rect`: rect?: [x, y, w, h]
+    ///   - shape: The key `shape`: shape?: rect|ellipse|keep (default rect; keep fits the path into the box)
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The engine's reply.
     /// - Throws: Whatever the engine refuses the call with.
     public func shape(
-        layer: JSONValue? = nil,
+        comp: ItemReference? = nil,
+        layer: ItemReference? = nil,
         mask: JSONValue? = nil,
-        rect: JSONValue,
+        bounds: JSONValue? = nil,
+        rect: JSONValue? = nil,
         shape: ShapeShape? = nil,
         extra: [String: JSONValue] = [:]
     ) async throws -> JSONValue {
         try await self.engine.command(
             "layer.mask.shape",
             [
+                "comp": comp?.jsonValue,
                 "layer": layer?.jsonValue,
                 "mask": mask?.jsonValue,
-                "rect": rect.jsonValue,
+                "bounds": bounds?.jsonValue,
+                "rect": rect?.jsonValue,
                 "shape": shape?.jsonValue,
             ],
             extra: extra
@@ -795,28 +858,34 @@ extension EffectsEngine.LayerMaskCommands {
 
     /// Mask Shape. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
-    /// The engine describes its parameters as: {layer?, mask?, rect: [x, y, w, h], shape?: rect|ellipse}
+    /// The engine describes its parameters as: {comp?, layer?, mask?, bounds?: [left, top, right, bottom], rect?: [x, y, w, h], shape?: rect|ellipse|keep (default rect; keep fits the path into the box)}: give bounds or rect
     ///
     /// - Parameters:
+    ///   - comp: The key `comp`: comp?
     ///   - layer: The key `layer`: layer?
     ///   - mask: The key `mask`: mask?
-    ///   - rect: The key `rect`: rect: [x, y, w, h]
-    ///   - shape: The key `shape`: shape?: rect|ellipse
+    ///   - bounds: The key `bounds`: bounds?: [left, top, right, bottom]
+    ///   - rect: The key `rect`: rect?: [x, y, w, h]
+    ///   - shape: The key `shape`: shape?: rect|ellipse|keep (default rect; keep fits the path into the box)
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
     /// - Returns: The step, to put in the list `run` or `engine.batch` takes.
     public static func shapeStep(
-        layer: JSONValue? = nil,
+        comp: ItemReference? = nil,
+        layer: ItemReference? = nil,
         mask: JSONValue? = nil,
-        rect: JSONValue,
+        bounds: JSONValue? = nil,
+        rect: JSONValue? = nil,
         shape: ShapeShape? = nil,
         extra: [String: JSONValue] = [:]
     ) -> RunStep {
         RunStep(
             "layer.mask.shape",
             [
+                "comp": comp?.jsonValue,
                 "layer": layer?.jsonValue,
                 "mask": mask?.jsonValue,
-                "rect": rect.jsonValue,
+                "bounds": bounds?.jsonValue,
+                "rect": rect?.jsonValue,
                 "shape": shape?.jsonValue,
             ],
             extra: extra

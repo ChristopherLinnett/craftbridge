@@ -1188,6 +1188,13 @@ impl Cache {
         }
     }
 
+    /// One file of `commit`, every byte of it: a reading by line numbers must not lose the blank lines a
+    /// trimmed answer, as [`Cache::git`] gives, would drop from its start.
+    #[cfg(test)]
+    pub(crate) fn text(&self, commit: &str, name: &str) -> Result<String, String> {
+        crate::git::run(Self::command(&self.0), &["--git-dir=.", "show", &format!("{commit}:{name}")]).map(|out| String::from_utf8_lossy(&out).into_owned())
+    }
+
     /// One file of `commit`.
     fn file(&self, commit: &str, name: &str) -> Result<String, String> {
         self.git(&["show", &format!("{commit}:{name}")])

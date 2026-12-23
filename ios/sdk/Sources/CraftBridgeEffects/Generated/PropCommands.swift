@@ -50,7 +50,7 @@ extension EffectsEngine.PropCommands {
 
     /// Add Keyframe.
     ///
-    /// The engine describes its parameters as: {layer?, path|prop, time? (layer s by default), timeBase?: layer|comp, value?}
+    /// The engine describes its parameters as: {layer?, path|prop, time? (layer s by default), timeBase?: layer|comp, snapToFrame?: bool (default true), value?}
     ///
     /// - Parameters:
     ///   - layer: The key `layer`: layer?
@@ -58,6 +58,7 @@ extension EffectsEngine.PropCommands {
     ///   - prop: The key `prop`: path|prop
     ///   - time: The key `time`: time? (layer s by default)
     ///   - timeBase: The key `timeBase`: timeBase?: layer|comp
+    ///   - snapToFrame: The key `snapToFrame`: snapToFrame?: bool (default true)
     ///   - value: The key `value`: value?
     ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
@@ -69,6 +70,7 @@ extension EffectsEngine.PropCommands {
         prop: JSONValue? = nil,
         time: JSONValue? = nil,
         timeBase: AddKeyTimeBase? = nil,
+        snapToFrame: Bool? = nil,
         value: JSONValue? = nil,
         comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
@@ -81,6 +83,7 @@ extension EffectsEngine.PropCommands {
                 "prop": prop?.jsonValue,
                 "time": time?.jsonValue,
                 "timeBase": timeBase?.jsonValue,
+                "snapToFrame": snapToFrame?.jsonValue,
                 "value": value?.jsonValue,
                 "comp": comp?.jsonValue,
             ],
@@ -90,7 +93,7 @@ extension EffectsEngine.PropCommands {
 
     /// Add Keyframe. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
-    /// The engine describes its parameters as: {layer?, path|prop, time? (layer s by default), timeBase?: layer|comp, value?}
+    /// The engine describes its parameters as: {layer?, path|prop, time? (layer s by default), timeBase?: layer|comp, snapToFrame?: bool (default true), value?}
     ///
     /// - Parameters:
     ///   - layer: The key `layer`: layer?
@@ -98,6 +101,7 @@ extension EffectsEngine.PropCommands {
     ///   - prop: The key `prop`: path|prop
     ///   - time: The key `time`: time? (layer s by default)
     ///   - timeBase: The key `timeBase`: timeBase?: layer|comp
+    ///   - snapToFrame: The key `snapToFrame`: snapToFrame?: bool (default true)
     ///   - value: The key `value`: value?
     ///   - comp: The key `comp`: the composition to act in, by id or name; the active composition when it is left out
     ///   - extra: Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
@@ -108,6 +112,7 @@ extension EffectsEngine.PropCommands {
         prop: JSONValue? = nil,
         time: JSONValue? = nil,
         timeBase: AddKeyTimeBase? = nil,
+        snapToFrame: Bool? = nil,
         value: JSONValue? = nil,
         comp: ItemReference? = nil,
         extra: [String: JSONValue] = [:]
@@ -120,6 +125,7 @@ extension EffectsEngine.PropCommands {
                 "prop": prop?.jsonValue,
                 "time": time?.jsonValue,
                 "timeBase": timeBase?.jsonValue,
+                "snapToFrame": snapToFrame?.jsonValue,
                 "value": value?.jsonValue,
                 "comp": comp?.jsonValue,
             ],
@@ -855,7 +861,7 @@ extension EffectsEngine.PropCommands {
 
     /// Set Property Value.
     ///
-    /// The engine describes its parameters as: {layer?, path|prop, value, time? (layer s by default), timeBase?: layer|comp, merge?, selected? (also the other selected layers), offset? (them by the same change), proportional? (with offset: Proportional Scrubbing, each layer by its share in selection order, the first none, the last all), dims? (with selected, a typed value: the components edited, e.g. [2] for Z; the other layers keep the rest of their own value), follow? (with dims: components that move on each other layer by the change its first typed component takes), factor? (with selected, a typed `*` or `/`: the other layers take their own value times it, in the dims components of a vector), addend? (the same for a typed `+`: their own value plus it)}
+    /// The engine describes its parameters as: {layer?, path|prop, value, time? (layer s by default), timeBase?: layer|comp, merge?, selected? (also the other selected layers), offset? (them by the same change), editAllSelected? (with the CTI on a selected key: offset the other selected keys too), proportional? (with offset: Proportional Scrubbing, each layer by its share in selection order, the first none, the last all), dims? (with selected, a typed value: the components edited, e.g. [2] for Z; the other layers keep the rest of their own value), follow? (with dims: components that move on each other layer by the change its first typed component takes), factor? (with selected, a typed `*` or `/`: the other layers take their own value times it, in the dims components of a vector), addend? (the same for a typed `+`: their own value plus it)}
     ///
     /// - Parameters:
     ///   - layer: The key `layer`: layer?
@@ -867,6 +873,7 @@ extension EffectsEngine.PropCommands {
     ///   - merge: The key `merge`: merge?
     ///   - selected: The key `selected`: selected? (also the other selected layers)
     ///   - offset: The key `offset`: offset? (them by the same change)
+    ///   - editAllSelected: The key `editAllSelected`: editAllSelected? (with the CTI on a selected key: offset the other selected keys too)
     ///   - proportional: The key `proportional`: proportional? (with offset: Proportional Scrubbing, each layer by its share in selection order, the first none, the last all)
     ///   - dims: The key `dims`: dims? (with selected, a typed value: the components edited, e.g. [2] for Z; the other layers keep the rest of their own value)
     ///   - follow: The key `follow`: follow? (with dims: components that move on each other layer by the change its first typed component takes)
@@ -886,6 +893,7 @@ extension EffectsEngine.PropCommands {
         merge: JSONValue? = nil,
         selected: JSONValue? = nil,
         offset: JSONValue? = nil,
+        editAllSelected: JSONValue? = nil,
         proportional: JSONValue? = nil,
         dims: JSONValue? = nil,
         follow: JSONValue? = nil,
@@ -906,6 +914,7 @@ extension EffectsEngine.PropCommands {
                 "merge": merge?.jsonValue,
                 "selected": selected?.jsonValue,
                 "offset": offset?.jsonValue,
+                "editAllSelected": editAllSelected?.jsonValue,
                 "proportional": proportional?.jsonValue,
                 "dims": dims?.jsonValue,
                 "follow": follow?.jsonValue,
@@ -919,7 +928,7 @@ extension EffectsEngine.PropCommands {
 
     /// Set Property Value. The same step as a call of this command makes: the same keys as the call, written the same way, with no call made.
     ///
-    /// The engine describes its parameters as: {layer?, path|prop, value, time? (layer s by default), timeBase?: layer|comp, merge?, selected? (also the other selected layers), offset? (them by the same change), proportional? (with offset: Proportional Scrubbing, each layer by its share in selection order, the first none, the last all), dims? (with selected, a typed value: the components edited, e.g. [2] for Z; the other layers keep the rest of their own value), follow? (with dims: components that move on each other layer by the change its first typed component takes), factor? (with selected, a typed `*` or `/`: the other layers take their own value times it, in the dims components of a vector), addend? (the same for a typed `+`: their own value plus it)}
+    /// The engine describes its parameters as: {layer?, path|prop, value, time? (layer s by default), timeBase?: layer|comp, merge?, selected? (also the other selected layers), offset? (them by the same change), editAllSelected? (with the CTI on a selected key: offset the other selected keys too), proportional? (with offset: Proportional Scrubbing, each layer by its share in selection order, the first none, the last all), dims? (with selected, a typed value: the components edited, e.g. [2] for Z; the other layers keep the rest of their own value), follow? (with dims: components that move on each other layer by the change its first typed component takes), factor? (with selected, a typed `*` or `/`: the other layers take their own value times it, in the dims components of a vector), addend? (the same for a typed `+`: their own value plus it)}
     ///
     /// - Parameters:
     ///   - layer: The key `layer`: layer?
@@ -931,6 +940,7 @@ extension EffectsEngine.PropCommands {
     ///   - merge: The key `merge`: merge?
     ///   - selected: The key `selected`: selected? (also the other selected layers)
     ///   - offset: The key `offset`: offset? (them by the same change)
+    ///   - editAllSelected: The key `editAllSelected`: editAllSelected? (with the CTI on a selected key: offset the other selected keys too)
     ///   - proportional: The key `proportional`: proportional? (with offset: Proportional Scrubbing, each layer by its share in selection order, the first none, the last all)
     ///   - dims: The key `dims`: dims? (with selected, a typed value: the components edited, e.g. [2] for Z; the other layers keep the rest of their own value)
     ///   - follow: The key `follow`: follow? (with dims: components that move on each other layer by the change its first typed component takes)
@@ -949,6 +959,7 @@ extension EffectsEngine.PropCommands {
         merge: JSONValue? = nil,
         selected: JSONValue? = nil,
         offset: JSONValue? = nil,
+        editAllSelected: JSONValue? = nil,
         proportional: JSONValue? = nil,
         dims: JSONValue? = nil,
         follow: JSONValue? = nil,
@@ -969,6 +980,7 @@ extension EffectsEngine.PropCommands {
                 "merge": merge?.jsonValue,
                 "selected": selected?.jsonValue,
                 "offset": offset?.jsonValue,
+                "editAllSelected": editAllSelected?.jsonValue,
                 "proportional": proportional?.jsonValue,
                 "dims": dims?.jsonValue,
                 "follow": follow?.jsonValue,

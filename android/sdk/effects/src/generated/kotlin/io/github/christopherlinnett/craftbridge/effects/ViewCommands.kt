@@ -1130,10 +1130,11 @@ public class ViewCommands internal constructor(
      * Switch 3D View.
      *
      * The engine describes its parameters as: {view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3,
-     *  comp?}
+     *  layer? (camera layer for activeCamera), comp?}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param view The key `view`: view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3
+     * @param layer The key `layer`: layer? (camera layer for activeCamera)
      * @param comp The key `comp`: comp?
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
@@ -1142,6 +1143,7 @@ public class ViewCommands internal constructor(
     public suspend fun set3DView(
         vararg namedOnly: NamedArguments,
         view: Set3DViewView,
+        layer: JSONValue? = null,
         comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -1149,6 +1151,7 @@ public class ViewCommands internal constructor(
             "view.set3DView",
             extra,
             "view" to view.jsonValue,
+            "layer" to layer?.jsonValue,
             "comp" to comp?.jsonValue,
         )
 
@@ -1188,13 +1191,14 @@ public class ViewCommands internal constructor(
      *
      * The engine describes its parameters as: {pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1), position?: 0..3 (top-left,
      *  top-right, bottom-left, bottom-right; instead of pane), view:
-     *  activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, comp?} → {position, view, views, positions,
-     *  activePosition, pane (when given)}
+     *  activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, layer? (camera layer for activeCamera), comp?} →
+     *  {position, view, views, positions, activePosition, pane (when given)}
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param pane The key `pane`: pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1)
      * @param position The key `position`: position?: 0..3 (top-left, top-right, bottom-left, bottom-right; instead of pane)
      * @param view The key `view`: view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3
+     * @param layer The key `layer`: layer? (camera layer for activeCamera)
      * @param comp The key `comp`: comp?
      * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
      * @return The engine's reply.
@@ -1205,6 +1209,7 @@ public class ViewCommands internal constructor(
         pane: JSONValue? = null,
         position: JSONValue? = null,
         view: SetPaneViewView,
+        layer: JSONValue? = null,
         comp: ItemReference? = null,
         extra: Map<String, JSONValue>? = null,
     ): JSONValue =
@@ -1214,6 +1219,7 @@ public class ViewCommands internal constructor(
             "pane" to pane?.jsonValue,
             "position" to position?.jsonValue,
             "view" to view.jsonValue,
+            "layer" to layer?.jsonValue,
             "comp" to comp?.jsonValue,
         )
 
@@ -2297,10 +2303,11 @@ public class ViewCommands internal constructor(
          *  made.
          *
          * The engine describes its parameters as: {view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3,
-         *  comp?}
+         *  layer? (camera layer for activeCamera), comp?}
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param view The key `view`: view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3
+         * @param layer The key `layer`: layer? (camera layer for activeCamera)
          * @param comp The key `comp`: comp?
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
@@ -2308,6 +2315,7 @@ public class ViewCommands internal constructor(
         public fun set3DViewStep(
             vararg namedOnly: NamedArguments,
             view: Set3DViewView,
+            layer: JSONValue? = null,
             comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -2315,6 +2323,7 @@ public class ViewCommands internal constructor(
                 "view.set3DView",
                 extra,
                 "view" to view.jsonValue,
+                "layer" to layer?.jsonValue,
                 "comp" to comp?.jsonValue,
             )
 
@@ -2355,13 +2364,14 @@ public class ViewCommands internal constructor(
          *
          * The engine describes its parameters as: {pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1), position?: 0..3
          *  (top-left, top-right, bottom-left, bottom-right; instead of pane), view:
-         *  activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, comp?} → {position, view, views, positions,
-         *  activePosition, pane (when given)}
+         *  activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, layer? (camera layer for activeCamera),
+         *  comp?} → {position, view, views, positions, activePosition, pane (when given)}
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param pane The key `pane`: pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1)
          * @param position The key `position`: position?: 0..3 (top-left, top-right, bottom-left, bottom-right; instead of pane)
          * @param view The key `view`: view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3
+         * @param layer The key `layer`: layer? (camera layer for activeCamera)
          * @param comp The key `comp`: comp?
          * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
          * @return The step, to put in the list `run` or `engine.batch` takes.
@@ -2371,6 +2381,7 @@ public class ViewCommands internal constructor(
             pane: JSONValue? = null,
             position: JSONValue? = null,
             view: SetPaneViewView,
+            layer: JSONValue? = null,
             comp: ItemReference? = null,
             extra: Map<String, JSONValue>? = null,
         ): RunStep =
@@ -2380,6 +2391,7 @@ public class ViewCommands internal constructor(
                 "pane" to pane?.jsonValue,
                 "position" to position?.jsonValue,
                 "view" to view.jsonValue,
+                "layer" to layer?.jsonValue,
                 "comp" to comp?.jsonValue,
             )
 

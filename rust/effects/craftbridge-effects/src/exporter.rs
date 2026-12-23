@@ -353,9 +353,12 @@ pub(crate) mod tests {
     ) -> R {
         let footage = MediaPool::new();
         let job = ExportJob {
+            strict_footage: false,
+            stop: None,
             project,
             footage: &footage,
             expr: None,
+            staged_timeline: false,
             item,
             accel,
             path,

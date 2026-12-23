@@ -1,5 +1,5 @@
 //! The generators behind `generated/api-surface.json` and the facade model planned from it, the Swift and
-//! Kotlin facades, the plugin's version constants, the conformance corpus's item references and the
+//! Kotlin facades, the plugin's pin constant, the conformance corpus's item references and the
 //! descriptions of the read tools' replies the surface carries, and the comparison of two surfaces the
 //! upstream update makes: the codegen binary, and the conformance runner, built and run by cargo.
 //!
@@ -25,7 +25,7 @@ pub(crate) const SWIFT_OUTPUT_DIR: &str = "ios/sdk/Sources/CraftBridgeEffects/Ge
 /// own the module's `ffi` package folder beside it.
 pub(crate) const KOTLIN_OUTPUT_DIR: &str = "android/sdk/effects/src/generated/kotlin/io/github/christopherlinnett/craftbridge/effects";
 
-/// Where the plugin's version constants live: the generated folder of the plugin's own source.
+/// Where the plugin's pin constant lives: the generated folder of the plugin's own source.
 pub(crate) const VERSION_OUTPUT_DIR: &str = "rust/effects/craftbridge-effects/src/generated";
 
 /// Where the command reference lives: the generated folder of the docs tree.
@@ -67,7 +67,7 @@ pub(crate) fn generate(out_dir: &Path, written: &crate::generate::Written) -> Re
     run_codegen(&["facade-model", &out_dir.join(SURFACE_FILE_NAME).to_string_lossy()], out_dir)
 }
 
-/// Write the version constants into `out_dir`.
+/// Write the pin constant into `out_dir`.
 pub(crate) fn generate_version(out_dir: &Path, _written: &crate::generate::Written) -> Result<(), String> {
     run_codegen(&["version", "--pin", &pinned_commit(&crate::repository_root()?)?], out_dir)
 }

@@ -98,28 +98,28 @@ siphasher = "1"
 # stamp can (AD26). It resolves to the copy the lock already holds.
 sha2 = "0.10"
 
-effectcraft-engine = { git = "https://github.com/storytold/effectcraft", rev = "c466af1130f08336da8545949154e0c1af0bbfb6" }
-effectcraft-host = { git = "https://github.com/storytold/effectcraft", rev = "c466af1130f08336da8545949154e0c1af0bbfb6" }
-effectcraft-automation = { git = "https://github.com/storytold/effectcraft", rev = "c466af1130f08336da8545949154e0c1af0bbfb6" }
-effectcraft-gpu = { git = "https://github.com/storytold/effectcraft", rev = "c466af1130f08336da8545949154e0c1af0bbfb6" }
-effectcraft-render = { git = "https://github.com/storytold/effectcraft", rev = "c466af1130f08336da8545949154e0c1af0bbfb6" }
-effectcraft-time = { git = "https://github.com/storytold/effectcraft", rev = "c466af1130f08336da8545949154e0c1af0bbfb6" }
-effectcraft-text = { git = "https://github.com/storytold/effectcraft", rev = "c466af1130f08336da8545949154e0c1af0bbfb6" }
-effectcraft-media = { git = "https://github.com/storytold/effectcraft", rev = "c466af1130f08336da8545949154e0c1af0bbfb6" }
-effectcraft-expr = { git = "https://github.com/storytold/effectcraft", rev = "c466af1130f08336da8545949154e0c1af0bbfb6" }
-effectcraft-script = { git = "https://github.com/storytold/effectcraft", rev = "c466af1130f08336da8545949154e0c1af0bbfb6" }
-effectcraft-plugin = { git = "https://github.com/storytold/effectcraft", rev = "c466af1130f08336da8545949154e0c1af0bbfb6" }
-effectcraft-raster = { git = "https://github.com/storytold/effectcraft", rev = "c466af1130f08336da8545949154e0c1af0bbfb6" }
-effectcraft-model = { git = "https://github.com/storytold/effectcraft", rev = "c466af1130f08336da8545949154e0c1af0bbfb6" }
-filmcraft-codecs = { git = "https://github.com/storytold/filmcraft", rev = "e7c026a44cbfa7616359aa9b603728f8d13b7012" }
-filmcraft-color = { git = "https://github.com/storytold/filmcraft", rev = "e7c026a44cbfa7616359aa9b603728f8d13b7012" }
-filmcraft-frame = { git = "https://github.com/storytold/filmcraft", rev = "e7c026a44cbfa7616359aa9b603728f8d13b7012" }
-filmcraft-isobmff = { git = "https://github.com/storytold/filmcraft", rev = "e7c026a44cbfa7616359aa9b603728f8d13b7012" }
+effectcraft-engine = { git = "https://github.com/storytold/effectcraft", rev = "a9827ab7cd514ea118e6c209c739337e0542e087" }
+effectcraft-host = { git = "https://github.com/storytold/effectcraft", rev = "a9827ab7cd514ea118e6c209c739337e0542e087" }
+effectcraft-automation = { git = "https://github.com/storytold/effectcraft", rev = "a9827ab7cd514ea118e6c209c739337e0542e087" }
+effectcraft-gpu = { git = "https://github.com/storytold/effectcraft", rev = "a9827ab7cd514ea118e6c209c739337e0542e087" }
+effectcraft-render = { git = "https://github.com/storytold/effectcraft", rev = "a9827ab7cd514ea118e6c209c739337e0542e087" }
+effectcraft-time = { git = "https://github.com/storytold/craft-libs", rev = "a754ce614e68eaa6f767c8ede383085666f89264", package = "craft-time" }
+effectcraft-text = { git = "https://github.com/storytold/effectcraft", rev = "a9827ab7cd514ea118e6c209c739337e0542e087" }
+effectcraft-media = { git = "https://github.com/storytold/effectcraft", rev = "a9827ab7cd514ea118e6c209c739337e0542e087" }
+effectcraft-expr = { git = "https://github.com/storytold/effectcraft", rev = "a9827ab7cd514ea118e6c209c739337e0542e087" }
+effectcraft-script = { git = "https://github.com/storytold/effectcraft", rev = "a9827ab7cd514ea118e6c209c739337e0542e087" }
+effectcraft-plugin = { git = "https://github.com/storytold/effectcraft", rev = "a9827ab7cd514ea118e6c209c739337e0542e087" }
+effectcraft-raster = { git = "https://github.com/storytold/effectcraft", rev = "a9827ab7cd514ea118e6c209c739337e0542e087" }
+effectcraft-model = { git = "https://github.com/storytold/effectcraft", rev = "a9827ab7cd514ea118e6c209c739337e0542e087" }
+filmcraft-codecs = { git = "https://github.com/storytold/filmcraft", rev = "0b5bcb0c69209a7e224a3752d76fe932ae82191e" }
+filmcraft-color = { git = "https://github.com/storytold/filmcraft", rev = "0b5bcb0c69209a7e224a3752d76fe932ae82191e" }
+filmcraft-frame = { git = "https://github.com/storytold/filmcraft", rev = "0b5bcb0c69209a7e224a3752d76fe932ae82191e" }
+filmcraft-isobmff = { git = "https://github.com/storytold/filmcraft", rev = "0b5bcb0c69209a7e224a3752d76fe932ae82191e" }
 # The software H.264 encoder a movie goes on in when its hardware encoder is lost (plan §18): the one EffectCraft's
 # own export encodes with, at the library revision EffectCraft builds it at, with the same library's H.264 parameter
 # set and slice header readers and its bit reader and writer, which rename the encoder's parameter sets.
-craft-video = { git = "https://github.com/storytold/craft-libs", rev = "96d844229469f2d40ee567162f3179991e3bcd5c", default-features = false, features = ["h264-encode", "h264-decode"] }
-craft-media = { git = "https://github.com/storytold/craft-libs", rev = "96d844229469f2d40ee567162f3179991e3bcd5c", default-features = false, features = ["bitstream"] }
+craft-video = { git = "https://github.com/storytold/craft-libs", rev = "a754ce614e68eaa6f767c8ede383085666f89264", default-features = false, features = ["h264-encode", "h264-decode"] }
+craft-media = { git = "https://github.com/storytold/craft-libs", rev = "a754ce614e68eaa6f767c8ede383085666f89264", default-features = false, features = ["bitstream"] }
 
 # Apple's frameworks, through the bindings generated from their headers: the media ones for the iOS hardware
 # decoder in craftbridge-media (plan §18), CoreText for the faces craftbridge-core's iOS platform module reads
@@ -261,9 +261,9 @@ codegen-units = 1
 
 # Written by tools/update-upstream.sh from the pinned EffectCraft; never edit by hand (AGENTS.md §6, §7).
 [patch.crates-io]
-hayro-syntax = { git = "https://github.com/storytold/craft-libs", rev = "96d844229469f2d40ee567162f3179991e3bcd5c", version = "=0.7.2" }
-hayro-jbig2 = { git = "https://github.com/storytold/craft-libs", rev = "96d844229469f2d40ee567162f3179991e3bcd5c", version = "=0.3.0" }
-linesweeper = { git = "https://github.com/storytold/craft-libs", rev = "96d844229469f2d40ee567162f3179991e3bcd5c", version = "=0.5.0" }
+hayro-syntax = { git = "https://github.com/storytold/craft-libs", rev = "a754ce614e68eaa6f767c8ede383085666f89264", version = "=0.7.2" }
+hayro-jbig2 = { git = "https://github.com/storytold/craft-libs", rev = "a754ce614e68eaa6f767c8ede383085666f89264", version = "=0.3.0" }
+linesweeper = { git = "https://github.com/storytold/craft-libs", rev = "a754ce614e68eaa6f767c8ede383085666f89264", version = "=0.5.0" }
 ecolor = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
 emath = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }
 epaint = { git = "https://github.com/storytold/egui.git", rev = "dab3e05b3ee4636814834c5d846e12ebcf133dc6" }

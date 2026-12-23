@@ -296,18 +296,33 @@ fn the_option_lasts_for_the_one_export_that_chose_it() {
     assert!(scratch.path().starts_with(scratch.root()));
 }
 
+/// A stopped hardware export leaves no movie. It writes its movie at the output from the start, so it
+/// takes a file an earlier export finished there with it, where an export through EffectCraft's encoders,
+/// stopped before it writes its output, leaves that file as it was (AD7, AD19).
 #[test]
 fn a_stopped_hardware_export_leaves_no_movie() {
     let scratch = Scratch::new().unwrap();
     let mut app = started(&scratch).unwrap();
-    let output = scratch.path().join("stopped.mp4");
-    // The whole demo at full size: the stop lands only on a progress beat, and EffectCraft, optimised in
-    // the tests as in its own workspace, renders a short quarter-size export's frames between two beats.
-    // The export stops at its first frames, so its length costs nothing.
-    let request = json!({"format": "h264", "output": output.display().to_string(), "hardware": true, "end": 10, "resolution": "full"});
-    let answer = app.request_with_progress("export", request, &mut |done, _, _| done < 2, &mut |_| Ok(()));
-    assert!(matches!(answer, Err(CraftError::Cancelled)), "{answer:?}");
-    assert!(!output.exists(), "no half-written movie is left");
+    let earlier: &[u8] = b"a movie an earlier export finished";
+    for (name, before, hardware) in [("stopped.mp4", None, true), ("over.mp4", Some(earlier), true), ("software.mp4", Some(earlier), false)] {
+        let output = scratch.path().join(name);
+        if let Some(bytes) = before {
+            std::fs::write(&output, bytes).unwrap();
+        }
+        // The whole demo at full size: the stop lands only on a progress beat, and EffectCraft, optimised in
+        // the tests as in its own workspace, renders a short quarter-size export's frames between two beats.
+        // The export stops at its first frames, so its length costs nothing.
+        let request = json!({"format": "h264", "output": output.display().to_string(), "hardware": hardware, "end": 10, "resolution": "full"});
+        let answer = app.request_with_progress("export", request, &mut |done, _, _| done < 2, &mut |_| Ok(()));
+        assert!(matches!(answer, Err(CraftError::Cancelled)), "{name}: {answer:?}");
+        // A device with no hardware encoder for H.264 declines the option, and the export is EffectCraft's.
+        let expected = if hardware && has_hardware(VideoCodec::H264) { None } else { before };
+        assert_eq!(
+            std::fs::read(&output).ok().as_deref(),
+            expected,
+            "{name}: no half-written movie is left, and an earlier file only where the export never wrote over it"
+        );
+    }
 }
 
 #[test]

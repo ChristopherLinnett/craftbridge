@@ -2,7 +2,7 @@
 
 # Engine commands
 
-Every command of the EffectCraft engine at the pinned revision — 769 of them — with every key it takes and the type of each, read from `api-surface.json`: engine version `0.26.0`, EffectCraft at `c466af1130f08336da8545949154e0c1af0bbfb6`.
+Every command of the EffectCraft engine at the pinned revision — 771 of them — with every key it takes and the type of each, read from `api-surface.json`: engine version `0.27.1`, EffectCraft at `a9827ab7cd514ea118e6c209c739337e0542e087`.
 
 The Swift and Kotlin facades are generated from the same surface, so each command below is what the facade method of the same name sends. The line after a command's title is the engine's own description of what it takes. A key is required when a call that leaves it out is refused before the command runs; `enum` types list the words they accept after a colon. A command marked *refused* or *withheld* is one no app can call: the confined engine, or the plugin's own door before it, answers every call of it with that refusal, so no facade method sends it.
 
@@ -963,11 +963,12 @@ Takes no keys.
 
 ### `edit.purge` — Purge
 
-`{what?: all|memoryAndDisk|memory|disk|3d|image|snapshot}`
+`{what?: all|memoryAndDisk|memory|disk|3d|image|snapshot, wait?: bool (until deleted)}`
 
 | key | type | required | what it is |
 |---|---|---|---|
 | `what` | `json` | no | what?: all\|memoryAndDisk\|memory\|disk\|3d\|image\|snapshot |
+| `wait` | `bool` | no | wait?: bool (until deleted) |
 
 ### `edit.purgeUndo` — Undo
 
@@ -1874,7 +1875,7 @@ Takes no keys.
 
 ### `file.interpretFootage` — Main...
 
-`{items?|item?, frameRate?: fps|"file", alpha?: straight|premultiplied|ignore|guess, guessAlpha?, matteColor?|premulColor?, invertAlpha?, loop?, pixelAspect?, fields?: off|upper|lower, colorProfile?: srgb|rec709|rec2020|p3|auto, linearLight?, preserveRgb? (the file's values unconverted), overrideStart?: bool (false: Use Source File Timecode), startTimecode?: timecode|frame (Override Start), logConversion? (Cineon Settings of DPX and Cineon files), cineonUnits?: 10bit|8bit|float, convertedBlack?, convertedWhite?, pointUnits?: 10bit|8bit|float (the units of convertedBlack and convertedWhite; default cineonUnits, else the footage's Units), tenBitBlack?, tenBitWhite? (0..1023), currentGamma? (0.1..10), highlightRolloff? (0..100)}`
+`{items?|item?, frameRate?: fps|"file", alpha?: straight|premultiplied|ignore|guess, guessAlpha?, matteColor?|premulColor?, invertAlpha?, loop?, pixelAspect?, fields?: off|upper|lower, colorProfile?: srgb|rec709|rec2020|p3|acescg|aces2065|rec2100pq|rec2100hlg|auto, linearLight?, preserveRgb? (the file's values unconverted), toneMapHdr? (Tone Map HDR to SDR: Rec. 2100 HLG footage shown as on an SDR display, unless the working space or, with one, the output space is HDR; on for HLG imports, and when colorProfile moves other footage to rec2100hlg), overrideStart?: bool (false: Use Source File Timecode), startTimecode?: timecode|frame (Override Start), logConversion? (Cineon Settings of DPX and Cineon files), cineonUnits?: 10bit|8bit|float, convertedBlack?, convertedWhite?, pointUnits?: 10bit|8bit|float (the units of convertedBlack and convertedWhite; default cineonUnits, else the footage's Units), tenBitBlack?, tenBitWhite? (0..1023), currentGamma? (0.1..10), highlightRolloff? (0..100)}`
 
 | key | type | required | what it is |
 |---|---|---|---|
@@ -1889,9 +1890,10 @@ Takes no keys.
 | `loop` | `json` | no | loop? |
 | `pixelAspect` | `json` | no | pixelAspect? |
 | `fields` | `enum`: off, upper, lower | no | fields?: off\|upper\|lower |
-| `colorProfile` | `enum`: srgb, rec709, rec2020, p3, auto | no | colorProfile?: srgb\|rec709\|rec2020\|p3\|auto |
+| `colorProfile` | `enum`: srgb, rec709, rec2020, p3, acescg, aces2065, rec2100pq, rec2100hlg, auto | no | colorProfile?: srgb\|rec709\|rec2020\|p3\|acescg\|aces2065\|rec2100pq\|rec2100hlg\|auto |
 | `linearLight` | `json` | no | linearLight? |
 | `preserveRgb` | `json` | no | preserveRgb? (the file's values unconverted) |
+| `toneMapHdr` | `json` | no | toneMapHdr? (Tone Map HDR to SDR: Rec. 2100 HLG footage shown as on an SDR display, unless the working space or, with one, the output space is HDR; on for HLG imports, and when colorProfile moves other footage to rec2100hlg) |
 | `overrideStart` | `bool` | no | overrideStart?: bool (false: Use Source File Timecode) |
 | `startTimecode` | `json` | no | startTimecode?: timecode\|frame (Override Start) |
 | `logConversion` | `json` | no | logConversion? (Cineon Settings of DPX and Cineon files) |
@@ -1906,7 +1908,7 @@ Takes no keys.
 
 ### `file.interpretProxy` — Proxy...
 
-`{items?|item?, alpha?, guessAlpha?, matteColor?|premulColor?, invertAlpha?, frameRate?, loop?, pixelAspect?, fields?, colorProfile?, linearLight?, preserveRgb?, overrideStart?, startTimecode? (as file.interpretFootage), logConversion?, cineonUnits?, convertedBlack?, convertedWhite?, pointUnits?, tenBitBlack?, tenBitWhite?, currentGamma?, highlightRolloff? (Cineon Settings of DPX and Cineon proxies)}`
+`{items?|item?, alpha?, guessAlpha?, matteColor?|premulColor?, invertAlpha?, frameRate?, loop?, pixelAspect?, fields?, colorProfile?, linearLight?, preserveRgb?, toneMapHdr?, overrideStart?, startTimecode? (as file.interpretFootage), logConversion?, cineonUnits?, convertedBlack?, convertedWhite?, pointUnits?, tenBitBlack?, tenBitWhite?, currentGamma?, highlightRolloff? (Cineon Settings of DPX and Cineon proxies)}`
 
 | key | type | required | what it is |
 |---|---|---|---|
@@ -1924,6 +1926,7 @@ Takes no keys.
 | `colorProfile` | `json` | no | colorProfile? |
 | `linearLight` | `json` | no | linearLight? |
 | `preserveRgb` | `json` | no | preserveRgb? |
+| `toneMapHdr` | `json` | no | toneMapHdr? |
 | `overrideStart` | `json` | no | overrideStart? |
 | `startTimecode` | `json` | no | startTimecode? (as file.interpretFootage) |
 | `logConversion` | `json` | no | logConversion? |
@@ -2253,11 +2256,11 @@ Takes no keys.
 
 ## footage
 
-12 commands.
+13 commands.
 
 ### `footage.check` — Check Footage
 
-``{items?: [id], wait?} — look for every footage file (in the background unless `wait`) and flag missing items``
+``{items?: [id], wait?} — look for every footage file (in the background unless `wait`), flag missing items and probe those saved without metadata; `errors` lists files that are there but can't be read, `unverified` sources the check could not verify or repair``
 
 | key | type | required | what it is |
 |---|---|---|---|
@@ -2269,6 +2272,15 @@ Takes no keys.
 `{}`
 
 Takes no keys.
+
+### `footage.folderReads` — Footage Folder Reads
+
+`{command, params?} → {reads: [{path, sequence, alphabetical}]}: the files whose folders file.reloadFootage, footage.reloadChanged, footage.check, file.importTimeline or file.replaceFootage would list with those params, and how it would group each`
+
+| key | type | required | what it is |
+|---|---|---|---|
+| `command` | `json` | yes | command |
+| `params` | `json` | no | params? |
 
 ### `footage.info` — Footage Panel State
 
@@ -2898,7 +2910,7 @@ Takes no keys.
 
 ## layer
 
-125 commands.
+126 commands.
 
 ### `layer.addItem` — Add Footage to Comp
 
@@ -3101,12 +3113,13 @@ Takes no keys.
 
 ### `layer.create` — Create
 
-`{op: editableText|shapesFromText|masksFromText|shapesFromVector|instance3d, layers?}`
+`{op: editableText|shapesFromText|masksFromText|shapesFromVector|instance3d|nullsPathPoints|nullsFollowing|nullTracing, layers?, loop?} (nullsPathPoints = paths.pointsFollowNulls, nullsFollowing = paths.nullsFollowPoints, nullTracing = paths.tracePath, which also takes loop: they use the path selected on layers[0] (else the selection), else its first path; extra layers are ignored, an empty layers is refused; they return the paths command's result: {nulls, layer, prop}, or {null, layer, prop} for nullTracing, not {layers, skipped})`
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `op` | `enum`: editableText, shapesFromText, masksFromText, shapesFromVector, instance3d | yes | op: editableText\|shapesFromText\|masksFromText\|shapesFromVector\|instance3d |
+| `op` | `enum`: editableText, shapesFromText, masksFromText, shapesFromVector, instance3d, nullsPathPoints, nullsFollowing, nullTracing | yes | op: editableText\|shapesFromText\|masksFromText\|shapesFromVector\|instance3d\|nullsPathPoints\|nullsFollowing\|nullTracing |
 | `layers` | `refList` | no | layers? |
+| `loop` | `json` | no | loop? |
 
 ### `layer.deleteAllMarkers` — Delete All Markers
 
@@ -3246,6 +3259,16 @@ Takes no keys.
 | `value` | `json` | no | value? |
 | `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
+### `layer.mask.bounds` — Mask Bounds
+
+`{comp?, layer?, mask?} → {comp, layer, mask, left, top, right, bottom}: the mask path's bounding box at the current time (layer px)`
+
+| key | type | required | what it is |
+|---|---|---|---|
+| `comp` | `ref` | no | comp? |
+| `layer` | `ref` | no | layer? |
+| `mask` | `json` | no | mask? |
+
 ### `layer.mask.featherFalloff` — Feather Falloff
 
 `{layer?, mask?, mode: smooth|linear}`
@@ -3368,14 +3391,16 @@ Takes no keys.
 
 ### `layer.mask.shape` — Mask Shape...
 
-`{layer?, mask?, rect: [x, y, w, h], shape?: rect|ellipse}`
+`{comp?, layer?, mask?, bounds?: [left, top, right, bottom], rect?: [x, y, w, h], shape?: rect|ellipse|keep (default rect; keep fits the path into the box)}: give bounds or rect`
 
 | key | type | required | what it is |
 |---|---|---|---|
-| `layer` | `json` | no | layer? |
+| `comp` | `ref` | no | comp? |
+| `layer` | `ref` | no | layer? |
 | `mask` | `json` | no | mask? |
-| `rect` | `json` | yes | rect: [x, y, w, h] |
-| `shape` | `enum`: rect, ellipse | no | shape?: rect\|ellipse |
+| `bounds` | `json` | no | bounds?: [left, top, right, bottom] |
+| `rect` | `json` | no | rect?: [x, y, w, h] |
+| `shape` | `enum`: rect, ellipse, keep | no | shape?: rect\|ellipse\|keep (default rect; keep fits the path into the box) |
 
 ### `layer.mask.unlockAll` — Unlock All Masks
 
@@ -3809,13 +3834,14 @@ Takes no keys.
 
 ### `layer.select` — Select Layers
 
-`{layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or toggle appends), add?, toggle?}`
+`{layers: [id|@id|name|#n] (kept in this order: the selection is ordered, and add or toggle appends), add?, toggle?, keepProperties? (selected property rows stay, except on a layer toggled off)}`
 
 | key | type | required | what it is |
 |---|---|---|---|
 | `layers` | `refList` | yes | layers: [id\|@id\|name\|#n] (kept in this order: the selection is ordered, and add or toggle appends) |
 | `add` | `json` | no | add? |
 | `toggle` | `json` | no | toggle? |
+| `keepProperties` | `json` | no | keepProperties? (selected property rows stay, except on a layer toggled off) |
 
 ### `layer.selectNext` — Select Next Layer
 
@@ -5456,7 +5482,7 @@ Takes no keys.
 
 ### `prop.addKey` — Add Keyframe
 
-`{layer?, path|prop, time? (layer s by default), timeBase?: layer|comp, value?}`
+`{layer?, path|prop, time? (layer s by default), timeBase?: layer|comp, snapToFrame?: bool (default true), value?}`
 
 | key | type | required | what it is |
 |---|---|---|---|
@@ -5465,6 +5491,7 @@ Takes no keys.
 | `prop` | `json` | no | path\|prop |
 | `time` | `json` | no | time? (layer s by default) |
 | `timeBase` | `enum`: layer, comp | no | timeBase?: layer\|comp |
+| `snapToFrame` | `bool` | no | snapToFrame?: bool (default true) |
 | `value` | `json` | no | value? |
 | `comp` | `ref` | no | the composition to act in, by id or name; the active composition when it is left out |
 
@@ -5601,7 +5628,7 @@ Takes no keys.
 
 ### `prop.set` — Set Property Value
 
-``{layer?, path|prop, value, time? (layer s by default), timeBase?: layer|comp, merge?, selected? (also the other selected layers), offset? (them by the same change), proportional? (with offset: Proportional Scrubbing, each layer by its share in selection order, the first none, the last all), dims? (with selected, a typed value: the components edited, e.g. [2] for Z; the other layers keep the rest of their own value), follow? (with dims: components that move on each other layer by the change its first typed component takes), factor? (with selected, a typed `*` or `/`: the other layers take their own value times it, in the dims components of a vector), addend? (the same for a typed `+`: their own value plus it)}``
+``{layer?, path|prop, value, time? (layer s by default), timeBase?: layer|comp, merge?, selected? (also the other selected layers), offset? (them by the same change), editAllSelected? (with the CTI on a selected key: offset the other selected keys too), proportional? (with offset: Proportional Scrubbing, each layer by its share in selection order, the first none, the last all), dims? (with selected, a typed value: the components edited, e.g. [2] for Z; the other layers keep the rest of their own value), follow? (with dims: components that move on each other layer by the change its first typed component takes), factor? (with selected, a typed `*` or `/`: the other layers take their own value times it, in the dims components of a vector), addend? (the same for a typed `+`: their own value plus it)}``
 
 | key | type | required | what it is |
 |---|---|---|---|
@@ -5614,6 +5641,7 @@ Takes no keys.
 | `merge` | `json` | no | merge? |
 | `selected` | `json` | no | selected? (also the other selected layers) |
 | `offset` | `json` | no | offset? (them by the same change) |
+| `editAllSelected` | `json` | no | editAllSelected? (with the CTI on a selected key: offset the other selected keys too) |
 | `proportional` | `json` | no | proportional? (with offset: Proportional Scrubbing, each layer by its share in selection order, the first none, the last all) |
 | `dims` | `json` | no | dims? (with selected, a typed value: the components edited, e.g. [2] for Z; the other layers keep the rest of their own value) |
 | `follow` | `json` | no | follow? (with dims: components that move on each other layer by the change its first typed component takes) |
@@ -7789,11 +7817,12 @@ Takes no keys.
 
 ### `view.set3DView` — Switch 3D View
 
-`{view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, comp?}`
+`{view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, layer? (camera layer for activeCamera), comp?}`
 
 | key | type | required | what it is |
 |---|---|---|---|
 | `view` | `enum`: activeCamera, default, front, left, top, back, right, bottom, custom1, custom2, custom3 | yes | view: activeCamera\|default\|front\|left\|top\|back\|right\|bottom\|custom1\|custom2\|custom3 |
+| `layer` | `json` | no | layer? (camera layer for activeCamera) |
 | `comp` | `ref` | no | comp? |
 
 ### `view.set3DViewCamera` — Set 3D View Camera
@@ -7809,13 +7838,14 @@ Takes no keys.
 
 ### `view.setPaneView` — Set View of Pane
 
-`{pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1), position?: 0..3 (top-left, top-right, bottom-left, bottom-right; instead of pane), view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, comp?} → {position, view, views, positions, activePosition, pane (when given)}`
+`{pane?: 0 (the active pane) | 1 | 2 | 3 (= position pane - 1), position?: 0..3 (top-left, top-right, bottom-left, bottom-right; instead of pane), view: activeCamera|default|front|left|top|back|right|bottom|custom1|custom2|custom3, layer? (camera layer for activeCamera), comp?} → {position, view, views, positions, activePosition, pane (when given)}`
 
 | key | type | required | what it is |
 |---|---|---|---|
 | `pane` | `json` | no | pane?: 0 (the active pane) \| 1 \| 2 \| 3 (= position pane - 1) |
 | `position` | `json` | no | position?: 0..3 (top-left, top-right, bottom-left, bottom-right; instead of pane) |
 | `view` | `enum`: activeCamera, default, front, left, top, back, right, bottom, custom1, custom2, custom3 | yes | view: activeCamera\|default\|front\|left\|top\|back\|right\|bottom\|custom1\|custom2\|custom3 |
+| `layer` | `json` | no | layer? (camera layer for activeCamera) |
 | `comp` | `ref` | no | comp? |
 
 ### `view.setRegionOfInterest` — Region of Interest

@@ -2158,23 +2158,28 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
         }
     }
 
-    /// Every place the list names in the command line is whole code at the pin: no group of its tokens
-    /// opens inside the place and closes outside it, or the other way round, and the place starts and
-    /// ends on a line of code, so it neither runs past the end of the file nor ends on a blank line.
-    /// A place that stops short of the line closing its block lets a line added inside the block past,
-    /// since an added line touches a span only between two of its lines, so the change names no
-    /// adaptation; one that runs past the end of its code takes in code its entry does not mirror. The
-    /// plants above read their places off the list, so only the pin's own code can say a place is cut.
-    #[test]
-    fn every_command_line_place_the_list_names_is_whole_code_at_the_pin() {
-        let checkout = pinned_effectcraft();
-        let list = crate::adaptations::read(&crate::repo_root()).unwrap();
+    /// The revision the adaptation list in the tree at `root` was written for, when the run is the update's own,
+    /// as `held`, the lock the run was handed in [`HELD`], says: the pin `HEAD`'s manifest names, since the update
+    /// starts only where the manifest stands as `HEAD` holds it, and its gate runs before the person writes the
+    /// new places its step 3 names. None outside an update, where the list is held to the workspace's own pin.
+    fn list_written_for(root: &Path, held: Option<&std::ffi::OsStr>) -> Option<String> {
+        let lock = lock_of(root).unwrap()?;
+        if !inherits(held, &lock) {
+            return None;
+        }
+        let manifest = String::from_utf8(crate::git::output(root, &["show", &format!("HEAD:{MANIFEST}")]).unwrap()).unwrap();
+        Some(crate::upstream::pins_from_manifest(&manifest).unwrap().effectcraft_rev)
+    }
+
+    /// Every command-line place of `list` that is not whole code in the text `text_of` gives for its file, as the
+    /// place check names it: a group of its tokens that opens inside the place and closes outside it, or the
+    /// other way round, or an edge on a line that holds no code.
+    fn cut_places(list: &[Adaptation], text_of: &dyn Fn(&str) -> String) -> Vec<String> {
         let mut cut = Vec::new();
-        for entry in &list {
+        for entry in list {
             for place in entry.relies.iter().flat_map(|item| &item.at).filter(|place| command_line(place)) {
-                let text = std::fs::read_to_string(checkout.join(&place.file)).unwrap();
                 let mut code = Code::default();
-                code.read(text.parse().unwrap());
+                code.read(text_of(&place.file).parse().unwrap());
                 for span in &place.lines {
                     let (first, last) = span.ends();
                     let inside = |line: usize| (first..=last).contains(&(line as u64));
@@ -2187,7 +2192,73 @@ depends = [{ item = "queue", at = [{ file = "crates/engine/src/render_queue.rs" 
                 }
             }
         }
+        cut
+    }
+
+    /// Every place the list names in the command line is whole code at the pin: no group of its tokens
+    /// opens inside the place and closes outside it, or the other way round, and the place starts and
+    /// ends on a line of code, so it neither runs past the end of the file nor ends on a blank line.
+    /// A place that stops short of the line closing its block lets a line added inside the block past,
+    /// since an added line touches a span only between two of its lines, so the change names no
+    /// adaptation; one that runs past the end of its code takes in code its entry does not mirror. The
+    /// plants above read their places off the list, so only the pin's own code can say a place is cut.
+    /// Inside an update's gate the list is still the one written for the pin the update moves from, whose
+    /// places its step 3 has just read and named, so there it is read at that revision, from the update's
+    /// cache ([`list_written_for`]); the moved list is held to the new pin once the person has written it.
+    #[test]
+    fn every_command_line_place_the_list_names_is_whole_code_at_the_pin() {
+        let root = crate::repo_root();
+        let list = crate::adaptations::read(&root).unwrap();
+        let cut = match list_written_for(&root, std::env::var_os(HELD).as_deref()) {
+            Some(revision) => {
+                let cache = crate::upstream::Cache::create().unwrap();
+                cut_places(&list, &|file| cache.text(&revision, file).unwrap())
+            }
+            None => {
+                let checkout = pinned_effectcraft();
+                cut_places(&list, &|file| std::fs::read_to_string(checkout.join(file)).unwrap())
+            }
+        };
         assert!(cut.is_empty(), "command-line places that are not whole code at the pin: {cut:#?}");
+    }
+
+    /// A run the update started, which inherited the update's lock on its checkout, reads the list against the
+    /// pin `HEAD`'s manifest names, the one the update moves from, though the tree's manifest already names the
+    /// new one; every other run, one handed no lock or another checkout's, reads it against the workspace's pin.
+    #[test]
+    fn only_a_run_the_update_started_reads_the_list_against_the_pin_head_names() {
+        let tree = crate::scratch::Scratch::new("list-written-for");
+        let manifest = std::fs::read_to_string(crate::repo_root().join(MANIFEST)).unwrap();
+        let old = crate::upstream::pins_from_manifest(&manifest).unwrap().effectcraft_rev;
+        tree.write(MANIFEST, &manifest);
+        crate::git::committed(&tree.0);
+        tree.write(MANIFEST, manifest.replace(&old, &"f".repeat(40)));
+        let lock = git_dir(&tree.0).unwrap().join(UPDATE_LOCK);
+        std::fs::write(&lock, "").unwrap();
+        let another = crate::scratch::Scratch::new("list-written-for-other");
+        another.write(UPDATE_LOCK, "");
+        assert_eq!(list_written_for(&tree.0, Some(lock.as_os_str())), Some(old), "a run the update started");
+        assert_eq!(list_written_for(&tree.0, None), None, "a run handed no lock");
+        assert_eq!(list_written_for(&tree.0, Some(another.0.join(UPDATE_LOCK).as_os_str())), None, "a run handed another checkout's lock");
+    }
+
+    /// A place written for the revision an update moves from is whole code there and is read so, every byte of
+    /// the file kept, its blank first line too; at a revision that moved the code it is named, in the check's
+    /// own words, as cutting it.
+    #[test]
+    fn a_place_is_whole_code_at_the_revision_it_was_written_for_and_named_where_the_code_moved() {
+        let file = "apps/effectcraft-cli/src/main.rs";
+        let list = crate::adaptations::parse(&format!(
+            "[[adaptation]]\nid = \"AD1\"\ncrate = \"c\"\ndepends = [\n  {{ item = \"a\", at = [{{ file = \"{file}\", lines = [\"3-5\"] }}] }},\n]\n"
+        ))
+        .unwrap();
+        let cache = crate::upstream::official_scratch("list-places");
+        let written_for = crate::git::commit_files(&cache.0, None, "old", &[(file, "\nfn first() {}\nfn render() {\n    run();\n}\n")]);
+        let moved = crate::git::commit_files(&cache.0, Some(&written_for), "new", &[(file, "\nfn first() {}\nfn added() {}\nfn render() {\n    run();\n}\n")]);
+        let cache = crate::upstream::Cache::at(cache.0.clone()).unwrap();
+        let cut_at = |revision: &str| cut_places(&list, &|name| cache.text(revision, name).unwrap());
+        assert_eq!(cut_at(&written_for), Vec::<String>::new(), "the place is whole code at the revision it was written for");
+        assert_eq!(cut_at(&moved), [format!("AD1 lists {file} lines 3-5, which cut the group of lines 4-6")]);
     }
 
     /// A step from 1 to 4 that fails puts back what steps 1 to 4 wrote as the commit the run started from holds

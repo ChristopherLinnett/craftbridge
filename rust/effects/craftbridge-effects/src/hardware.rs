@@ -184,12 +184,19 @@ impl Plan {
     }
 }
 
-/// `job`, for `item` and `path`, handed to an exporter in place of the original.
+/// `job`, for `item` and `path`, handed to an exporter in place of the original, with the job's stop and
+/// staged timeline. The sub-job is never strict, whatever the job is: EffectCraft's exporter holds every
+/// file a strict job hands a sink until the whole job has succeeded (`crates/export/src/out.rs`,
+/// `Delivery::AfterSuccess`), so a strict frames job would keep every frame of the movie in memory and
+/// hand the encoder none until the last had rendered, where the encoder takes each as it renders.
 fn variant<'a>(job: &'a ExportJob, item: &'a RenderQueueItem, path: &'a str) -> ExportJob<'a> {
     ExportJob {
+        strict_footage: false,
+        stop: job.stop,
         project: job.project,
         footage: job.footage,
         expr: job.expr,
+        staged_timeline: job.staged_timeline,
         item,
         accel: job.accel,
         path,
@@ -419,8 +426,10 @@ impl HardwareExporter {
             }),
             Err(why) => {
                 // This path removes its own half-written movie when it stops or fails. EffectCraft's exporter
-                // does not: it leaves its file after a failure, so what makes a failed export leave no
-                // output on either path is the core, which deletes every file the export listed.
+                // removes what a stopped or failed export wrote the same way (crates/export/src/lib.rs,
+                // `cleanup_outputs`), and an export that was replacing a file leaves the earlier one as it
+                // was. This movie is written at the output from its start, so this removal takes a file that
+                // stood there before the export with it (AD7).
                 let _ = std::fs::remove_file(job.path);
                 Err(if why == CANCELLED { CANCELLED.to_string() } else { why })
             }
@@ -572,9 +581,12 @@ mod tests {
         let (project, item) = project_with_comp(64, 64);
         let footage = effectcraft_media::MediaPool::new();
         let job = ExportJob {
+            strict_footage: false,
+            stop: None,
             project: &project,
             footage: &footage,
             expr: None,
+            staged_timeline: false,
             item: &item,
             accel: None,
             path: "out.mp4",
@@ -692,6 +704,18 @@ mod tests {
         with_job(&project, &item, |job| {
             let sub = variant(job, &other, "elsewhere.wav");
             assert_eq!((sub.item.id, sub.path, sub.label.as_str(), sub.nested_switches), (2, "elsewhere.wav", "#1 A", false));
+        });
+    }
+
+    #[test]
+    fn a_sub_job_keeps_the_jobs_stop_and_timeline_and_hands_each_frame_on_as_it_renders() {
+        let (project, item) = project_with_comp(64, 64);
+        let stop = AtomicBool::new(false);
+        with_job(&project, &item, |job| {
+            let strict = ExportJob { strict_footage: true, stop: Some(&stop), staged_timeline: true, label: job.label.clone(), ..*job };
+            let sub = variant(&strict, &item, FRAMES);
+            assert!(sub.stop.is_some_and(|held| std::ptr::eq(held, &stop)) && sub.staged_timeline, "the sub-job lost the job's stop or its timeline");
+            assert!(!sub.strict_footage, "a strict sub-job holds every frame from the encoder until it has rendered them all");
         });
     }
 

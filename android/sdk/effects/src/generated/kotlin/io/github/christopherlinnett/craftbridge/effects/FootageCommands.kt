@@ -18,8 +18,9 @@ public class FootageCommands internal constructor(
     /**
      * Check Footage.
      *
-     * The engine describes its parameters as: {items?: [id], wait?} — look for every footage file (in the background unless `wait`) and
-     *  flag missing items
+     * The engine describes its parameters as: {items?: [id], wait?} — look for every footage file (in the background unless `wait`),
+     *  flag missing items and probe those saved without metadata; `errors` lists files that are there but can't be read, `unverified`
+     *  sources the check could not verify or repair
      *
      * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
      * @param items The key `items`: items?: [id]
@@ -58,6 +59,33 @@ public class FootageCommands internal constructor(
         this.engine.command(
             "footage.clearInOut",
             extra,
+        )
+
+    /**
+     * Footage Folder Reads.
+     *
+     * The engine describes its parameters as: {command, params?} → {reads: [{path, sequence, alphabetical}]}: the files whose folders
+     *  file.reloadFootage, footage.reloadChanged, footage.check, file.importTimeline or file.replaceFootage would list with those
+     *  params, and how it would group each
+     *
+     * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+     * @param command The key `command`: command
+     * @param params The key `params`: params?
+     * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+     * @return The engine's reply.
+     * @throws kotlin.Throwable Whatever the engine refuses the call with.
+     */
+    public suspend fun folderReads(
+        vararg namedOnly: NamedArguments,
+        command: JSONValue,
+        params: JSONValue? = null,
+        extra: Map<String, JSONValue>? = null,
+    ): JSONValue =
+        this.engine.command(
+            "footage.folderReads",
+            extra,
+            "command" to command.jsonValue,
+            "params" to params?.jsonValue,
         )
 
     /**
@@ -315,8 +343,9 @@ public class FootageCommands internal constructor(
          * Check Footage. The same step as a call of this command makes: the same keys as the call, written the same way, with no call
          *  made.
          *
-         * The engine describes its parameters as: {items?: [id], wait?} — look for every footage file (in the background unless `wait`)
-         *  and flag missing items
+         * The engine describes its parameters as: {items?: [id], wait?} — look for every footage file (in the background unless
+         *  `wait`), flag missing items and probe those saved without metadata; `errors` lists files that are there but can't be read,
+         *  `unverified` sources the check could not verify or repair
          *
          * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
          * @param items The key `items`: items?: [id]
@@ -354,6 +383,33 @@ public class FootageCommands internal constructor(
             RunStep.typed(
                 "footage.clearInOut",
                 extra,
+            )
+
+        /**
+         * Footage Folder Reads. The same step as a call of this command makes: the same keys as the call, written the same way, with no
+         *  call made.
+         *
+         * The engine describes its parameters as: {command, params?} → {reads: [{path, sequence, alphabetical}]}: the files whose
+         *  folders file.reloadFootage, footage.reloadChanged, footage.check, file.importTimeline or file.replaceFootage would list with
+         *  those params, and how it would group each
+         *
+         * @param namedOnly Takes no value: it stands first so that every argument after it is passed by name.
+         * @param command The key `command`: command
+         * @param params The key `params`: params?
+         * @param extra Keys the typed parameters do not cover, passed through as they are; the engine checks every key.
+         * @return The step, to put in the list `run` or `engine.batch` takes.
+         */
+        public fun folderReadsStep(
+            vararg namedOnly: NamedArguments,
+            command: JSONValue,
+            params: JSONValue? = null,
+            extra: Map<String, JSONValue>? = null,
+        ): RunStep =
+            RunStep.typed(
+                "footage.folderReads",
+                extra,
+                "command" to command.jsonValue,
+                "params" to params?.jsonValue,
             )
 
         /**
