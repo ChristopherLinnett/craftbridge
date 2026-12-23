@@ -4,8 +4,8 @@
 //! Each goes through the same EffectCraft automation tool the command line's command of that name
 //! goes through (`get_layer`, `get_property`, `set_property`), with the arguments the command line
 //! builds from its own: a comp or layer is an id or a name, `-` or nothing is the active comp, and a
-//! time is the decimal the command line parses. A depth is the whole number the tool reads, which
-//! the command line's `props` loses (see `whole`).
+//! time is the decimal the command line parses. A depth goes over as the number it was given: the engine
+//! takes `2` and `2.0` alike, and refuses a fraction or a negative in its own words.
 
 use craftbridge_core::{CraftError, Result};
 use effectcraft_automation::Backend;
@@ -38,7 +38,7 @@ pub(crate) fn props(backend: &mut Backend, params: &Value) -> Result<Value> {
         ("layer", reference(&obj, "layer", "props")?),
         ("flat", Value::Bool(bool_param(&obj, "flat", "props")?.unwrap_or(false))),
         ("time", number(&obj, "time", "props")?),
-        ("depth", whole(&obj, "depth", "props")?),
+        ("depth", as_given(&obj, "depth", "props")?),
     ]);
     tool_json(backend, "get_layer", &arguments).map(|tree| with_project_identity(backend, tree))
 }
@@ -78,25 +78,17 @@ fn text(obj: &Map<String, Value>, key: &str, method: &str) -> Result<Value> {
     Ok(string_param(obj, key, method)?.map_or(Value::Null, Value::from))
 }
 
-/// A time, which the command line parses as a decimal and hands the tool as one, a whole number
-/// included.
-fn number(obj: &Map<String, Value>, key: &str, method: &str) -> Result<Value> {
+/// A number, as it was given: absent is none.
+fn as_given(obj: &Map<String, Value>, key: &str, method: &str) -> Result<Value> {
     match obj.get(key) {
         None | Some(Value::Null) => Ok(Value::Null),
-        Some(Value::Number(number)) => Ok(number.as_f64().map_or(Value::Null, Value::from)),
+        Some(number @ Value::Number(_)) => Ok(number.clone()),
         Some(_) => Err(CraftError::invalid_params(format!("`{method}`: `{key}` must be a number"))),
     }
 }
 
-/// A count of levels, which the tool reads only from a whole number and ignores in any other form.
-/// It goes over as the whole number it is, so it limits the tree as the tool says. The command
-/// line's `props --depth` parses its text as a decimal and so limits nothing; a library has no text
-/// to parse, and a parameter that is taken and does nothing would be a false promise. Any other
-/// number is refused rather than ignored for the same reason.
-fn whole(obj: &Map<String, Value>, key: &str, method: &str) -> Result<Value> {
-    match obj.get(key) {
-        None | Some(Value::Null) => Ok(Value::Null),
-        Some(Value::Number(count)) if count.is_u64() => Ok(Value::Number(count.clone())),
-        Some(_) => Err(CraftError::invalid_params(format!("`{method}`: `{key}` must be a whole number"))),
-    }
+/// A time, which the command line parses as a decimal and hands the tool as one, a whole number
+/// included.
+fn number(obj: &Map<String, Value>, key: &str, method: &str) -> Result<Value> {
+    Ok(as_given(obj, key, method)?.as_f64().map_or(Value::Null, Value::from))
 }

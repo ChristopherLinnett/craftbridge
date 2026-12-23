@@ -76,6 +76,7 @@ use effectcraft_engine::project::{ItemId, ItemKind, Project};
 use effectcraft_engine::{Services, Session, vector};
 use serde_json::Value;
 
+use crate::services::{StandIn, Writes};
 use crate::staging;
 use crate::templates;
 
@@ -530,7 +531,7 @@ fn probe(backend: &mut Backend, confinement: &Confinement, params: &Value) -> (V
             _ => None,
         })
         .collect();
-    (noted(&probe.writes), shown)
+    (noted(&probe.writes.refused), shown)
 }
 
 /// A scratch session that shares the file service of `session`, through `probe`, its project's path,
@@ -539,7 +540,7 @@ fn probe(backend: &mut Backend, confinement: &Confinement, params: &Value) -> (V
 /// that is not), so the confinement checks every command and every read the scratch makes as it checks
 /// the real session's, and the probe sees what the session may see and no more. Without the project it
 /// starts from an empty one, so what a command reads into it is all it holds.
-fn scratch(session: &Session, probe: Arc<Probe>, confinement: Option<&Confinement>, with_project: bool) -> Backend {
+fn scratch(session: &Session, probe: Arc<StandIn<Probe>>, confinement: Option<&Confinement>, with_project: bool) -> Backend {
     let mut scratch = Session::new();
     scratch.services = probe;
     scratch.path = session.path.clone();
@@ -585,24 +586,24 @@ fn repoint(backend: &mut Backend, source: &str, copy: &str) {
     session.bump();
 }
 
-/// The file service beneath the scratch session's confinement: a file is read by the real session's
-/// service, and both ways a command writes are noted and refused, as a folder the session may not
-/// write refuses them, keeping a file among them, whose own way makes the file's folder first. What
-/// else a command asks of the files is the trait's own answer, as it is the session's own service's,
-/// past the confinement's check.
+/// How the scratch session's file service, beneath its confinement, writes: both ways a command writes are
+/// noted and refused, as a folder the session may not write refuses them, keeping a file among them, whose
+/// own way makes the file's folder first. Every other call is the real session's own service's
+/// ([`StandIn`]), none left to the trait's answer: whatever a command asks of a file short of writing it,
+/// the scratch session must be told what the session would be, or the two end differently.
+#[derive(Default)]
 struct Probe {
-    inner: Arc<dyn Services>,
-    writes: Mutex<Vec<String>>,
+    refused: Mutex<Vec<String>>,
 }
 
 impl Probe {
-    /// A probe that reads through `inner` and has noted no write yet.
-    fn over(inner: Arc<dyn Services>) -> Arc<Self> {
-        Arc::new(Self { inner, writes: Mutex::new(Vec::new()) })
+    /// A probe that has noted no write yet, standing in for the service `own`.
+    fn over(own: Arc<dyn Services>) -> Arc<StandIn<Self>> {
+        Arc::new(StandIn { own, writes: Self::default() })
     }
 
     fn refuse(&self, path: &str) -> io::Error {
-        match self.writes.lock() {
+        match self.refused.lock() {
             Ok(mut held) => held.push(path.to_string()),
             Err(poisoned) => poisoned.into_inner().push(path.to_string()),
         }
@@ -615,20 +616,12 @@ fn noted(list: &Mutex<Vec<String>>) -> Vec<String> {
     list.lock().map_or_else(|poisoned| poisoned.into_inner().clone(), |held| held.clone())
 }
 
-impl Services for Probe {
-    fn read_file(&self, path: &str) -> io::Result<Vec<u8>> {
-        self.inner.read_file(path)
-    }
-
-    fn read_file_bounded(&self, path: &str, max: u64) -> io::Result<Vec<u8>> {
-        self.inner.read_file_bounded(path, max)
-    }
-
-    fn write_file(&self, path: &str, _: &[u8]) -> io::Result<()> {
+impl Writes for Probe {
+    fn write_file(&self, _: &dyn Services, path: &str, _: &[u8]) -> io::Result<()> {
         Err(self.refuse(path))
     }
 
-    fn store_file(&self, path: &str, _: &[u8]) -> io::Result<()> {
+    fn store_file(&self, _: &dyn Services, path: &str, _: &[u8]) -> io::Result<()> {
         Err(self.refuse(path))
     }
 }
@@ -636,6 +629,7 @@ impl Services for Probe {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::services::tests::passes_every_read_on;
 
     /// A file service that answers every read as no file at all and keeps what it is asked to write,
     /// so a probe over it shows whether a write reached it.
@@ -678,9 +672,37 @@ mod tests {
         assert!(!services.exists(&file(&outside)) && services.list_dir(&outside.display().to_string()).is_empty(), "nothing else is");
         let kept = inside.join("made").join("kept.png").display().to_string();
         assert!(services.write_file(&file(&inside), b"x").is_err() && services.store_file(&kept, b"x").is_err());
-        assert_eq!(noted(&probe.writes), vec![file(&inside), kept], "each write is noted");
+        assert_eq!(noted(&probe.writes.refused), vec![file(&inside), kept], "each write is noted");
         assert!(noted(&beneath.written).is_empty(), "no write reached the service");
         assert!(!inside.join("made").exists(), "no folder was made");
+    }
+
+    /// Every call a scratch session makes of its file service, but for a write, is answered by the session's
+    /// own service: none is left to the trait's own answer.
+    #[test]
+    fn every_call_of_the_probes_service_but_a_write_reaches_the_sessions_own() {
+        passes_every_read_on(Probe::default());
+    }
+
+    /// A relink tried on a scratch session finds what the session itself finds: the file it opens inside the
+    /// session's folders is vouched for by every service beneath the scratch session's confinement, down to
+    /// the disk's.
+    #[test]
+    fn a_relink_on_the_scratch_session_finds_what_the_session_finds() {
+        let (_dir, [container, ..], confinement) = roots();
+        let (here, moved) = (container.join("here"), container.join("moved"));
+        std::fs::create_dir(&here).expect("a folder");
+        let picture = here.join("still.png");
+        image::RgbImage::from_pixel(2, 2, image::Rgb([200, 30, 30])).save(&picture).expect("the picture is written");
+        let mut backend = crate::session::tests::backend_running([]);
+        crate::session::confine(&mut backend, confinement);
+        backend.exec("file.import", serde_json::json!({"paths": [picture]})).expect("the picture imports");
+        std::fs::rename(&here, &moved).expect("the folder moves");
+        let mut scratch = rehearsal(&mut backend).expect("a scratch session");
+        let found = |backend: &mut Backend| backend.exec("file.relinkFootage", serde_json::json!({"folder": moved, "dryRun": true, "wait": true}));
+        let on_scratch = found(&mut scratch).expect("the scratch session looks for the file");
+        assert_eq!(on_scratch.get("matched"), Some(&Value::from(1)), "{on_scratch}");
+        assert_eq!(on_scratch, found(&mut backend).expect("the session looks for the file"));
     }
 
     /// A container the session may write, a bundle it may only read and a folder outside both, inside a

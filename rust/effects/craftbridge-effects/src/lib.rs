@@ -31,6 +31,14 @@
 //! the temporary files a killed write left in the engine's folders, which no journal could list
 //! (AD21). A call that opens a project checks the project's media before it answers (AD25).
 
+// EffectCraft's traits gain methods with bodies of their own, so an implementation that leaves one out
+// compiles and answers the trait's words, a refusal or a cost, in place of the session's. This names each
+// method an implementation leaves to its trait, on every implementation the crate ships, one of a trait
+// CraftBridge has yet to implement included: the method is written out, and where the trait's answer is the
+// right one, written as that with why. The tests' doubles answer only what their test asks, so it reads
+// none of them; a double that must answer every method takes the lint on itself.
+#![cfg_attr(not(test), deny(clippy::missing_trait_methods))]
+
 mod app;
 mod exporter;
 mod files;
@@ -51,9 +59,12 @@ mod outputs;
 mod plugins;
 mod properties;
 mod reference;
+#[cfg(test)]
+mod relink_tests;
 mod replay;
 mod requests;
 mod runner;
+mod services;
 mod session;
 mod shape;
 mod staging;

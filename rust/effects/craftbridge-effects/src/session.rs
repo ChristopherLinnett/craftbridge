@@ -11,6 +11,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::OsStr;
+use std::fs::File;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -18,8 +19,8 @@ use craftbridge_core::Platform;
 use craftbridge_core::folders::Folders;
 use effectcraft_automation::Backend;
 use effectcraft_automation::confine::{Access, Confinement};
-use effectcraft_engine::project::Footage;
-use effectcraft_engine::{Importer, PCRAFT_MAX_INPUT, Services, Session, doc_path};
+use effectcraft_engine::project::{Footage, Project};
+use effectcraft_engine::{Importer, PCRAFT_MAX_INPUT, PictureInput, Services, Session, doc_path};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -182,10 +183,30 @@ impl Beside<'_> {
     }
 }
 
+/// The file EffectCraft opened for a probe of `input`, in the words its host's importer refuses anything else
+/// with: bytes are handed only by a host whose files are in memory.
+fn opened(input: PictureInput) -> std::result::Result<File, String> {
+    match input {
+        PictureInput::File(file) => Ok(file),
+        PictureInput::Bytes { .. } => Err("expected a native media file".into()),
+    }
+}
+
+/// What a media probe answers, its refusal in EffectCraft's words.
+fn said<T>(probed: std::result::Result<T, effectcraft_media::MediaError>) -> std::result::Result<T, String> {
+    probed.map_err(|error| error.to_string())
+}
+
+/// Every probe EffectCraft asks for is answered as its own host's importer answers it
+/// (`crates/host/src/lib.rs`, `MediaImporter`), but for the reads of a model by its path, which go through
+/// the session's services ([`MediaImporter`]). A probe handed an opened file reads that file alone, a
+/// model's too, so it needs no reader of the files a model names: a model that needs one is refused
+/// (`crates/media/src/probe.rs`, `probe_relink_file`). The host's importer leaves the methods last below to
+/// the trait; each is written out here with the trait's answer and why it is the right one.
 impl Importer for MediaImporter {
     fn probe(&self, path: &str) -> std::result::Result<Footage, String> {
         if !Self::is_model(path) {
-            return effectcraft_media::probe(path).map_err(|error| error.to_string());
+            return said(effectcraft_media::probe(path));
         }
         Self::probe_over(path, &self.read_model(path)?, &self.beside(path))
     }
@@ -200,7 +221,7 @@ impl Importer for MediaImporter {
     /// refuses fails in the probe's words for that, before the probe loads it again.
     fn probe_noting(&self, path: &str) -> std::result::Result<(Footage, Option<String>), String> {
         if !Self::is_model(path) {
-            return effectcraft_media::probe_noting(path).map_err(|error| error.to_string());
+            return said(effectcraft_media::probe_noting(path));
         }
         let (bytes, beside) = (self.read_model(path)?, self.beside(path));
         let warnings = beside.load(|reader| {
@@ -211,6 +232,56 @@ impl Importer for MediaImporter {
         let footage = Self::probe_over(path, &bytes, &beside)?;
         Ok((footage, (!warnings.is_empty()).then(|| format!("{path}: {}", warnings.join("; ")))))
     }
+
+    /// A model has no clock, so one put in a movie's place is probed as any model is.
+    fn probe_with_origin(&self, path: &str, mpeg_picture_clock: bool) -> std::result::Result<Footage, String> {
+        if Self::is_model(path) { self.probe(path) } else { said(effectcraft_media::probe_with_origin(path, mpeg_picture_clock)) }
+    }
+
+    /// As [`Self::probe_with_origin`], of a model too.
+    fn probe_reload(&self, path: &str, picture: bool) -> std::result::Result<(Footage, Option<String>), String> {
+        if Self::is_model(path) { self.probe_noting(path) } else { said(effectcraft_media::probe_noting_with_origin(path, picture)) }
+    }
+
+    /// The files the host's importer measures from the opened file: a movie by its extension, and the
+    /// extensions of an MPEG stream, which EffectCraft's list of movies leaves out.
+    fn probe_native_indexed_video(&self, path: &str, file: File) -> Option<std::result::Result<Footage, String>> {
+        let extension = extension(path);
+        let movie = effectcraft_media::VIDEO_EXTENSIONS.contains(&extension.as_str()) || matches!(extension.as_str(), "mpg" | "mpeg" | "ts" | "m2ts");
+        movie.then(|| said(effectcraft_media::probe_relink_file(path, file)))
+    }
+
+    fn probe_relink(&self, path: &str, input: PictureInput) -> std::result::Result<Footage, String> {
+        said(effectcraft_media::probe_relink_file(path, opened(input)?))
+    }
+
+    fn probe_relink_noting(&self, path: &str, input: PictureInput, picture: bool) -> std::result::Result<(Footage, Option<String>), String> {
+        said(effectcraft_media::probe_relink_file_noting(path, opened(input)?, picture))
+    }
+
+    /// A movie that opens and cannot keep the clock answers footage without it, and only one that cannot be
+    /// read is refused, so a search for moved media goes on past the first and stops at the second.
+    fn probe_picture_clock(&self, path: &str, input: PictureInput) -> std::result::Result<Footage, String> {
+        said(effectcraft_media::probe_picture_clock_outcome(path, opened(input)?))
+    }
+
+    /// The edit replaced matters only to an importer that shares one file's bytes between edits.
+    fn probe_replacing(&self, path: &str, mpeg_picture_clock: bool, _: &str) -> std::result::Result<Footage, String> {
+        self.probe_with_origin(path, mpeg_picture_clock)
+    }
+
+    /// A file on the disk is replaced before EffectCraft looks, so there is nothing to hold back.
+    fn can_refresh_picture_source(&self, _: &str) -> bool {
+        true
+    }
+
+    // The rest tell an importer that keeps media in memory what became of a file: that a reload begins, that
+    // a candidate was taken, that a file was written, that a sequence has more frames. This one keeps none
+    // and reads each file where it lies.
+    fn reload_begins(&self, _: &Project) {}
+    fn candidate_committed(&self, _: &str, _: u64) {}
+    fn register(&self, _: &str, _: &[u8]) {}
+    fn add_frames(&self, _: &[String]) {}
 }
 
 /// Confine the session `backend` runs, as [`Backend::confine`] does, and make its importer again over
@@ -462,18 +533,10 @@ pub(crate) mod tests {
         assert_eq!(left_out.get("warnings"), Some(&serde_json::json!([format!("{card_path}: material library `../outside/card.mtl` was not supplied")])));
     }
 
-    /// The importer EffectCraft's command line imports through, which reads a model's files straight off
-    /// the disk: what a model whose files lie inside the roots imports as.
-    struct EffectCraftsOwn;
-
-    impl Importer for EffectCraftsOwn {
-        fn probe(&self, path: &str) -> std::result::Result<Footage, String> {
-            effectcraft_media::probe(path).map_err(|error| error.to_string())
-        }
-
-        fn probe_noting(&self, path: &str) -> std::result::Result<(Footage, Option<String>), String> {
-            effectcraft_media::probe_noting(path).map_err(|error| error.to_string())
-        }
+    /// The importer EffectCraft's command line imports through, its own host's, which reads a model's files
+    /// straight off the disk: what a model whose files lie inside the roots imports as.
+    pub(crate) fn hosts_importer() -> Arc<dyn Importer> {
+        effectcraft_host::session().importer.expect("EffectCraft's host has an importer")
     }
 
     /// The acceptance: a model whose files lie inside the roots imports through the confined app as
@@ -495,7 +558,7 @@ pub(crate) mod tests {
         write_card(&card, "card.mtl", &inside.join("card.mtl"), &["missing.png"]);
         write_card(&pair, "pair.mtl", &inside.join("pair.mtl"), &["one.png", "two.png"]);
         let mut own = Session::new();
-        own.importer = Some(Arc::new(EffectCraftsOwn));
+        own.importer = Some(hosts_importer());
         let mut own = Backend::headless(own);
         let not_found = |texture: &str| format!("texture `{texture}` was not found next to the model");
         let models = [
@@ -533,7 +596,7 @@ pub(crate) mod tests {
         for model in [dir.path().join("absent.gltf"), folder] {
             let path = model.to_string_lossy();
             let failed = importer.probe(&path).expect_err("the probe fails");
-            assert_eq!(Err(failed), EffectCraftsOwn.probe(&path), "{path}");
+            assert_eq!(Err(failed), hosts_importer().probe(&path), "{path}");
         }
     }
 
@@ -624,8 +687,9 @@ pub(crate) mod tests {
 
     /// Every file a probe of a model reads, the model's own and each of the many it names, is read through
     /// the session's services, asked for bounded, and each file the model names is read once by each load:
-    /// once by a probe without a note, as a footage check makes, and twice by an import's, whose second
-    /// load is answered by reads of its own, not by the bytes the first was handed.
+    /// once by a probe without a note, as a footage check makes, or a model put in a movie's place, and twice
+    /// by an import's or a reload's, whose second load is answered by reads of its own, not by the bytes the
+    /// first was handed.
     #[test]
     fn every_file_of_a_model_is_read_through_the_services_bounded_once_by_each_load() {
         let dir = tempfile::tempdir().unwrap();
@@ -634,8 +698,13 @@ pub(crate) mod tests {
         let path = model.to_string_lossy();
         let read = |file: &Path| (file.to_string_lossy().into_owned(), Some(MODEL_READ_MAX_BYTES), std::fs::read(file).unwrap().len());
         let load: Vec<Read> = named.iter().map(|file| read(file)).collect();
-        let probes: [(fn(&dyn Importer, &str) -> std::result::Result<(), String>, usize); 2] =
-            [(|importer, path| importer.probe(path).map(|_| ()), 1), (|importer, path| importer.probe_noting(path).map(|_| ()), 2)];
+        let probes: [(fn(&dyn Importer, &str) -> std::result::Result<(), String>, usize); 5] = [
+            (|importer, path| importer.probe(path).map(drop), 1),
+            (|importer, path| importer.probe_noting(path).map(drop), 2),
+            (|importer, path| importer.probe_with_origin(path, true).map(drop), 1),
+            (|importer, path| importer.probe_replacing(path, false, "before.mpg").map(drop), 1),
+            (|importer, path| importer.probe_reload(path, false).map(drop), 2),
+        ];
         for (probe, loads) in probes {
             let noted = Arc::new(Noted::default());
             probe(MediaImporter::over(&noted.session()).as_ref(), &path).expect("the model is probed");
@@ -772,7 +841,7 @@ pub(crate) mod tests {
         std::fs::remove_file(&library).unwrap();
         let note = format!("{path}: material library `card.mtl` was not supplied");
         assert_eq!(probed.as_ref().map(|(_, noted)| noted.clone()), Ok(Some(note)));
-        assert_eq!(probed, EffectCraftsOwn.probe_noting(&path));
+        assert_eq!(probed, hosts_importer().probe_noting(&path));
     }
 
     #[test]

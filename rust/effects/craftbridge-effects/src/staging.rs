@@ -118,6 +118,8 @@ struct Hashing<R> {
     hash: SipHasher13,
 }
 
+// The standard library makes every other read out of `read`, so each one hashes what it hands on.
+#[allow(clippy::missing_trait_methods)]
 impl<R: Read> Read for Hashing<R> {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         let count = self.inner.read(buf)?;
