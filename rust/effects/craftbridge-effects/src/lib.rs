@@ -70,6 +70,7 @@ mod services;
 mod session;
 mod shape;
 mod staging;
+mod strict_footage;
 mod templates;
 #[cfg(test)]
 mod test_plugin;
