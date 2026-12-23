@@ -4580,16 +4580,14 @@ public object FfiConverterTypePreviewHandle: FfiConverterRustBuffer<PreviewHandl
  */
 data class Recovery (
     /**
-     * The folders the app's writer made for itself beside the listed files that held nothing, now
-     * removed; then listed files the killed exports wrote, now deleted; then the folders they made for
-     * them, each removed once it held nothing.
+     * Listed files the killed exports wrote, now deleted, then the folders they made for them, each
+     * removed once it held nothing.
      */
     var `removed`: List<kotlin.String>
     , 
     /**
      * Listed files still as they were when listed: the export never reached them, so they are left;
-     * and folders an export made that hold something it did not write, and folders the app's writer
-     * made for itself beside a listed file that hold anything, which are left too.
+     * and folders an export made that hold something it did not write, which are left too.
      */
     var `untouched`: List<kotlin.String>
     , 
@@ -4600,10 +4598,8 @@ data class Recovery (
     var `refused`: List<RecoveryNote>
     , 
     /**
-     * Listed files and folders that could not be deleted, and folders the app's writer made for itself
-     * beside a listed file that could not be removed, with why. The listed ones stay listed, so the
-     * next start tries again; a writer's folder is looked at again by a start that deals with a file
-     * beside it.
+     * Listed files and folders that could not be deleted, with why. They stay listed, so the next
+     * start tries again.
      */
     var `failed`: List<RecoveryNote>
     , 

@@ -426,8 +426,10 @@ impl HardwareExporter {
             }),
             Err(why) => {
                 // This path removes its own half-written movie when it stops or fails. EffectCraft's exporter
-                // does not: it leaves its file after a failure, so what makes a failed export leave no
-                // output on either path is the core, which deletes every file the export listed.
+                // removes what a stopped or failed export wrote the same way (crates/export/src/lib.rs,
+                // `cleanup_outputs`), and an export that was replacing a file leaves the earlier one as it
+                // was. This movie is written at the output from its start, so this removal takes a file that
+                // stood there before the export with it (AD7).
                 let _ = std::fs::remove_file(job.path);
                 Err(if why == CANCELLED { CANCELLED.to_string() } else { why })
             }

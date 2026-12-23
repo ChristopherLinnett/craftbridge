@@ -180,16 +180,6 @@ pub trait CraftApp: Send {
         let _ = told;
         false
     }
-
-    /// The beginnings of the names of the folders the app's writer makes for itself beside the files an
-    /// export writes, and removes once they hold nothing as the export ends. A kill keeps the writer
-    /// from that end, so the start after it removes each such folder that holds nothing from the folder
-    /// of every file the pending-export journal lists, as the writer's end would have, and leaves one
-    /// that holds anything ([`crate::journal`]). An app whose writer makes no such folder keeps this
-    /// default, which names none.
-    fn scratch_folders(&self) -> &'static [&'static str] {
-        &[]
-    }
 }
 
 #[cfg(test)]

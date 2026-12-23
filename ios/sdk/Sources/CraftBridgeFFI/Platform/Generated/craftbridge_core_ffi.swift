@@ -2637,15 +2637,13 @@ public func FfiConverterTypePreviewHandle_lower(_ value: PreviewHandle) -> RustB
 /// ([`craftbridge_core::Recovery`]) with every path as text: Swift and Kotlin hold paths as strings.
 public struct Recovery: Equatable, Hashable {
     /**
-     * The folders the app's writer made for itself beside the listed files that held nothing, now
-     * removed; then listed files the killed exports wrote, now deleted; then the folders they made for
-     * them, each removed once it held nothing.
+     * Listed files the killed exports wrote, now deleted, then the folders they made for them, each
+     * removed once it held nothing.
      */
     public var removed: [String]
     /**
      * Listed files still as they were when listed: the export never reached them, so they are left;
-     * and folders an export made that hold something it did not write, and folders the app's writer
-     * made for itself beside a listed file that hold anything, which are left too.
+     * and folders an export made that hold something it did not write, which are left too.
      */
     public var untouched: [String]
     /**
@@ -2654,10 +2652,8 @@ public struct Recovery: Equatable, Hashable {
      */
     public var refused: [RecoveryNote]
     /**
-     * Listed files and folders that could not be deleted, and folders the app's writer made for itself
-     * beside a listed file that could not be removed, with why. The listed ones stay listed, so the
-     * next start tries again; a writer's folder is looked at again by a start that deals with a file
-     * beside it.
+     * Listed files and folders that could not be deleted, with why. They stay listed, so the next
+     * start tries again.
      */
     public var failed: [RecoveryNote]
     /**
@@ -2669,15 +2665,13 @@ public struct Recovery: Equatable, Hashable {
     // declare one manually.
     public init(
         /**
-         * The folders the app's writer made for itself beside the listed files that held nothing, now
-         * removed; then listed files the killed exports wrote, now deleted; then the folders they made for
-         * them, each removed once it held nothing.
+         * Listed files the killed exports wrote, now deleted, then the folders they made for them, each
+         * removed once it held nothing.
          */
         removed: [String],
         /**
          * Listed files still as they were when listed: the export never reached them, so they are left;
-         * and folders an export made that hold something it did not write, and folders the app's writer
-         * made for itself beside a listed file that hold anything, which are left too.
+         * and folders an export made that hold something it did not write, which are left too.
          */
         untouched: [String],
         /**
@@ -2686,10 +2680,8 @@ public struct Recovery: Equatable, Hashable {
          */
         refused: [RecoveryNote],
         /**
-         * Listed files and folders that could not be deleted, and folders the app's writer made for itself
-         * beside a listed file that could not be removed, with why. The listed ones stay listed, so the
-         * next start tries again; a writer's folder is looked at again by a start that deals with a file
-         * beside it.
+         * Listed files and folders that could not be deleted, with why. They stay listed, so the next
+         * start tries again.
          */
         failed: [RecoveryNote],
         /**

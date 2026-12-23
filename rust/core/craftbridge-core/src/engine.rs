@@ -455,7 +455,7 @@ impl Engine {
         let (journal, recovery) = match prepared {
             Some((folders, confinement)) => {
                 let journal = Journal::new(folders, &confinement)?;
-                let recovery = journal.recover(app.scratch_folders());
+                let recovery = journal.recover();
                 (Some(journal), recovery)
             }
             None => (None, Recovery::default()),

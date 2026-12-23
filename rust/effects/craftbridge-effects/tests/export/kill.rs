@@ -1,5 +1,8 @@
-//! A render or a Content-Aware Fill the system kills mid-way leaves no partial file, and no folder it
-//! made, once the app starts again, and one that finishes keeps its files (plan §16, §19, D-17).
+//! A render or a Content-Aware Fill the system kills mid-way leaves no partial file once the app starts
+//! again, and one that finishes keeps its files (plan §16, §19, D-17). What EffectCraft's exporter keeps
+//! for itself beside an output, under a name it draws, no listing names, so the start leaves it as the
+//! kill left it, with a folder the export made that holds it, and removes every other folder the export
+//! made (docs/background-exports.md).
 //!
 //! The export runs in a second process, which is the test binary itself started on one test of its
 //! own, and the parent kills it by its exact process id once the first output file exists. That is
@@ -11,7 +14,7 @@ use super::super::common::Scratch;
 use super::super::scratch::folders_in;
 use super::super::template;
 use super::{contents_in, outputs_in};
-use craftbridge_core::{CancelToken, Engine, GpuChoice};
+use craftbridge_core::{CancelToken, Engine, GpuChoice, Recovery};
 use craftbridge_effects::EffectCraftApp;
 use serde_json::{Value, json};
 use std::os::unix::process::ExitStatusExt;
@@ -29,10 +32,22 @@ const CHILD: &str = "CRAFTBRIDGE_EXPORT_TO_KILL";
 /// How long the parent waits for the child's first output file before it gives up.
 const PATIENCE: Duration = Duration::from_secs(120);
 
-/// The names of [`cases`], in the order they run.
+/// The names of the [`cases`] the tests of every kind run, in the order they run; `replace` has a test
+/// of its own, which puts the file it replaces first.
 const CASES: [&str; 6] = ["single", "sequence", "segmented", "queue", "template", "fill"];
 
 const FILL: &str = "contentFill.generate";
+
+/// The beginning of the name of the folder EffectCraft's exporter makes for itself beside an output it
+/// makes new, and removes, empty, as the export ends.
+const EXPORTERS_FOLDER: &str = ".effectcraft-cleanup-";
+
+/// The beginning of the name of the file EffectCraft's exporter renders into when a file already stands
+/// at the output, in the folder above the output's, and removes as the export ends.
+const EXPORTERS_RECOVERY_FILE: &str = "effectcraft-recovery-";
+
+/// What stands at the output of the `replace` case before it renders: a file an earlier export finished.
+const EARLIER: &[u8] = b"a movie an earlier export finished";
 
 /// The frames of the fill case: a comp of this many tenths of a second at ten frames a second.
 const FILL_FRAMES: u64 = 60;
@@ -56,7 +71,9 @@ struct Case {
 /// that still takes the child far longer than the parent needs to see its first file: a single file,
 /// an image sequence, a segmented sequence, the whole queue and a template's instance, which sets
 /// its own project up; and a Content-Aware Fill of a small composition, whose frames the engine
-/// writes one after another as it synthesises them. `dir` is the container.
+/// writes one after another as it synthesises them. Beside them, `replace`: a single file over one an
+/// earlier export finished, in a folder of the container, so the exporter's recovery file, which it
+/// makes in the folder above the output's as it begins, lies in the container. `dir` is the container.
 fn cases(dir: &Path) -> Vec<Case> {
     let at = |name: &str| dir.join(name).display().to_string();
     let quarter = json!({"end": 4, "resolution": "quarter"});
@@ -73,6 +90,15 @@ fn cases(dir: &Path) -> Vec<Case> {
             setup: vec![],
             request: with(json!({"output": at("single.mp4"), "format": "h264"})),
             begun: &["single"],
+            finished: 1,
+        },
+        Case {
+            name: "replace",
+            method: EXPORT,
+            demo: true,
+            setup: vec![],
+            request: with(json!({"output": at("out/movie.mp4"), "format": "h264"})),
+            begun: &[EXPORTERS_RECOVERY_FILE],
             finished: 1,
         },
         Case {
@@ -150,6 +176,14 @@ fn case_json(dir: &Path, case: &Case) -> Value {
 fn start(container: &Path) -> Result<Engine, String> {
     let folders = folders_in(container, None, Vec::new());
     Engine::start_in_with(&folders, EffectCraftApp::new, GpuChoice::CpuOnly).map_err(|error| error.to_string())
+}
+
+/// Start the app in `scratch`'s container again, as after a kill, and close it: what its start recovered.
+fn restarted(scratch: &Scratch) -> Result<Recovery, String> {
+    let engine = start(scratch.path())?;
+    let recovery = engine.recovery().clone();
+    engine.close().map_err(|error| error.to_string())?;
+    Ok(recovery)
 }
 
 /// Set the demo project up as the case says and run its export to the end, answering what it answered.
@@ -242,45 +276,72 @@ fn a_killed_render_leaves_no_partial_file_after_a_restart() {
         let case = case_in(&scratch, name).expect("a case of that name");
         let kept = scratch.path().join("kept.txt");
         std::fs::write(&kept, b"not an output").expect("a file the export has no part in");
+        // A folder of the exporter's name that no export made: nothing tells it from one a killed export
+        // made, so the restart leaves it as it leaves the exporter's own.
+        let unmade = scratch.path().join(format!("{EXPORTERS_FOLDER}unmade"));
+        std::fs::create_dir(&unmade).expect("an empty folder no export made");
         let before = outputs_in(&scratch).expect("the container reads");
         let (_, folders_before) = contents_in(&scratch).expect("the container reads");
         let partial = killed_part_way(&scratch, &case, &before).expect("the render is killed part-way");
 
-        let engine = start(scratch.path()).expect("the app starts again");
-        let recovery = engine.recovery().clone();
-        engine.close().expect("the engine closes");
+        let recovery = restarted(&scratch).expect("the app starts again");
         assert_eq!(outputs_in(&scratch).expect("the container reads"), before, "{}: a restart leaves no partial file: {recovery:?}", case.name);
         let (_, folders_after) = contents_in(&scratch).expect("the container reads");
-        assert_eq!(folders_after, folders_before, "{}: a restart leaves no folder the export made: {recovery:?}", case.name);
-        assert!(kept.is_file(), "{}: a file no export wrote is left alone", case.name);
+        // The exporter's own folder stays, empty; so does a folder the export made for an output, which then
+        // holds the exporter's and nothing else, and which the restart names untouched.
+        let added: Vec<&PathBuf> = folders_after.iter().filter(|folder| !folders_before.contains(folder)).collect();
+        let left_as_the_kill_leaves_it = |folder: &&PathBuf| {
+            let path = scratch.path().join(folder);
+            let held: Vec<PathBuf> = std::fs::read_dir(&path).into_iter().flatten().flatten().map(|entry| entry.path()).collect();
+            exporters_own(&path)
+                || (!held.is_empty() && held.iter().all(|inner| exporters_own(inner)) && recovery.untouched.iter().any(|named| named.ends_with(folder)))
+        };
+        assert!(
+            added.iter().all(left_as_the_kill_leaves_it),
+            "{}: a restart leaves no folder the export made but the exporter's own, empty, and one that holds only that: {added:?} {recovery:?}",
+            case.name
+        );
+        assert!(
+            folders_before.iter().all(|folder| folders_after.contains(folder)),
+            "{}: a restart removed a folder that was there before the render: {recovery:?}",
+            case.name
+        );
+        assert!(kept.is_file() && unmade.is_dir(), "{}: what no export wrote is left alone", case.name);
         assert!(recovery.removed.len() >= partial.len(), "{}: the restart reports each file it deleted: {recovery:?}", case.name);
         assert!(recovery.refused.is_empty() && recovery.failed.is_empty(), "{}: nothing was refused or stuck: {recovery:?}", case.name);
     }
 }
 
-/// The folder EffectCraft's exporter keeps for itself beside a movie, which the kill leaves, is left by
-/// the restart once it holds anything, as the exporter leaves it, since a restore that failed can leave
-/// a file of someone else's there; the restart still deletes the movie's partial file.
-#[test]
-fn a_restart_leaves_the_exporters_folder_once_it_holds_anything() {
-    let scratch = Scratch::new().expect("a scratch folder");
-    let case = case_in(&scratch, "single").expect("a case of that name");
-    let before = outputs_in(&scratch).expect("the container reads");
-    let (_, folders_before) = contents_in(&scratch).expect("the container reads");
-    killed_part_way(&scratch, &case, &before).expect("the render is killed part-way");
-    let (_, folders) = contents_in(&scratch).expect("the container reads");
-    let left: Vec<PathBuf> = folders.into_iter().filter(|folder| !folders_before.contains(folder)).collect();
-    let [folder] = left.as_slice() else { panic!("the kill left no folder of the exporter's beside the movie, or more than one: {left:?}") };
-    let frame = scratch.path().join(folder).join("frame.png");
-    std::fs::write(&frame, b"a frame of someone else's").expect("a file in the exporter's folder");
+/// Whether `folder` is the folder EffectCraft's exporter makes for itself beside an output, holding
+/// nothing.
+fn exporters_own(folder: &Path) -> bool {
+    folder.file_name().is_some_and(|name| name.to_string_lossy().starts_with(EXPORTERS_FOLDER))
+        && std::fs::read_dir(folder).is_ok_and(|mut held| held.next().is_none())
+}
 
-    let engine = start(scratch.path()).expect("the app starts again");
-    let recovery = engine.recovery().clone();
-    engine.close().expect("the engine closes");
-    assert_eq!(std::fs::read(&frame).ok().as_deref(), Some(&b"a frame of someone else's"[..]), "the restart took what the folder held: {recovery:?}");
-    assert!(recovery.untouched.iter().any(|path| path.ends_with(folder)), "the restart did not name the folder it left: {recovery:?}");
-    let outputs: Vec<PathBuf> = outputs_in(&scratch).expect("the container reads").into_iter().filter(|file| !file.starts_with(folder)).collect();
-    assert_eq!(outputs, before, "the restart left the movie's partial file: {recovery:?}");
+/// A render killed while it replaces a file an earlier export finished leaves that file as it was: the
+/// exporter renders into a recovery file of its own and writes over the output only once the render has
+/// finished. The restart leaves the earlier file, naming it untouched, and deletes nothing; the recovery
+/// file, which no listing names, stays as the kill left it.
+#[test]
+fn a_render_killed_while_it_replaces_a_file_leaves_that_file_and_the_exporters_recovery_file() {
+    let scratch = Scratch::new().expect("a scratch folder");
+    let case = case_in(&scratch, "replace").expect("a case of that name");
+    let movie = scratch.path().join("out/movie.mp4");
+    std::fs::create_dir_all(scratch.path().join("out")).expect("the output's folder");
+    std::fs::write(&movie, EARLIER).expect("the file an earlier export finished");
+    let before = outputs_in(&scratch).expect("the container reads");
+    let partial = killed_part_way(&scratch, &case, &before).expect("the render is killed part-way");
+
+    let recovery = restarted(&scratch).expect("the app starts again");
+    assert_eq!(std::fs::read(&movie).ok().as_deref(), Some(EARLIER), "the restart did not leave the file the render was replacing: {recovery:?}");
+    assert!(recovery.untouched.iter().any(|path| path.ends_with("out/movie.mp4")), "the restart did not name the earlier file untouched: {recovery:?}");
+    let left: Vec<String> = written(&scratch, &before).expect("the container reads");
+    assert!(
+        !left.is_empty() && left == partial && left.iter().all(|name| name.starts_with(EXPORTERS_RECOVERY_FILE)),
+        "the kill left {partial:?}, the restart {left:?}: the exporter's recovery file alone, as the kill left it: {recovery:?}"
+    );
+    assert!(recovery.removed.is_empty() && recovery.refused.is_empty() && recovery.failed.is_empty(), "{recovery:?}");
 }
 
 #[test]
@@ -295,9 +356,7 @@ fn a_finished_render_keeps_its_files_across_a_restart() {
         let finished = outputs_in(&scratch).expect("the container reads");
         assert_eq!(finished.len() - before.len(), case.finished, "{}: the render wrote every file: {finished:?}", case.name);
 
-        let engine = start(scratch.path()).expect("the app starts again");
-        let recovery = engine.recovery().clone();
-        engine.close().expect("the engine closes");
+        let recovery = restarted(&scratch).expect("the app starts again");
         assert_eq!(outputs_in(&scratch).expect("the container reads"), finished, "{}: a restart keeps a finished render's files", case.name);
         assert!(recovery.removed.is_empty(), "{}: nothing was deleted: {recovery:?}", case.name);
     }
